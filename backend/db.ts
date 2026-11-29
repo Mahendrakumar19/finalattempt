@@ -1538,24 +1538,32 @@ class BackendDB {
 
   // SETTINGS
   public async getSettings(): Promise<SiteSettings> {
+    const safeJsonParse = (val: any, fallback: any = null) => {
+      if (val === undefined || val === null || val === '') return fallback;
+      if (typeof val !== 'string') return val;
+      try {
+        return JSON.parse(val);
+      } catch {
+        return fallback;
+      }
+    };
+
     if (mysqlPool) {
       try {
         const [rows]: any = await mysqlPool.query('SELECT * FROM settings LIMIT 1');
         if (rows && rows.length > 0) {
           const row = rows[0];
-          const parsedFeatureFlags = typeof row.featureFlags === 'string' ? JSON.parse(row.featureFlags) : (row.featureFlags || {});
-          let parsedPromoBanner = null;
-          if (row.promoBanner) {
-            parsedPromoBanner = typeof row.promoBanner === 'string' ? JSON.parse(row.promoBanner) : row.promoBanner;
-          } else if (parsedFeatureFlags?.promoBanner) {
-            parsedPromoBanner = typeof parsedFeatureFlags.promoBanner === 'string' ? JSON.parse(parsedFeatureFlags.promoBanner) : parsedFeatureFlags.promoBanner;
+          const parsedFeatureFlags = safeJsonParse(row.featureFlags, {});
+          let parsedPromoBanner = safeJsonParse(row.promoBanner, null);
+          if (!parsedPromoBanner && parsedFeatureFlags?.promoBanner) {
+            parsedPromoBanner = safeJsonParse(parsedFeatureFlags.promoBanner, null);
           }
 
           return {
             ...row,
             visitorsCount: Math.max(2000, Number(row.visitorsCount || 0)),
-            aboutMethodology: typeof row.aboutMethodology === 'string' ? JSON.parse(row.aboutMethodology) : (row.aboutMethodology || null),
-            announcements: typeof row.announcements === 'string' ? JSON.parse(row.announcements) : (row.announcements || null),
+            aboutMethodology: safeJsonParse(row.aboutMethodology, null),
+            announcements: safeJsonParse(row.announcements, null),
             featureFlags: parsedFeatureFlags,
             promoBanner: parsedPromoBanner
           } as SiteSettings;
@@ -1571,18 +1579,35 @@ class BackendDB {
     };
     return {
       ...settings,
+      featureFlags: settings.featureFlags || {},
       visitorsCount: Math.max(2000, Number(settings.visitorsCount || 0))
     };
   }
 
   public async updateSettings(settings: SiteSettings): Promise<boolean> {
+    const existing = await this.getSettings().catch(() => ({} as Partial<SiteSettings>));
+    const mergedFlags = {
+      ...(typeof existing?.featureFlags === 'object' && existing.featureFlags !== null ? existing.featureFlags : {}),
+      ...(typeof settings.featureFlags === 'object' && settings.featureFlags !== null ? settings.featureFlags : {}),
+      ...(settings.promoBanner !== undefined ? { promoBanner: settings.promoBanner } : {})
+    };
+    const mergedSettings: SiteSettings = {
+      ...existing,
+      ...settings,
+      featureFlags: mergedFlags
+    };
+
+    // Always keep localStore synced
+    this.localStore.settings = {
+      ...this.localStore.settings,
+      ...mergedSettings
+    };
+    this.saveLocalData();
+
     if (mysqlPool) {
       try {
-        const promoBannerJson = settings.promoBanner ? JSON.stringify(settings.promoBanner) : null;
-        const featureFlagsObj = {
-          ...(typeof settings.featureFlags === 'object' && settings.featureFlags !== null ? settings.featureFlags : {}),
-          ...(settings.promoBanner !== undefined ? { promoBanner: settings.promoBanner } : {})
-        };
+        const promoBannerJson = mergedSettings.promoBanner ? JSON.stringify(mergedSettings.promoBanner) : null;
+        const flagsJson = JSON.stringify(mergedFlags);
 
         await mysqlPool.query(
           `INSERT INTO settings (id, heroTitle, heroSubtitle, tagline, heroImageUrl, contactTitle, contactSubtitle, contactAddress, contactPhone, contactEmail, contactHours, whatsappLink, telegramLink, googleMapUrl, aboutTitle, aboutSubtitle, aboutMission, aboutVision, aboutValues, aboutMethodology, announcements, featureFlags, promoBanner)
@@ -1611,34 +1636,33 @@ class BackendDB {
            featureFlags = VALUES(featureFlags),
            promoBanner = VALUES(promoBanner)`,
           [
-            settings.heroTitle || '', settings.heroSubtitle || '', settings.tagline || '', settings.heroImageUrl || null,
-            settings.contactTitle || null, settings.contactSubtitle || null, settings.contactAddress || null,
-            settings.contactPhone || null, settings.contactEmail || null, settings.contactHours || null,
-            settings.whatsappLink || null, settings.telegramLink || null, settings.googleMapUrl || null,
-            settings.aboutTitle || null, settings.aboutSubtitle || null, settings.aboutMission || null,
-            settings.aboutVision || null, settings.aboutValues || null,
-            settings.aboutMethodology ? JSON.stringify(settings.aboutMethodology) : null,
-            settings.announcements ? JSON.stringify(settings.announcements) : null,
-            JSON.stringify(featureFlagsObj),
+            mergedSettings.heroTitle || '', mergedSettings.heroSubtitle || '', mergedSettings.tagline || '', mergedSettings.heroImageUrl || null,
+            mergedSettings.contactTitle || null, mergedSettings.contactSubtitle || null, mergedSettings.contactAddress || null,
+            mergedSettings.contactPhone || null, mergedSettings.contactEmail || null, mergedSettings.contactHours || null,
+            mergedSettings.whatsappLink || null, mergedSettings.telegramLink || null, mergedSettings.googleMapUrl || null,
+            mergedSettings.aboutTitle || null, mergedSettings.aboutSubtitle || null, mergedSettings.aboutMission || null,
+            mergedSettings.aboutVision || null, mergedSettings.aboutValues || null,
+            mergedSettings.aboutMethodology ? JSON.stringify(mergedSettings.aboutMethodology) : null,
+            mergedSettings.announcements ? JSON.stringify(mergedSettings.announcements) : null,
+            flagsJson,
             promoBannerJson
           ]
         );
         return true;
       } catch (err: any) {
-        console.error('MySQL update error, using fallback:', err.message);
+        console.error('MySQL updateSettings error, attempting targeted featureFlags heal:', err.message);
         try {
+          await mysqlPool.query('ALTER TABLE settings ADD COLUMN featureFlags LONGTEXT NULL').catch(() => {});
           await mysqlPool.query(
-            `UPDATE settings SET heroTitle = ?, heroSubtitle = ?, tagline = ?, heroImageUrl = ? WHERE id = 1`,
-            [settings.heroTitle || '', settings.heroSubtitle || '', settings.tagline || '', settings.heroImageUrl || null]
+            `UPDATE settings SET heroTitle = ?, heroSubtitle = ?, tagline = ?, heroImageUrl = ?, featureFlags = ? WHERE id = 1`,
+            [mergedSettings.heroTitle || '', mergedSettings.heroSubtitle || '', mergedSettings.tagline || '', mergedSettings.heroImageUrl || null, JSON.stringify(mergedFlags)]
           );
-        } catch (_) {}
+          return true;
+        } catch (innerErr: any) {
+          console.error('MySQL targeted featureFlags heal failed:', innerErr?.message || innerErr);
+        }
       }
     }
-    this.localStore.settings = {
-      ...this.localStore.settings,
-      ...settings
-    };
-    this.saveLocalData();
     return true;
   }
 

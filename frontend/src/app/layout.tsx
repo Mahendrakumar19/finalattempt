@@ -8,6 +8,7 @@ import { ThemeProvider } from "@/context/ThemeContext";
 import { LocaleProvider } from "@/context/LocaleContext";
 import LanguageSelectionModal from "@/components/LanguageSelectionModal";
 import GlobalToaster from "@/components/GlobalToaster";
+import SitePolicyGuard from "@/components/SitePolicyGuard";
 
 const plusJakartaSans = Plus_Jakarta_Sans({
   subsets: ["latin"],
@@ -182,6 +183,7 @@ export default function RootLayout({
         <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="lazyOnload" />
         <LocaleProvider>
           <ThemeProvider>
+            <SitePolicyGuard />
             <GlobalToaster />
             <LanguageSelectionModal />
             <Header />

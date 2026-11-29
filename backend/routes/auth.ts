@@ -84,6 +84,15 @@ function cookieOptions() {
 
 
 async function issueTokens(res: Response, user: { id: string; email: string; role: string }) {
+  // Enforce Single Concurrent Device Session if enabled in CMS
+  try {
+    const { db } = await import('../db');
+    const siteSettings = await db.getSettings();
+    if (siteSettings?.featureFlags?.singleDeviceSession === true) {
+      await authDB.deleteAllUserSessions(user.id);
+    }
+  } catch (_) {}
+
   const sessionId = generateSessionId();
   const payload = {
     userId:    user.id,
@@ -107,6 +116,15 @@ async function issueTokens(res: Response, user: { id: string; email: string; rol
 // ─────────────────────────── POST /api/auth/register ─────────────────────────
 
 router.post('/register', authLimiter, async (req: Request, res: Response) => {
+  try {
+    const { db } = await import('../db');
+    const siteSettings = await db.getSettings();
+    if (siteSettings?.featureFlags?.allowRegistration === false) {
+      res.status(403).json({ success: false, error: 'Public student registration is currently disabled by Administrator.', code: 'REGISTRATION_DISABLED' });
+      return;
+    }
+  } catch (_) {}
+
   const parsed = RegisterSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ success: false, error: parsed.error.issues[0].message });

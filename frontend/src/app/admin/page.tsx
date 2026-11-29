@@ -3196,20 +3196,37 @@ export default function AdminPortal() {
                     : settings.featureFlags?.[sec.key] !== false;
 
                   const toggleSec = async () => {
+                    const nextVal = !isEnabled;
                     const updatedFlags = {
                       ...settings.featureFlags,
-                      [sec.key]: !isEnabled
+                      [sec.key]: nextVal
                     };
                     const updatedSettings = { ...settings, featureFlags: updatedFlags };
-                    setSettings(updatedSettings);
+                    setSettings(prev => ({
+                      ...prev,
+                      featureFlags: { ...prev.featureFlags, [sec.key]: nextVal }
+                    }));
                     try {
-                      await fetch(`${BACKEND_URL}/api/settings`, {
+                      const res = await fetch(`${BACKEND_URL}/api/settings`, {
                         method: 'PUT',
                         headers: { 'Content-Type': 'application/json', ...getAdminAuthHeaders() },
                         body: JSON.stringify(updatedSettings)
                       });
+                      const data = await res.json().catch(() => ({}));
+                      if (!res.ok || data.success === false) {
+                        setSettings(prev => ({
+                          ...prev,
+                          featureFlags: { ...prev.featureFlags, [sec.key]: isEnabled }
+                        }));
+                        alert(`Failed to update "${sec.title}": ${data.error || `HTTP ${res.status}`}`);
+                      }
                     } catch (err) {
                       console.error('Failed toggling security flag:', err);
+                      setSettings(prev => ({
+                        ...prev,
+                        featureFlags: { ...prev.featureFlags, [sec.key]: isEnabled }
+                      }));
+                      alert('Network error while saving setting.');
                     }
                   };
 
@@ -3270,20 +3287,37 @@ export default function AdminPortal() {
                   ].map((feat) => {
                     const isEnabled = settings.featureFlags?.[feat.key] !== false;
                     const toggleFeature = async () => {
+                      const nextVal = !isEnabled;
                       const updatedFlags = {
                         ...settings.featureFlags,
-                        [feat.key]: !isEnabled
+                        [feat.key]: nextVal
                       };
                       const updatedSettings = { ...settings, featureFlags: updatedFlags };
-                      setSettings(updatedSettings);
+                      setSettings(prev => ({
+                        ...prev,
+                        featureFlags: { ...prev.featureFlags, [feat.key]: nextVal }
+                      }));
                       try {
-                        await fetch(`${BACKEND_URL}/api/settings`, {
+                        const res = await fetch(`${BACKEND_URL}/api/settings`, {
                           method: 'PUT',
                           headers: { 'Content-Type': 'application/json', ...getAdminAuthHeaders() },
                           body: JSON.stringify(updatedSettings)
                         });
+                        const data = await res.json().catch(() => ({}));
+                        if (!res.ok || data.success === false) {
+                          setSettings(prev => ({
+                            ...prev,
+                            featureFlags: { ...prev.featureFlags, [feat.key]: isEnabled }
+                          }));
+                          alert(`Failed to update "${feat.title}": ${data.error || `HTTP ${res.status}`}`);
+                        }
                       } catch (err) {
                         console.error('Failed toggling feature:', err);
+                        setSettings(prev => ({
+                          ...prev,
+                          featureFlags: { ...prev.featureFlags, [feat.key]: isEnabled }
+                        }));
+                        alert('Network error while saving setting.');
                       }
                     };
 
@@ -3394,20 +3428,37 @@ export default function AdminPortal() {
                       : settings.featureFlags?.[feat.key] !== false;
 
                     const toggleFeature = async () => {
+                      const nextVal = !isEnabled;
                       const updatedFlags = {
                         ...settings.featureFlags,
-                        [feat.key]: !isEnabled
+                        [feat.key]: nextVal
                       };
                       const updatedSettings = { ...settings, featureFlags: updatedFlags };
-                      setSettings(updatedSettings);
+                      setSettings(prev => ({
+                        ...prev,
+                        featureFlags: { ...prev.featureFlags, [feat.key]: nextVal }
+                      }));
                       try {
-                        await fetch(`${BACKEND_URL}/api/settings`, {
+                        const res = await fetch(`${BACKEND_URL}/api/settings`, {
                           method: 'PUT',
                           headers: { 'Content-Type': 'application/json', ...getAdminAuthHeaders() },
                           body: JSON.stringify(updatedSettings)
                         });
+                        const data = await res.json().catch(() => ({}));
+                        if (!res.ok || data.success === false) {
+                          setSettings(prev => ({
+                            ...prev,
+                            featureFlags: { ...prev.featureFlags, [feat.key]: isEnabled }
+                          }));
+                          alert(`Failed to update "${feat.title}": ${data.error || `HTTP ${res.status}`}`);
+                        }
                       } catch (err) {
                         console.error('Failed toggling feature:', err);
+                        setSettings(prev => ({
+                          ...prev,
+                          featureFlags: { ...prev.featureFlags, [feat.key]: isEnabled }
+                        }));
+                        alert('Network error while saving setting.');
                       }
                     };
 

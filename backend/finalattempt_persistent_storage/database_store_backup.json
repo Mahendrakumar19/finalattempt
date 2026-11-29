@@ -154,7 +154,9 @@
     "heroImageUrl": "https://finalattemptias.com/uploads/images/BOOK_HEAD.webp, https://finalattemptias.com/uploads/images/BPSC_PYQ_TEST_SERIES__1_.webp, https://finalattemptias.com/uploads/images/FA.webp",
     "featureFlags": {
       "livePageBuilder": false,
-      "richTextPopup": true
+      "richTextPopup": true,
+      "mainsFreeTestsCount": 2,
+      "mainsSingleSubmissionPerTest": true
     },
     "aboutTitle": "Final Attempt",
     "announcements": [
@@ -311,6 +313,17 @@
       "targetExam": "",
       "isEmailVerified": true,
       "isActive": true
+    },
+    {
+      "id": "69936ac1-b858-4bb0-ae32-a6afd28a0139",
+      "fullName": "Smoke Test Student",
+      "email": "smoke_1795976216085@example.com",
+      "mobile": "9976216085",
+      "passwordHash": "$2b$12$A9UxJgtcq5f.iL6qzRz7ouLUmzAZyquIchgtwZHIm1awZdyjwwCGO",
+      "role": "student",
+      "targetExam": "",
+      "isEmailVerified": false,
+      "isActive": true
     }
   ],
   "sessions": [
@@ -397,9 +410,26 @@
       "userId": "student-local-fallback-id",
       "refreshToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VySWQiOiJzdHVkZW50LWxvY2FsLWZhbGxiYWNrLWlkIiwiZW1haWwiOiJzdHVkZW50QGZpbmFsYXR0ZW1wdC5jb20iLCJyb2xlIjoic3R1ZGVudCIsInNlc3Npb25JZCI6ImFlMWVmZjhmLWNmOGYtNDY3ZC1iMDU5LWRlMzFkYzBmNGFlYiIsImlhdCI6MTc5NDMwMDQ5NSwiZXhwIjoxNzk2ODkyNDk1fQ.KO-jnZS2k4MSGtiNyQhVBPB9_2dLENTqg9OBEh5a5V4",
       "expiresAt": "2026-12-10T08:48:15.603Z"
+    },
+    {
+      "id": "495a5bbb-3981-407e-b63b-50b482814bca",
+      "userId": "69936ac1-b858-4bb0-ae32-a6afd28a0139",
+      "refreshToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VySWQiOiI2OTkzNmFjMS1iODU4LTRiYjAtYWUzMi1hNmFmZDI4YTAxMzkiLCJlbWFpbCI6InNtb2tlXzE3OTU5NzYyMTYwODVAZXhhbXBsZS5jb20iLCJyb2xlIjoic3R1ZGVudCIsInNlc3Npb25JZCI6IjQ5NWE1YmJiLTM5ODEtNDA3ZS1iNjNiLTUwYjQ4MjgxNGJjYSIsImlhdCI6MTc5NTk3NjIxNywiZXhwIjoxNzk4NTY4MjE3fQ.vF3DDEvOp57Q8-wJbUaT-xIImMpulcqYyDCj1BslEeY",
+      "expiresAt": "2026-12-29T18:16:57.206Z"
     }
   ],
-  "otps": [],
+  "otps": [
+    {
+      "id": "6a334cb7-0ebd-47b7-a72c-b35dc02f47f8",
+      "identifier": "smoke_1795976216085@example.com",
+      "type": "email",
+      "otpHash": "$2b$10$YbhpJj8Is0eBnjCdof6RLOMYAPcuH2NkNsf2qWp1OYKBEtuPaFYE.",
+      "purpose": "verify",
+      "expiresAt": "2026-11-29T18:26:57.016Z",
+      "attempts": 0,
+      "usedAt": null
+    }
+  ],
   "dynamicCurrentAffairEditions": [
     {
       "id": "edition-2026-11-16",
@@ -114882,5 +114912,6 @@
       "maxMarks": 100,
       "isPublished": 1
     }
-  ]
+  ],
+  "lmsAssignmentSubmissions": []
 }
