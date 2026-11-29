@@ -1030,6 +1030,7 @@ async function initializeMySQLTables(pool: mysql.Pool) {
     try { await pool.query("ALTER TABLE lms_assignments ADD COLUMN titleHi VARCHAR(255) NULL"); } catch (e) {}
     try { await pool.query("ALTER TABLE lms_assignments ADD COLUMN descriptionHi TEXT NULL"); } catch (e) {}
     try { await pool.query("ALTER TABLE lms_assignments ADD COLUMN medium VARCHAR(50) DEFAULT 'Bilingual'"); } catch (e) {}
+    try { await pool.query("ALTER TABLE lms_assignments ADD COLUMN isFree TINYINT(1) DEFAULT 0"); } catch (e) {}
 
     // Safe column migrations for lms_assignment_submissions across all MySQL versions
     const ensureSubmissionColumn = async (colName: string, colDef: string) => {
@@ -6998,7 +6999,7 @@ class LmsDB {
     const id = data.id || `assign-${Date.now()}`;
     const assign = {
       id,
-      courseId: data.courseId || null,
+      courseId: data.courseId || data.testSeriesId || '',
       testSeriesId: data.testSeriesId || null,
       lessonId: data.lessonId || null,
       title: data.title,
@@ -7021,30 +7022,58 @@ class LmsDB {
       dueDate: data.dueDate || '',
       maxMarks: Number(data.maxMarks || 100),
       submissionType: data.submissionType || 'pdf',
-      isPublished: data.isPublished !== undefined ? (data.isPublished ? 1 : 0) : 1
+      isPublished: data.isPublished !== undefined ? (data.isPublished ? 1 : 0) : 1,
+      isFree: data.isFree ? 1 : 0
     };
 
     if (mysqlPool) {
       try {
-        await mysqlPool.query(
-          `INSERT INTO lms_assignments 
-           (id, courseId, testSeriesId, lessonId, title, titleHi, description, descriptionHi, 
-            questionPaperUrl, questionPaperUrlHi, answerBookletUrl, answerBookletUrlHi, 
-            modelAnswerUrl, modelAnswerUrlHi, discussionVideoUrl, discussionVideoUrlHi, 
-            syllabusPdfUrl, syllabusPdfUrlHi, syllabus, syllabusHi, medium, dueDate, maxMarks, submissionType, isPublished) 
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          [
-            assign.id, assign.courseId, assign.testSeriesId, assign.lessonId,
-            assign.title, assign.titleHi, assign.description, assign.descriptionHi,
-            assign.questionPaperUrl, assign.questionPaperUrlHi,
-            assign.answerBookletUrl, assign.answerBookletUrlHi,
-            assign.modelAnswerUrl, assign.modelAnswerUrlHi,
-            assign.discussionVideoUrl, assign.discussionVideoUrlHi,
-            assign.syllabusPdfUrl, assign.syllabusPdfUrlHi,
-            assign.syllabus, assign.syllabusHi,
-            assign.medium, assign.dueDate, assign.maxMarks, assign.submissionType, assign.isPublished
-          ]
-        );
+        try {
+          await mysqlPool.query(
+            `INSERT INTO lms_assignments 
+             (id, courseId, testSeriesId, lessonId, title, titleHi, description, descriptionHi, 
+              questionPaperUrl, questionPaperUrlHi, answerBookletUrl, answerBookletUrlHi, 
+              modelAnswerUrl, modelAnswerUrlHi, discussionVideoUrl, discussionVideoUrlHi, 
+              syllabusPdfUrl, syllabusPdfUrlHi, syllabus, syllabusHi, medium, dueDate, maxMarks, submissionType, isPublished, isFree) 
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+              assign.id, assign.courseId, assign.testSeriesId, assign.lessonId,
+              assign.title, assign.titleHi, assign.description, assign.descriptionHi,
+              assign.questionPaperUrl, assign.questionPaperUrlHi,
+              assign.answerBookletUrl, assign.answerBookletUrlHi,
+              assign.modelAnswerUrl, assign.modelAnswerUrlHi,
+              assign.discussionVideoUrl, assign.discussionVideoUrlHi,
+              assign.syllabusPdfUrl, assign.syllabusPdfUrlHi,
+              assign.syllabus, assign.syllabusHi,
+              assign.medium, assign.dueDate, assign.maxMarks, assign.submissionType, assign.isPublished, assign.isFree
+            ]
+          );
+        } catch (colErr: any) {
+          if (colErr && (colErr.code === 'ER_BAD_FIELD_ERROR' || colErr.errno === 1054)) {
+            await mysqlPool.query('ALTER TABLE lms_assignments ADD COLUMN isFree TINYINT(1) DEFAULT 0').catch(() => {});
+            await mysqlPool.query(
+              `INSERT INTO lms_assignments 
+               (id, courseId, testSeriesId, lessonId, title, titleHi, description, descriptionHi, 
+                questionPaperUrl, questionPaperUrlHi, answerBookletUrl, answerBookletUrlHi, 
+                modelAnswerUrl, modelAnswerUrlHi, discussionVideoUrl, discussionVideoUrlHi, 
+                syllabusPdfUrl, syllabusPdfUrlHi, syllabus, syllabusHi, medium, dueDate, maxMarks, submissionType, isPublished, isFree) 
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              [
+                assign.id, assign.courseId, assign.testSeriesId, assign.lessonId,
+                assign.title, assign.titleHi, assign.description, assign.descriptionHi,
+                assign.questionPaperUrl, assign.questionPaperUrlHi,
+                assign.answerBookletUrl, assign.answerBookletUrlHi,
+                assign.modelAnswerUrl, assign.modelAnswerUrlHi,
+                assign.discussionVideoUrl, assign.discussionVideoUrlHi,
+                assign.syllabusPdfUrl, assign.syllabusPdfUrlHi,
+                assign.syllabus, assign.syllabusHi,
+                assign.medium, assign.dueDate, assign.maxMarks, assign.submissionType, assign.isPublished, assign.isFree
+              ]
+            );
+          } else {
+            throw colErr;
+          }
+        }
         if (assign.testSeriesId) {
           await this.syncTestSeriesTestCount(assign.testSeriesId);
         }
@@ -7099,33 +7128,59 @@ class LmsDB {
 
   async updateAssignment(id: string, data: any): Promise<boolean> {
     const existing = await this.getAssignmentById(id);
+    const mergedIsFree = data.isFree !== undefined ? (data.isFree ? 1 : 0) : (existing?.isFree ? 1 : 0);
+    const mergedIsPublished = data.isPublished !== undefined ? (data.isPublished ? 1 : 0) : (existing?.isPublished !== 0 ? 1 : 0);
     if (mysqlPool) {
       try {
-        await mysqlPool.query(
-          `UPDATE lms_assignments SET 
-            title = ?, titleHi = ?, description = ?, descriptionHi = ?, 
-            questionPaperUrl = ?, questionPaperUrlHi = ?, 
-            answerBookletUrl = ?, answerBookletUrlHi = ?, 
-            modelAnswerUrl = ?, modelAnswerUrlHi = ?, 
-            discussionVideoUrl = ?, discussionVideoUrlHi = ?, 
-            syllabusPdfUrl = ?, syllabusPdfUrlHi = ?, 
-            syllabus = ?, syllabusHi = ?, medium = ?, 
-            dueDate = ?, maxMarks = ?, submissionType = ?, isPublished = ? 
-           WHERE id = ?`,
-          [
-            data.title, data.titleHi || null,
-            data.description, data.descriptionHi || '',
-            data.questionPaperUrl || '', data.questionPaperUrlHi || '',
-            data.answerBookletUrl || '', data.answerBookletUrlHi || '',
-            data.modelAnswerUrl || '', data.modelAnswerUrlHi || '',
-            data.discussionVideoUrl || '', data.discussionVideoUrlHi || '',
-            data.syllabusPdfUrl || '', data.syllabusPdfUrlHi || '',
-            data.syllabus || '', data.syllabusHi || '',
-            data.medium || 'Bilingual',
-            data.dueDate, Number(data.maxMarks || 100),
-            data.submissionType, data.isPublished ? 1 : 0, id
-          ]
-        );
+        try {
+          await mysqlPool.query(
+            `UPDATE lms_assignments SET 
+              title = ?, titleHi = ?, description = ?, descriptionHi = ?, 
+              questionPaperUrl = ?, questionPaperUrlHi = ?, 
+              answerBookletUrl = ?, answerBookletUrlHi = ?, 
+              modelAnswerUrl = ?, modelAnswerUrlHi = ?, 
+              discussionVideoUrl = ?, discussionVideoUrlHi = ?, 
+              syllabusPdfUrl = ?, syllabusPdfUrlHi = ?, 
+              syllabus = ?, syllabusHi = ?, medium = ?, 
+              dueDate = ?, maxMarks = ?, submissionType = ?, isPublished = ?, isFree = ? 
+             WHERE id = ?`,
+            [
+              data.title ?? existing?.title ?? '',
+              data.titleHi !== undefined ? (data.titleHi || null) : (existing?.titleHi || null),
+              data.description ?? existing?.description ?? '',
+              data.descriptionHi ?? existing?.descriptionHi ?? '',
+              data.questionPaperUrl ?? existing?.questionPaperUrl ?? '',
+              data.questionPaperUrlHi ?? existing?.questionPaperUrlHi ?? '',
+              data.answerBookletUrl ?? existing?.answerBookletUrl ?? '',
+              data.answerBookletUrlHi ?? existing?.answerBookletUrlHi ?? '',
+              data.modelAnswerUrl ?? existing?.modelAnswerUrl ?? '',
+              data.modelAnswerUrlHi ?? existing?.modelAnswerUrlHi ?? '',
+              data.discussionVideoUrl ?? existing?.discussionVideoUrl ?? '',
+              data.discussionVideoUrlHi ?? existing?.discussionVideoUrlHi ?? '',
+              data.syllabusPdfUrl ?? existing?.syllabusPdfUrl ?? '',
+              data.syllabusPdfUrlHi ?? existing?.syllabusPdfUrlHi ?? '',
+              data.syllabus ?? existing?.syllabus ?? '',
+              data.syllabusHi ?? existing?.syllabusHi ?? '',
+              data.medium ?? existing?.medium ?? 'Bilingual',
+              data.dueDate ?? existing?.dueDate ?? '',
+              Number(data.maxMarks ?? existing?.maxMarks ?? 100),
+              data.submissionType ?? existing?.submissionType ?? 'pdf',
+              mergedIsPublished,
+              mergedIsFree,
+              id
+            ]
+          );
+        } catch (colErr: any) {
+          if (colErr && (colErr.code === 'ER_BAD_FIELD_ERROR' || colErr.errno === 1054)) {
+            await mysqlPool.query('ALTER TABLE lms_assignments ADD COLUMN isFree TINYINT(1) DEFAULT 0').catch(() => {});
+            await mysqlPool.query(
+              `UPDATE lms_assignments SET isFree = ? WHERE id = ?`,
+              [mergedIsFree, id]
+            ).catch(() => {});
+          } else {
+            throw colErr;
+          }
+        }
         const targetSeriesId = data.testSeriesId || existing?.testSeriesId;
         if (targetSeriesId) {
           await this.syncTestSeriesTestCount(targetSeriesId);

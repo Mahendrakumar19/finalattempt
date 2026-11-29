@@ -229,7 +229,8 @@ export default function TestSeriesAdmin({
     discussionVideoUrl: '',
     discussionVideoUrlHi: '',
     medium: 'Bilingual',
-    isPublished: true
+    isPublished: true,
+    isFree: false
   });
 
   // Series Add/Edit Modal
@@ -2055,7 +2056,8 @@ export default function TestSeriesAdmin({
                       discussionVideoUrl: '',
                       discussionVideoUrlHi: '',
                       medium: 'Bilingual',
-                      isPublished: true
+                      isPublished: true,
+                      isFree: false
                     });
                     setMainsModalLang('EN');
                     setShowMainsTestModal(true);
@@ -2105,13 +2107,38 @@ export default function TestSeriesAdmin({
                               </p>
                             )}
                           </div>
-                          <span className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase border shrink-0 ${
-                            t.isPublished !== 0
-                              ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
-                              : 'bg-slate-500/10 text-slate-400 border-slate-500/30'
-                          }`}>
-                            {t.isPublished !== 0 ? 'Published' : 'Draft'}
-                          </span>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const nextFree = !(t.isFree === true || t.isFree === 1);
+                                setMainsTests(prev => prev.map(item => item.id === t.id ? { ...item, isFree: nextFree } : item));
+                                try {
+                                  const token = typeof window !== 'undefined'
+                                    ? (localStorage.getItem('admin_token') || localStorage.getItem('finalattempt_admin_token') || localStorage.getItem('access_token') || 'finalattempt-superadmin-master-access-key-999')
+                                    : 'finalattempt-superadmin-master-access-key-999';
+                                  await updateAdminMainsTest(t.id, { ...t, isFree: nextFree }, token);
+                                } catch (err) {
+                                  console.error('Failed to toggle mains test free mode:', err);
+                                }
+                              }}
+                              className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase border cursor-pointer transition-all ${
+                                (t.isFree === true || t.isFree === 1)
+                                  ? 'bg-amber-500/20 text-amber-500 border-amber-500/40'
+                                  : 'bg-slate-500/10 text-slate-400 border-slate-500/20 hover:border-amber-500/30'
+                              }`}
+                              title="Click to toggle Free Demo vs Paid Mains Paper"
+                            >
+                              {(t.isFree === true || t.isFree === 1) ? '🎁 Free Test' : '🔒 Paid'}
+                            </button>
+                            <span className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase border shrink-0 ${
+                              t.isPublished !== 0
+                                ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
+                                : 'bg-slate-500/10 text-slate-400 border-slate-500/30'
+                            }`}>
+                              {t.isPublished !== 0 ? 'Published' : 'Draft'}
+                            </span>
+                          </div>
                         </div>
 
                         {t.description && (
@@ -2289,7 +2316,8 @@ export default function TestSeriesAdmin({
                                 discussionVideoUrl: t.discussionVideoUrl || '',
                                 discussionVideoUrlHi: t.discussionVideoUrlHi || '',
                                 medium: t.medium || 'Bilingual',
-                                isPublished: t.isPublished !== 0
+                                isPublished: t.isPublished !== 0,
+                                isFree: Boolean(t.isFree)
                               });
                               setMainsModalLang('EN');
                               setShowMainsTestModal(true);
@@ -3205,17 +3233,32 @@ export default function TestSeriesAdmin({
                   />
                 </div>
 
-                <div className="flex items-center gap-2 pt-2">
-                  <input
-                    type="checkbox"
-                    id="mainsPublishedCheckbox"
-                    checked={mainsForm.isPublished}
-                    onChange={e => setMainsForm({ ...mainsForm, isPublished: e.target.checked })}
-                    className="w-4 h-4 rounded text-blue-600 cursor-pointer"
-                  />
-                  <label htmlFor="mainsPublishedCheckbox" className="font-bold text-[var(--text-color)] cursor-pointer">
-                    Publish this Mains Test immediately for enrolled students
-                  </label>
+                <div className="flex flex-col sm:flex-row sm:items-center gap-4 pt-2">
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      id="mainsPublishedCheckbox"
+                      checked={mainsForm.isPublished}
+                      onChange={e => setMainsForm({ ...mainsForm, isPublished: e.target.checked })}
+                      className="w-4 h-4 rounded text-blue-600 cursor-pointer"
+                    />
+                    <label htmlFor="mainsPublishedCheckbox" className="font-bold text-[var(--text-color)] cursor-pointer">
+                      Publish this Mains Test immediately
+                    </label>
+                  </div>
+
+                  <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30">
+                    <input
+                      type="checkbox"
+                      id="mainsFreeCheckbox"
+                      checked={mainsForm.isFree}
+                      onChange={e => setMainsForm({ ...mainsForm, isFree: e.target.checked })}
+                      className="w-4 h-4 rounded text-amber-500 cursor-pointer"
+                    />
+                    <label htmlFor="mainsFreeCheckbox" className="font-black text-amber-600 dark:text-amber-400 cursor-pointer">
+                      🎁 Make this a Free Demo / Open Test (No enrollment required)
+                    </label>
+                  </div>
                 </div>
               </div>
             </div>

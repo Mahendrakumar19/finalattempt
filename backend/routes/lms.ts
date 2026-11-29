@@ -1023,10 +1023,11 @@ router.post('/mains/tests/:id/submit', authenticate, requireStudent, async (req:
     }
 
     // Enforce Enrollment Check:
-    // If test is linked to a test series and user is not admin or faculty, ensure student is enrolled/has purchased
+    // If test is linked to a test series and is NOT free, and user is not admin or faculty, ensure student is enrolled/has purchased
     const userRole = req.user?.role;
     const targetSeriesId = test.testSeriesId || test.courseId;
-    if (userRole !== 'admin' && userRole !== 'faculty' && targetSeriesId) {
+    const isTestFree = Boolean(test.isFree);
+    if (userRole !== 'admin' && userRole !== 'faculty' && targetSeriesId && !isTestFree) {
       const isEnrolledDirect = await lmsDB.isEnrolled(req.user!.userId, targetSeriesId);
       let isEnrolledSeries = false;
       if (!isEnrolledDirect) {
@@ -1325,7 +1326,8 @@ router.post('/admin/mains-tests', authenticateAdminLms, async (req: Request, res
       discussionVideoUrl,
       discussionVideoUrlHi,
       medium,
-      isPublished
+      isPublished,
+      isFree
     } = req.body;
 
     if (!title || !testSeriesId) {
@@ -1336,6 +1338,7 @@ router.post('/admin/mains-tests', authenticateAdminLms, async (req: Request, res
     const test = await lmsDB.createAssignment({
       title,
       titleHi,
+      courseId: testSeriesId,
       testSeriesId,
       description,
       descriptionHi,
@@ -1355,7 +1358,8 @@ router.post('/admin/mains-tests', authenticateAdminLms, async (req: Request, res
       discussionVideoUrlHi,
       medium: medium || 'Bilingual',
       submissionType: 'pdf',
-      isPublished: isPublished !== undefined ? isPublished : true
+      isPublished: isPublished !== undefined ? isPublished : true,
+      isFree: Boolean(isFree)
     });
 
     res.status(201).json({ success: true, data: test, message: 'Mains paper created successfully.' });

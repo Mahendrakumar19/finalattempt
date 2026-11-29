@@ -304,7 +304,7 @@ export default function StudentMainsPage() {
                         <div className="flex items-start justify-between gap-3">
                           <div className="space-y-1">
                             <span className="text-[10px] font-black uppercase tracking-wider text-amber-600 dark:text-amber-400 bg-amber-500/10 px-2.5 py-0.5 rounded-full border border-amber-500/20 inline-block">
-                              Mains Subjective Test • {test.medium || 'Bilingual'}
+                              Mains Subjective Test • {test.medium || 'Bilingual'} {(test as { isFree?: boolean | number }).isFree ? '• 🎁 Free Demo' : ''}
                             </span>
                             <h3 className="text-lg font-heading font-black text-[var(--text-color)] leading-snug">
                               {test.title}

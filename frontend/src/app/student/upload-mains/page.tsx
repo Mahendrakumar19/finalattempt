@@ -34,6 +34,7 @@ interface MainsTestItem {
   syllabusPdfUrlHi?: string;
   medium?: string;
   testSeriesId?: string;
+  isFree?: boolean | number;
 }
 
 interface RubricsBreakdown {
@@ -180,11 +181,13 @@ export default function UploadMainsCopyPage() {
     loadTests();
 
     // Verify enrollment for selected series or test
-    const effectiveSeriesId = selectedSeriesId || (selectedTestId ? mainsTests.find(t => t.id === selectedTestId)?.testSeriesId : undefined);
+    const selectedTestObj = selectedTestId ? mainsTests.find(t => t.id === selectedTestId) : undefined;
+    const effectiveSeriesId = selectedSeriesId || selectedTestObj?.testSeriesId;
+    const isTestFree = Boolean(selectedTestObj?.isFree);
     
-    // If user is Admin or Faculty, or if it's general practice with no series required, always permit
+    // If user is Admin or Faculty, or if it's a free test or general practice with no series required, always permit
     const isStaff = user?.role === 'admin' || user?.role === 'faculty' || user?.role === 'evaluator';
-    if (isStaff || !effectiveSeriesId) {
+    if (isStaff || isTestFree || !effectiveSeriesId) {
       queueMicrotask(() => {
         if (!isCancelled) {
           setIsSeriesEnrolled(true);

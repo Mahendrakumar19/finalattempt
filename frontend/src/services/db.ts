@@ -1989,7 +1989,9 @@ class FinalAttemptDB {
   }
 
   async getStudentQuizAttempts<T = any>(userId: string): Promise<T[]> {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('admin_token') : null;
+    const token = typeof window !== 'undefined'
+      ? (localStorage.getItem('admin_token') || localStorage.getItem('finalattempt_admin_token') || localStorage.getItem('access_token') || localStorage.getItem('token'))
+      : null;
     const res = await this.apiFetch(`/api/lms/admin/students/${userId}/attempts`, {
       headers: token ? { 'Authorization': `Bearer ${token}` } : {}
     });
@@ -2055,7 +2057,9 @@ class FinalAttemptDB {
     includedQuizIds?: string[];
     isActive?: boolean;
   }): Promise<T> {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('admin_token') : null;
+    const token = typeof window !== 'undefined'
+      ? (localStorage.getItem('admin_token') || localStorage.getItem('finalattempt_admin_token') || localStorage.getItem('access_token') || localStorage.getItem('token'))
+      : null;
     const res = await this.apiFetch('/api/test-series-purchase/plans/admin', {
       method: 'POST',
       headers: {
@@ -2068,7 +2072,9 @@ class FinalAttemptDB {
   }
 
   public async deleteTestSeriesPlanAdmin<T = any>(planId: string): Promise<T> {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('admin_token') : null;
+    const token = typeof window !== 'undefined'
+      ? (localStorage.getItem('admin_token') || localStorage.getItem('finalattempt_admin_token') || localStorage.getItem('access_token') || localStorage.getItem('token'))
+      : null;
     const res = await this.apiFetch(`/api/test-series-purchase/plans/admin/${planId}`, {
       method: 'DELETE',
       headers: token ? { 'Authorization': `Bearer ${token}` } : {}
@@ -2083,7 +2089,9 @@ class FinalAttemptDB {
     isStandalonePurchasable?: boolean;
     isFree?: boolean;
   }): Promise<T> {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('admin_token') : null;
+    const token = typeof window !== 'undefined'
+      ? (localStorage.getItem('admin_token') || localStorage.getItem('finalattempt_admin_token') || localStorage.getItem('access_token') || localStorage.getItem('token'))
+      : null;
     const res = await this.apiFetch('/api/test-series-purchase/quizzes/pricing/admin', {
       method: 'POST',
       headers: {

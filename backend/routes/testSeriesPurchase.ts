@@ -7,7 +7,6 @@ import { EntitlementService } from '../services/entitlementService';
 import { TestSeriesOrderService, RequestedCartItem } from '../services/testSeriesOrderService';
 import { AuditLogService } from '../services/auditLogService';
 import { razorpay } from '../services/razorpay';
-import { PlanCode } from '@prisma/client';
 import { db, lmsDB } from '../db';
 
 const router = Router();
@@ -119,56 +118,73 @@ router.post('/plans/admin', authenticate, requireAdmin, async (req: AuthRequest,
       return;
     }
 
+    let canonicalSeriesId = seriesId;
+    let resolvedTs: any = null;
+    try {
+      resolvedTs = await db.getTestSeriesBySlugOrId(seriesId);
+      if (!resolvedTs) {
+        resolvedTs = await lmsDB.getTestSeriesById(seriesId);
+      }
+      if (resolvedTs && resolvedTs.id) {
+        canonicalSeriesId = resolvedTs.id;
+      }
+    } catch (_) {}
+
+    // Ensure lms_courses record exists for canonicalSeriesId to satisfy FK constraint on test_series_plans
+    try {
+      const existingCourse = await prisma.lms_courses.findUnique({ where: { id: canonicalSeriesId } });
+      if (!existingCourse) {
+        await prisma.lms_courses.create({
+          data: {
+            id: canonicalSeriesId,
+            title: resolvedTs?.title || title || 'Test Series Program',
+            slug: resolvedTs?.slug || canonicalSeriesId,
+            description: resolvedTs?.description || '',
+            category: resolvedTs?.category || 'Test Series',
+            price: Number(resolvedTs?.price || numPrice || 0),
+            isPublished: true
+          }
+        });
+      }
+    } catch (_) {}
+
     // Find existing plan for audit logging
     const existingPlans = await prisma.test_series_plans.findMany({
-      where: { series_id: seriesId }
+      where: { series_id: canonicalSeriesId }
     });
 
     const oldPlan = existingPlans.find(p => p.plan_code === sanitizedPlanCode);
 
-    let targetSeriesIds = [seriesId];
-    try {
-      const ts = await lmsDB.getTestSeriesById(seriesId);
-      if (ts) {
-        if (ts.id) targetSeriesIds.push(ts.id);
-        if (ts.slug) targetSeriesIds.push(ts.slug);
-      }
-    } catch (_) {}
-    targetSeriesIds = Array.from(new Set(targetSeriesIds.filter(Boolean)));
-
-    let plan: any = null;
-    for (const sid of targetSeriesIds) {
-      plan = await (prisma.test_series_plans as any).upsert({
-        where: {
-          series_id_plan_code: {
-            series_id: sid,
-            plan_code: sanitizedPlanCode as any
-          }
-        },
-        update: {
-          title: title || (sanitizedPlanCode === 'COMPLETE' ? 'COMPLETE TEST SERIES' : `${sanitizedPlanCode} Package`),
-          description: description || null,
-          sequence_start_number: numSeqStart,
-          sequence_end_number: numSeqEnd,
-          price: numPrice,
-          discounted_price: discountedPrice !== undefined && discountedPrice !== null ? Number(discountedPrice) : null,
-          included_quiz_ids: formattedQuizIds,
-          is_active: isActive !== undefined ? Boolean(isActive) : true
-        },
-        create: {
-          series_id: sid,
-          plan_code: sanitizedPlanCode as any,
-          title: title || (sanitizedPlanCode === 'COMPLETE' ? 'COMPLETE TEST SERIES' : `${sanitizedPlanCode} Package`),
-          description: description || null,
-          sequence_start_number: numSeqStart,
-          sequence_end_number: numSeqEnd,
-          price: numPrice,
-          discounted_price: discountedPrice !== undefined && discountedPrice !== null ? Number(discountedPrice) : null,
-          included_quiz_ids: formattedQuizIds,
-          is_active: isActive !== undefined ? Boolean(isActive) : true
+    const plan = await (prisma.test_series_plans as any).upsert({
+      where: {
+        series_id_plan_code: {
+          series_id: canonicalSeriesId,
+          plan_code: sanitizedPlanCode
         }
-      });
-    }
+      },
+      update: {
+        title: title || (sanitizedPlanCode === 'COMPLETE' ? 'COMPLETE TEST SERIES' : `${sanitizedPlanCode} Package`),
+        description: description || null,
+        sequence_start_number: numSeqStart,
+        sequence_end_number: numSeqEnd,
+        price: numPrice,
+        discounted_price: discountedPrice !== undefined && discountedPrice !== null ? Number(discountedPrice) : null,
+        included_quiz_ids: formattedQuizIds,
+        is_active: isActive !== undefined ? Boolean(isActive) : true
+      },
+      create: {
+        series_id: canonicalSeriesId,
+        plan_code: sanitizedPlanCode,
+        title: title || (sanitizedPlanCode === 'COMPLETE' ? 'COMPLETE TEST SERIES' : `${sanitizedPlanCode} Package`),
+        description: description || null,
+        sequence_start_number: numSeqStart,
+        sequence_end_number: numSeqEnd,
+        price: numPrice,
+        discounted_price: discountedPrice !== undefined && discountedPrice !== null ? Number(discountedPrice) : null,
+        included_quiz_ids: formattedQuizIds,
+        is_active: isActive !== undefined ? Boolean(isActive) : true
+      }
+    });
 
     // Determine audit log action
     let actionType: 'PLAN_PRICE_CHANGE' | 'PLAN_BOUNDARY_CHANGE' | 'PLAN_ACTIVATION_CHANGE' = 'PLAN_PRICE_CHANGE';
