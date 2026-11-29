@@ -82,17 +82,24 @@ export default function UploadMainsCopyPage() {
 
   const [mySubmissions, setMySubmissions] = useState<StudentSubmission[]>([]);
   const [loadingSubmissions, setLoadingSubmissions] = useState(true);
+  const [cmsFlags, setCmsFlags] = useState<Record<string, unknown>>({});
 
   // Auth guard
   useEffect(() => {
     requireAuth('/auth/login/student');
   }, [requireAuth]);
 
-  // Fetch Test Series (Mains only - strictly exclude Prelims)
+  // Fetch Test Series (Mains only - strictly exclude Prelims) & CMS Rules
   useEffect(() => {
     const loadSeries = async () => {
       try {
-        const series = await db.getTestSeries(false);
+        const [series, settingsData] = await Promise.all([
+          db.getTestSeries(false),
+          db.getSettings().catch(() => null)
+        ]);
+        if (settingsData?.featureFlags) {
+          setCmsFlags(settingsData.featureFlags);
+        }
         if (series && Array.isArray(series)) {
           const mainsOnly = series.filter(s => {
             const cat = (s.category || '').toLowerCase();
@@ -222,13 +229,14 @@ export default function UploadMainsCopyPage() {
 
   // Fetch Student Submissions
   const loadSubmissions = useCallback(async () => {
-    if (!accessToken) {
+    const activeToken = accessToken || (typeof window !== 'undefined' ? localStorage.getItem('access_token') || localStorage.getItem('token') : null);
+    if (!activeToken) {
       setLoadingSubmissions(false);
       return;
     }
     setLoadingSubmissions(true);
     try {
-      const res = await getMyMainsSubmissions(accessToken);
+      const res = await getMyMainsSubmissions(activeToken);
       if (res.success && res.data) {
         setMySubmissions(res.data);
       }
@@ -242,12 +250,13 @@ export default function UploadMainsCopyPage() {
   useEffect(() => {
     let isMounted = true;
     const fetchSubmissions = async () => {
-      if (!accessToken) {
+      const activeToken = accessToken || (typeof window !== 'undefined' ? localStorage.getItem('access_token') || localStorage.getItem('token') : null);
+      if (!activeToken) {
         setLoadingSubmissions(false);
         return;
       }
       try {
-        const res = await getMyMainsSubmissions(accessToken);
+        const res = await getMyMainsSubmissions(activeToken);
         if (isMounted && res.success && res.data) {
           setMySubmissions(res.data);
         }
@@ -279,8 +288,9 @@ export default function UploadMainsCopyPage() {
       return;
     }
 
-    if (file.size > 50 * 1024 * 1024) {
-      setValidationError('File size exceeds maximum limit of 50 MB.');
+    const maxMb = cmsFlags.mainsMaxFileSizeMb !== undefined ? Number(cmsFlags.mainsMaxFileSizeMb) : 50;
+    if (file.size > maxMb * 1024 * 1024) {
+      setValidationError(`File size exceeds maximum limit of ${maxMb} MB.`);
       return;
     }
 
@@ -327,7 +337,17 @@ export default function UploadMainsCopyPage() {
       return;
     }
 
-    if (!accessToken) return;
+    const activeToken = accessToken || (typeof window !== 'undefined' ? localStorage.getItem('access_token') || localStorage.getItem('token') : null);
+    if (!activeToken) {
+      setValidationError('Your session expired. Please login again to submit.');
+      return;
+    }
+
+    const enforceSingleSub = cmsFlags.mainsSingleSubmissionPerTest !== false;
+    if (enforceSingleSub && mySubmissions.some(s => s.assignmentId === selectedTestId)) {
+      setValidationError('You have already submitted an answer copy for this test. Only 1 submission per test is allowed.');
+      return;
+    }
 
     setSubmittingCopy(true);
     setValidationError('');
@@ -340,7 +360,7 @@ export default function UploadMainsCopyPage() {
           submissionText: submissionText ? `[Medium: ${candidateMedium}]\n${submissionText}` : `[Medium: ${candidateMedium}]`,
           medium: candidateMedium 
         },
-        accessToken
+        activeToken
       );
 
       if (res.success) {
@@ -356,12 +376,20 @@ export default function UploadMainsCopyPage() {
     } catch (err) {
       console.error('Submission error:', err);
       setValidationError('Network error while submitting answer copy.');
-    } fontFinally: {
+    } finally {
       setSubmittingCopy(false);
     }
   };
 
   const selectedTest = mainsTests.find(t => t.id === selectedTestId);
+  const enforceSingleSub = cmsFlags.mainsSingleSubmissionPerTest !== false;
+  const mainsRequireEnrollment = cmsFlags.mainsRequireEnrollment !== false;
+  const mainsFreeCount = cmsFlags.mainsFreeTestsCount !== undefined ? Number(cmsFlags.mainsFreeTestsCount) : 2;
+  const existingSubmissionForTest = enforceSingleSub && selectedTestId ? mySubmissions.find(s => s.assignmentId === selectedTestId) : undefined;
+  const effectiveSeries = selectedSeriesId || selectedTest?.testSeriesId;
+  const selectedTestIdx = selectedTestId ? mainsTests.findIndex(t => t.id === selectedTestId) : -1;
+  const isWithinFreeQuota = mainsFreeCount > 0 && selectedTestIdx >= 0 && selectedTestIdx < mainsFreeCount;
+  const canSubmitForTest = !mainsRequireEnrollment || isSeriesEnrolled || Boolean(selectedTest?.isFree) || isWithinFreeQuota || !effectiveSeries;
 
   if (isLoading) {
     return (
@@ -669,8 +697,31 @@ export default function UploadMainsCopyPage() {
                   />
                 </div>
 
+                {/* Already Submitted Notice (1 Copy Max Per Test) */}
+                {existingSubmissionForTest && (
+                  <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-400 space-y-2 text-xs">
+                    <div className="flex items-center gap-2 font-bold">
+                      <CheckCircle className="w-4 h-4 shrink-0 text-emerald-500" />
+                      <span>Copy Already Submitted (1 Submission Max Per Test)</span>
+                    </div>
+                    <p className="text-[11px] leading-relaxed">
+                      You have already submitted your answer copy for this test ({existingSubmissionForTest.status || 'Submitted'}). Only 1 copy per test is allowed.
+                    </p>
+                    {existingSubmissionForTest.submissionUrl && (
+                      <a
+                        href={existingSubmissionForTest.submissionUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-black rounded-xl text-[11px] transition-colors"
+                      >
+                        <Eye className="w-3.5 h-3.5" /> View Submitted Copy
+                      </a>
+                    )}
+                  </div>
+                )}
+
                 {/* Non-Enrolled Notice Banner */}
-                {((selectedSeriesId && !isSeriesEnrolled) || (selectedTest?.testSeriesId && !isSeriesEnrolled)) && !checkingEnrollment && (
+                {effectiveSeries && !canSubmitForTest && !checkingEnrollment && !existingSubmissionForTest && (
                   <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-400 space-y-2 text-xs">
                     <div className="flex items-center gap-2 font-bold">
                       <AlertCircle className="w-4 h-4 shrink-0 text-amber-500" />
@@ -680,7 +731,7 @@ export default function UploadMainsCopyPage() {
                       You are not enrolled in this Test Series program. You must be assigned or purchase this test series before you can submit answer copies.
                     </p>
                     <Link
-                      href={`/test-series/${selectedSeriesId || selectedTest?.testSeriesId}`}
+                      href={`/test-series/${effectiveSeries}`}
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-black rounded-xl text-[11px] transition-colors"
                     >
                       View Plans &amp; Enroll Now ↗
@@ -697,15 +748,21 @@ export default function UploadMainsCopyPage() {
 
                 <button
                   type="submit"
-                  disabled={submittingCopy || uploadingPdf || !uploadedUrl || !isSeriesEnrolled}
+                  disabled={submittingCopy || uploadingPdf || !uploadedUrl || !canSubmitForTest || Boolean(existingSubmissionForTest)}
                   className={`w-full py-4 text-white text-sm font-heading font-black rounded-2xl shadow-xl flex items-center justify-center gap-2 transition-all ${
-                    uploadingPdf || submittingCopy || !uploadedUrl || !isSeriesEnrolled
+                    uploadingPdf || submittingCopy || !uploadedUrl || !canSubmitForTest || Boolean(existingSubmissionForTest)
                       ? 'bg-slate-700 cursor-not-allowed opacity-60'
                       : 'bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 cursor-pointer'
                   }`}
                 >
                   <CheckCircle className="w-5 h-5" />
-                  {submittingCopy ? t('uploadMains.submitting') : !isSeriesEnrolled ? 'Enrollment Required to Submit' : t('uploadMains.submit')}
+                  {submittingCopy
+                    ? t('uploadMains.submitting')
+                    : existingSubmissionForTest
+                    ? 'Already Submitted (1 Copy Max)'
+                    : !canSubmitForTest
+                    ? 'Enrollment Required to Submit'
+                    : t('uploadMains.submit')}
                 </button>
               </form>
             </div>

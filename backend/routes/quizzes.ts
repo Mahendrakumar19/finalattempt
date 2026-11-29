@@ -855,8 +855,19 @@ router.get('/:quizId/start', authenticate, requireStudent, async (req: AuthReque
       return;
     }
 
+    // Load CMS System Rules
+    let prelimsRequireEnrollment = true;
+    let prelimsSingleAttemptOnly = true;
+    try {
+      const { db } = await import('../db');
+      const siteSettings = await db.getSettings();
+      const ff = (siteSettings?.featureFlags || {}) as Record<string, any>;
+      prelimsRequireEnrollment = ff.prelimsRequireEnrollment !== false;
+      prelimsSingleAttemptOnly = ff.prelimsSingleAttemptOnly !== false;
+    } catch (_) {}
+
     // Strict Paywall Entitlement Check for TestSeries & Courses via Canonical EntitlementService
-    if (req.user!.role === 'student' && !quiz.isFree) {
+    if (prelimsRequireEnrollment && req.user!.role === 'student' && !quiz.isFree) {
       const accessResult = await EntitlementService.hasQuizAccess(req.user!.userId, quizId);
       if (!accessResult.allowed) {
         res.status(403).json({
@@ -869,8 +880,8 @@ router.get('/:quizId/start', authenticate, requireStudent, async (req: AuthReque
       }
     }
 
-    // Strict Single Attempt Rule: Retaking tests is disabled for students once submitted
-    if (req.user!.role !== 'admin') {
+    // Strict Single Attempt Rule: Retaking tests is disabled for students once submitted (if enabled in CMS)
+    if (prelimsSingleAttemptOnly && req.user!.role !== 'admin') {
       try {
         const existingAttempt = await prisma.lms_quiz_attempts.findFirst({
           where: {

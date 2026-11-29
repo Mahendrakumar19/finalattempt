@@ -39,10 +39,12 @@ import {
   Image as ImageIcon,
   Check,
   Loader2,
-  Zap
+  Zap,
+  Sliders
 } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { useTheme } from '@/context/ThemeContext';
+import SystemControlsCMS from '@/components/admin/SystemControlsCMS';
 import { useLocale } from '@/context/LocaleContext';
 import { db, DynamicCurrentAffairEdition, DynamicCurrentAffairArticle, ResultTopper, PromoBannerConfig } from '@/services/db';
 import { extractContentKeywords, resolveAutoTags } from '@/utils/tagGenerator';
@@ -70,7 +72,7 @@ const BookOrdersCMS = dynamic(() => import('@/components/admin/BookOrdersCMS'));
 const OffersAndNotificationsCMS = dynamic(() => import('@/components/admin/OffersAndNotificationsCMS'));
 const ClaudeCurrentAffairsModal = dynamic(() => import('@/components/admin/ClaudeCurrentAffairsModal').then(m => m.ClaudeCurrentAffairsModal));
 
-type AdminTab = 'Dashboard' | 'Student Chats' | 'Book Orders' | 'Books & Publications' | 'Offers & Notifications' | 'Home' | 'About' | 'Contact' | 'PYQ' | 'NCERT' | 'Publications' | 'Useful Documents' | 'Rapid Revision' | 'Value Addition' | 'Toppers Copies' | 'Quick Revision' | 'Blogs' | 'Users' | 'Courses' | 'Test Series' | 'Daily Quiz' | 'Mains Evaluation' | 'Leads' | 'Media Library' | 'Exams & Syllabus' | 'Current Affairs' | 'Super Admin Console';
+type AdminTab = 'Dashboard' | 'Student Chats' | 'Book Orders' | 'Books & Publications' | 'Offers & Notifications' | 'Home' | 'About' | 'Contact' | 'PYQ' | 'NCERT' | 'Publications' | 'Useful Documents' | 'Rapid Revision' | 'Value Addition' | 'Toppers Copies' | 'Quick Revision' | 'Blogs' | 'Users' | 'Courses' | 'Test Series' | 'Daily Quiz' | 'Mains Evaluation' | 'Leads' | 'Media Library' | 'Exams & Syllabus' | 'Current Affairs' | 'System Rules' | 'Super Admin Console';
 
 
 
@@ -1410,6 +1412,7 @@ export default function AdminPortal() {
               {
                 category: 'Website & System',
                 items: [
+                  { id: 'System Rules', label: 'System Rules & Controls', icon: Sliders },
                   { id: 'Home', icon: Sun },
                   { id: 'About', icon: FileText },
                   { id: 'Contact', icon: MessageSquare },
@@ -3016,6 +3019,16 @@ export default function AdminPortal() {
               </button>
             </form>
           </div>
+        )}
+
+        {/* TAB: SYSTEM RULES & CMS CONTROLS */}
+        {activeTab === 'System Rules' && (
+          <SystemControlsCMS
+            settings={settings}
+            setSettings={setSettings}
+            getAdminAuthHeaders={getAdminAuthHeaders}
+            backendUrl={BACKEND_URL}
+          />
         )}
 
         {/* TAB: SUPER ADMIN CONSOLE */}

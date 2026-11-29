@@ -92,12 +92,22 @@ export class EntitlementService {
         } catch (_) {}
       }
 
-      // Free Demo Test Policy: Test #1 in any test series is always free for all candidates
-      if (quiz.isFree || seqNo === 1 || seqNo === 0) {
+      // Free Demo Test Policy: First N tests (default 1, configurable in CMS) in any test series are always free
+      let prelimsFreeCount = 1;
+      try {
+        const { db } = await import('../db');
+        const siteSettings = await db.getSettings();
+        const ff = (siteSettings?.featureFlags || {}) as Record<string, any>;
+        if (ff.prelimsFreeTestsCount !== undefined) {
+          prelimsFreeCount = Math.max(0, Number(ff.prelimsFreeTestsCount));
+        }
+      } catch (_) {}
+
+      if (quiz.isFree || (seqNo !== null && seqNo !== undefined && seqNo <= prelimsFreeCount) || seqNo === 0) {
         return {
           allowed: true,
           source: 'FREE_DEMO',
-          reason: 'Test #1 is a free demo test for all candidates.',
+          reason: `Free demo test (First ${prelimsFreeCount} tests free per CMS policy).`,
           seriesId,
           quizId
         };

@@ -71,6 +71,7 @@ export default function StudentPrelimsPage() {
 
   const [attempts, setAttempts] = useState<AttemptItem[]>([]);
   const [loadingAttempts, setLoadingAttempts] = useState(true);
+  const [cmsFlags, setCmsFlags] = useState<Record<string, unknown>>({});
 
   // Load active student enrollments & entitlements
   useEffect(() => {
@@ -117,7 +118,13 @@ export default function StudentPrelimsPage() {
   useEffect(() => {
     const loadHierarchy = async () => {
       try {
-        const series = await db.getTestSeries(false);
+        const [series, settingsData] = await Promise.all([
+          db.getTestSeries(false),
+          db.getSettings().catch(() => null)
+        ]);
+        if (settingsData?.featureFlags) {
+          setCmsFlags(settingsData.featureFlags);
+        }
         const prelimsSeries = (series || []).filter(s => {
           const cat = (s.category || '').toLowerCase();
           const stage = (s.stageId || '').toLowerCase();
@@ -467,8 +474,11 @@ export default function StudentPrelimsPage() {
                     (matchingSeries?.title && enrolledCourseIds.has(matchingSeries.title.toLowerCase().trim()))
                   );
 
-                  const isFreeDemo = Boolean(quiz.isFree || quiz.sequence_number === 1);
-                  const hasAccess = isStaff || isEnrolled || isFreeDemo;
+                  const prelimsRequireEnrollment = cmsFlags.prelimsRequireEnrollment !== false;
+                  const prelimsFreeCount = cmsFlags.prelimsFreeTestsCount !== undefined ? Math.max(0, Number(cmsFlags.prelimsFreeTestsCount)) : 1;
+                  const seqNum = quiz.sequence_number || (idx + 1);
+                  const isFreeDemo = Boolean(quiz.isFree || (prelimsFreeCount > 0 && seqNum <= prelimsFreeCount));
+                  const hasAccess = !prelimsRequireEnrollment || isStaff || isEnrolled || isFreeDemo;
 
                   const purchaseUrl = matchingSeries?.slug
                     ? `/test-series/program/${matchingSeries.slug}`

@@ -4,7 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import { authenticate, AuthRequest } from '../middleware/auth';
 import { requireStudent, requireAdmin } from '../middleware/role';
-import { lmsDB } from '../db';
+import { db, lmsDB } from '../db';
 import { minioStorage } from '../services/minioStorage';
 import { ContentLocalizer, getTargetLang } from '../services/contentLocalizer';
 
@@ -1022,12 +1022,32 @@ router.post('/mains/tests/:id/submit', authenticate, requireStudent, async (req:
       return;
     }
 
+    // Load CMS System Rules & Feature Flags
+    const siteSettings = await db.getSettings();
+    const ff = (siteSettings?.featureFlags || {}) as Record<string, any>;
+    const mainsRequireEnrollment = ff.mainsRequireEnrollment !== false;
+    const mainsSingleSubmission = ff.mainsSingleSubmissionPerTest !== false;
+    const mainsFreeTestsCount = ff.mainsFreeTestsCount !== undefined ? Number(ff.mainsFreeTestsCount) : 2;
+
     // Enforce Enrollment Check:
-    // If test is linked to a test series and is NOT free, and user is not admin or faculty, ensure student is enrolled/has purchased
+    // If test is linked to a test series and is NOT free (neither marked isFree nor within first N free tests), check enrollment
     const userRole = req.user?.role;
     const targetSeriesId = test.testSeriesId || test.courseId;
-    const isTestFree = Boolean(test.isFree);
-    if (userRole !== 'admin' && userRole !== 'faculty' && targetSeriesId && !isTestFree) {
+    let isTestFree = test.isFree === 1 || test.isFree === true || test.isFree === '1';
+
+    if (!isTestFree && targetSeriesId && mainsFreeTestsCount > 0) {
+      try {
+        const seriesTests = await lmsDB.getAssignmentsByTestSeriesId(targetSeriesId, false);
+        // Order chronologically (oldest first) to match Test #1, Test #2...
+        const ordered = [...seriesTests].sort((a, b) => new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime());
+        const idx = ordered.findIndex(t => t.id === assignmentId);
+        if (idx >= 0 && idx < mainsFreeTestsCount) {
+          isTestFree = true;
+        }
+      } catch (_) {}
+    }
+
+    if (mainsRequireEnrollment && userRole !== 'admin' && userRole !== 'faculty' && targetSeriesId && !isTestFree) {
       const isEnrolledDirect = await lmsDB.isEnrolled(req.user!.userId, targetSeriesId);
       let isEnrolledSeries = false;
       if (!isEnrolledDirect) {
@@ -1043,6 +1063,20 @@ router.post('/mains/tests/:id/submit', authenticate, requireStudent, async (req:
           success: false,
           error: 'Access Denied: You must be enrolled in or have purchased this Test Series program to submit answer copies.',
           code: 'NOT_ENROLLED'
+        });
+        return;
+      }
+    }
+
+    // Enforce Single Submission Per Test (1 copy max per student per test) when enabled in CMS
+    if (mainsSingleSubmission && userRole !== 'admin' && userRole !== 'faculty') {
+      const existingSubmission = await lmsDB.getStudentSubmissionForTest(req.user!.userId, assignmentId);
+      if (existingSubmission) {
+        res.status(409).json({
+          success: false,
+          error: 'You have already submitted an answer copy for this test. Only 1 submission per test is allowed.',
+          code: 'ALREADY_SUBMITTED',
+          data: existingSubmission
         });
         return;
       }

@@ -7401,7 +7401,9 @@ class LmsDB {
         return rows && rows.length > 0 ? rows[0] : null;
       } catch (err) { console.error('[LmsDB] getStudentSubmissionForTest MySQL error:', err); }
     }
-    return null;
+    const store = getLocalStore();
+    const subs = (store.lmsAssignmentSubmissions || []).filter((s: any) => s.userId === userId && s.assignmentId === assignmentId);
+    return subs.length > 0 ? subs[0] : null;
   }
 
   async getAllMainsSubmissionsForAdmin(): Promise<any[]> {
@@ -7409,12 +7411,12 @@ class LmsDB {
       try {
         const [rows]: any = await mysqlPool.query(
           `SELECT s.*, u.fullName as studentName, u.email as studentEmail, u.rollNumber as studentRollNumber, u.mobile as studentMobile,
-                  a.title as testTitle, a.titleHi as testTitleHi, a.maxMarks, 
+                  COALESCE(a.title, s.assignmentId) as testTitle, a.titleHi as testTitleHi, COALESCE(a.maxMarks, 100) as maxMarks, 
                   a.questionPaperUrl, a.questionPaperUrlHi, 
                   a.answerBookletUrl, a.answerBookletUrlHi, 
                   a.modelAnswerUrl, a.modelAnswerUrlHi, 
                   a.syllabus, a.syllabusHi, a.medium as testMedium,
-                  ts.title as testSeriesTitle, ts.title as testSeriesTitleHi
+                  COALESCE(ts.title, 'General / Open Practice') as testSeriesTitle, ts.title as testSeriesTitleHi
            FROM lms_assignment_submissions s
            LEFT JOIN users u ON u.id = s.userId
            LEFT JOIN lms_assignments a ON a.id = s.assignmentId
@@ -7431,12 +7433,12 @@ class LmsDB {
             mysqlPool.query('ALTER TABLE users ADD COLUMN rollNumber VARCHAR(50) NULL').catch(() => {});
             const [fallbackRows]: any = await mysqlPool.query(
               `SELECT s.*, u.fullName as studentName, u.email as studentEmail, '' as studentRollNumber, u.mobile as studentMobile,
-                      a.title as testTitle, a.titleHi as testTitleHi, a.maxMarks, 
+                      COALESCE(a.title, s.assignmentId) as testTitle, a.titleHi as testTitleHi, COALESCE(a.maxMarks, 100) as maxMarks, 
                       a.questionPaperUrl, a.questionPaperUrlHi, 
                       a.answerBookletUrl, a.answerBookletUrlHi, 
                       a.modelAnswerUrl, a.modelAnswerUrlHi, 
                       a.syllabus, a.syllabusHi, a.medium as testMedium,
-                      ts.title as testSeriesTitle, ts.title as testSeriesTitleHi
+                      COALESCE(ts.title, 'General / Open Practice') as testSeriesTitle, ts.title as testSeriesTitleHi
                FROM lms_assignment_submissions s
                LEFT JOIN users u ON u.id = s.userId
                LEFT JOIN lms_assignments a ON a.id = s.assignmentId
