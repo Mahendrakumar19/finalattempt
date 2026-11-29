@@ -1,5 +1,7 @@
 import { prisma } from '../prisma';
-import { PlanCode, OrderStatus, ItemType, EntitlementType } from '@prisma/client';
+import { OrderStatus, ItemType, EntitlementType } from '@prisma/client';
+
+export type PlanCode = string;
 
 export interface RequestedCartItem {
   itemType: 'PACKAGE_PLAN' | 'INDIVIDUAL_TEST' | 'UPGRADE_PLAN';

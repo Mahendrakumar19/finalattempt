@@ -141,7 +141,7 @@ router.post('/plans/admin', authenticate, requireAdmin, async (req: AuthRequest,
             slug: resolvedTs?.slug || canonicalSeriesId,
             description: resolvedTs?.description || '',
             category: resolvedTs?.category || 'Test Series',
-            price: Number(resolvedTs?.price || numPrice || 0),
+            fee: Number(resolvedTs?.price || numPrice || 0),
             isPublished: true
           }
         });
