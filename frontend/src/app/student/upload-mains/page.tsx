@@ -148,16 +148,10 @@ export default function UploadMainsCopyPage() {
         const res = await getMainsTests(selectedSeriesId || undefined);
         if (res.success && Array.isArray(res.data) && res.data.length > 0) {
           testList = res.data;
-        } else if (selectedSeriesId) {
-          // If the selected series didn't have specific tests yet, attempt to fetch all active tests
-          const allRes = await getMainsTests(undefined);
-          if (allRes.success && Array.isArray(allRes.data) && allRes.data.length > 0) {
-            testList = allRes.data;
-          }
         }
 
-        // Guaranteed fallback so students are never blocked by empty state
-        if (testList.length === 0) {
+        // Only use fallback default tests for Open General Practice when no specific series is selected
+        if (testList.length === 0 && !selectedSeriesId) {
           testList = fallbackDefaultTests;
         }
 

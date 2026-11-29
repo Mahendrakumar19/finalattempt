@@ -9,7 +9,7 @@ import {
 import { useAuth } from '@/hooks/useAuth';
 import { useTranslation } from '@/context/LocaleContext';
 import StudentPortalShell from '@/components/StudentPortalShell';
-import { db } from '@/services/db';
+import { db, type TestSeriesItem } from '@/services/db';
 import { getMainsTests, getMyMainsSubmissions } from '@/services/auth';
 
 interface ExamItem {
@@ -17,17 +17,6 @@ interface ExamItem {
   name: string;
   code: string;
   slug: string;
-}
-
-interface TestSeriesItem {
-  id: string;
-  title: string;
-  slug: string;
-  examId?: string;
-  category?: string;
-  totalTests?: number;
-  validityDays?: number;
-  description?: string;
 }
 
 interface MainsTestItem {
@@ -94,15 +83,15 @@ export default function StudentMainsPage() {
         const series = await db.getTestSeries(false);
         if (series && Array.isArray(series)) {
           // Strictly isolate Mains: include only series that belong to Mains and NEVER Prelims
-          const mainsSeries = series.filter(s => {
-            const cat = ((s as any).category || '').toLowerCase();
-            const stage = ((s as any).stageId || '').toLowerCase();
-            const title = ((s as any).title || '').toLowerCase();
+          const mainsSeries = series.filter((s) => {
+            const cat = (s.category || '').toLowerCase();
+            const stage = (s.stageId || '').toLowerCase();
+            const title = (s.title || '').toLowerCase();
             const isMains = cat.includes('mains') || stage.includes('mains') || title.includes('mains');
             const isPrelims = cat.includes('prelim') || stage.includes('prelim') || title.includes('prelim');
             return isMains && !isPrelims;
           });
-          setTestSeriesList(mainsSeries as unknown as TestSeriesItem[]);
+          setTestSeriesList(mainsSeries);
         }
       } catch (err) {
         console.error('Error loading hierarchy:', err);

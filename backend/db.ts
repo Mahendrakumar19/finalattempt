@@ -7375,7 +7375,7 @@ class LmsDB {
            ORDER BY s.submittedAt DESC`,
           [userId]
         );
-        if (rows && rows.length > 0) return rows;
+        if (rows) return rows;
       } catch (err) { console.error('[LmsDB] getStudentMainsSubmissions MySQL error:', err); }
     }
     const store = getLocalStore();
@@ -7421,7 +7421,7 @@ class LmsDB {
            LEFT JOIN TestSeries ts ON ts.id = a.testSeriesId
            ORDER BY s.submittedAt DESC`
         );
-        if (rows && rows.length > 0) return rows;
+        if (rows) return rows;
       } catch (err: any) {
         console.error('[LmsDB] getAllMainsSubmissionsForAdmin MySQL error:', err);
         // Fallback if rollNumber column is not yet migrated in production MySQL
@@ -7443,7 +7443,7 @@ class LmsDB {
                LEFT JOIN TestSeries ts ON ts.id = a.testSeriesId
                ORDER BY s.submittedAt DESC`
             );
-            if (fallbackRows && fallbackRows.length > 0) return fallbackRows;
+            if (fallbackRows) return fallbackRows;
           } catch (innerErr) {
             console.error('[LmsDB] getAllMainsSubmissionsForAdmin fallback error:', innerErr);
           }
