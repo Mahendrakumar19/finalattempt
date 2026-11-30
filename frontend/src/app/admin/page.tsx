@@ -366,26 +366,42 @@ export default function AdminPortal() {
     }
   }, [activeTab, isMounted]);
 
-  const handleAdminLogin = (e: React.FormEvent) => {
+  const handleAdminLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (adminEmail === 'superadmin@finalattempt.com' && adminPassword === 'SuperAdminSecret#2026') {
-      localStorage.setItem('admin_token', 'finalattempt-superadmin-master-access-key-999');
-      localStorage.setItem('is_super_admin', 'true');
-      setAdminToken('finalattempt-superadmin-master-access-key-999');
-      setIsSuperAdmin(true);
-      setAuthError('');
-    } else if (adminEmail === 'admin@finalattempt.com' && adminPassword === 'Password123') {
-      localStorage.setItem('admin_token', 'finalattempt-admin-token-secure-hash');
-      localStorage.removeItem('is_super_admin');
-      setAdminToken('finalattempt-admin-token-secure-hash');
-      setIsSuperAdmin(false);
-      setAuthError('');
-    } else {
-      setAuthError('Invalid administrator credentials.');
+    setAuthError('');
+    try {
+      const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || '';
+      const res = await fetch(`${backendUrl}/api/auth/admin-login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ email: adminEmail, password: adminPassword }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.success || !data?.data?.accessToken) {
+        setAuthError(data?.error || 'Invalid administrator credentials.');
+        return;
+      }
+      const token = data.data.accessToken as string;
+      const superAdmin = Boolean(data.data.isSuperAdmin);
+      localStorage.setItem('admin_token', token);
+      if (superAdmin) {
+        localStorage.setItem('is_super_admin', 'true');
+      } else {
+        localStorage.removeItem('is_super_admin');
+      }
+      setAdminToken(token);
+      setIsSuperAdmin(superAdmin);
+    } catch {
+      setAuthError('Unable to reach authentication server.');
     }
   };
 
-  const handleAdminLogout = () => {
+  const handleAdminLogout = async () => {
+    try {
+      const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || '';
+      await fetch(`${backendUrl}/api/auth/logout`, { method: 'POST', credentials: 'include' });
+    } catch {}
     localStorage.removeItem('admin_token');
     localStorage.removeItem('is_super_admin');
     localStorage.removeItem('admin_assigned_role');

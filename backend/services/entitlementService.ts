@@ -113,7 +113,7 @@ export class EntitlementService {
         };
       }
 
-      // Check if test series has active paid plans configured
+      // Check if test series has active paid plans configured; only allow free practice if series price itself is 0
       const plansDelegate = (prisma as any).test_series_plans;
       if (plansDelegate) {
         try {
@@ -121,13 +121,20 @@ export class EntitlementService {
             where: { series_id: { in: seriesIdList }, is_active: true }
           });
           if (!activePlans || activePlans.length === 0) {
-            return {
-              allowed: true,
-              source: 'FREE_PRACTICE_SERIES',
-              reason: 'Test series has no paid pricing plans and is free for practice.',
-              seriesId,
-              quizId
-            };
+            const { lmsDB } = await import('../db');
+            const ts = await lmsDB.getTestSeriesById(seriesId);
+            const effectivePrice = ts
+              ? (Number(ts.discountedPrice) > 0 ? Number(ts.discountedPrice) : Number(ts.price || 0))
+              : null;
+            if (effectivePrice === 0) {
+              return {
+                allowed: true,
+                source: 'FREE_PRACTICE_SERIES',
+                reason: 'Test series is configured as free (₹0) with no paid plans.',
+                seriesId,
+                quizId
+              };
+            }
           }
         } catch (_) {}
       }
@@ -151,10 +158,10 @@ export class EntitlementService {
         };
       }
 
-      // 3. Fetch Active Entitlements for User on Series
+      // 3. Fetch Active Entitlements for User on Series (fail closed if table unavailable)
       const userEntitlementsDelegate = (prisma as any).user_entitlements;
       if (!userEntitlementsDelegate) {
-        return { allowed: true, source: 'FALLBACK', reason: 'Entitlement table fallback.', seriesId, quizId };
+        return { allowed: false, source: 'DENIED', reason: 'Entitlement verification unavailable.', seriesId, quizId };
       }
 
       const entitlements: any[] = await userEntitlementsDelegate.findMany({

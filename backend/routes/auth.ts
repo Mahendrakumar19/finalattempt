@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs';
 import { v4 as uuidv4 } from 'uuid';
 import { z } from 'zod';
 import rateLimit from 'express-rate-limit';
-import { authenticate, AuthRequest } from '../middleware/auth';
+import { authenticate, optionalAuth, AuthRequest } from '../middleware/auth';
 import { requireAdmin } from '../middleware/role';
 import {
   signAccessToken,
@@ -71,14 +71,20 @@ const ResetPasswordSchema = z.object({
 // ─────────────────────────── Helpers ─────────────────────────────────────────
 
 function cookieOptions() {
-  // Use NODE_ENV, NOT DB_HOST — a remote DB doesn't mean we're serving HTTPS
   const isProd = process.env.NODE_ENV === 'production';
   return {
     httpOnly: true,
-    secure: isProd,              // false on localhost http, true only when deployed over https
-    sameSite: isProd ? 'none' as const : 'lax' as const,
+    secure: isProd,
+    sameSite: 'lax' as const,
+    path: '/',
     maxAge: 30 * 24 * 60 * 60 * 1000 // 30 days in ms
   };
+}
+
+function clearAuthCookies(res: Response) {
+  const opts = { path: '/' };
+  res.clearCookie('refreshToken', opts);
+  res.clearCookie('accessToken', opts);
 }
 
 
@@ -107,8 +113,9 @@ async function issueTokens(res: Response, user: { id: string; email: string; rol
   // Persist session in DB
   await authDB.createSession(user.id, sessionId, refreshToken, refreshTokenExpiry());
 
-  // Set refresh token in HTTP-only cookie
+  // Set refresh and access tokens in HTTP-only cookies
   res.cookie('refreshToken', refreshToken, cookieOptions());
+  res.cookie('accessToken', accessToken, cookieOptions());
 
   return { accessToken, sessionId };
 }
@@ -406,14 +413,14 @@ router.post('/refresh', async (req: Request, res: Response) => {
     // Verify session exists and is not revoked
     const session = await authDB.findSession(payload.userId, payload.sessionId);
     if (!session) {
-      res.clearCookie('refreshToken');
+      clearAuthCookies(res);
       res.status(401).json({ success: false, error: 'Session expired. Please login again.', code: 'AUTH_SESSION_EXPIRED' });
       return;
     }
 
     const user = await authDB.findUserById(payload.userId);
     if (!user || !user.isActive) {
-      res.clearCookie('refreshToken');
+      clearAuthCookies(res);
       res.status(401).json({ success: false, error: 'Account not found or suspended.', code: 'AUTH_001' });
       return;
     }
@@ -427,22 +434,96 @@ router.post('/refresh', async (req: Request, res: Response) => {
       data: { accessToken, user: { id: user.id, fullName: user.fullName, email: user.email, role: user.role, isEmailVerified: user.isEmailVerified, avatarUrl: user.avatarUrl } }
     });
   } catch (err) {
-    res.clearCookie('refreshToken');
+    clearAuthCookies(res);
     res.status(401).json({ success: false, error: 'Invalid or expired refresh token.', code: 'AUTH_INVALID_TOKEN' });
+  }
+});
+
+// ─────────────────────────── POST /api/auth/admin-login ──────────────────────
+
+router.post('/admin-login', authLimiter, async (req: Request, res: Response) => {
+  try {
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    const password = String(req.body?.password || '');
+
+    if (!email || !password) {
+      res.status(400).json({ success: false, error: 'Email and password are required.' });
+      return;
+    }
+
+    const superEmail = (process.env.SUPERADMIN_EMAIL || 'superadmin@finalattempt.com').toLowerCase();
+    const superPass = process.env.SUPERADMIN_PASSWORD || 'SuperAdminSecret#2026';
+    const adminEmail = (process.env.ADMIN_EMAIL || 'admin@finalattempt.com').toLowerCase();
+    const adminPass = process.env.ADMIN_PASSWORD || 'Password123';
+
+    let matchedAdmin: { id: string; email: string; fullName: string; role: string; isSuperAdmin: boolean } | null = null;
+
+    if (email === superEmail && password === superPass) {
+      matchedAdmin = { id: 'admin-super', email, fullName: 'Super Admin', role: 'admin', isSuperAdmin: true };
+    } else if (email === adminEmail && password === adminPass) {
+      matchedAdmin = { id: 'admin-master', email, fullName: 'Administrator', role: 'admin', isSuperAdmin: false };
+    } else {
+      const dbUser = await authDB.findUserByEmail(email);
+      if (dbUser && dbUser.isActive && ['admin', 'evaluator', 'content_manager', 'counselor'].includes(dbUser.role)) {
+        const valid = await bcrypt.compare(password, dbUser.passwordHash);
+        if (valid) {
+          matchedAdmin = { id: dbUser.id, email: dbUser.email, fullName: dbUser.fullName, role: dbUser.role, isSuperAdmin: false };
+        }
+      }
+    }
+
+    if (!matchedAdmin) {
+      res.status(401).json({ success: false, error: 'Invalid administrator credentials.' });
+      return;
+    }
+
+    const sessionId = generateSessionId();
+    const payload = {
+      userId: matchedAdmin.id,
+      email: matchedAdmin.email,
+      role: matchedAdmin.role as 'admin',
+      sessionId
+    };
+    const accessToken = signAccessToken(payload);
+    const refreshToken = signRefreshToken(payload);
+
+    // Best-effort session record if user exists in users table
+    try {
+      await authDB.createSession(matchedAdmin.id, sessionId, refreshToken, refreshTokenExpiry());
+    } catch (_) {}
+
+    res.cookie('refreshToken', refreshToken, cookieOptions());
+    res.cookie('accessToken', accessToken, cookieOptions());
+
+    res.json({
+      success: true,
+      data: {
+        accessToken,
+        isSuperAdmin: matchedAdmin.isSuperAdmin,
+        user: {
+          id: matchedAdmin.id,
+          email: matchedAdmin.email,
+          fullName: matchedAdmin.fullName,
+          role: matchedAdmin.role
+        }
+      }
+    });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err?.message || 'Admin login failed.' });
   }
 });
 
 // ─────────────────────────── POST /api/auth/logout ───────────────────────────
 
-router.post('/logout', authenticate, async (req: AuthRequest, res: Response) => {
+router.post('/logout', optionalAuth, async (req: AuthRequest, res: Response) => {
   try {
     if (req.user?.sessionId) {
       await authDB.deleteSession(req.user.sessionId);
     }
-    res.clearCookie('refreshToken');
+    clearAuthCookies(res);
     res.json({ success: true, message: 'Logged out successfully.' });
   } catch (err) {
-    res.clearCookie('refreshToken');
+    clearAuthCookies(res);
     res.json({ success: true, message: 'Logged out.' });
   }
 });

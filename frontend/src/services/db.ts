@@ -441,7 +441,8 @@ class FinalAttemptDB {
       }
       const res = await fetch(`${BACKEND_URL}${endpoint}`, {
         ...options,
-        headers
+        headers,
+        credentials: 'include'
       });
       if (!res.ok) {
         try {

@@ -96,7 +96,7 @@ app.use(cors({
 
 app.use(cookieParser());
 // Route-specific raw body parser for Razorpay Webhooks (signature verification requires raw Buffer payload)
-app.use(['/api/test-series-purchase/webhooks/razorpay', '/api/test-series/purchase/webhooks/razorpay', '/api/webhooks/razorpay'], express.raw({ type: 'application/json' }));
+app.use(['/api/test-series-purchase/webhooks/razorpay', '/api/test-series/purchase/webhooks/razorpay', '/api/webhooks/razorpay', '/api/payments/webhook'], express.raw({ type: 'application/json' }));
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
@@ -107,7 +107,7 @@ const generalLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   skip: (req) => {
-    // Whitelist loopback / local diagnostics so load-testing tools can measure true performance
+    if (process.env.NODE_ENV === 'production') return false;
     const ip = req.ip || req.socket.remoteAddress || '';
     return ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1' || ip.includes('127.0.0.1') || ip === 'localhost';
   },

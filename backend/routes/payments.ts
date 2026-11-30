@@ -1,11 +1,107 @@
 import { Router, Response } from 'express';
 import crypto from 'crypto';
+import { v4 as uuidv4 } from 'uuid';
 import { authenticate, optionalAuth, AuthRequest } from '../middleware/auth';
 import { razorpay } from '../services/razorpay';
 import { lmsDB, db } from '../db';
+import { prisma } from '../prisma';
 import { sendBookOrderShippingEmail } from '../services/email';
 
 const router = Router();
+
+/**
+ * Atomically grant both lms_enrollments and user_entitlements in a single Prisma transaction.
+ * Prevents half-granted purchases if either write fails.
+ */
+async function grantCourseAccessAtomic(params: {
+  userId: string;
+  courseId: string;
+  orderId: string;
+  amountPaise: number;
+}): Promise<{ lastEnrollment: any; courseTitle: string }> {
+  const { userId, courseId, orderId, amountPaise } = params;
+  let targetIds = [courseId];
+  let courseTitle = courseId;
+
+  const ts = await lmsDB.getTestSeriesById(courseId).catch(() => null);
+  if (ts) {
+    if (ts.title) courseTitle = ts.title;
+    if (ts.id) targetIds.push(ts.id);
+    if (ts.slug) targetIds.push(ts.slug);
+  }
+  const crs = await lmsDB.getCourseById(courseId).catch(() => null);
+  if (crs) {
+    if (crs.title) courseTitle = crs.title;
+    if (crs.id) targetIds.push(crs.id);
+    if (crs.slug) targetIds.push(crs.slug);
+  }
+  targetIds = Array.from(new Set(targetIds.filter(Boolean)));
+  const amountRupees = Math.round(amountPaise / 100);
+
+  const lastEnrollment = await prisma.$transaction(async (tx) => {
+    let createdEnrollment: any = null;
+
+    for (const sid of targetIds) {
+      // Ensure parent lms_courses row exists so FKs on lms_enrollments & user_entitlements succeed
+      const existingCourse = await tx.lms_courses.findUnique({ where: { id: sid } });
+      if (!existingCourse) {
+        const slugConflict = await tx.lms_courses.findUnique({ where: { slug: sid } });
+        const safeSlug = slugConflict && slugConflict.id !== sid
+          ? `${sid}-${Date.now().toString(36)}`
+          : sid;
+        await tx.lms_courses.create({
+          data: {
+            id: sid,
+            title: courseTitle,
+            slug: safeSlug,
+            description: '',
+            category: ts ? 'Test Series' : 'Course',
+            fee: amountRupees,
+            isPublished: true
+          }
+        });
+      }
+
+      const existingEnrollment = await tx.lms_enrollments.findFirst({
+        where: { userId, courseId: sid }
+      });
+      if (!existingEnrollment) {
+        createdEnrollment = await tx.lms_enrollments.create({
+          data: {
+            id: uuidv4(),
+            userId,
+            courseId: sid,
+            paymentOrderId: orderId,
+            paymentStatus: 'paid',
+            amountPaid: amountRupees
+          }
+        });
+      } else {
+        createdEnrollment = existingEnrollment;
+      }
+
+      const existingEnt = await tx.user_entitlements.findFirst({
+        where: { user_id: userId, series_id: sid, entitlement_type: 'FULL', status: 'ACTIVE' }
+      });
+      if (!existingEnt) {
+        await tx.user_entitlements.create({
+          data: {
+            user_id: userId,
+            series_id: sid,
+            entitlement_type: 'FULL',
+            max_sequence_number: 999,
+            snapshot_max_sequence: 999,
+            status: 'ACTIVE'
+          }
+        });
+      }
+    }
+
+    return createdEnrollment;
+  });
+
+  return { lastEnrollment, courseTitle };
+}
 
 // Server-side price (in paise) of a test series or course, or null if the id matches neither.
 async function getItemPricePaise(itemId: string): Promise<number | null> {
@@ -98,7 +194,7 @@ router.post(['/create-order', '/create-order-direct'], optionalAuth, async (req:
         order_id: order.id,
         amount: order.amount,
         currency: order.currency,
-        key: process.env.RAZORPAY_KEY_ID || 'rzp_test_TTzBxGpMqc0rAD'
+        key: process.env.RAZORPAY_KEY_ID || ''
       }
     });
   } catch (err: any) {
@@ -130,11 +226,15 @@ router.post(['/verify', '/verify-payment'], optionalAuth, async (req: AuthReques
   }
 
   try {
-    const key_secret = process.env.RAZORPAY_KEY_SECRET || '4ViOK1jEPrPtZPYcou4ut48V';
+    const key_secret = process.env.RAZORPAY_KEY_SECRET;
 
     // Verify HMAC-SHA256 signature
     const isMockOrder = (orderId.startsWith('order_ts_') || orderId.startsWith('order_sim_')) && process.env.NODE_ENV !== 'production';
     if (!isMockOrder) {
+      if (!key_secret) {
+        res.status(500).json({ success: false, error: 'Payment gateway secret is not configured on the server.' });
+        return;
+      }
       if (!signature) {
         res.status(400).json({ success: false, error: 'Payment signature is required for verification.', code: 'PAY_SIGNATURE_REQUIRED' });
         return;
@@ -193,58 +293,19 @@ router.post(['/verify', '/verify-payment'], optionalAuth, async (req: AuthReques
         amount = Number(order.amount);
       }
 
-      let targetIds = [courseId];
-      try {
-        const ts = await lmsDB.getTestSeriesById(courseId);
-        if (ts) {
-          if (ts.id) targetIds.push(ts.id);
-          if (ts.slug) targetIds.push(ts.slug);
-        }
-        const crs = await lmsDB.getCourseById(courseId);
-        if (crs) {
-          if (crs.id) targetIds.push(crs.id);
-          if (crs.slug) targetIds.push(crs.slug);
-        }
-      } catch (_) {}
-      targetIds = Array.from(new Set(targetIds.filter(Boolean)));
-
-      let lastEnrollment: any = null;
-      for (const sid of targetIds) {
-        const alreadyEnrolled = await lmsDB.isEnrolled(req.user.userId, sid);
-        if (!alreadyEnrolled) {
-          lastEnrollment = await lmsDB.createEnrollment(req.user.userId, sid, orderId, amount);
-        }
-
-        // Grant active entitlement in user_entitlements
-        try {
-          const { prisma } = await import('../prisma');
-          const userEntitlementsDelegate = (prisma as any).user_entitlements;
-          if (userEntitlementsDelegate) {
-            const existingEnt = await userEntitlementsDelegate.findFirst({
-              where: { user_id: req.user.userId, series_id: sid, entitlement_type: 'FULL', status: 'ACTIVE' }
-            });
-            if (!existingEnt) {
-              await userEntitlementsDelegate.create({
-                data: {
-                  user_id: req.user.userId,
-                  series_id: sid,
-                  entitlement_type: 'FULL',
-                  max_sequence_number: 999,
-                  snapshot_max_sequence: 999,
-                  status: 'ACTIVE'
-                }
-              });
-            }
-          }
-        } catch (_) {}
-      }
+      const { lastEnrollment, courseTitle } = await grantCourseAccessAtomic({
+        userId: req.user.userId,
+        courseId: String(courseId),
+        orderId,
+        amountPaise: amount
+      });
 
       // Instant Telegram / Webhook Alert for Enrollment & Payment
       try {
         const { alertService } = await import('../services/alertService');
         alertService.notifyPaymentSuccess({
           studentEmail: req.user.email,
-          courseTitle: lastEnrollment?.title || courseId,
+          courseTitle,
           amount,
           orderId
         }).catch(() => {});
@@ -266,6 +327,66 @@ router.post(['/verify', '/verify-payment'], optionalAuth, async (req: AuthReques
   } catch (err: any) {
     console.error('Razorpay Signature Verification Error:', err);
     res.status(500).json({ success: false, error: 'Payment confirmation process failed.' });
+  }
+});
+
+// Razorpay Webhook for Course / Direct Payments (idempotent backup if browser tab closes)
+// Endpoint: POST /api/payments/webhook
+router.post('/webhook', async (req, res) => {
+  try {
+    const signature = req.headers['x-razorpay-signature'] as string | undefined;
+    const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET || process.env.RAZORPAY_KEY_SECRET;
+    if (!webhookSecret) {
+      res.status(500).json({ success: false, error: 'Webhook secret not configured.' });
+      return;
+    }
+    if (!signature) {
+      res.status(400).json({ success: false, error: 'Missing Razorpay webhook signature.' });
+      return;
+    }
+
+    const rawBody = Buffer.isBuffer(req.body) ? req.body : Buffer.from(JSON.stringify(req.body || {}));
+    const expectedSig = crypto.createHmac('sha256', webhookSecret).update(rawBody).digest('hex');
+    if (expectedSig !== signature) {
+      res.status(400).json({ success: false, error: 'Invalid webhook signature.' });
+      return;
+    }
+
+    const event = Buffer.isBuffer(req.body) ? JSON.parse(rawBody.toString('utf8')) : req.body;
+    const eventType = event?.event;
+
+    if (eventType === 'payment.captured' || eventType === 'order.paid') {
+      const paymentEntity = event?.payload?.payment?.entity;
+      const orderEntity = event?.payload?.order?.entity;
+      const orderId = paymentEntity?.order_id || orderEntity?.id;
+      const notes = paymentEntity?.notes || orderEntity?.notes || {};
+
+      let courseId = notes?.courseId ? String(notes.courseId) : '';
+      let userId = notes?.userId ? String(notes.userId) : '';
+      const amountPaise = Number(paymentEntity?.amount || orderEntity?.amount || 0);
+
+      if ((!courseId || !userId) && orderId) {
+        try {
+          const fetchedOrder: any = await razorpay.orders.fetch(orderId);
+          courseId = courseId || String(fetchedOrder?.notes?.courseId || '');
+          userId = userId || String(fetchedOrder?.notes?.userId || '');
+        } catch (_) {}
+      }
+
+      if (courseId && userId && orderId) {
+        await grantCourseAccessAtomic({
+          userId,
+          courseId,
+          orderId,
+          amountPaise
+        });
+      }
+    }
+
+    res.json({ success: true });
+  } catch (err: any) {
+    console.error('Course Payment Webhook Error:', err);
+    res.status(500).json({ success: false, error: err?.message || 'Webhook processing failed.' });
   }
 });
 
@@ -307,7 +428,7 @@ router.post('/create-publication-order', async (req, res) => {
         id: order.id,
         amount: order.amount,
         currency: order.currency,
-        key: process.env.RAZORPAY_KEY_ID || 'rzp_test_TTzBxGpMqc0rAD'
+        key: process.env.RAZORPAY_KEY_ID || ''
       }
     });
   } catch (err: any) {

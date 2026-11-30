@@ -13,9 +13,22 @@ export function proxy(request: NextRequest) {
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set('x-locale', locale);
 
-  // Edge-side auth checks are bypassed for cross-domain configurations.
-  // Security is enforced via client-side layouts (StudentLayout, FacultyLayout)
-  // which have access to cross-origin API credentials and Zustand state.
+  const hasAuthCookie = Boolean(
+    request.cookies.get('accessToken')?.value || request.cookies.get('refreshToken')?.value
+  );
+  const { pathname, search } = request.nextUrl;
+
+  if (!hasAuthCookie) {
+    if (pathname === '/student' || pathname.startsWith('/student/')) {
+      const loginUrl = new URL('/auth/login/student', request.url);
+      loginUrl.searchParams.set('redirect', `${pathname}${search}`);
+      return NextResponse.redirect(loginUrl);
+    }
+    if (pathname.startsWith('/admin/')) {
+      return NextResponse.redirect(new URL('/admin', request.url));
+    }
+  }
+
   const response = NextResponse.next({
     request: { headers: requestHeaders },
   });

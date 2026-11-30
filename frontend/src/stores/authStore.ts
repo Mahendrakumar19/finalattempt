@@ -36,8 +36,9 @@ export const useAuthStore = create<AuthState>()(
       setAuth: (user, accessToken) => {
         if (typeof window !== 'undefined') {
           try {
-            localStorage.setItem('access_token', accessToken);
-            localStorage.setItem('token', accessToken);
+            // Tokens live in httpOnly cookies; keep only non-sensitive user profile if needed
+            localStorage.removeItem('access_token');
+            localStorage.removeItem('token');
             localStorage.setItem('user', JSON.stringify(user));
           } catch {}
         }
@@ -65,7 +66,6 @@ export const useAuthStore = create<AuthState>()(
       name: 'auth-storage',
       partialize: (state) => ({
         user: state.user,
-        accessToken: state.accessToken,
         isAuthenticated: state.isAuthenticated,
         isLoading: false
       })

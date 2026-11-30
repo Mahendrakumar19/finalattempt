@@ -1,8 +1,19 @@
 import jwt from 'jsonwebtoken';
+import crypto from 'crypto';
 import { v4 as uuidv4 } from 'uuid';
 
-const ACCESS_SECRET  = process.env.JWT_ACCESS_SECRET  || 'finalattempt_access_secret_change_in_production_64chars';
-const REFRESH_SECRET = process.env.JWT_REFRESH_SECRET || 'finalattempt_refresh_secret_change_in_production_64chars';
+function resolveJwtSecret(envName: 'JWT_ACCESS_SECRET' | 'JWT_REFRESH_SECRET'): string {
+  const val = process.env[envName];
+  if (val && val.trim().length > 0) return val;
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error(`FATAL: ${envName} environment variable is required in production.`);
+  }
+  console.warn(`[JWT] ${envName} is not set — using ephemeral dev secret (tokens will invalidate on restart).`);
+  return crypto.randomBytes(32).toString('hex');
+}
+
+const ACCESS_SECRET  = resolveJwtSecret('JWT_ACCESS_SECRET');
+const REFRESH_SECRET = resolveJwtSecret('JWT_REFRESH_SECRET');
 const ACCESS_EXPIRY  = (process.env.JWT_ACCESS_EXPIRY  || '30d') as string;
 const REFRESH_EXPIRY = (process.env.JWT_REFRESH_EXPIRY || '30d') as string;
 
