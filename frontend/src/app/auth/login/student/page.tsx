@@ -10,6 +10,7 @@ import { Eye, EyeOff, Mail, Lock, Sparkles, ArrowRight, Phone, BookOpen, Graduat
 import { loginUser, sendOTP, verifyOTP } from '@/services/auth';
 import { useAuthStore } from '@/stores/authStore';
 import { useTranslation } from '@/context/LocaleContext';
+import Image from 'next/image';
 
 const LoginSchema = z.object({
   email:    z.string().email('Enter a valid email address'),
@@ -121,7 +122,7 @@ function LoginFormContent() {
         {/* Center Logo in Left Panel */}
         <div className="my-auto py-6 flex items-center justify-center">
           <Link href="/" className="inline-block hover:scale-105 transition-transform">
-            <img src="/auth_screen_logo.png" alt="Final Attempt" className="max-w-[320px] sm:max-w-[340px] w-auto h-auto object-contain drop-shadow-2xl" />
+            <Image src="/auth_screen_logo.png" alt="Final Attempt" width={1563} height={1563} sizes="340px" preload className="max-w-[320px] sm:max-w-[340px] w-auto h-auto object-contain drop-shadow-2xl" />
           </Link>
         </div>
 

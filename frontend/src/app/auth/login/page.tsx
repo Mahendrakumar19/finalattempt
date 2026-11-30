@@ -4,6 +4,7 @@ import { Suspense } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Sparkles, ShieldCheck, GraduationCap, ArrowRight } from 'lucide-react';
+import Image from 'next/image';
 
 function GatewayContent() {
   const searchParams = useSearchParams();
@@ -14,7 +15,7 @@ function GatewayContent() {
     <div className="w-full max-w-3xl space-y-8 z-10 text-center flex flex-col items-center">
       <div className="space-y-4 flex flex-col items-center">
         <Link href="/" className="inline-block hover:scale-105 transition-transform">
-          <img src="/auth_screen_logo.png" alt="Final Attempt" className="max-w-[200px] sm:max-w-[220px] w-auto h-auto object-contain drop-shadow-xl" />
+          <Image src="/auth_screen_logo.png" alt="Final Attempt" width={1563} height={1563} sizes="220px" preload className="max-w-[200px] sm:max-w-[220px] w-auto h-auto object-contain drop-shadow-xl" />
         </Link>
       </div>
 

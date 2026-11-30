@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { useTranslation } from '@/context/LocaleContext';
+import Image from 'next/image';
 
 interface StudentPortalShellProps {
   children: ReactNode;
@@ -49,16 +50,8 @@ export default function StudentPortalShell({ children, activeNav }: StudentPorta
         <div className="p-5 border-b border-gray-200 dark:border-white/10 flex items-center justify-between">
           <Link href="/" onClick={() => setIsSidebarOpen(false)} className="flex flex-col gap-1">
             <div className="w-40 h-10 relative shrink-0">
-              <img
-                src="/darklogofull.png"
-                alt="Final Attempt"
-                className="w-full h-full object-contain logo-light"
-              />
-              <img
-                src="/lightlogofull.png"
-                alt="Final Attempt"
-                className="w-full h-full object-contain logo-dark"
-              />
+              <Image src="/darklogofull.png" alt="Final Attempt" fill sizes="160px" className="object-contain logo-light" />
+              <Image src="/lightlogofull.png" alt="Final Attempt" fill sizes="160px" className="object-contain logo-dark" />
             </div>
             <span className="text-gray-700 dark:text-gray-300 text-[10px] font-bold uppercase tracking-wider pl-1">{t('student.portal')}</span>
           </Link>
@@ -158,8 +151,8 @@ export default function StudentPortalShell({ children, activeNav }: StudentPorta
           </button>
 
           <Link href="/" className="w-32 h-8 relative">
-            <img src="/darklogofull.png" alt="Final Attempt" className="w-full h-full object-contain logo-light" />
-            <img src="/lightlogofull.png" alt="Final Attempt" className="w-full h-full object-contain logo-dark" />
+            <Image src="/darklogofull.png" alt="Final Attempt" fill sizes="128px" className="object-contain logo-light" />
+            <Image src="/lightlogofull.png" alt="Final Attempt" fill sizes="128px" className="object-contain logo-dark" />
           </Link>
 
           <div className="w-8 h-8 rounded-full bg-blue-600 text-white font-bold text-xs flex items-center justify-center overflow-hidden border border-gray-200 dark:border-white/15 shadow-xs">

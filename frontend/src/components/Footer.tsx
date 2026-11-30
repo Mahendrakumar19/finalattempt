@@ -1,5 +1,4 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-/* eslint-disable @next/next/no-img-element */
 'use client';
 
 import { useState, useEffect } from 'react';
@@ -23,6 +22,7 @@ import {
 } from 'react-icons/fa';
 import { db } from '@/services/db';
 import { useTranslation } from '@/context/LocaleContext';
+import Image from 'next/image';
 
 export default function Footer() {
   const pathname = usePathname();
@@ -124,9 +124,12 @@ export default function Footer() {
           {/* Brand & About Column */}
           <div className="space-y-6 lg:col-span-4">
             <Link href="/" className="inline-flex items-center">
-              <img
+              <Image
                 src="/lightlogofull.png"
                 alt="Final Attempt"
+                width={2693}
+                height={401}
+                sizes="(min-width: 640px) 430px, 376px"
                 className="h-14 sm:h-16 w-auto object-contain"
               />
             </Link>

@@ -48,6 +48,7 @@ import SystemControlsCMS from '@/components/admin/SystemControlsCMS';
 import { useLocale } from '@/context/LocaleContext';
 import { db, DynamicCurrentAffairEdition, DynamicCurrentAffairArticle, ResultTopper, PromoBannerConfig } from '@/services/db';
 import { extractContentKeywords, resolveAutoTags } from '@/utils/tagGenerator';
+import Image from 'next/image';
 
 // 🚀 Performance Optimization: Lazy load heavy sub-CMS panels on demand
 const RichTextEditor = dynamic(() => import('@/components/RichTextEditor'), {
@@ -1347,25 +1348,13 @@ export default function AdminPortal() {
             {!isSidebarCollapsed ? (
               <div className="flex flex-col gap-1 overflow-hidden">
                 <div className="relative w-36 h-10 shrink-0">
-                  <img
-                    src="/darklogofull.png"
-                    alt="Final Attempt"
-                    className="w-full h-full object-contain logo-light"
-                  />
-                  <img
-                    src="/lightlogofull.png"
-                    alt="Final Attempt"
-                    className="w-full h-full object-contain logo-dark"
-                  />
+                  <Image src="/darklogofull.png" alt="Final Attempt" fill sizes="144px" className="object-contain logo-light" />
+                  <Image src="/lightlogofull.png" alt="Final Attempt" fill sizes="144px" className="object-contain logo-dark" />
                 </div>
               </div>
             ) : (
-              <div className="w-9 h-9 flex items-center justify-center shrink-0" title="Final Attempt Admin">
-                <img
-                  src="/favicon.png"
-                  alt="Final Attempt"
-                  className="w-full h-full object-contain rounded-full shadow-xs"
-                />
+              <div className="relative w-9 h-9 flex items-center justify-center shrink-0" title="Final Attempt Admin">
+                <Image src="/favicon.png" alt="Final Attempt" fill sizes="36px" className="object-contain rounded-full shadow-xs" />
               </div>
             )}
 

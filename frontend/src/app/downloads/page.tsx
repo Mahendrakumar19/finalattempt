@@ -11,6 +11,7 @@ import {
 import { db, CustomPage } from '@/services/db';
 import { useTranslation } from '@/context/LocaleContext';
 import ShareButton from '@/components/ShareButton';
+import Image from 'next/image';
 
 interface ResourceItem {
   id: string;
@@ -514,7 +515,7 @@ export default function DedicatedDownloadsPage() {
                       {logoUrl ? (
                         <img src={logoUrl} alt="FA Publication" className="w-full h-full object-contain" />
                       ) : (
-                        <img src="/favicon.png" alt="FA Publication" className="w-7 h-7 rounded-full object-cover" />
+                        <Image src="/favicon.png" alt="FA Publication" width={28} height={28} className="w-7 h-7 rounded-full object-cover" />
                       )}
                     </div>
                     <div className="min-w-0 flex-1">

@@ -9,6 +9,7 @@ import { z } from 'zod';
 import { Eye, EyeOff, Mail, Lock, User, Phone, Sparkles, ArrowRight, CheckCircle, BookOpen, GraduationCap, Trophy } from 'lucide-react';
 import { registerUser } from '@/services/auth';
 import { useAuthStore } from '@/stores/authStore';
+import Image from 'next/image';
 
 const RegisterSchema = z.object({
   fullName:   z.string().min(2, 'Name must be at least 2 characters').max(100),
@@ -148,11 +149,7 @@ export default function RegisterPage() {
             {/* Logo */}
             <div className="flex items-center mb-8">
               <div className="relative w-40 h-10 shrink-0">
-                <img
-                  src="/lightlogofull.png"
-                  alt="Final Attempt"
-                  className="w-full h-full object-contain"
-                />
+                <Image src="/lightlogofull.png" alt="Final Attempt" fill sizes="160px" className="object-contain" />
               </div>
             </div>
 
@@ -195,11 +192,7 @@ export default function RegisterPage() {
             {/* Mobile logo */}
             <div className="flex lg:hidden items-center mb-6">
               <div className="relative w-40 h-10 shrink-0">
-                <img
-                  src="/lightlogofull.png"
-                  alt="Final Attempt"
-                  className="w-full h-full object-contain"
-                />
+                <Image src="/lightlogofull.png" alt="Final Attempt" fill sizes="160px" className="object-contain" />
               </div>
             </div>
 

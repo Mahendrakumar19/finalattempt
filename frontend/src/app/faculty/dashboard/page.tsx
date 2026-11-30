@@ -23,6 +23,7 @@ import {
   X
 } from 'lucide-react';
 import { useTheme } from '@/context/ThemeContext';
+import Image from 'next/image';
 
 type FacultyTab = 'Classes' | 'Attendance' | 'Evaluation' | 'Queries' | 'Student Tracking';
 
@@ -112,16 +113,8 @@ export default function FacultyPortal() {
           <div className="flex items-center justify-between">
             <Link href="/" className="flex flex-col gap-1">
               <div className="relative w-40 h-10 shrink-0">
-                <img
-                  src="/darklogofull.png"
-                  alt="Final Attempt"
-                  className="w-full h-full object-contain logo-light"
-                />
-                <img
-                  src="/lightlogofull.png"
-                  alt="Final Attempt"
-                  className="w-full h-full object-contain logo-dark"
-                />
+                <Image src="/darklogofull.png" alt="Final Attempt" fill sizes="160px" className="object-contain logo-light" />
+                <Image src="/lightlogofull.png" alt="Final Attempt" fill sizes="160px" className="object-contain logo-dark" />
               </div>
               <span className="text-[9px] text-[#F59E0B] font-bold tracking-wider uppercase pl-0.5">Faculty Account</span>
             </Link>

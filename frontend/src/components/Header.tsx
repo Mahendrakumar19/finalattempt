@@ -457,8 +457,8 @@ export default function Header() {
             {/* Logo */}
             <Link href="/" className="flex items-center shrink-0" onClick={() => setActiveMega(null)}>
               <div className="relative w-44 h-11">
-                <Image src="/darklogofull.png"  alt="Final Attempt" fill sizes="176px" priority className="object-contain logo-light" />
-                <Image src="/lightlogofull.png" alt="Final Attempt" fill sizes="176px" priority className="object-contain logo-dark"  />
+                <Image src="/darklogofull.png"  alt="Final Attempt" fill sizes="176px" preload className="object-contain logo-light" />
+                <Image src="/lightlogofull.png" alt="Final Attempt" fill sizes="176px" preload className="object-contain logo-dark"  />
               </div>
             </Link>
 
