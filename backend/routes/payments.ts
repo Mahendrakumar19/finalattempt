@@ -7,6 +7,32 @@ import { sendBookOrderShippingEmail } from '../services/email';
 
 const router = Router();
 
+// Server-side price (in paise) of a test series or course, or null if the id matches neither.
+async function getItemPricePaise(itemId: string): Promise<number | null> {
+  const testSeries = await lmsDB.getTestSeriesById(itemId);
+  if (testSeries) {
+    const discounted = Number(testSeries.discountedPrice);
+    const regular = Number(testSeries.price);
+    const rupees = (discounted && discounted > 0) ? discounted : (regular || 0);
+    return Math.round(rupees * 100);
+  }
+  const course = await lmsDB.getCourseById(itemId);
+  if (course) {
+    let rupees = 0;
+    if (course.discountedPrice && Number(course.discountedPrice) > 0) {
+      rupees = Number(course.discountedPrice);
+    } else if (course.discount && Number(course.discount) > 0) {
+      rupees = Number(course.discount);
+    } else if (course.fee !== undefined && course.fee !== null) {
+      rupees = typeof course.fee === 'string'
+        ? (parseFloat(course.fee.replace(/[^0-9.]/g, '')) || 0)
+        : (Number(course.fee) || 0);
+    }
+    return Math.round(rupees * 100);
+  }
+  return null;
+}
+
 // Create Razorpay Order (Supports Courses, TestSeries, and Custom Amounts)
 // Endpoints: POST /api/payments/create-order & POST /api/create-order
 router.post(['/create-order', '/create-order-direct'], optionalAuth, async (req: AuthRequest, res: Response) => {
@@ -14,39 +40,23 @@ router.post(['/create-order', '/create-order-direct'], optionalAuth, async (req:
 
   try {
     let amount = 0;
-    let title = '';
+    const itemPricePaise = courseId ? await getItemPricePaise(String(courseId)) : null;
 
-    if (customAmount && Number(customAmount) > 0) {
-      // If amount passed directly (in paise or INR)
-      const num = Number(customAmount);
-      amount = Math.round(num < 100 ? num * 100 : num);
-    } else if (courseId) {
-      // 1. Try fetching from TestSeries first if it's a test series (or id starts with ts-)
-      const testSeries = await lmsDB.getTestSeriesById(courseId);
-      if (testSeries) {
-        const discounted = Number(testSeries.discountedPrice);
-        const regular = Number(testSeries.price);
-        const finalPriceInRupees = (discounted && discounted > 0) ? discounted : (regular || 0);
-        amount = Math.round(finalPriceInRupees * 100);
-        title = testSeries.title || 'Test Series';
-      } else {
-        // 2. Fetch from lms_courses
-        const course = await lmsDB.getCourseById(courseId);
-        if (course) {
-          let feeInRupees = 0;
-          if (course.discountedPrice && Number(course.discountedPrice) > 0) {
-            feeInRupees = Number(course.discountedPrice);
-          } else if (course.discount && Number(course.discount) > 0) {
-            feeInRupees = Number(course.discount);
-          } else if (course.fee !== undefined && course.fee !== null) {
-            feeInRupees = typeof course.fee === 'string'
-              ? (parseFloat(course.fee.replace(/[^0-9.]/g, '')) || 0)
-              : (Number(course.fee) || 0);
-          }
-          amount = Math.round(feeInRupees * 100);
-          title = course.title || 'Course Access';
+    if (itemPricePaise !== null) {
+      // A known course/test series is always charged its server-side price. A client-sent amount
+      // must match it (in rupees or paise); partial plans go through /api/test-series/purchase.
+      if (customAmount !== undefined && customAmount !== null && customAmount !== '') {
+        const num = Number(customAmount);
+        if (Math.round(num * 100) !== itemPricePaise && Math.round(num) !== itemPricePaise) {
+          res.status(400).json({ success: false, error: 'Amount does not match the item price.', code: 'PAY_AMOUNT_MISMATCH' });
+          return;
         }
       }
+      amount = itemPricePaise;
+    } else if (customAmount && Number(customAmount) > 0) {
+      // No known item: a plain custom-amount order. It can never unlock a course in /verify.
+      const num = Number(customAmount);
+      amount = Math.round(num < 100 ? num * 100 : num);
     }
 
     if (!amount || amount < 100) {
@@ -54,10 +64,16 @@ router.post(['/create-order', '/create-order-direct'], optionalAuth, async (req:
       return;
     }
 
+    // Bind the order to the item and buyer so /verify can only grant what was paid for.
+    const notes: Record<string, string> = {};
+    if (itemPricePaise !== null) notes.courseId = String(courseId);
+    if (req.user?.userId) notes.userId = String(req.user.userId);
+
     const options = {
       amount, // in paise
       currency: currency.toUpperCase(),
       receipt: customReceipt || `receipt_order_${Date.now()}`,
+      notes,
     };
 
     let order;
@@ -136,6 +152,47 @@ router.post(['/verify', '/verify-payment'], optionalAuth, async (req: AuthReques
 
     // If courseId provided and user is authenticated, handle course/test series enrollment
     if (courseId && req.user?.userId) {
+      const itemPricePaise = await getItemPricePaise(String(courseId));
+      if (itemPricePaise === null) {
+        res.status(404).json({ success: false, error: 'Course or test series not found.', code: 'PAY_ITEM_NOT_FOUND' });
+        return;
+      }
+
+      // The signature only proves the payment belongs to this order. Check the order itself was
+      // created for this item and buyer and actually paid the item price, so a payment for one
+      // item (or a cheaper custom-amount order) cannot be replayed to unlock another.
+      let amount = itemPricePaise;
+      if (!isMockOrder) {
+        let order: any;
+        let payment: any;
+        try {
+          [order, payment] = await Promise.all([
+            razorpay.orders.fetch(orderId),
+            razorpay.payments.fetch(paymentId),
+          ]);
+        } catch (fetchErr: any) {
+          console.error('Razorpay order/payment lookup failed:', fetchErr?.error || fetchErr);
+          res.status(502).json({ success: false, error: 'Could not confirm the payment with Razorpay. Please retry.', code: 'PAY_LOOKUP_FAILED' });
+          return;
+        }
+
+        const notes = order?.notes || {};
+        const paidOk = payment?.order_id === orderId && ['captured', 'authorized'].includes(payment?.status);
+        const itemOk = String(notes.courseId || '') === String(courseId);
+        const userOk = !notes.userId || String(notes.userId) === String(req.user.userId);
+        const amountOk = Number(order?.amount) >= itemPricePaise && Number(payment?.amount) >= itemPricePaise;
+
+        if (!paidOk || !itemOk || !userOk || !amountOk) {
+          console.warn('Payment/order mismatch on verify', {
+            orderId, paymentId, courseId, userId: req.user.userId,
+            paidOk, itemOk, userOk, amountOk,
+          });
+          res.status(400).json({ success: false, error: 'This payment does not match the selected course.', code: 'PAY_ORDER_MISMATCH' });
+          return;
+        }
+        amount = Number(order.amount);
+      }
+
       let targetIds = [courseId];
       try {
         const ts = await lmsDB.getTestSeriesById(courseId);
@@ -150,28 +207,6 @@ router.post(['/verify', '/verify-payment'], optionalAuth, async (req: AuthReques
         }
       } catch (_) {}
       targetIds = Array.from(new Set(targetIds.filter(Boolean)));
-
-      let amount = 0;
-      const ts = await lmsDB.getTestSeriesById(courseId);
-      if (ts) {
-        const finalPrice = Number(ts.discountedPrice) > 0 ? Number(ts.discountedPrice) : Number(ts.price || 0);
-        amount = Math.round(finalPrice * 100);
-      } else {
-        const course = await lmsDB.getCourseById(courseId);
-        if (course) {
-          let feeInRupees = 0;
-          if (course.discountedPrice && Number(course.discountedPrice) > 0) {
-            feeInRupees = Number(course.discountedPrice);
-          } else if (course.discount && Number(course.discount) > 0) {
-            feeInRupees = Number(course.discount);
-          } else if (course.fee !== undefined && course.fee !== null) {
-            feeInRupees = typeof course.fee === 'string'
-              ? (parseFloat(course.fee.replace(/[^0-9.]/g, '')) || 0)
-              : (Number(course.fee) || 0);
-          }
-          amount = Math.round(feeInRupees * 100);
-        }
-      }
 
       let lastEnrollment: any = null;
       for (const sid of targetIds) {
