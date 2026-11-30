@@ -952,7 +952,7 @@ model user_entitlements {
   id                    String            @id @default(uuid()) @db.VarChar(36)
   user_id               String            @db.VarChar(36)
   series_id             String            @db.VarChar(100)
-  entitlement_type      EntitlementType
+  entitlement_type      String            @db.VarChar(50)
   quiz_id               String?           @db.VarChar(100)
   max_sequence_number   Int?
   snapshot_max_sequence Int?

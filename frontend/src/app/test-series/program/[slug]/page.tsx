@@ -29,7 +29,7 @@ interface QuizItem {
 interface TestSeriesPlan {
   id: string;
   series_id: string;
-  plan_code: 'MINI' | 'HALF' | 'FULL' | 'COMPLETE';
+  plan_code: string;
   title: string;
   description?: string;
   sequence_start_number: number;
@@ -40,10 +40,22 @@ interface TestSeriesPlan {
   is_active: boolean;
 }
 
+interface MainsTestItem {
+  id: string;
+  title: string;
+  description?: string;
+  medium?: string;
+  maxMarks?: number;
+  isFree?: boolean;
+  is_free?: number | boolean;
+  sequence_number?: number;
+  scheduledReleaseAt?: string;
+}
+
 interface UserEntitlement {
   id: string;
   series_id: string;
-  entitlement_type: 'INDIVIDUAL_TEST' | 'MINI' | 'HALF' | 'FULL' | 'COMPLETE' | 'LEGACY_ENROLLMENT';
+  entitlement_type: string;
   quiz_id?: string;
   snapshot_max_sequence?: number;
   max_sequence_number?: number;
@@ -75,6 +87,7 @@ export default function TestSeriesDetailPage() {
 
   const [series, setSeries] = useState<TestSeriesItem | null>(null);
   const [quizzes, setQuizzes] = useState<QuizItem[]>([]);
+  const [mainsTests, setMainsTests] = useState<MainsTestItem[]>([]);
   const [plans, setPlans] = useState<TestSeriesPlan[]>([]);
   const [entitlements, setEntitlements] = useState<UserEntitlement[]>([]);
   
@@ -110,6 +123,20 @@ export default function TestSeriesDetailPage() {
           })).sort((a: QuizItem, b: QuizItem) => (a.sequence_number || 0) - (b.sequence_number || 0));
           
           setQuizzes(formattedQuizzes);
+
+          // Fetch Mains descriptive tests (if any)
+          try {
+            const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:5000';
+            const mainsRes = await fetch(`${backendUrl}/api/lms/mains/tests?testSeriesId=${encodeURIComponent(item.id)}`);
+            if (mainsRes.ok) {
+              const mainsJson = await mainsRes.json();
+              if (mainsJson?.success && Array.isArray(mainsJson.data)) {
+                setMainsTests(mainsJson.data);
+              }
+            }
+          } catch (e) {
+            console.warn('Failed loading mains tests:', e);
+          }
 
           // Fetch Plans from backend Phase 3 API
           try {
@@ -239,6 +266,18 @@ export default function TestSeriesDetailPage() {
       if (ent.entitlement_type === 'INDIVIDUAL_TEST' && ent.quiz_id === quiz.id) {
         return { isOwned: true, type: 'INDIVIDUAL', label: '✓ Purchased', badgeColor: 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20' };
       }
+      // Custom package plan (e.g. MDP01_FREE or custom plan_code)
+      const customPlan = plans.find(p => p.plan_code === ent.entitlement_type);
+      if (customPlan) {
+        let inPlan = seq >= (customPlan.sequence_start_number || 1) && seq <= (ent.snapshot_max_sequence || customPlan.sequence_end_number || 999);
+        if (customPlan.included_quiz_ids) {
+          try {
+            const ids: string[] = JSON.parse(customPlan.included_quiz_ids);
+            if (ids.length > 0) inPlan = ids.includes(quiz.id);
+          } catch {}
+        }
+        if (inPlan) return { isOwned: true, type: ent.entitlement_type, label: `✓ Included in ${customPlan.title || ent.entitlement_type}`, badgeColor: 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20' };
+      }
     }
 
     // 2. Check Free Quiz
@@ -284,7 +323,7 @@ export default function TestSeriesDetailPage() {
   }
 
   // ── Determine Student's Highest Active Tier ───────────────────────────────
-  const activePackageEntitlement = entitlements.find(e => e.status === 'ACTIVE' && ['MINI', 'HALF', 'FULL', 'COMPLETE', 'LEGACY_ENROLLMENT'].includes(e.entitlement_type));
+  const activePackageEntitlement = entitlements.find(e => e.status === 'ACTIVE' && e.entitlement_type !== 'INDIVIDUAL_TEST');
   const highestTier = activePackageEntitlement ? activePackageEntitlement.entitlement_type : 'NONE';
 
   // ── Load Razorpay Script Dynamically ──────────────────────────────────────
@@ -660,7 +699,7 @@ export default function TestSeriesDetailPage() {
                     },
                     {
                       label: 'No. of Tests',
-                      value: `${series.totalTests || quizzes.length || '—'} Descriptive Papers`
+                      value: `${series.totalTests || mainsTests.length || quizzes.length || '—'} Descriptive Papers`
                     },
                     { label: 'Validity', value: series.duration || `${series.validityDays || '—'} Days` },
                     {
@@ -689,30 +728,73 @@ export default function TestSeriesDetailPage() {
               </table>
             </div>
 
-            {/* Enroll Button */}
-            <div className="pt-2">
-              {highestTier !== 'NONE' ? (
-                <div className="w-full py-4 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold rounded-2xl text-sm text-center border border-emerald-500/20 flex items-center justify-center gap-2">
-                  <CheckCircle className="w-5 h-5" />
-                  <span>You are enrolled in this program</span>
+            {/* Enroll / Plans Section */}
+            <div className="pt-2 space-y-3">
+              {highestTier !== 'NONE' && (
+                <div className="w-full py-3.5 px-4 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold rounded-2xl text-sm border border-emerald-500/20 flex flex-wrap items-center justify-between gap-3">
+                  <span className="flex items-center gap-2">
+                    <CheckCircle className="w-5 h-5" />
+                    <span>Active Plan: {plans.find(p => p.plan_code === highestTier)?.title || highestTier}</span>
+                  </span>
+                  <Link
+                    href="/student/mains"
+                    className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-black uppercase tracking-wider transition-all"
+                  >
+                    Open Mains Portal →
+                  </Link>
                 </div>
-              ) : (
+              )}
+
+              {plans.length > 0 ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {plans.filter(p => p.is_active !== false).map(plan => {
+                    const p1 = Number(plan.price) || 0;
+                    const p2 = plan.discounted_price !== undefined && plan.discounted_price !== null ? Number(plan.discounted_price) : null;
+                    const sp = p2 !== null && p2 >= 0 ? Math.min(p1, p2) : p1;
+                    const isFreePlan = sp === 0;
+                    const isThisPlanOwned = entitlements.some(e => e.status === 'ACTIVE' && e.entitlement_type === plan.plan_code);
+                    const isFullyOwned = highestTier === 'COMPLETE' || highestTier === 'LEGACY_ENROLLMENT';
+
+                    if (isThisPlanOwned || isFullyOwned) {
+                      return null;
+                    }
+
+                    return (
+                      <button
+                        key={plan.id || plan.plan_code}
+                        onClick={() => {
+                          setSelectedPackages([plan.plan_code]);
+                          setShowCheckoutDrawer(true);
+                        }}
+                        className={`w-full py-4 px-5 font-black rounded-2xl text-xs sm:text-sm uppercase tracking-wider transition-all cursor-pointer shadow-md flex flex-col items-center justify-center gap-1 ${
+                          isFreePlan
+                            ? 'bg-emerald-500 hover:bg-emerald-600 text-white'
+                            : 'bg-amber-500 hover:bg-amber-600 text-slate-950'
+                        }`}
+                      >
+                        <span>
+                          {isFreePlan
+                            ? `FREE — Enroll in ${plan.title}`
+                            : `${highestTier !== 'NONE' ? 'Upgrade to' : 'Register Now'} — ${plan.title} (₹${sp})`}
+                        </span>
+                        <span className="text-[10px] font-bold opacity-85 normal-case">
+                          Tests {plan.sequence_start_number || 1}–{plan.sequence_end_number}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : highestTier === 'NONE' ? (
                 <button
                   onClick={() => {
-                    // For Mains, enroll with the first available plan or full package
-                    const firstPlan = plans[0];
-                    if (firstPlan) {
-                      setSelectedPackages([firstPlan.plan_code]);
-                    } else {
-                      setSelectedPackages(['FULL']);
-                    }
+                    setSelectedPackages(['FULL']);
                     setShowCheckoutDrawer(true);
                   }}
                   className="w-full py-4 bg-amber-500 hover:bg-amber-600 text-slate-950 font-black rounded-2xl text-sm uppercase tracking-wider transition-all cursor-pointer shadow-md"
                 >
                   Register Now
                 </button>
-              )}
+              ) : null}
             </div>
           </div>
         ) : (
@@ -1215,6 +1297,95 @@ export default function TestSeriesDetailPage() {
               </button>
             )}
           </div>
+
+          {/* Mains Descriptive Papers Grid (if Mains tests exist) */}
+          {mainsTests.length > 0 && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 mb-4">
+              {mainsTests.map((mTest, idx) => {
+                const isFreeTest = Boolean(mTest.isFree || mTest.is_free);
+                const seq = mTest.sequence_number || idx + 1;
+                const activePlanForUser = plans.find(p => p.plan_code === highestTier);
+                const isCoveredByPlan = highestTier !== 'NONE' && (
+                  highestTier === 'COMPLETE' ||
+                  highestTier === 'LEGACY_ENROLLMENT' ||
+                  (activePackageEntitlement?.snapshot_max_sequence ? seq <= activePackageEntitlement.snapshot_max_sequence : true) ||
+                  (activePlanForUser ? seq >= (activePlanForUser.sequence_start_number || 1) && seq <= (activePlanForUser.sequence_end_number || 999) : true)
+                );
+                const canAttempt = isFreeTest || isCoveredByPlan;
+
+                return (
+                  <div
+                    key={mTest.id || idx}
+                    onClick={() => {
+                      if (canAttempt) {
+                        const targetUrl = '/student/mains';
+                        let token = accessToken;
+                        if (!token && typeof window !== 'undefined') {
+                          token = localStorage.getItem('access_token') || localStorage.getItem('token');
+                        }
+                        if (!user && !token) {
+                          window.location.href = `/auth/login/student?redirect=${encodeURIComponent(targetUrl)}`;
+                          return;
+                        }
+                        window.location.href = targetUrl;
+                      } else {
+                        const freePlan = plans.find(p => {
+                          const p1 = Number(p.price) || 0;
+                          const p2 = p.discounted_price !== undefined && p.discounted_price !== null ? Number(p.discounted_price) : null;
+                          return (p2 !== null ? Math.min(p1, p2) : p1) === 0;
+                        });
+                        const targetPlan = freePlan || plans[0];
+                        if (targetPlan) {
+                          setSelectedPackages([targetPlan.plan_code]);
+                          setShowCheckoutDrawer(true);
+                        }
+                      }
+                    }}
+                    className={`p-4 rounded-2xl border-2 transition-all cursor-pointer flex flex-col justify-between space-y-3 ${
+                      canAttempt
+                        ? 'bg-emerald-500/5 border-emerald-500/30 hover:border-emerald-500/60'
+                        : 'bg-[var(--card-bg)] border-[var(--card-border)] hover:border-amber-500/50'
+                    }`}
+                  >
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-wider bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                          MAINS PAPER #{seq}
+                        </span>
+                        <span className={`text-[9px] font-extrabold px-2 py-0.5 rounded-md border ${
+                          isFreeTest
+                            ? 'bg-blue-500/10 text-blue-600 border-blue-500/20'
+                            : isCoveredByPlan
+                            ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-500 border-slate-200 dark:border-slate-700'
+                        }`}>
+                          {isFreeTest ? '✓ Free Demo Test' : isCoveredByPlan ? '✓ Unlocked' : '🔒 Locked'}
+                        </span>
+                      </div>
+                      <h4 className="font-bold text-sm text-[var(--text-color)] leading-snug line-clamp-2">
+                        {mTest.title}
+                      </h4>
+                      {mTest.medium && (
+                        <p className="text-[11px] text-slate-500">{mTest.medium}{mTest.maxMarks ? ` • ${mTest.maxMarks} Marks` : ''}</p>
+                      )}
+                    </div>
+                    <div className="pt-2 border-t border-[var(--card-border)] flex items-center justify-between">
+                      {canAttempt ? (
+                        <span className="text-xs font-black text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+                          <span>Attempt / Upload Copy</span>
+                          <ArrowRight className="w-3 h-3" />
+                        </span>
+                      ) : (
+                        <span className="text-xs font-bold text-amber-600 dark:text-amber-400">
+                          Enroll to Unlock
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
 
           {/* Test Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">

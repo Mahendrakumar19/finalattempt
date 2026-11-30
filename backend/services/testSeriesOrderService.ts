@@ -1,11 +1,12 @@
 import { prisma } from '../prisma';
-import { OrderStatus, ItemType, EntitlementType } from '@prisma/client';
+import { OrderStatus, ItemType } from '@prisma/client';
 
 export type PlanCode = string;
+export type EntitlementType = string;
 
 export interface RequestedCartItem {
   itemType: 'PACKAGE_PLAN' | 'INDIVIDUAL_TEST' | 'UPGRADE_PLAN';
-  planCode?: 'MINI' | 'HALF' | 'FULL' | 'COMPLETE';
+  planCode?: string;
   quizId?: string;
 }
 
@@ -169,7 +170,7 @@ export class TestSeriesOrderService {
     });
 
     const activePackageEntitlement = activeEntitlements.find(e =>
-      ['MINI', 'HALF', 'FULL', 'COMPLETE'].includes(e.entitlement_type)
+      e.entitlement_type !== 'INDIVIDUAL_TEST' && e.entitlement_type !== 'LEGACY_ENROLLMENT'
     );
 
     const activeOwnedQuizIds = new Set(
@@ -205,12 +206,15 @@ export class TestSeriesOrderService {
       // Upgrade Validation & Downgrade Prevention
       if (activePackageEntitlement) {
         const currentTier = activePackageEntitlement.entitlement_type;
+        if (currentTier === planCode) {
+          throw new Error(`You already own ${currentTier}.`);
+        }
+
         const tierRank: Record<string, number> = { MINI: 1, HALF: 2, FULL: 3, COMPLETE: 4 };
+        const currentRank = tierRank[currentTier];
+        const targetRank = tierRank[planCode];
 
-        const currentRank = tierRank[currentTier] || 0;
-        const targetRank = tierRank[planCode] || 0;
-
-        if (targetRank <= currentRank) {
+        if (currentRank !== undefined && targetRank !== undefined && targetRank <= currentRank) {
           throw new Error(`Invalid upgrade request: You already own ${currentTier}. Cannot downgrade or re-purchase the same tier.`);
         }
 
@@ -560,7 +564,7 @@ export class TestSeriesOrderService {
                 user_id: order.user_id,
                 series_id: order.series_id,
                 status: 'ACTIVE',
-                entitlement_type: { in: ['MINI', 'HALF', 'FULL'] }
+                entitlement_type: { notIn: ['INDIVIDUAL_TEST', 'LEGACY_ENROLLMENT'] }
               },
               data: {
                 status: 'SUPERSEDED'
@@ -588,7 +592,7 @@ export class TestSeriesOrderService {
             data: {
               user_id: order.user_id,
               series_id: order.series_id,
-              entitlement_type: EntitlementType.INDIVIDUAL_TEST,
+              entitlement_type: 'INDIVIDUAL_TEST',
               quiz_id: item.quiz_id,
               source_order_id: order.id,
               status: 'ACTIVE'
