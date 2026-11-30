@@ -14,12 +14,12 @@ const ADMIN_MASTER_KEYS = [
   'master-admin'
 ];
 
-// Verify JWT access token from httpOnly cookie or Authorization header
+// Verify JWT access token from Authorization header or httpOnly cookie
 export function authenticate(req: AuthRequest, res: Response, next: NextFunction): void {
   const authHeader = req.headers.authorization;
   const headerToken = authHeader && authHeader.startsWith('Bearer ') ? authHeader.split(' ')[1] : undefined;
   const cookieToken = req.cookies?.accessToken as string | undefined;
-  const token = cookieToken || headerToken;
+  const token = headerToken || cookieToken;
 
   if (!token) {
     res.status(401).json({ success: false, error: 'No token provided', code: 'AUTH_MISSING_TOKEN' });
@@ -46,11 +46,11 @@ export function authenticate(req: AuthRequest, res: Response, next: NextFunction
   }
 }
 
-// Optional auth — attaches user if token present (cookie or header) but does not block if missing
+// Optional auth — attaches user if token present (header or cookie) but does not block if missing
 export function optionalAuth(req: AuthRequest, res: Response, next: NextFunction): void {
   const authHeader = req.headers.authorization;
   const headerToken = authHeader && authHeader.startsWith('Bearer ') ? authHeader.split(' ')[1] : undefined;
-  const token = (req.cookies?.accessToken as string | undefined) || headerToken;
+  const token = headerToken || (req.cookies?.accessToken as string | undefined);
   if (token) {
     try {
       req.user = verifyAccessToken(token);

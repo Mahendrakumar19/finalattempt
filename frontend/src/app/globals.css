@@ -1,4 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400..800;1,400..800&family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&family=Cinzel:wght@600..900&family=Noto+Sans+Devanagari:wght@400..900&display=swap');
 @import "tailwindcss";
 
 @custom-variant dark (&:where(.dark, .dark *));
@@ -35,9 +34,9 @@ html.locale-hi [lang="en"] {
 
 @theme inline {
   --variant-dark: class;
-  --font-heading: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-  --font-body: 'Inter', system-ui, -apple-system, sans-serif;
-  --font-inlander: 'Cinzel', 'Playfair Display', serif;
+  --font-heading: var(--font-jakarta), 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-body: var(--font-inter), 'Inter', system-ui, -apple-system, sans-serif;
+  --font-inlander: var(--font-cinzel), 'Cinzel', 'Playfair Display', serif;
   
   /* ═══════════════════════════════════════════════════════════
      BRAND PALETTE — Dark Navy + Saffron/Gold (Indian EdTech)

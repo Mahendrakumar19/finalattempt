@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { Plus_Jakarta_Sans, Inter, Cinzel, Noto_Sans_Devanagari } from "next/font/google";
 import "./globals.css";
 import Header from "@/components/Header";
@@ -12,19 +13,19 @@ import SitePolicyGuard from "@/components/SitePolicyGuard";
 
 const plusJakartaSans = Plus_Jakarta_Sans({
   subsets: ["latin"],
-  variable: "--font-heading",
+  variable: "--font-jakarta",
   display: "swap",
 });
 
 const inter = Inter({
   subsets: ["latin"],
-  variable: "--font-body",
+  variable: "--font-inter",
   display: "swap",
 });
 
 const cinzel = Cinzel({
   subsets: ["latin"],
-  variable: "--font-inlander",
+  variable: "--font-cinzel",
   display: "swap",
 });
 
@@ -119,16 +120,17 @@ export const metadata: Metadata = {
   },
 };
 
-import Script from "next/script";
-
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const hdrs = await headers();
+  const initialLang = hdrs.get("x-locale") === "hi" ? "hi" : "en";
+
   return (
     <html
-      lang="en"
+      lang={initialLang}
       className={`h-full antialiased ${plusJakartaSans.variable} ${inter.variable} ${cinzel.variable} ${notoDevanagari.variable}`}
       suppressHydrationWarning
     >
@@ -180,7 +182,6 @@ export default function RootLayout({
         />
       </head>
       <body className="min-h-full flex flex-col font-body bg-brand-neutral text-brand-primary">
-        <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="lazyOnload" />
         <LocaleProvider>
           <ThemeProvider>
             <SitePolicyGuard />

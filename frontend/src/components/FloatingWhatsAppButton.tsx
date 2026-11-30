@@ -15,7 +15,10 @@ export default function FloatingWhatsAppButton() {
     () => false
   );
 
+  const isAdminRoute = Boolean(pathname?.startsWith('/admin'));
+
   useEffect(() => {
+    if (isAdminRoute) return;
     db.getSettings()
       .then((settings) => {
         if (settings?.whatsappLink && settings.whatsappLink.trim()) {
@@ -28,7 +31,7 @@ export default function FloatingWhatsAppButton() {
         }
       })
       .catch(() => {});
-  }, []);
+  }, [isAdminRoute]);
 
   // Avoid rendering on portal / student dashboard or admin pages if desired, but user said right bottom side of website
   if (!mounted) return null;
