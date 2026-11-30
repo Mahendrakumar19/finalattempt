@@ -245,6 +245,14 @@ export async function saveLessonProgress(
 }
 
 // ─── Payments: Create Order ──────────────────────────────────────────────────
+// Free courses / test series: enroll directly (backend rejects ₹0 payment orders)
+export async function enrollFree(courseId: string, accessToken?: string) {
+  return apiFetch<unknown>('/api/lms/enrollments', {
+    method: 'POST',
+    body: JSON.stringify({ courseId })
+  }, accessToken);
+}
+
 export async function createRazorpayOrder(courseId: string, accessToken?: string) {
   return apiFetch<{ id: string; order_id: string; amount: number; currency: string; key: string }>('/api/create-order', {
     method: 'POST',

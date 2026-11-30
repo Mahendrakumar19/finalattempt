@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { CheckCircle, ShieldAlert } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
-import { checkEnrollment, createRazorpayOrder, verifyRazorpayPayment } from '@/services/auth';
+import { checkEnrollment, createRazorpayOrder, enrollFree, verifyRazorpayPayment } from '@/services/auth';
 
 interface EnrollmentCardProps {
   courseId: string;
@@ -21,6 +21,10 @@ export default function EnrollmentCard({ courseId, fee, originalPrice, discount 
   const [loading, setLoading] = useState(true);
   const [buying, setBuying] = useState(false);
   const [error, setError] = useState('');
+
+  // A course is free when its fee has no positive amount (e.g. 0, '₹0', 'Free')
+  const feeAmount = parseInt(String(fee ?? '').replace(/[^\d]/g, ''), 10);
+  const isFreeCourse = !feeAmount || isNaN(feeAmount);
 
   useEffect(() => {
     if (!isAuthenticated || !accessToken) {
@@ -62,6 +66,22 @@ export default function EnrollmentCard({ courseId, fee, originalPrice, discount 
 
     setError('');
     setBuying(true);
+
+    if (isFreeCourse) {
+      try {
+        const res = await enrollFree(courseId, accessToken);
+        const msg = String(res.error || '').toLowerCase();
+        if (!res.success && !msg.includes('already')) {
+          throw new Error(res.error || 'Failed to enroll in this free course.');
+        }
+        setIsEnrolled(true);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to enroll in this free course.');
+      } finally {
+        setBuying(false);
+      }
+      return;
+    }
 
     try {
       // 1. Create order on backend
@@ -168,7 +188,7 @@ export default function EnrollmentCard({ courseId, fee, originalPrice, discount 
         <div className="flex items-center justify-between">
           <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Course Fees</span>
           <span className="px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-[10px] font-black uppercase border border-emerald-500/20">
-            {discount || (() => {
+            {isFreeCourse ? 'FREE ENROLLMENT' : discount || (() => {
               const numFee = parseInt(String(fee).replace(/[^\d]/g, ''), 10);
               const numOrig = originalPrice ? parseInt(String(originalPrice).replace(/[^\d]/g, ''), 10) : (numFee ? Math.round(numFee * 1.6) : null);
               if (numFee && numOrig && numOrig > numFee) {
@@ -181,7 +201,7 @@ export default function EnrollmentCard({ courseId, fee, originalPrice, discount 
         </div>
         <div className="flex items-baseline gap-2.5">
           <span className="text-3xl font-black text-slate-900 dark:text-white">
-            {(() => {
+            {isFreeCourse ? 'FREE' : (() => {
               const strFee = String(fee).trim();
               if (strFee.startsWith('₹')) return strFee;
               const numFee = parseInt(strFee.replace(/[^\d]/g, ''), 10);
@@ -223,7 +243,7 @@ export default function EnrollmentCard({ courseId, fee, originalPrice, discount 
           {buying ? (
             <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
           ) : isAuthenticated ? (
-            'Enroll Now via UPI / Card'
+            isFreeCourse ? 'Enroll Free' : 'Enroll Now via UPI / Card'
           ) : (
             'Login to Enroll'
           )}
