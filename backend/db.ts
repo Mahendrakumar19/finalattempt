@@ -5610,7 +5610,7 @@ class LmsDB {
                OR e.courseId IN (SELECT ts.id FROM TestSeries ts WHERE ts.id = ? OR ts.slug = ?)
                OR e.courseId IN (SELECT ts.slug FROM TestSeries ts WHERE ts.id = ? OR ts.slug = ?)
              ) AND (e.expiresAt IS NULL OR e.expiresAt > NOW()) LIMIT 1`,
-            [userId, courseId, courseId, courseId, courseId, courseId, courseId, courseId]
+            [userId, courseId, courseId, courseId, courseId, courseId, courseId, courseId, courseId, courseId]
           );
           if (rows && rows.length > 0) return true;
         } catch (colErr: any) {
@@ -5629,7 +5629,7 @@ class LmsDB {
                    OR e.courseId IN (SELECT ts.id FROM TestSeries ts WHERE ts.id = ? OR ts.slug = ?)
                    OR e.courseId IN (SELECT ts.slug FROM TestSeries ts WHERE ts.id = ? OR ts.slug = ?)
                  ) LIMIT 1`,
-                [userId, courseId, courseId, courseId, courseId, courseId, courseId, courseId]
+                [userId, courseId, courseId, courseId, courseId, courseId, courseId, courseId, courseId, courseId]
               );
               if (fallbackRows && fallbackRows.length > 0) return true;
             } catch (innerErr) {

@@ -92,7 +92,7 @@ export default function SystemControlsCMS<T extends { featureFlags?: Record<stri
     if (!confirm('Reset all System Rules & Test Policies to recommended defaults?')) return;
     const defaultFlags: Record<string, unknown> = {
       ...ff,
-      mainsFreeTestsCount: 2,
+      mainsFreeTestsCount: 0,
       mainsSingleSubmissionPerTest: true,
       mainsRequireEnrollment: true,
       mainsAllowOpenPractice: true,
@@ -442,20 +442,20 @@ export default function SystemControlsCMS<T extends { featureFlags?: Record<stri
               🎁 Free Mains Tests Per Series (First N Tests Free)
             </label>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Har Mains test series ke shuru ke kitne tests bina enrollment ke free rakhne hain? (e.g. 2)
+              0 = Sirf wahi tests free rahenge jinhe aapne &quot;🎁 Free Test&quot; mark kiya hai. 2 daalne par har series ke pehle 2 tests auto-free ho jayenge.
             </p>
             <div className="flex items-center gap-2 pt-1">
               <input
                 type="number"
                 min={0}
                 max={50}
-                value={getNum('mainsFreeTestsCount', 2)}
+                value={getNum('mainsFreeTestsCount', 0)}
                 onChange={e => updateNumberFlag('mainsFreeTestsCount', Math.max(0, Number(e.target.value)))}
                 className="w-28 px-3 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-white/15 rounded-xl text-sm font-black text-slate-900 dark:text-white outline-none focus:border-indigo-500"
               />
               <button
                 type="button"
-                onClick={() => persistFlags(ff, `Free Mains Tests Count saved: ${getNum('mainsFreeTestsCount', 2)}`)}
+                onClick={() => persistFlags(ff, `Free Mains Tests Count saved: ${getNum('mainsFreeTestsCount', 0)}`)}
                 className="px-3 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl cursor-pointer"
               >
                 Apply

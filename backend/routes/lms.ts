@@ -1027,7 +1027,7 @@ router.post('/mains/tests/:id/submit', authenticate, requireStudent, async (req:
     const ff = (siteSettings?.featureFlags || {}) as Record<string, any>;
     const mainsRequireEnrollment = ff.mainsRequireEnrollment !== false;
     const mainsSingleSubmission = ff.mainsSingleSubmissionPerTest !== false;
-    const mainsFreeTestsCount = ff.mainsFreeTestsCount !== undefined ? Number(ff.mainsFreeTestsCount) : 2;
+    const mainsFreeTestsCount = ff.mainsFreeTestsCount !== undefined ? Number(ff.mainsFreeTestsCount) : 0;
 
     // Enforce Enrollment Check:
     // If test is linked to a test series and is NOT free (neither marked isFree nor within first N free tests), check enrollment
@@ -1294,11 +1294,55 @@ router.post('/admin/test-series/:testSeriesId/enroll', authenticateAdminLms, asy
 });
 
 // Admin Deactivate Student Access from Test Series
-router.delete('/admin/test-series/:testSeriesId/enroll/:userId', authenticate, requireAdmin, async (req: Request, res: Response) => {
+router.delete('/admin/test-series/:testSeriesId/enroll/:userId', authenticateAdminLms, async (req: Request, res: Response) => {
   const { testSeriesId, userId } = req.params as { testSeriesId: string; userId: string };
   try {
-    await lmsDB.deleteEnrollment(userId, testSeriesId);
-    res.json({ success: true, message: 'Student access revoked from Test Series.' });
+    let targetIds = [testSeriesId];
+    try {
+      const tsBySlugOrId = await db.getTestSeriesBySlugOrId(testSeriesId);
+      if (tsBySlugOrId) {
+        if (tsBySlugOrId.id) targetIds.push(tsBySlugOrId.id);
+        if (tsBySlugOrId.slug) targetIds.push(tsBySlugOrId.slug);
+      }
+      const ts = await lmsDB.getTestSeriesById(testSeriesId);
+      if (ts) {
+        if (ts.id) targetIds.push(ts.id);
+        if (ts.slug) targetIds.push(ts.slug);
+      }
+    } catch (_) {}
+    targetIds = Array.from(new Set(targetIds.filter(Boolean)));
+
+    for (const sid of targetIds) {
+      await lmsDB.deleteEnrollment(userId, sid);
+    }
+
+    // Revoke/Delete active entitlements in user_entitlements for all matching IDs/slugs
+    try {
+      const { prisma } = await import('../prisma');
+      const userEntitlementsDelegate = (prisma as any).user_entitlements;
+      if (userEntitlementsDelegate) {
+        await userEntitlementsDelegate.deleteMany({
+          where: {
+            user_id: userId,
+            series_id: { in: targetIds }
+          }
+        });
+      }
+    } catch (_) {}
+
+    // Fallback raw MySQL delete on user_entitlements just in case Prisma delegate missed any row
+    try {
+      const { mysqlPool } = await import('../db');
+      if (mysqlPool && targetIds.length > 0) {
+        const placeholders = targetIds.map(() => '?').join(', ');
+        await mysqlPool.query(
+          `DELETE FROM user_entitlements WHERE user_id = ? AND series_id IN (${placeholders})`,
+          [userId, ...targetIds]
+        );
+      }
+    } catch (_) {}
+
+    res.json({ success: true, message: 'Student access completely revoked from Test Series.' });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
   }

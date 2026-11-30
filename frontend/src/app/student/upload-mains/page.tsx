@@ -34,6 +34,7 @@ interface MainsTestItem {
   syllabusPdfUrlHi?: string;
   medium?: string;
   testSeriesId?: string;
+  courseId?: string;
   isFree?: boolean | number;
 }
 
@@ -183,12 +184,16 @@ export default function UploadMainsCopyPage() {
 
     // Verify enrollment for selected series or test
     const selectedTestObj = selectedTestId ? mainsTests.find(t => t.id === selectedTestId) : undefined;
-    const effectiveSeriesId = selectedSeriesId || selectedTestObj?.testSeriesId;
+    const effectiveSeriesId = selectedSeriesId || selectedTestObj?.testSeriesId || selectedTestObj?.courseId;
     const isTestFree = Boolean(selectedTestObj?.isFree);
+    const mainsReqEnr = cmsFlags.mainsRequireEnrollment !== false;
+    const mainsFreeCnt = cmsFlags.mainsFreeTestsCount !== undefined ? Number(cmsFlags.mainsFreeTestsCount) : 0;
+    const selectedIdx = selectedTestId ? mainsTests.findIndex(t => t.id === selectedTestId) : -1;
+    const inFreeQuota = mainsFreeCnt > 0 && selectedIdx >= 0 && selectedIdx < mainsFreeCnt;
     
-    // If user is Admin or Faculty, or if it's a free test or general practice with no series required, always permit
+    // If user is Admin or Faculty, or if it's a free test or general practice with no series required, or paywall disabled
     const isStaff = user?.role === 'admin' || user?.role === 'faculty' || user?.role === 'evaluator';
-    if (isStaff || isTestFree || !effectiveSeriesId) {
+    if (isStaff || isTestFree || inFreeQuota || !effectiveSeriesId || !mainsReqEnr) {
       queueMicrotask(() => {
         if (!isCancelled) {
           setIsSeriesEnrolled(true);
@@ -225,7 +230,7 @@ export default function UploadMainsCopyPage() {
     return () => {
       isCancelled = true;
     };
-  }, [selectedSeriesId, selectedTestId, mainsTests, accessToken, user]);
+  }, [selectedSeriesId, selectedTestId, mainsTests, accessToken, user, cmsFlags.mainsFreeTestsCount, cmsFlags.mainsRequireEnrollment]);
 
   // Fetch Student Submissions
   const loadSubmissions = useCallback(async () => {
@@ -384,9 +389,9 @@ export default function UploadMainsCopyPage() {
   const selectedTest = mainsTests.find(t => t.id === selectedTestId);
   const enforceSingleSub = cmsFlags.mainsSingleSubmissionPerTest !== false;
   const mainsRequireEnrollment = cmsFlags.mainsRequireEnrollment !== false;
-  const mainsFreeCount = cmsFlags.mainsFreeTestsCount !== undefined ? Number(cmsFlags.mainsFreeTestsCount) : 2;
+  const mainsFreeCount = cmsFlags.mainsFreeTestsCount !== undefined ? Number(cmsFlags.mainsFreeTestsCount) : 0;
   const existingSubmissionForTest = enforceSingleSub && selectedTestId ? mySubmissions.find(s => s.assignmentId === selectedTestId) : undefined;
-  const effectiveSeries = selectedSeriesId || selectedTest?.testSeriesId;
+  const effectiveSeries = selectedSeriesId || selectedTest?.testSeriesId || selectedTest?.courseId;
   const selectedTestIdx = selectedTestId ? mainsTests.findIndex(t => t.id === selectedTestId) : -1;
   const isWithinFreeQuota = mainsFreeCount > 0 && selectedTestIdx >= 0 && selectedTestIdx < mainsFreeCount;
   const canSubmitForTest = !mainsRequireEnrollment || isSeriesEnrolled || Boolean(selectedTest?.isFree) || isWithinFreeQuota || !effectiveSeries;
