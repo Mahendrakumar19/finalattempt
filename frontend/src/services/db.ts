@@ -443,7 +443,14 @@ class FinalAttemptDB {
         ...options,
         headers
       });
-      if (!res.ok) throw new Error('API request failed');
+      if (!res.ok) {
+        try {
+          const errJson = await res.json();
+          return errJson;
+        } catch {
+          return { success: false, error: `HTTP ${res.status}: ${res.statusText}` };
+        }
+      }
       const json = await res.json();
       return json;
     } catch {

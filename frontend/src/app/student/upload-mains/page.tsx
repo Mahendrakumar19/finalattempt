@@ -186,14 +186,9 @@ export default function UploadMainsCopyPage() {
     const selectedTestObj = selectedTestId ? mainsTests.find(t => t.id === selectedTestId) : undefined;
     const effectiveSeriesId = selectedSeriesId || selectedTestObj?.testSeriesId || selectedTestObj?.courseId;
     const isTestFree = Boolean(selectedTestObj?.isFree);
-    const mainsReqEnr = cmsFlags.mainsRequireEnrollment !== false;
-    const mainsFreeCnt = cmsFlags.mainsFreeTestsCount !== undefined ? Number(cmsFlags.mainsFreeTestsCount) : 0;
-    const selectedIdx = selectedTestId ? mainsTests.findIndex(t => t.id === selectedTestId) : -1;
-    const inFreeQuota = mainsFreeCnt > 0 && selectedIdx >= 0 && selectedIdx < mainsFreeCnt;
-    
-    // If user is Admin or Faculty, or if it's a free test or general practice with no series required, or paywall disabled
-    const isStaff = user?.role === 'admin' || user?.role === 'faculty' || user?.role === 'evaluator';
-    if (isStaff || isTestFree || inFreeQuota || !effectiveSeriesId || !mainsReqEnr) {
+    // Strict rule (matches backend): only admin-marked Free tests are open; everything else needs enrollment
+    const isStaff = user?.role === 'admin' || user?.role === 'faculty';
+    if (isStaff || isTestFree) {
       queueMicrotask(() => {
         if (!isCancelled) {
           setIsSeriesEnrolled(true);
@@ -230,7 +225,7 @@ export default function UploadMainsCopyPage() {
     return () => {
       isCancelled = true;
     };
-  }, [selectedSeriesId, selectedTestId, mainsTests, accessToken, user, cmsFlags.mainsFreeTestsCount, cmsFlags.mainsRequireEnrollment]);
+  }, [selectedSeriesId, selectedTestId, mainsTests, accessToken, user]);
 
   // Fetch Student Submissions
   const loadSubmissions = useCallback(async () => {
@@ -388,13 +383,11 @@ export default function UploadMainsCopyPage() {
 
   const selectedTest = mainsTests.find(t => t.id === selectedTestId);
   const enforceSingleSub = cmsFlags.mainsSingleSubmissionPerTest !== false;
-  const mainsRequireEnrollment = cmsFlags.mainsRequireEnrollment !== false;
-  const mainsFreeCount = cmsFlags.mainsFreeTestsCount !== undefined ? Number(cmsFlags.mainsFreeTestsCount) : 0;
   const existingSubmissionForTest = enforceSingleSub && selectedTestId ? mySubmissions.find(s => s.assignmentId === selectedTestId) : undefined;
   const effectiveSeries = selectedSeriesId || selectedTest?.testSeriesId || selectedTest?.courseId;
-  const selectedTestIdx = selectedTestId ? mainsTests.findIndex(t => t.id === selectedTestId) : -1;
-  const isWithinFreeQuota = mainsFreeCount > 0 && selectedTestIdx >= 0 && selectedTestIdx < mainsFreeCount;
-  const canSubmitForTest = !mainsRequireEnrollment || isSeriesEnrolled || Boolean(selectedTest?.isFree) || isWithinFreeQuota || !effectiveSeries;
+  const isStaffUser = user?.role === 'admin' || user?.role === 'faculty';
+  const isOpenSeries = !effectiveSeries || ['general-mains-practice', 'general', 'open'].includes(String(effectiveSeries));
+  const canSubmitForTest = isStaffUser || Boolean(selectedTest?.isFree) || (!isOpenSeries && isSeriesEnrolled);
 
   if (isLoading) {
     return (

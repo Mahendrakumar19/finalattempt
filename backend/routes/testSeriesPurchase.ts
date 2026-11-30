@@ -134,11 +134,18 @@ router.post('/plans/admin', authenticate, requireAdmin, async (req: AuthRequest,
     try {
       const existingCourse = await prisma.lms_courses.findUnique({ where: { id: canonicalSeriesId } });
       if (!existingCourse) {
+        // Build a unique slug: prefer resolvedTs.slug, fallback to canonicalSeriesId
+        const desiredSlug = (resolvedTs?.slug as string | undefined) || canonicalSeriesId;
+        // Check if slug is taken by a DIFFERENT course
+        const slugConflict = await prisma.lms_courses.findUnique({ where: { slug: desiredSlug } });
+        const finalSlug = slugConflict && slugConflict.id !== canonicalSeriesId
+          ? `${desiredSlug}-${canonicalSeriesId.replace(/[^a-z0-9]/gi, '').slice(-8)}`
+          : desiredSlug;
         await prisma.lms_courses.create({
           data: {
             id: canonicalSeriesId,
             title: resolvedTs?.title || title || 'Test Series Program',
-            slug: resolvedTs?.slug || canonicalSeriesId,
+            slug: finalSlug,
             description: resolvedTs?.description || '',
             category: resolvedTs?.category || 'Test Series',
             fee: Number(resolvedTs?.price || numPrice || 0),
@@ -146,7 +153,15 @@ router.post('/plans/admin', authenticate, requireAdmin, async (req: AuthRequest,
           }
         });
       }
-    } catch (_) {}
+    } catch (_) {
+      // If lms_courses row still doesn't exist, the test_series_plans upsert will fail with FK error.
+      // Check existence one more time to surface a meaningful error.
+      const check = await prisma.lms_courses.findUnique({ where: { id: canonicalSeriesId } });
+      if (!check) {
+        res.status(400).json({ success: false, error: `Test series '${seriesId}' could not be resolved to a known course. Please ensure the test series exists before creating plans.` });
+        return;
+      }
+    }
 
     // Find existing plan for audit logging
     const existingPlans = await prisma.test_series_plans.findMany({

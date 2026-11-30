@@ -1035,43 +1035,35 @@ router.post('/mains/tests/:id/submit', authenticate, requireStudent, async (req:
     // Load CMS System Rules & Feature Flags
     const siteSettings = await db.getSettings();
     const ff = (siteSettings?.featureFlags || {}) as Record<string, any>;
-    const mainsRequireEnrollment = ff.mainsRequireEnrollment !== false;
     const mainsSingleSubmission = ff.mainsSingleSubmissionPerTest !== false;
-    const mainsFreeTestsCount = ff.mainsFreeTestsCount !== undefined ? Number(ff.mainsFreeTestsCount) : 0;
 
-    // Enforce Enrollment Check:
-    // If test is linked to a test series and is NOT free (neither marked isFree nor within first N free tests), check enrollment
+    // Strict access rule: only tests the admin explicitly marked Free are open to everyone.
+    // Every other test needs an active enrollment in its test series (paid or admin-granted).
+    // Revoking access deletes that enrollment, so revoked students are blocked here too.
     const userRole = req.user?.role;
-    const targetSeriesId = test.testSeriesId || test.courseId;
-    let isTestFree = test.isFree === 1 || test.isFree === true || test.isFree === '1';
+    const isStaffSubmitter = userRole === 'admin' || userRole === 'faculty';
+    const isTestFree = test.isFree === 1 || test.isFree === true || test.isFree === '1';
+    const targetSeriesId = String(test.testSeriesId || test.courseId || '').trim();
+    const isOpenSeriesId = !targetSeriesId || ['general-mains-practice', 'general', 'open'].includes(targetSeriesId);
 
-    if (!isTestFree && targetSeriesId && mainsFreeTestsCount > 0) {
-      try {
-        const seriesTests = await lmsDB.getAssignmentsByTestSeriesId(targetSeriesId, false);
-        // Order chronologically (oldest first) to match Test #1, Test #2...
-        const ordered = [...seriesTests].sort((a, b) => new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime());
-        const idx = ordered.findIndex(t => t.id === assignmentId);
-        if (idx >= 0 && idx < mainsFreeTestsCount) {
-          isTestFree = true;
-        }
-      } catch (_) {}
-    }
-
-    if (mainsRequireEnrollment && userRole !== 'admin' && userRole !== 'faculty' && targetSeriesId && !isTestFree) {
-      const isEnrolledDirect = await lmsDB.isEnrolled(req.user!.userId, targetSeriesId);
-      let isEnrolledSeries = false;
-      if (!isEnrolledDirect) {
-        const seriesObj = await lmsDB.getTestSeriesById(targetSeriesId);
-        if (seriesObj) {
-          isEnrolledSeries = (await lmsDB.isEnrolled(req.user!.userId, seriesObj.id)) ||
-                             (seriesObj.slug ? await lmsDB.isEnrolled(req.user!.userId, seriesObj.slug) : false);
+    if (!isStaffSubmitter && !isTestFree) {
+      let hasAccess = false;
+      if (!isOpenSeriesId) {
+        const userId = req.user!.userId;
+        hasAccess = await lmsDB.isEnrolled(userId, targetSeriesId);
+        if (!hasAccess) {
+          const seriesObj = await lmsDB.getTestSeriesById(targetSeriesId);
+          if (seriesObj) {
+            hasAccess = (seriesObj.id ? await lmsDB.isEnrolled(userId, seriesObj.id) : false) ||
+                        (seriesObj.slug ? await lmsDB.isEnrolled(userId, seriesObj.slug) : false);
+          }
         }
       }
 
-      if (!isEnrolledDirect && !isEnrolledSeries) {
+      if (!hasAccess) {
         res.status(403).json({
           success: false,
-          error: 'Access Denied: You must be enrolled in or have purchased this Test Series program to submit answer copies.',
+          error: 'Access Denied: This test is part of a paid Test Series. Please purchase or enroll in the series to submit your answer copy.',
           code: 'NOT_ENROLLED'
         });
         return;
