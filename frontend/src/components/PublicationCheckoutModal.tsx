@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { X, CheckCircle2, MapPin, CreditCard, ArrowRight, BookOpen, AlertCircle, ShieldCheck, Truck } from 'lucide-react';
 import { DownloadItem } from '@/services/db';
 import { useTranslation } from '@/context/LocaleContext';
+import { loadRazorpay } from '@/utils/loadRazorpay';
 
 interface PublicationCheckoutModalProps {
   item: DownloadItem;
@@ -51,21 +52,6 @@ export default function PublicationCheckoutModal({ item, onClose }: PublicationC
     return `${BACKEND_URL}/${url.replace(/^\//, '')}`;
   };
 
-  // Dynamically load Razorpay SDK script
-  const loadRazorpayScript = (): Promise<boolean> => {
-    return new Promise((resolve) => {
-      if ((window as any).Razorpay) {
-        resolve(true);
-        return;
-      }
-      const script = document.createElement('script');
-      script.src = 'https://checkout.razorpay.com/v1/checkout.js';
-      script.onload = () => resolve(true);
-      script.onerror = () => resolve(false);
-      document.body.appendChild(script);
-    });
-  };
-
   const handleInitiatePayment = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -104,7 +90,7 @@ export default function PublicationCheckoutModal({ item, onClose }: PublicationC
       const { id: razorpayOrderId, amount, currency, key } = orderData.data;
 
       // Load SDK
-      const scriptLoaded = await loadRazorpayScript();
+      const scriptLoaded = await loadRazorpay();
 
       // Helper to finalize order in database
       const finalizeOrder = async (payId: string, orderId: string, sig: string = '') => {

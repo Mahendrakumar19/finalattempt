@@ -18,6 +18,7 @@ import {
   Sparkles
 } from 'lucide-react';
 import { db, DownloadItem, BookOrder } from '@/services/db';
+import { loadRazorpay } from '@/utils/loadRazorpay';
 
 interface BookCheckoutModalProps {
   isOpen: boolean;
@@ -157,8 +158,9 @@ export default function BookCheckoutModal({ isOpen, onClose, book }: BookCheckou
         }
       };
 
-      // 4. Open Razorpay Gateway
-      if (typeof window !== 'undefined' && (window as any).Razorpay) {
+      // 4. Open Razorpay Gateway (SDK is loaded on demand, not site-wide)
+      const sdkReady = await loadRazorpay();
+      if (sdkReady) {
         const rzp = new (window as any).Razorpay(options);
         rzp.open();
       } else {

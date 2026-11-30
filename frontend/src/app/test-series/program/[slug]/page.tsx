@@ -13,6 +13,7 @@ import { db, TestSeriesItem } from '@/services/db';
 import { useAuth } from '@/hooks/useAuth';
 import { useTranslation } from '@/context/LocaleContext';
 import ShareButton from '@/components/ShareButton';
+import { loadRazorpay } from '@/utils/loadRazorpay';
 
 interface QuizItem {
   id: string;
@@ -326,19 +327,6 @@ export default function TestSeriesDetailPage() {
   const activePackageEntitlement = entitlements.find(e => e.status === 'ACTIVE' && e.entitlement_type !== 'INDIVIDUAL_TEST');
   const highestTier = activePackageEntitlement ? activePackageEntitlement.entitlement_type : 'NONE';
 
-  // ── Load Razorpay Script Dynamically ──────────────────────────────────────
-  const loadRazorpaySDK = (): Promise<boolean> => {
-    return new Promise((resolve) => {
-      const win = window as unknown as Record<string, unknown>;
-      if (win.Razorpay) return resolve(true);
-      const script = document.createElement('script');
-      script.src = 'https://checkout.razorpay.com/v1/checkout.js';
-      script.onload = () => resolve(true);
-      script.onerror = () => resolve(false);
-      document.body.appendChild(script);
-    });
-  };
-
   // ── Handle Checkout Trigger ────────────────────────────────────────────────
   const { refresh } = useAuth();
   const handleInitiateCheckout = async () => {
@@ -407,7 +395,7 @@ export default function TestSeriesDetailPage() {
 
       // 4. Open Razorpay Checkout Popup for Paid Orders
       setPaymentState('RAZORPAY_OPEN');
-      const sdkReady = await loadRazorpaySDK();
+      const sdkReady = await loadRazorpay();
       
       if (!sdkReady) {
         // Dev Fallback Simulation if Razorpay SDK script fails to load locally

@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { CheckCircle, ShieldAlert } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { checkEnrollment, createRazorpayOrder, enrollFree, verifyRazorpayPayment } from '@/services/auth';
+import { loadRazorpay } from '@/utils/loadRazorpay';
 
 interface EnrollmentCardProps {
   courseId: string;
@@ -47,16 +48,6 @@ export default function EnrollmentCard({ courseId, fee, originalPrice, discount 
     check();
   }, [courseId, isAuthenticated, accessToken]);
 
-  const loadRazorpayScript = (): Promise<boolean> => {
-    return new Promise((resolve) => {
-      const script = document.createElement('script');
-      script.src = 'https://checkout.razorpay.com/v1/checkout.js';
-      script.onload = () => resolve(true);
-      script.onerror = () => resolve(false);
-      document.body.appendChild(script);
-    });
-  };
-
   const handleEnrollment = async () => {
     if (!isAuthenticated || !accessToken) {
       // Redirect to login page and redirect back after login
@@ -93,7 +84,7 @@ export default function EnrollmentCard({ courseId, fee, originalPrice, discount 
       const orderData = res.data;
 
       // 2. Load SDK script
-      const scriptLoaded = await loadRazorpayScript();
+      const scriptLoaded = await loadRazorpay();
       if (!scriptLoaded) {
         throw new Error('Razorpay SDK failed to load. Are you connected to the internet?');
       }
