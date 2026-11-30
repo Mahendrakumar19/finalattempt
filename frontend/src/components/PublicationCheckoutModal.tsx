@@ -212,7 +212,7 @@ export default function PublicationCheckoutModal({ item, onClose }: PublicationC
             </div>
           </div>
 
-          <button
+          <button type="button" aria-label="Close"
             onClick={onClose}
             className="p-2 text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 rounded-2xl transition-colors cursor-pointer"
           >

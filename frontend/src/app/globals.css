@@ -84,9 +84,6 @@ html.locale-hi [lang="en"] {
 }
 
 :root {
-  --font-heading: var(--font-heading), 'Plus Jakarta Sans', sans-serif;
-  --font-body: var(--font-body), 'Inter', sans-serif;
-  --font-inlander: var(--font-inlander), 'Cinzel', 'Playfair Display', serif;
   --bg-color: #FFFBF2;
   --bg-color-accent: #FAF6EC;
   --text-primary: #090E1A;

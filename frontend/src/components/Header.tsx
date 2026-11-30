@@ -663,7 +663,7 @@ export default function Header() {
             <Image src="/darklogofull.png"  alt="Final Attempt" fill sizes="144px" className="object-contain logo-light" />
             <Image src="/lightlogofull.png" alt="Final Attempt" fill sizes="144px" className="object-contain logo-dark"  />
           </div>
-          <button onClick={() => setMobileOpen(false)} className="p-2 rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+          <button type="button" aria-label="Close menu" onClick={() => setMobileOpen(false)} className="p-2 rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
             <X className="w-5 h-5" />
           </button>
         </div>

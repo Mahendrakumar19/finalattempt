@@ -197,7 +197,7 @@ export default function BookCheckoutModal({ isOpen, onClose, book }: BookCheckou
             </div>
           </div>
 
-          <button
+          <button type="button" aria-label="Close"
             onClick={onClose}
             className="rounded-xl border border-slate-800 p-2 text-slate-400 transition-colors hover:bg-slate-800 hover:text-white"
           >

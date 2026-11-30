@@ -587,7 +587,7 @@ export default function PublicationsStorefront() {
                   <Download className="w-3.5 h-3.5" />
                   <span>{t('downloads.download', 'Download Sample')}</span>
                 </a>
-                <button
+                <button type="button" aria-label="Close"
                   onClick={() => setActiveSampleModal(null)}
                   className="p-2 text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors cursor-pointer"
                 >
@@ -633,7 +633,7 @@ export default function PublicationsStorefront() {
                   url={`/downloads/fa-publication?book=${activeDetailModal.id}`}
                   variant="compact"
                 />
-                <button
+                <button type="button" aria-label="Close"
                   onClick={() => setActiveDetailModal(null)}
                   className="p-1.5 text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors cursor-pointer"
                 >
