@@ -987,16 +987,25 @@ router.get('/mains/tests/:id', async (req: Request, res: Response) => {
     }
 
     let userSubmission = null;
+    let viewerRole: string | undefined;
     const authHeader = req.headers.authorization;
     if (authHeader && authHeader.startsWith('Bearer ')) {
       try {
         const { verifyAccessToken } = await import('../services/jwt');
         const token = authHeader.split(' ')[1];
-        const payload = verifyAccessToken(token);
+        const payload: any = verifyAccessToken(token);
+        viewerRole = payload?.role;
         userSubmission = await lmsDB.getStudentSubmissionForTest(payload.userId, testId);
       } catch (e) {
         // Unauthenticated or expired token
       }
+    }
+
+    // Unpublished (draft) papers are only visible to staff
+    const isStaff = viewerRole === 'admin' || viewerRole === 'faculty' || viewerRole === 'evaluator' || viewerRole === 'content_manager';
+    if ((test.isPublished === 0 || test.isPublished === false || test.isPublished === '0') && !isStaff) {
+      res.status(404).json({ success: false, error: 'Mains test not found.' });
+      return;
     }
 
     res.json({ success: true, data: { test, submission: userSubmission } });
@@ -1017,7 +1026,8 @@ router.post('/mains/tests/:id/submit', authenticate, requireStudent, async (req:
 
   try {
     const test = await lmsDB.getAssignmentById(assignmentId);
-    if (!test) {
+    const submitterRole = req.user?.role;
+    if (!test || ((test.isPublished === 0 || test.isPublished === false || test.isPublished === '0') && submitterRole !== 'admin' && submitterRole !== 'faculty')) {
       res.status(404).json({ success: false, error: 'Mains test not found.' });
       return;
     }
@@ -1257,6 +1267,9 @@ router.post('/admin/test-series/:testSeriesId/enroll', authenticateAdminLms, asy
     } catch (_) {}
     targetIds = Array.from(new Set(targetIds.filter(Boolean)));
 
+    // Re-granting access lifts any earlier admin revocation
+    await lmsDB.clearAccessRevocation(userId, targetIds);
+
     for (const sid of targetIds) {
       const already = await lmsDB.isEnrolled(userId, sid);
       if (!already) {
@@ -1312,35 +1325,74 @@ router.delete('/admin/test-series/:testSeriesId/enroll/:userId', authenticateAdm
     } catch (_) {}
     targetIds = Array.from(new Set(targetIds.filter(Boolean)));
 
-    for (const sid of targetIds) {
+    // Linked course record (id + slug) shares the series' access
+    try {
+      for (const sid of [...targetIds]) {
+        const crs = await lmsDB.getCourseById(sid);
+        if (crs?.id) targetIds.push(crs.id);
+        if (crs?.slug) targetIds.push(crs.slug);
+      }
+    } catch (_) {}
+    targetIds = Array.from(new Set(targetIds.filter(Boolean)));
+
+    // Quizzes inside the series: single-test purchases/enrollments are keyed by quiz id
+    let quizIds: string[] = [];
+    try {
+      const { prisma } = await import('../prisma');
+      const quizzes = await prisma.lms_quizzes.findMany({
+        where: { courseId: { in: targetIds } },
+        select: { id: true }
+      });
+      quizIds = quizzes.map(q => q.id);
+    } catch (_) {}
+    const allIds = Array.from(new Set([...targetIds, ...quizIds]));
+
+    for (const sid of allIds) {
       await lmsDB.deleteEnrollment(userId, sid);
     }
 
-    // Revoke/Delete active entitlements in user_entitlements for all matching IDs/slugs
+    // Mark entitlements REVOKED (kept for audit) for the series and any of its quizzes
+    let entitlementsRevoked = false;
     try {
       const { prisma } = await import('../prisma');
       const userEntitlementsDelegate = (prisma as any).user_entitlements;
       if (userEntitlementsDelegate) {
-        await userEntitlementsDelegate.deleteMany({
+        await userEntitlementsDelegate.updateMany({
           where: {
             user_id: userId,
-            series_id: { in: targetIds }
-          }
+            status: 'ACTIVE',
+            OR: [{ series_id: { in: allIds } }, { quiz_id: { in: allIds } }]
+          },
+          data: { status: 'REVOKED' }
         });
+        entitlementsRevoked = true;
       }
-    } catch (_) {}
+    } catch (err: any) {
+      console.error('[LMS] revoke entitlements (prisma) failed:', err?.message);
+    }
 
-    // Fallback raw MySQL delete on user_entitlements just in case Prisma delegate missed any row
+    // Raw MySQL fallback in case the Prisma delegate is unavailable or out of sync
     try {
       const { mysqlPool } = await import('../db');
-      if (mysqlPool && targetIds.length > 0) {
-        const placeholders = targetIds.map(() => '?').join(', ');
+      if (mysqlPool && allIds.length > 0) {
+        const ph = allIds.map(() => '?').join(', ');
         await mysqlPool.query(
-          `DELETE FROM user_entitlements WHERE user_id = ? AND series_id IN (${placeholders})`,
-          [userId, ...targetIds]
+          `UPDATE user_entitlements SET status = 'REVOKED' WHERE user_id = ? AND status = 'ACTIVE' AND (series_id IN (${ph}) OR quiz_id IN (${ph}))`,
+          [userId, ...allIds, ...allIds]
         );
+        entitlementsRevoked = true;
       }
-    } catch (_) {}
+    } catch (err: any) {
+      console.error('[LMS] revoke entitlements (mysql) failed:', err?.message);
+    }
+
+    if (!entitlementsRevoked) {
+      res.status(500).json({ success: false, error: 'Could not revoke the student entitlements. Please try again.' });
+      return;
+    }
+
+    // Hide the student's earlier paid orders for this series from the enrolled list
+    await lmsDB.recordAccessRevocation(userId, allIds);
 
     res.json({ success: true, message: 'Student access completely revoked from Test Series.' });
   } catch (err: any) {
@@ -1451,7 +1503,11 @@ router.put('/admin/mains-tests/:id', authenticateAdminLms, async (req: Request, 
   try {
     const id = req.params.id as string;
     const ok = await lmsDB.updateAssignment(id, req.body);
-    res.json({ success: ok, message: 'Mains paper updated successfully.' });
+    if (!ok) {
+      res.status(404).json({ success: false, error: 'Mains paper not found.' });
+      return;
+    }
+    res.json({ success: true, message: 'Mains paper updated successfully.' });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -1462,7 +1518,11 @@ router.delete('/admin/mains-tests/:id', authenticateAdminLms, async (req: Reques
   try {
     const id = req.params.id as string;
     const ok = await lmsDB.deleteAssignment(id);
-    res.json({ success: ok, message: 'Mains paper deleted successfully.' });
+    if (!ok) {
+      res.status(404).json({ success: false, error: 'Mains paper not found.' });
+      return;
+    }
+    res.json({ success: true, message: 'Mains paper deleted successfully.' });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -1492,9 +1552,24 @@ router.put('/admin/mains-submissions/:submissionId/evaluate', authenticateAdminL
     evaluationDeadline
   } = req.body;
 
+ // Normalize & validate grade (forms often send "" or numeric strings)
+  let normalizedGrade: number | undefined = undefined;
+  if (grade !== undefined && grade !== null && String(grade).trim() !== '') {
+    normalizedGrade = Number(grade);
+    if (!Number.isFinite(normalizedGrade) || normalizedGrade < 0) {
+      res.status(400).json({ success: false, error: 'Grade must be a non-negative number.' });
+      return;
+    }
+  }
+  const allowedStatuses = ['Submitted', 'Under Evaluation', 'Evaluated', 'Rejected'];
+  if (status && !allowedStatuses.includes(status)) {
+    res.status(400).json({ success: false, error: `Invalid status. Allowed: ${allowedStatuses.join(', ')}` });
+    return;
+  }
+
   try {
     const ok = await lmsDB.evaluateMainsSubmission(submissionId, { 
-      grade, 
+      grade: normalizedGrade, 
       feedback, 
       evaluatedCopyUrl, 
       status: status || 'Evaluated',
@@ -1503,7 +1578,11 @@ router.put('/admin/mains-submissions/:submissionId/evaluate', authenticateAdminL
       assignedToName,
       evaluationDeadline
     });
-    res.json({ success: ok, message: 'Mains submission evaluated successfully.' });
+    if (!ok) {
+      res.status(404).json({ success: false, error: 'Mains submission not found.' });
+      return;
+    }
+    res.json({ success: true, message: 'Mains submission evaluated successfully.' });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -1521,7 +1600,11 @@ router.put('/admin/mains-submissions/:submissionId/assign', authenticateAdminLms
       assignedToName,
       evaluationDeadline
     });
-    res.json({ success: ok, message: 'Evaluator assigned successfully.' });
+    if (!ok) {
+      res.status(404).json({ success: false, error: 'Mains submission not found.' });
+      return;
+    }
+    res.json({ success: true, message: 'Evaluator assigned successfully.' });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
   }

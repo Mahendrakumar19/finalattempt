@@ -395,6 +395,8 @@ export default function TestSeriesDetailPage() {
       if (ok) {
         alert('Student access revoked.');
         loadStudents();
+      } else {
+        alert('Could not revoke access. Please try again.');
       }
     } catch {
       alert('Failed revoking access.');
@@ -1393,8 +1395,8 @@ export default function TestSeriesDetailPage() {
                 <p className="text-xs text-slate-400">No matching enrolled students found.</p>
               </div>
             ) : (
-              <div className="border border-[var(--card-border)] rounded-2xl overflow-hidden bg-[var(--card-bg)] text-xs shadow-xs">
-                <table className="w-full text-left">
+              <div className="border border-[var(--card-border)] rounded-2xl overflow-x-auto bg-[var(--card-bg)] text-xs shadow-xs">
+                <table className="w-full min-w-[1100px] text-left">
                   <thead className="bg-slate-100 dark:bg-slate-800/50 border-b border-[var(--card-border)] text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400">
                     <tr>
                       <th className="p-4">Student Name</th>
@@ -1415,22 +1417,22 @@ export default function TestSeriesDetailPage() {
                           <div className="text-[10px] text-slate-400">{st.email}</div>
                         </td>
                         <td className="p-4">
-                          <span className="px-2.5 py-1 bg-amber-500/10 border border-amber-500/30 text-amber-600 dark:text-amber-400 rounded-lg text-[10px] font-black uppercase tracking-wide">
+                          <span className="inline-flex items-center whitespace-nowrap leading-none px-2.5 py-1.5 bg-amber-500/10 border border-amber-500/30 text-amber-600 dark:text-amber-400 rounded-lg text-[10px] font-black uppercase tracking-wide">
                             {st.planName || 'Full Access'}
                           </span>
                         </td>
                         <td className="p-4 text-slate-600 dark:text-slate-300">
                           {st.state || st.district ? (
-                            <span className="px-2 py-0.5 bg-amber-500/10 border border-amber-500/20 rounded-md text-[10px] text-amber-600 dark:text-amber-400 font-bold">
+                            <span className="inline-flex items-center whitespace-nowrap px-2 py-0.5 bg-amber-500/10 border border-amber-500/20 rounded-md text-[10px] text-amber-600 dark:text-amber-400 font-bold">
                               {[st.district, st.state].filter(Boolean).join(', ')}
                             </span>
                           ) : (
                             <span className="text-slate-400 text-[10px]">Not Specified</span>
                           )}
                         </td>
-                        <td className="p-4 text-slate-500 dark:text-slate-400">{new Date(st.enrolledAt).toLocaleDateString('en-IN')}</td>
+                        <td className="p-4 whitespace-nowrap text-slate-500 dark:text-slate-400">{new Date(st.enrolledAt).toLocaleDateString('en-IN')}</td>
                         <td className="p-4">
-                          <span className="px-2 py-0.5 bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 rounded-md text-[9px] uppercase font-bold">
+                          <span className="inline-flex items-center whitespace-nowrap leading-none px-2 py-1 bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 rounded-md text-[9px] uppercase font-bold">
                             {st.paymentOrderId === 'ADMIN_MANUAL'
                               ? 'ADMIN / MANUAL'
                               : (st.amountPaid > 0
@@ -1439,10 +1441,10 @@ export default function TestSeriesDetailPage() {
                           </span>
                         </td>
                         <td className="p-4 text-right">
-                          <div className="flex items-center justify-end gap-2">
+                          <div className="flex items-center justify-end gap-2 flex-nowrap">
                             <button
                               onClick={() => handleViewStudentPerformance(st)}
-                              className="px-3 py-1.5 bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/20 font-bold rounded-lg text-[10px] cursor-pointer flex items-center gap-1"
+                              className="shrink-0 whitespace-nowrap px-3 py-1.5 bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/20 font-bold rounded-lg text-[10px] cursor-pointer flex items-center gap-1"
                               title="View performance stats & test attempts"
                             >
                               <Eye className="w-3 h-3" />
@@ -1451,7 +1453,7 @@ export default function TestSeriesDetailPage() {
 
                             <button
                               onClick={() => handleOpenEditStudentModal(st)}
-                              className="p-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700 font-bold rounded-lg text-[10px] cursor-pointer flex items-center gap-1 transition-colors"
+                              className="shrink-0 whitespace-nowrap px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700 font-bold rounded-lg text-[10px] cursor-pointer flex items-center gap-1 transition-colors"
                               title="Edit Student Information"
                             >
                               <Edit3 className="w-3.5 h-3.5 text-amber-500" />
@@ -1460,7 +1462,7 @@ export default function TestSeriesDetailPage() {
 
                             <button
                               onClick={() => handleRemoveStudent(st.userId, st.fullName)}
-                              className="px-3 py-1.5 bg-red-500/10 hover:bg-red-500/20 text-red-500 border border-red-500/20 font-bold rounded-lg text-[10px] cursor-pointer"
+                              className="shrink-0 whitespace-nowrap px-3 py-1.5 bg-red-500/10 hover:bg-red-500/20 text-red-500 border border-red-500/20 font-bold rounded-lg text-[10px] cursor-pointer"
                             >
                               Revoke Access
                             </button>

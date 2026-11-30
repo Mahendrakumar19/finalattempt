@@ -5647,7 +5647,6 @@ class LmsDB {
              WHERE user_id = ? AND (
                series_id = ?
                OR series_id = 'all'
-               OR series_id IS NULL
                OR series_id IN (SELECT ts.id FROM TestSeries ts WHERE ts.id = ? OR ts.slug = ?)
                OR series_id IN (SELECT ts.slug FROM TestSeries ts WHERE ts.id = ? OR ts.slug = ?)
              ) AND status = 'ACTIVE' AND (expires_at IS NULL OR expires_at > NOW()) LIMIT 1`,
@@ -5661,7 +5660,6 @@ class LmsDB {
                WHERE user_id = ? AND (
                  series_id = ?
                  OR series_id = 'all'
-                 OR series_id IS NULL
                  OR series_id IN (SELECT ts.id FROM TestSeries ts WHERE ts.id = ? OR ts.slug = ?)
                  OR series_id IN (SELECT ts.slug FROM TestSeries ts WHERE ts.id = ? OR ts.slug = ?)
                ) AND status = 'ACTIVE' LIMIT 1`,
@@ -5740,22 +5738,110 @@ class LmsDB {
   }
 
   async deleteEnrollment(userId: string, courseId: string): Promise<boolean> {
+    let removed = false;
     if (mysqlPool) {
       try {
         const [res]: any = await mysqlPool.query(
           'DELETE FROM lms_enrollments WHERE userId = ? AND courseId = ?',
           [userId, courseId]
         );
-        return res.affectedRows > 0;
+        removed = res.affectedRows > 0;
+        if (removed) {
+          await mysqlPool.query('UPDATE TestSeries SET enrolledCount = GREATEST(COALESCE(enrolledCount, 0) - 1, 0) WHERE id = ? OR slug = ?', [courseId, courseId]).catch(() => {});
+          await mysqlPool.query('UPDATE lms_courses SET enrolledCount = GREATEST(COALESCE(enrolledCount, 0) - 1, 0) WHERE id = ?', [courseId]).catch(() => {});
+        }
       } catch (err) { console.error('[LmsDB] deleteEnrollment MySQL error:', err); }
     }
-    const idx = lmsLocalEnrollments.findIndex(e => e.userId === userId && e.courseId === courseId);
-    if (idx >= 0) {
-      lmsLocalEnrollments.splice(idx, 1);
-      db.saveLocalData();
-      return true;
+    // Always purge the local mirror too, so a stale local copy can't resurrect the enrollment
+    const before = lmsLocalEnrollments.length;
+    for (let i = lmsLocalEnrollments.length - 1; i >= 0; i--) {
+      const e = lmsLocalEnrollments[i];
+      if (e.userId === userId && e.courseId === courseId) lmsLocalEnrollments.splice(i, 1);
     }
-    return false;
+    if (lmsLocalEnrollments.length !== before) {
+      db.saveLocalData();
+      removed = true;
+    }
+    return removed;
+  }
+
+  // ---- Admin access revocations ----
+  // Paid orders are financial records and are never deleted; a revocation marker hides
+  // them from the enrolled-students list once an admin revokes the student's access.
+  private revocationTableReady = false;
+  private async ensureRevocationTable(): Promise<boolean> {
+    if (!mysqlPool) return false;
+    if (this.revocationTableReady) return true;
+    try {
+      await mysqlPool.query(`CREATE TABLE IF NOT EXISTS lms_access_revocations (
+        id VARCHAR(36) NOT NULL PRIMARY KEY,
+        userId VARCHAR(191) NOT NULL,
+        seriesId VARCHAR(191) NOT NULL,
+        revokedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE KEY uniq_user_series (userId, seriesId)
+      )`);
+      this.revocationTableReady = true;
+      return true;
+    } catch (err) {
+      console.error('[LmsDB] ensureRevocationTable error:', err);
+      return false;
+    }
+  }
+
+  async recordAccessRevocation(userId: string, seriesIds: string[]): Promise<void> {
+    const ids = Array.from(new Set(seriesIds.filter(Boolean)));
+    if (ids.length === 0) return;
+    if (await this.ensureRevocationTable()) {
+      const { randomUUID } = await import('crypto');
+      for (const sid of ids) {
+        await mysqlPool!.query(
+          'INSERT INTO lms_access_revocations (id, userId, seriesId, revokedAt) VALUES (?, ?, ?, NOW()) ON DUPLICATE KEY UPDATE revokedAt = NOW()',
+          [randomUUID(), userId, sid]
+        );
+      }
+      return;
+    }
+    const store: any = db.localStore as any;
+    store.accessRevocations = (store.accessRevocations || []).filter((r: any) => !(r.userId === userId && ids.includes(r.seriesId)));
+    ids.forEach(sid => store.accessRevocations.push({ userId, seriesId: sid, revokedAt: new Date().toISOString() }));
+    db.saveLocalData();
+  }
+
+  async clearAccessRevocation(userId: string, seriesIds: string[]): Promise<void> {
+    const ids = Array.from(new Set(seriesIds.filter(Boolean)));
+    if (ids.length === 0) return;
+    if (await this.ensureRevocationTable()) {
+      const ph = ids.map(() => '?').join(', ');
+      await mysqlPool!.query(`DELETE FROM lms_access_revocations WHERE userId = ? AND seriesId IN (${ph})`, [userId, ...ids]).catch(() => {});
+      return;
+    }
+    const store: any = db.localStore as any;
+    if (store.accessRevocations) {
+      store.accessRevocations = store.accessRevocations.filter((r: any) => !(r.userId === userId && ids.includes(r.seriesId)));
+      db.saveLocalData();
+    }
+  }
+
+  /** userId -> latest revokedAt (ms) across any of the given series ids/slugs/quiz ids */
+  async getAccessRevocations(seriesIds: string[]): Promise<Map<string, number>> {
+    const out = new Map<string, number>();
+    const ids = Array.from(new Set(seriesIds.filter(Boolean)));
+    if (ids.length === 0) return out;
+    const add = (uid: string, at: any) => {
+      const t = new Date(at).getTime();
+      if (!uid || isNaN(t)) return;
+      out.set(uid, Math.max(out.get(uid) || 0, t));
+    };
+    if (await this.ensureRevocationTable()) {
+      try {
+        const ph = ids.map(() => '?').join(', ');
+        const [rows]: any = await mysqlPool!.query(`SELECT userId, revokedAt FROM lms_access_revocations WHERE seriesId IN (${ph})`, ids);
+        (rows || []).forEach((r: any) => add(r.userId, r.revokedAt));
+      } catch (err) { console.error('[LmsDB] getAccessRevocations error:', err); }
+      return out;
+    }
+    ((db.localStore as any).accessRevocations || []).forEach((r: any) => { if (ids.includes(r.seriesId)) add(r.userId, r.revokedAt); });
+    return out;
   }
 
   async getTestSeriesEnrolledStudents(testSeriesId: string): Promise<any[]> {
@@ -5908,10 +5994,20 @@ class LmsDB {
         amountPaid: Number(r.amountPaid || 0)
       });
 
+      // Paid orders are permanent financial records; hide the ones an admin has revoked.
+      // A purchase made after the revocation shows the student again.
+      const revocations = await this.getAccessRevocations(idList);
+      const visibleOrderRows = orderRows.filter(r => {
+        const revokedAt = revocations.get(r.userId);
+        if (!revokedAt) return true;
+        const paidAt = new Date(r.enrolledAt).getTime();
+        return !isNaN(paidAt) && paidAt > revokedAt;
+      });
+
       // Group and deduplicate all records strictly by student userId
       const allRecords: any[] = [];
       lmsRows.forEach(r => allRecords.push(normalizeRow(r)));
-      orderRows.forEach(r => allRecords.push(normalizeRow(r)));
+      visibleOrderRows.forEach(r => allRecords.push(normalizeRow(r)));
       entRows.forEach(r => allRecords.push(normalizeRow(r)));
 
       const userRecordsGroup = new Map<string, any[]>();
@@ -7019,8 +7115,7 @@ class LmsDB {
 
   // ── Assignment Methods (Mains Tests & Submissions) ────────────────────────────────────
   async createAssignment(data: any): Promise<any> {
-    const { v4: uuid } = await import('uuid');
-    const id = data.id || `assign-${Date.now()}`;
+    const id = data.id || `assign-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const assign = {
       id,
       courseId: data.courseId || data.testSeriesId || '',
@@ -7152,6 +7247,10 @@ class LmsDB {
 
   async updateAssignment(id: string, data: any): Promise<boolean> {
     const existing = await this.getAssignmentById(id);
+    if (!existing) return false;
+    const newSeriesId = data.testSeriesId !== undefined ? (data.testSeriesId || null) : (existing.testSeriesId || null);
+    const newCourseId = data.courseId !== undefined ? (data.courseId || '') : (data.testSeriesId ? data.testSeriesId : (existing.courseId || ''));
+    const seriesToSync = Array.from(new Set([existing.testSeriesId, existing.courseId, newSeriesId, newCourseId].filter(Boolean))) as string[];
     const mergedIsFree = data.isFree !== undefined ? (data.isFree ? 1 : 0) : (existing?.isFree ? 1 : 0);
     const mergedIsPublished = data.isPublished !== undefined ? (data.isPublished ? 1 : 0) : (existing?.isPublished !== 0 ? 1 : 0);
     if (mysqlPool) {
@@ -7166,7 +7265,8 @@ class LmsDB {
               discussionVideoUrl = ?, discussionVideoUrlHi = ?, 
               syllabusPdfUrl = ?, syllabusPdfUrlHi = ?, 
               syllabus = ?, syllabusHi = ?, medium = ?, 
-              dueDate = ?, maxMarks = ?, submissionType = ?, isPublished = ?, isFree = ? 
+              dueDate = ?, maxMarks = ?, submissionType = ?, isPublished = ?, isFree = ?,
+              courseId = ?, testSeriesId = ?
              WHERE id = ?`,
             [
               data.title ?? existing?.title ?? '',
@@ -7191,6 +7291,8 @@ class LmsDB {
               data.submissionType ?? existing?.submissionType ?? 'pdf',
               mergedIsPublished,
               mergedIsFree,
+              newCourseId,
+              newSeriesId,
               id
             ]
           );
@@ -7205,10 +7307,7 @@ class LmsDB {
             throw colErr;
           }
         }
-        const targetSeriesId = data.testSeriesId || existing?.testSeriesId;
-        if (targetSeriesId) {
-          await this.syncTestSeriesTestCount(targetSeriesId);
-        }
+        for (const sid of seriesToSync) await this.syncTestSeriesTestCount(sid);
       } catch (err) { console.error('[LmsDB] updateAssignment MySQL error:', err); }
     }
     // Local store fallback
@@ -7219,17 +7318,18 @@ class LmsDB {
       Object.assign(found, data);
       if (data.maxMarks !== undefined) found.maxMarks = Number(data.maxMarks);
       if (data.isPublished !== undefined) found.isPublished = data.isPublished ? 1 : 0;
+      if (data.isFree !== undefined) found.isFree = data.isFree ? 1 : 0;
+      found.testSeriesId = newSeriesId;
+      found.courseId = newCourseId;
       saveLocalStore(store);
-      const targetSeriesId = data.testSeriesId || existing?.testSeriesId || found.testSeriesId;
-      if (targetSeriesId) {
-        await this.syncTestSeriesTestCount(targetSeriesId);
-      }
+      for (const sid of seriesToSync) await this.syncTestSeriesTestCount(sid);
     }
     return true;
   }
 
   async deleteAssignment(id: string): Promise<boolean> {
     const existing = await this.getAssignmentById(id);
+    if (!existing) return false;
     const targetSeriesId = existing?.testSeriesId || existing?.courseId;
     if (mysqlPool) {
       try {
@@ -7518,6 +7618,7 @@ class LmsDB {
     const status = data.status || 'Evaluated';
     let targetUserId: string | null = null;
     let targetTestTitle = 'Mains Answer Copy';
+    let foundSubmission = false;
 
     if (mysqlPool) {
       try {
@@ -7531,6 +7632,7 @@ class LmsDB {
         if (subRows && subRows.length > 0) {
           targetUserId = subRows[0].userId;
           if (subRows[0].testTitle) targetTestTitle = subRows[0].testTitle;
+          foundSubmission = true;
         }
 
         const rubricsJson = data.rubricsBreakdown ? (typeof data.rubricsBreakdown === 'string' ? data.rubricsBreakdown : JSON.stringify(data.rubricsBreakdown)) : null;
@@ -7541,7 +7643,7 @@ class LmsDB {
                feedback = CASE WHEN ? != '' THEN ? ELSE feedback END, 
                evaluatedCopyUrl = COALESCE(?, evaluatedCopyUrl), 
                status = ?, 
-               evaluatedAt = NOW(),
+               evaluatedAt = CASE WHEN ? = 'Evaluated' THEN NOW() ELSE evaluatedAt END,
                rubricsBreakdown = COALESCE(?, rubricsBreakdown),
                assignedToUserId = COALESCE(?, assignedToUserId),
                assignedToName = COALESCE(?, assignedToName),
@@ -7552,6 +7654,7 @@ class LmsDB {
             data.feedback || '', 
             data.feedback || '', 
             data.evaluatedCopyUrl || null, 
+            status,
             status,
             rubricsJson,
             data.assignedToUserId || null,
@@ -7581,28 +7684,21 @@ class LmsDB {
           assignedToUserId: data.assignedToUserId !== undefined ? data.assignedToUserId : store.lmsAssignmentSubmissions[idx].assignedToUserId,
           assignedToName: data.assignedToName !== undefined ? data.assignedToName : store.lmsAssignmentSubmissions[idx].assignedToName,
           evaluationDeadline: data.evaluationDeadline !== undefined ? data.evaluationDeadline : store.lmsAssignmentSubmissions[idx].evaluationDeadline,
-          evaluatedAt: new Date().toISOString()
+          evaluatedAt: status === 'Evaluated' ? new Date().toISOString() : store.lmsAssignmentSubmissions[idx].evaluatedAt
         };
         targetUserId = store.lmsAssignmentSubmissions[idx].userId;
+        foundSubmission = true;
         saveLocalStore(store);
       }
     }
 
-    // 🔔 Send Instant Push & In-App Notification to Student
-    try {
-      await db.createNotification({
-        title: `Mains Copy Checked: ${targetTestTitle}`,
-        message: data.grade !== undefined
-          ? `Your copy has been evaluated! Score: ${data.grade}. Check your detailed annotations and examiner feedback now.`
-          : 'Your Mains answer copy has been evaluated and uploaded by the examiner. View checked copy now.',
-        targetAudience: 'ALL',
-        actionUrl: '/student/upload-mains'
-      });
-    } catch (notifErr) {
-      console.error('[LmsDB] Failed to create evaluation notification:', notifErr);
-    }
+    // NOTE: app_notifications only supports audience-wide targeting (no per-user field).
+    // Broadcasting "your copy has been evaluated" to ALL users leaked one student's
+    // result to everyone, so no broadcast is sent here. Students see the evaluated
+    // status/score on their Mains submissions page.
+    void targetUserId; void targetTestTitle;
 
-    return true;
+    return foundSubmission;
   }
 
   async deleteMainsSubmission(submissionId: string): Promise<boolean> {
