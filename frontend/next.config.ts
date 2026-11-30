@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 import path from "path";
 
-const BACKEND_ORIGIN = process.env.BACKEND_PROXY_TARGET || 'http://38.242.244.225:5000';
+const BACKEND_ORIGIN = process.env.BACKEND_PROXY_TARGET || 'http://127.0.0.1:5000';
 
 const nextConfig: NextConfig = {
   outputFileTracingRoot: path.resolve(__dirname, '../'),

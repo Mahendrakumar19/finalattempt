@@ -115,12 +115,28 @@ const generalLimiter = rateLimit({
 });
 app.use('/api/', generalLimiter);
 
-// Simple Request Logger Middleware
+// Structured Request Logger & Request-ID Middleware
 app.use((req, res, next) => {
   const start = Date.now();
+  const incomingId = req.headers['x-request-id'];
+  const requestId = (typeof incomingId === 'string' && incomingId.trim()) ? incomingId.trim() : crypto.randomUUID();
+  (req as any).requestId = requestId;
+  res.setHeader('X-Request-Id', requestId);
+
   res.on('finish', () => {
-    const duration = Date.now() - start;
-    console.log(`[Backend API] ${req.method} ${req.originalUrl} - ${res.statusCode} (${duration}ms)`);
+    const durationMs = Date.now() - start;
+    if (process.env.NODE_ENV === 'production') {
+      console.log(JSON.stringify({
+        ts: new Date().toISOString(),
+        requestId,
+        method: req.method,
+        path: req.originalUrl,
+        status: res.statusCode,
+        durationMs
+      }));
+    } else {
+      console.log(`[Backend API] [${requestId.slice(0, 8)}] ${req.method} ${req.originalUrl} - ${res.statusCode} (${durationMs}ms)`);
+    }
   });
   next();
 });

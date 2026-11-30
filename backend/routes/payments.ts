@@ -1,5 +1,6 @@
 import { Router, Response } from 'express';
 import crypto from 'crypto';
+import { z } from 'zod';
 import { v4 as uuidv4 } from 'uuid';
 import { authenticate, optionalAuth, AuthRequest } from '../middleware/auth';
 import { razorpay } from '../services/razorpay';
@@ -129,10 +130,32 @@ async function getItemPricePaise(itemId: string): Promise<number | null> {
   return null;
 }
 
+const CreateOrderSchema = z.object({
+  courseId: z.string().trim().min(1).optional(),
+  amount: z.union([z.number(), z.string()]).optional(),
+  currency: z.string().trim().min(3).max(5).optional().default('INR'),
+  receipt: z.string().trim().max(100).optional(),
+});
+
+const VerifyPaymentSchema = z.object({
+  razorpay_payment_id: z.string().trim().optional(),
+  razorpay_order_id: z.string().trim().optional(),
+  razorpay_signature: z.string().trim().optional(),
+  razorpayPaymentId: z.string().trim().optional(),
+  razorpayOrderId: z.string().trim().optional(),
+  razorpaySignature: z.string().trim().optional(),
+  courseId: z.string().trim().optional(),
+});
+
 // Create Razorpay Order (Supports Courses, TestSeries, and Custom Amounts)
 // Endpoints: POST /api/payments/create-order & POST /api/create-order
 router.post(['/create-order', '/create-order-direct'], optionalAuth, async (req: AuthRequest, res: Response) => {
-  const { courseId, amount: customAmount, currency = 'INR', receipt: customReceipt } = req.body;
+  const parsed = CreateOrderSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ success: false, error: parsed.error.issues[0]?.message || 'Invalid order request.' });
+    return;
+  }
+  const { courseId, amount: customAmount, currency, receipt: customReceipt } = parsed.data;
 
   try {
     let amount = 0;
@@ -206,6 +229,11 @@ router.post(['/create-order', '/create-order-direct'], optionalAuth, async (req:
 // Verify signature and complete enrollment/payment (Idempotent)
 // Endpoints: POST /api/payments/verify & POST /api/verify-payment
 router.post(['/verify', '/verify-payment'], optionalAuth, async (req: AuthRequest, res: Response) => {
+  const parsed = VerifyPaymentSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ success: false, error: parsed.error.issues[0]?.message || 'Invalid payment verification payload.' });
+    return;
+  }
   const {
     razorpay_payment_id,
     razorpay_order_id,
@@ -214,7 +242,7 @@ router.post(['/verify', '/verify-payment'], optionalAuth, async (req: AuthReques
     razorpayOrderId,
     razorpaySignature,
     courseId
-  } = req.body;
+  } = parsed.data;
 
   const paymentId = razorpay_payment_id || razorpayPaymentId;
   const orderId = razorpay_order_id || razorpayOrderId;
