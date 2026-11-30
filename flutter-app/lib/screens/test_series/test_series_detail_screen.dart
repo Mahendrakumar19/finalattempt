@@ -268,6 +268,8 @@ class _TestSeriesDetailScreenState extends ConsumerState<TestSeriesDetailScreen>
             'idempotencyKey': idempotencyKey,
           });
         } catch (e) {
+          // A free plan must never reach the payment gateway; surface the real error instead.
+          if (expectedSellingPrice <= 0) rethrow;
           orderRes = await apiService.post('/payments/create-order', data: {
             'courseId': widget.seriesId,
             'amount': selectedPlan.sellingPrice,
@@ -296,6 +298,14 @@ class _TestSeriesDetailScreenState extends ConsumerState<TestSeriesDetailScreen>
           setState(() => _isProcessingPayment = false);
         }
         return;
+      }
+
+      if (expectedSellingPrice <= 0 && individualQuiz == null) {
+        // Free enrollment that the server did not fulfil instantly: don't open a ₹0 checkout.
+        final serverNet = data['netAmount'] ?? data['net_amount'] ?? (data['order'] is Map ? data['order']['net_amount'] : null);
+        if (serverNet == null || (num.tryParse(serverNet.toString()) ?? 0) <= 0) {
+          throw Exception(orderRes['error'] ?? orderRes['message'] ?? 'Could not enroll in this free test series. Please try again.');
+        }
       }
 
       final gatewayOrderId = data['gatewayOrderId'] ?? data['order_id'] ?? data['id'];
@@ -855,7 +865,9 @@ class _TestSeriesDetailScreenState extends ConsumerState<TestSeriesDetailScreen>
                           ),
                         ),
                         Text(
-                          '₹' + plans.firstWhere((p) => p.planCode == 'FULL', orElse: () => plans.first).sellingPrice.toInt().toString(),
+                          plans.firstWhere((p) => p.planCode == 'FULL', orElse: () => plans.first).sellingPrice <= 0
+                              ? 'FREE'
+                              : '₹' + plans.firstWhere((p) => p.planCode == 'FULL', orElse: () => plans.first).sellingPrice.toInt().toString(),
                           style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: textPrimary),
                         ),
                       ],
@@ -1105,7 +1117,7 @@ class _TestSeriesDetailScreenState extends ConsumerState<TestSeriesDetailScreen>
                           textBaseline: TextBaseline.alphabetic,
                           children: [
                             Text(
-                              '₹${plan.sellingPrice.toInt()}',
+                              plan.sellingPrice <= 0 ? 'FREE' : '₹${plan.sellingPrice.toInt()}',
                               style: TextStyle(
                                 fontSize: 20,
                                 fontWeight: FontWeight.w900,
@@ -1342,9 +1354,12 @@ class _TestSeriesDetailScreenState extends ConsumerState<TestSeriesDetailScreen>
         seriesId: widget.seriesId,
         planCode: 'FULL',
         title: 'FULL Package',
-        price: series.discountedPrice ?? series.price,
+        price: (series.discountedPrice != null && series.discountedPrice! > 0)
+            ? series.discountedPrice!
+            : series.price,
       ),
     );
+    final isFreePlan = activePlan.sellingPrice <= 0;
 
     final cardBg = AppTheme.cardBgOf(context);
     final borderCol = AppTheme.borderOf(context);
@@ -1374,7 +1389,7 @@ class _TestSeriesDetailScreenState extends ConsumerState<TestSeriesDetailScreen>
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '${activePlan.planCode} PLAN SELECTED',
+                    isFreePlan ? 'FREE TEST SERIES' : '${activePlan.planCode} PLAN SELECTED',
                     style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFF16A34A), letterSpacing: 0.5),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -1383,14 +1398,14 @@ class _TestSeriesDetailScreenState extends ConsumerState<TestSeriesDetailScreen>
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        '₹${activePlan.sellingPrice.toInt()}',
+                        isFreePlan ? 'FREE' : '₹${activePlan.sellingPrice.toInt()}',
                         style: TextStyle(
                           fontSize: 22,
                           fontWeight: FontWeight.w800,
                           color: textPrimary,
                         ),
                       ),
-                      if (activePlan.originalMrp != null) ...[
+                      if (!isFreePlan && activePlan.originalMrp != null) ...[
                         const SizedBox(width: 6),
                         Text(
                           '₹${activePlan.originalMrp!.toInt()}',
@@ -1420,7 +1435,9 @@ class _TestSeriesDetailScreenState extends ConsumerState<TestSeriesDetailScreen>
                 child: _isProcessingPayment
                     ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
                     : Text(
-                        'Buy ${activePlan.planCode} (₹${activePlan.sellingPrice.toInt()})',
+                        isFreePlan
+                            ? 'Enroll Free'
+                            : 'Buy ${activePlan.planCode} (₹${activePlan.sellingPrice.toInt()})',
                         style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Colors.white),
                       ),
               ),

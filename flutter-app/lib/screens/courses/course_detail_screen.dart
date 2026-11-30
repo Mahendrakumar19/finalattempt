@@ -111,6 +111,21 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen> {
     try {
       final apiService = ref.read(apiServiceProvider);
       final double targetPrice = course is CourseModel ? course.numericPrice : 0.0;
+      if (targetPrice <= 0) {
+        // Free course: enroll directly, never open a ₹0 checkout.
+        try {
+          await apiService.post('/lms/enrollments', data: {'courseId': widget.courseId});
+        } catch (e) {
+          if (!e.toString().contains('409') && !e.toString().toLowerCase().contains('already enrolled')) rethrow;
+        }
+        if (mounted) {
+          AppToast.success(context, 'You are enrolled. Welcome to the course.', title: 'Enrolled Successfully');
+          ref.invalidate(courseDetailProvider(widget.courseId));
+          ref.invalidate(enrollmentsProvider);
+          setState(() => _isEnrolling = false);
+        }
+        return;
+      }
       final res = await apiService.post('/payments/create-order', data: {
         'courseId': widget.courseId,
         if (targetPrice > 0) 'amount': targetPrice,
@@ -341,7 +356,7 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen> {
                           child: _isEnrolling
                               ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
                               : Text(
-                                  isEnrolled ? 'Go to Course Room →' : 'Enroll Now (${course.displayPrice})',
+                                  isEnrolled ? 'Go to Course Room →' : (course.numericPrice <= 0 ? 'Enroll Free' : 'Enroll Now (${course.displayPrice})'),
                                   style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
                                 ),
                         ),

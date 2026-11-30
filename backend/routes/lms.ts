@@ -242,7 +242,33 @@ router.post('/enrollments', authenticate, async (req: AuthRequest, res: Response
       return;
     }
 
-    const enrollment = await lmsDB.createEnrollment(req.user!.userId, courseId, paymentOrderId, amountPaid);
+    // Self-enrollment is only allowed for free programs; paid ones must go through checkout.
+    const isStaff = req.user?.role === 'admin' || req.user?.userId === 'admin-master';
+    if (!isStaff) {
+      const toRupees = (v: any) => (typeof v === 'string' ? parseFloat(v.replace(/[^0-9.]/g, '')) : Number(v)) || 0;
+      let price: number | null = null;
+      const ts: any = await lmsDB.getTestSeriesById(courseId).catch(() => null);
+      if (ts) {
+        price = toRupees(ts.discountedPrice) > 0 ? toRupees(ts.discountedPrice) : toRupees(ts.price);
+      } else {
+        const course: any = await lmsDB.getCourseById(courseId).catch(() => null);
+        if (course) {
+          price = toRupees(course.discountedPrice) > 0 ? toRupees(course.discountedPrice)
+            : toRupees(course.discount) > 0 ? toRupees(course.discount)
+            : toRupees(course.fee);
+        }
+      }
+      if (price === null) {
+        res.status(404).json({ success: false, error: 'Course not found.' });
+        return;
+      }
+      if (price > 0) {
+        res.status(402).json({ success: false, error: 'This program is paid. Please complete payment to enroll.' });
+        return;
+      }
+    }
+
+    const enrollment = await lmsDB.createEnrollment(req.user!.userId, courseId, isStaff ? paymentOrderId : 'FREE_ENROLLMENT', isStaff ? amountPaid : 0);
     res.status(201).json({ success: true, data: enrollment });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });

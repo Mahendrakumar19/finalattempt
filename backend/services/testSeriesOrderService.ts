@@ -97,7 +97,13 @@ export class TestSeriesOrderService {
 
     // ── Default fallback plans when admin hasn't configured plans yet ──────────
     // Determine dynamic price based on the actual test series entity
-    const dynamicPrice = Number(foundTestSeries?.price) || Number(series.fee) || 699;
+    // An explicit price of 0 on the series means it is FREE: keep it 0 (don't fall back to 699)
+    const rawSeriesPrice = foundTestSeries?.price ?? series.fee;
+    const explicitPrice = rawSeriesPrice !== undefined && rawSeriesPrice !== null && rawSeriesPrice !== '' && Number.isFinite(Number(rawSeriesPrice))
+      ? Number(rawSeriesPrice)
+      : null;
+    const dynamicPrice = explicitPrice !== null ? explicitPrice : 699;
+    const isFreeSeries = explicitPrice === 0;
     const dynamicDiscounted = foundTestSeries?.discountedPrice !== undefined && foundTestSeries?.discountedPrice !== null
       ? Number(foundTestSeries.discountedPrice)
       : null;
@@ -145,7 +151,9 @@ export class TestSeriesOrderService {
     const usingFallbackPlans = activePlans.length === 0;
     if (usingFallbackPlans) {
       console.info(`[TestSeriesOrderService] No configured plans for series '${canonicalSeriesId}'. Using default fallback plans.`);
-      activePlans = FALLBACK_PLANS as any;
+      activePlans = (isFreeSeries
+        ? FALLBACK_PLANS.map(p => ({ ...p, price: 0, discounted_price: null }))
+        : FALLBACK_PLANS) as any;
     }
 
     // 2. Fetch active user entitlements for this series
