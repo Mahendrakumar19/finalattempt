@@ -63,23 +63,32 @@ const ALLOWED_ORIGINS = [
   'https://finalattempt-vawt.onrender.com'
 ];
 
+// Extra origins can be added without a code change: CORS_ORIGINS=https://a.com,https://b.com
+const EXTRA_ORIGINS = [process.env.FRONTEND_URL, ...(process.env.CORS_ORIGINS || '').split(',')]
+  .map((o) => (o || '').trim().replace(/\/$/, ''))
+  .filter(Boolean);
+
+// Exact matching only: substring checks like includes('vercel.app') let any attacker-owned
+// subdomain (evil.vercel.app, finalattemptias.com.evil.io) make credentialed requests.
+function isOriginAllowed(origin: string): boolean {
+  const cleanOrigin = origin.replace(/\/$/, '');
+  if (ALLOWED_ORIGINS.includes(cleanOrigin) || EXTRA_ORIGINS.includes(cleanOrigin)) return true;
+  let url: URL;
+  try { url = new URL(cleanOrigin); } catch { return false; }
+  // Our own domain and its subdomains, matched on the parsed hostname.
+  if (url.protocol === 'https:' && (url.hostname === 'finalattemptias.com' || url.hostname.endsWith('.finalattemptias.com'))) return true;
+  // Any local dev port, outside production only.
+  if (process.env.NODE_ENV !== 'production' && url.protocol === 'http:' && (url.hostname === 'localhost' || url.hostname === '127.0.0.1')) return true;
+  return false;
+}
+
 app.use(cors({
   origin: (origin, callback) => {
+    // No Origin header: same-origin, server-to-server, curl, or the mobile app.
     if (!origin) return callback(null, true);
-    const cleanOrigin = origin.replace(/\/$/, '');
-    const isAllowed = ALLOWED_ORIGINS.includes(cleanOrigin) ||
-                      cleanOrigin.includes('finalattemptias.com') ||
-                      cleanOrigin.includes('vercel.app') ||
-                      cleanOrigin.includes('onrender.com') ||
-                      cleanOrigin.startsWith('http://localhost:') ||
-                      cleanOrigin.startsWith('http://127.0.0.1:') ||
-                      cleanOrigin.includes('38.242.244.225');
-    if (isAllowed) {
-      callback(null, true);
-    } else {
-      console.warn(`[CORS Blocked] Origin: ${origin}`);
-      callback(null, true); // Fallback allow to avoid admin lockout
-    }
+    if (isOriginAllowed(origin)) return callback(null, true);
+    console.warn(`[CORS Blocked] Origin: ${origin}`);
+    callback(null, false); // Omit CORS headers so the browser blocks the response
   },
   credentials: true
 }));
@@ -1120,21 +1129,11 @@ const io = new Server(httpServer, {
         callback(null, true);
         return;
       }
-      const cleanFrontend = (process.env.FRONTEND_URL || '').trim();
-      const cleanOrigin = origin.replace(/\/$/, '');
-      const isAllowed = ALLOWED_ORIGINS.includes(cleanOrigin) ||
-                        cleanOrigin.includes('finalattempt') ||
-                        cleanOrigin.includes('vercel.app') ||
-                        cleanOrigin.includes('onrender.com') ||
-                        cleanOrigin.startsWith('http://localhost:') ||
-                        cleanOrigin.startsWith('http://127.0.0.1:') ||
-                        cleanOrigin.startsWith('http://38.242.244.225:') ||
-                        (cleanFrontend && cleanOrigin === cleanFrontend.replace(/\/$/, ''));
-      if (isAllowed) {
+      if (isOriginAllowed(origin)) {
         callback(null, true);
       } else {
-        console.warn(`[Socket CORS Fallback] Origin: ${origin}`);
-        callback(null, true); // Fallback allow to avoid disconnects in production deployments
+        console.warn(`[Socket CORS Blocked] Origin: ${origin}`);
+        callback(null, false);
       }
     },
     credentials: true
