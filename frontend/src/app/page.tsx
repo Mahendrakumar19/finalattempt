@@ -446,7 +446,7 @@ export default function Home() {
       </section>
 
       {/* 2. WELCOME BANNER WITH TYPEWRITER ANIMATION EFFECT */}
-      <section className="max-w-8xl mx-auto w-full px-1 sm:px-6 lg:px-8 mt-6 mb-12 relative z-0">
+      <section className="max-w-8xl mx-auto w-full px-1 sm:px-6 lg:px-8 mt-4 sm:mt-6 mb-8 sm:mb-12 relative z-0">
         <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-white/10 p-6 sm:p-10 shadow-md text-center hover-lift relative overflow-hidden group">
           <div className="absolute inset-0 bg-gradient-to-r from-amber-500/5 via-transparent to-amber-500/5 pointer-events-none" />
           <h1 className="font-inlander text-2xl sm:text-4xl lg:text-6xl font-black uppercase tracking-normal sm:tracking-widest leading-snug overflow-hidden">
@@ -454,14 +454,14 @@ export default function Home() {
               <span className="text-wave-gradient font-black block">{t('home.welcome')}</span>
             </span>
           </h1>
-          <p className="font-bold text-base sm:text-3xl text-wave-gradient font-black mt-3 animate-text-blink">
+          <p className="font-bold text-base sm:text-3xl font-black mt-3 text-[#1E3A8A] dark:text-amber-400">
             {t('home.welcomeDesc')}
           </p>
         </div>
       </section>
 
       {/* 3. TWO-COLUMN POPULAR COURSES vs ANNOUNCEMENTS */}
-      <section className="max-w-8xl mx-auto w-full px-4 sm:px-6 lg:px-8 pb-20">
+      <section className="max-w-8xl mx-auto w-full px-4 sm:px-6 lg:px-8 pb-12 sm:pb-20">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
 
           {/* Left Column: Popular Courses */}
@@ -690,7 +690,7 @@ export default function Home() {
       {/* 3.4 WHY FINAL ATTEMPT STANDS OUT SECTION (REAL GLASSMORPHISM DESIGN) */}
 
       {/* 3.4 WHY FINAL ATTEMPT STANDS OUT (MINIMALIST HIGH-END EDITORIAL DESIGN) */}
-      <section className="py-28 bg-[var(--bg-color)] relative overflow-hidden">
+      <section className="py-12 sm:py-20 lg:py-28 bg-[var(--bg-color)] relative overflow-hidden">
 
         {/* Subtle Ambient Radial Gradients */}
         <div className="absolute top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[700px] h-[350px] bg-gradient-to-r from-amber-500/5 via-blue-500/5 to-transparent blur-[120px] pointer-events-none" />
@@ -706,7 +706,7 @@ export default function Home() {
             <p className="text-sm sm:text-base text-slate-700 dark:text-slate-300 max-w-4xl mx-auto font-medium leading-relaxed">
               {t('home.whySubtitle')}
               <br />
-              <span className="font-bold text-amber-600 dark:text-amber-400 block mt-2 text-base">
+              <span className="font-bold text-amber-700 dark:text-amber-400 block mt-2 text-base">
                 {t('home.whyTagline')}
               </span>
             </p>
@@ -781,7 +781,7 @@ export default function Home() {
       </section>
 
       {/* 3.44 CORE PREPARATION PORTAL QUICK ACCESS GRID (MATCHING ORIGINAL DESIGN) */}
-      <section className="py-20 bg-[var(--bg-color)] border-y border-slate-150 dark:border-white/10 relative z-10">
+      <section className="py-12 sm:py-20 bg-[var(--bg-color)] border-y border-slate-150 dark:border-white/10 relative z-10">
         {/* SVG Gradient Definition matching User Palette image (#8A2387 -> #E94057 -> #F27121) */}
         <svg className="w-0 h-0 absolute pointer-events-none" aria-hidden="true">
           <defs>
@@ -806,7 +806,7 @@ export default function Home() {
               {
                 title: t('home.quickQuiz'),
                 icon: Flame,
-                iconColor: 'text-amber-500',
+                iconColor: 'text-amber-600 dark:text-amber-400',
                 link: '/daily-quiz',
                 badge: 'HOT'
               },
@@ -825,7 +825,7 @@ export default function Home() {
               {
                 title: t('home.quickRapid', 'RAPID REVISION MATERIAL (RRM)'),
                 icon: Zap,
-                iconColor: 'text-amber-500',
+                iconColor: 'text-amber-600 dark:text-amber-400',
                 link: '/downloads/rapid-revision',
                 badge: 'HOT'
               },
@@ -891,7 +891,7 @@ export default function Home() {
 
       {/* 3.45 YOUTUBE INTEGRATION VIDEOS SECTION */}
       {latestVideos.length > 0 && (
-        <section className="py-20 bg-[var(--bg-color)] border-t border-slate-100 dark:border-white/[0.06]">
+        <section className="py-12 sm:py-20 bg-[var(--bg-color)] border-t border-slate-100 dark:border-white/[0.06]">
           <div className="max-w-8xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4 max-w-7xl mx-auto">
               <div className="space-y-3">
@@ -954,7 +954,7 @@ export default function Home() {
       )}
 
       {/* 3.48 ARTICLES & INSIGHTS BLOGS SECTION (EXPANDABLE MODAL CARDS) */}
-      <section className="py-20 bg-[var(--bg-color)] border-t border-slate-100 dark:border-white/[0.06]">
+      <section className="py-12 sm:py-20 bg-[var(--bg-color)] border-t border-slate-100 dark:border-white/[0.06]">
         <div className="max-w-8xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4 max-w-7xl mx-auto">
             <div className="space-y-3">
@@ -1126,10 +1126,10 @@ export default function Home() {
       )}
 
       {/* 3.5 PREMIUM TESTIMONIALS SECTION */}
-      <section className="py-20 bg-gradient-to-b from-[var(--bg-color)] to-slate-50 dark:from-[var(--bg-color)] dark:to-[var(--bg-color)] border-t border-slate-100 dark:border-white/[0.06] overflow-hidden">
+      <section className="py-12 sm:py-20 bg-gradient-to-b from-[var(--bg-color)] to-slate-50 dark:from-[var(--bg-color)] dark:to-[var(--bg-color)] border-t border-slate-100 dark:border-white/[0.06] overflow-hidden">
         <div className="max-w-8xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
           <div className="text-center max-w-2xl mx-auto space-y-4">
-            <span className="text-s font-bold text-amber-500 bg-amber-500/10 border border-amber-500/20 px-3 py-1.5 rounded-xl uppercase tracking-widest">
+            <span className="text-xs font-bold text-amber-700 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20 px-3 py-1.5 rounded-xl uppercase tracking-widest">
               {t('home.mentorsPen')}
             </span>
             <p className="text-s font-black text-slate-900 dark:text-white max-w-md mx-auto">
@@ -1142,7 +1142,7 @@ export default function Home() {
       </section>
 
       {/* 3.6 ABOUT FINAL ATTEMPT DETAILS */}
-      <section className="py-20 bg-slate-50 dark:bg-white/[0.02] border-t border-slate-100 dark:border-white/[0.06]">
+      <section className="py-12 sm:py-20 bg-slate-50 dark:bg-white/[0.02] border-t border-slate-100 dark:border-white/[0.06]">
         <div className="max-w-8xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
 
@@ -1541,7 +1541,7 @@ export default function Home() {
       </section>
 
       {/* 4. STRATEGY LEAD CAPTURE FORM */}
-      <section id="book-session" className="py-16 bg-[var(--bg-color)] border-t border-slate-100 dark:border-white/[0.06]">
+      <section id="book-session" className="py-12 sm:py-16 bg-[var(--bg-color)] border-t border-slate-100 dark:border-white/[0.06]">
         <div className="max-w-4xl mx-auto px-4">
           <div className="bg-white dark:bg-slate-900 rounded-3xl p-8 sm:p-12 border border-slate-100 dark:border-white/[0.06] shadow-sm relative overflow-hidden">
             <div className="text-center space-y-4 mb-8">

@@ -418,7 +418,7 @@ function CoursesContent() {
         </div>
       ) : (
         <div className="bg-gradient-to-br from-amber-500/5 via-slate-50 to-blue-500/5 dark:from-slate-900 dark:via-slate-900/60 dark:to-slate-900 rounded-3xl border border-dashed border-amber-500/30 p-10 sm:p-16 text-center space-y-5 shadow-xs max-w-3xl mx-auto my-8">
-          <div className="w-16 h-16 rounded-2xl bg-amber-500/10 text-amber-500 border border-amber-500/20 flex items-center justify-center mx-auto shadow-inner">
+          <div className="w-16 h-16 rounded-2xl bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 flex items-center justify-center mx-auto shadow-inner">
             <GraduationCap className="w-8 h-8" />
           </div>
           <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400 text-[11px] font-black uppercase tracking-widest">

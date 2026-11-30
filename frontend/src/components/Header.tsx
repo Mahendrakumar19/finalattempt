@@ -386,7 +386,7 @@ export default function Header() {
         style={{ backgroundColor: 'var(--header-bg)', borderBottom: '1px solid var(--card-border)' }}
       >
         {/* ── Top Ticker Bar ────────────────────── */}
-        <div className="w-full bg-[#0F172A] text-slate-300 py-3 px-4 sm:px-6 lg:px-12 text-sm flex flex-wrap justify-between items-center gap-y-2 border-b border-slate-800">
+        <div className="hidden md:flex w-full bg-[#0F172A] text-slate-300 py-2 px-4 sm:px-6 lg:px-12 text-sm flex-wrap justify-between items-center gap-y-2 border-b border-slate-800">
           <div className="flex items-center flex-wrap gap-x-4 gap-y-1 w-full sm:w-auto justify-center sm:justify-start">
             <a href="mailto:enquiry@finalattemptias.com" className="hover:text-white transition-colors flex items-center gap-1.5 shrink-0">
               <span className="font-semibold text-amber-500">✉</span>
@@ -508,7 +508,7 @@ export default function Header() {
             <div className="flex items-center gap-3">
               <Link
                 href="/contact?enquiry=enroll"
-                className="hidden sm:inline-flex items-center gap-2 px-5 py-2 text-[13px] font-extrabold text-slate-950 bg-amber-500 hover:bg-amber-400 transition-all rounded-xl shadow-md hover:shadow-amber-400/40 hover:scale-[1.02] active:scale-100"
+                className="hidden sm:inline-flex items-center gap-2 px-5 py-2 text-[13px] font-extrabold whitespace-nowrap shrink-0 text-slate-950 bg-amber-500 hover:bg-amber-400 transition-all rounded-xl shadow-md hover:shadow-amber-400/40 hover:scale-[1.02] active:scale-100"
               >
                 <span>{t('nav.enroll')}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
