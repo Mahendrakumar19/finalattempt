@@ -7,6 +7,7 @@ import { authenticate, optionalAuth, AuthRequest } from '../middleware/auth';
 import { requireAdmin } from '../middleware/role';
 import {
   signAccessToken,
+  signAdminAccessToken,
   signRefreshToken,
   verifyRefreshToken,
   generateSessionId,
@@ -410,6 +411,35 @@ router.post('/refresh', async (req: Request, res: Response) => {
   try {
     const payload = verifyRefreshToken(token);
 
+    // Built-in admin accounts don't have a row in users/user_sessions
+    if ((payload.userId === 'admin-super' || payload.userId === 'admin-master') && payload.role === 'admin') {
+      const newSessionId = generateSessionId();
+      const adminPayload = {
+        userId: payload.userId,
+        email: payload.email,
+        role: 'admin' as const,
+        sessionId: newSessionId
+      };
+      const accessToken = signAdminAccessToken(adminPayload);
+      const refreshToken = signRefreshToken(adminPayload);
+      res.cookie('refreshToken', refreshToken, cookieOptions());
+      res.cookie('accessToken', accessToken, cookieOptions());
+      res.json({
+        success: true,
+        data: {
+          accessToken,
+          user: {
+            id: payload.userId,
+            fullName: payload.userId === 'admin-super' ? 'Super Admin' : 'Administrator',
+            email: payload.email,
+            role: 'admin',
+            isEmailVerified: true
+          }
+        }
+      });
+      return;
+    }
+
     // Verify session exists and is not revoked
     const session = await authDB.findSession(payload.userId, payload.sessionId);
     if (!session) {
@@ -484,7 +514,7 @@ router.post('/admin-login', authLimiter, async (req: Request, res: Response) => 
       role: matchedAdmin.role as 'admin',
       sessionId
     };
-    const accessToken = signAccessToken(payload);
+    const accessToken = signAdminAccessToken(payload);
     const refreshToken = signRefreshToken(payload);
 
     // Persist session only for DB-backed admin users (built-in admin-super / admin-master have no users row)

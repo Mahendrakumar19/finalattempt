@@ -14,8 +14,9 @@ function resolveJwtSecret(envName: 'JWT_ACCESS_SECRET' | 'JWT_REFRESH_SECRET'): 
 
 const ACCESS_SECRET  = resolveJwtSecret('JWT_ACCESS_SECRET');
 const REFRESH_SECRET = resolveJwtSecret('JWT_REFRESH_SECRET');
-const ACCESS_EXPIRY  = (process.env.JWT_ACCESS_EXPIRY  || '30d') as string;
-const REFRESH_EXPIRY = (process.env.JWT_REFRESH_EXPIRY || '30d') as string;
+const ACCESS_EXPIRY       = (process.env.JWT_ACCESS_EXPIRY  || '30d') as string;
+const ADMIN_ACCESS_EXPIRY = (process.env.JWT_ADMIN_ACCESS_EXPIRY || '7d') as string;
+const REFRESH_EXPIRY      = (process.env.JWT_REFRESH_EXPIRY || '30d') as string;
 
 export interface TokenPayload {
   userId: string;
@@ -24,8 +25,12 @@ export interface TokenPayload {
   sessionId: string;
 }
 
-export function signAccessToken(payload: TokenPayload): string {
-  return jwt.sign(payload, ACCESS_SECRET, { expiresIn: ACCESS_EXPIRY } as jwt.SignOptions);
+export function signAccessToken(payload: TokenPayload, expiresIn: string = ACCESS_EXPIRY): string {
+  return jwt.sign(payload, ACCESS_SECRET, { expiresIn } as jwt.SignOptions);
+}
+
+export function signAdminAccessToken(payload: TokenPayload): string {
+  return jwt.sign(payload, ACCESS_SECRET, { expiresIn: ADMIN_ACCESS_EXPIRY } as jwt.SignOptions);
 }
 
 export function signRefreshToken(payload: TokenPayload): string {
