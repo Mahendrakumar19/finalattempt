@@ -89,7 +89,7 @@ export default function Footer() {
           <div className="absolute -right-10 -bottom-10 w-60 h-60 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
           <div className="flex flex-col lg:flex-row items-center justify-between gap-6 relative z-10">
             <div className="space-y-2 text-center lg:text-left">
-              <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-400 text-xs font-black uppercase tracking-widest">
+              <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-400 text-xs font-extrabold uppercase tracking-widest">
                 <Sparkles className="w-3.5 h-3.5" /> {t('footer.startPreparingToday')}
               </span>
               <h2 className="text-2xl sm:text-3xl font-heading font-black text-white tracking-tight">
@@ -392,7 +392,7 @@ export default function Footer() {
                       {visitorsCount.toLocaleString('en-IN').split('').map((digit, idx) => (
                         <span
                           key={idx}
-                          className={digit === ',' ? 'text-amber-500 font-bold px-0.5' : 'bg-slate-800 border border-slate-700 px-1.5 py-0.5 rounded text-amber-400 text-xs font-black shadow-inner'}
+                          className={digit === ',' ? 'text-amber-500 font-bold px-0.5' : 'bg-slate-800 border border-slate-700 px-1.5 py-0.5 rounded text-amber-400 text-xs shadow-inner'}
                         >
                           {digit}
                         </span>

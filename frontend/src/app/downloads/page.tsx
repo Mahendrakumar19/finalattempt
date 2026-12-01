@@ -260,7 +260,7 @@ export default function DedicatedDownloadsPage() {
         {searchResults !== null ? (
           <div className="space-y-6">
             <div className="flex items-center justify-between">
-              <h3 className="font-heading font-black text-xl text-[var(--text-color)]">
+              <h3 className="font-heading font-bold text-xl text-[var(--text-color)]">
                 Search Results for &ldquo;{searchQuery}&rdquo; ({searchResults.length} Files Found)
               </h3>
               <button
@@ -272,7 +272,7 @@ export default function DedicatedDownloadsPage() {
             </div>
 
             {searchResults.length === 0 ? (
-              <div className="p-12 text-center text-slate-400 font-semibold text-xs bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl space-y-2">
+              <div className="p-12 text-center text-slate-400 font-semibold text-xs bg-[var(--card-bg)] border border-[var(--card-border)] rounded-2xl space-y-2">
                 <Layers className="w-10 h-10 mx-auto text-slate-300 dark:text-slate-700" />
                 <p>No matching study files or documents found for &ldquo;{searchQuery}&rdquo; across any download pages.</p>
               </div>
@@ -281,11 +281,11 @@ export default function DedicatedDownloadsPage() {
                 {searchResults.map((item) => (
                   <div
                     key={item.id}
-                    className="bg-[var(--card-bg)] border border-[var(--card-border)] p-6 rounded-3xl shadow-xs hover:border-amber-500/50 hover:shadow-xl transition-all flex flex-col justify-between space-y-4 group"
+                    className="bg-[var(--card-bg)] border border-[var(--card-border)] p-6 rounded-2xl shadow-xs hover:border-amber-500/50 hover:shadow-xl transition-all flex flex-col justify-between space-y-4 group"
                   >
                     <div className="space-y-3">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[9px] font-extrabold text-amber-600 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20 px-2.5 py-0.5 rounded-lg uppercase tracking-wider truncate max-w-[180px]">
+                        <span className="text-[9px] font-extrabold text-amber-600 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20 px-2.5 py-0.5 rounded-xl uppercase tracking-wider truncate max-w-[180px]">
                           📍 {item.pageTitle}
                         </span>
                         <span className="text-[9px] font-extrabold text-slate-400 uppercase">
@@ -294,7 +294,7 @@ export default function DedicatedDownloadsPage() {
                       </div>
 
                       <div>
-                        <h4 className="font-heading font-black text-base text-[var(--text-color)] group-hover:text-amber-500 transition-colors leading-snug">
+                        <h4 className="font-heading font-bold text-base text-[var(--text-color)] group-hover:text-amber-500 transition-colors leading-snug">
                           {item.title}
                         </h4>
                         {item.description && (
@@ -308,7 +308,7 @@ export default function DedicatedDownloadsPage() {
                     <div className="pt-4 border-t border-[var(--card-border)] flex items-center gap-2">
                       <Link
                         href={`/${item.pageSlug}`}
-                        className="flex-1 py-2.5 px-3 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-black rounded-xl text-xs flex items-center justify-center gap-1.5 border border-[var(--card-border)] transition-all cursor-pointer"
+                        className="flex-1 py-2.5 px-3 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-extrabold rounded-xl text-xs flex items-center justify-center gap-1.5 border border-[var(--card-border)] transition-all cursor-pointer"
                       >
                         <Eye className="w-4 h-4 text-amber-500" />
                         <span>Open Page</span>
@@ -320,7 +320,7 @@ export default function DedicatedDownloadsPage() {
                           download
                           target="_blank"
                           rel="noreferrer"
-                          className="flex-1 py-2.5 px-3 bg-amber-500 hover:bg-amber-600 text-slate-950 font-black rounded-xl text-xs flex items-center justify-center gap-1.5 shadow-md hover:scale-[1.02] transition-all cursor-pointer"
+                          className="flex-1 py-2.5 px-3 bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold rounded-xl text-xs flex items-center justify-center gap-1.5 shadow-md hover:scale-[1.02] transition-all cursor-pointer"
                         >
                           <Download className="w-4 h-4" />
                           <span>{t('downloads.download')}</span>

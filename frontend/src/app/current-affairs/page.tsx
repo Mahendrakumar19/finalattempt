@@ -345,7 +345,7 @@ export default function CurrentAffairsLanding() {
                       <p className="text-[9px] font-extrabold text-blue-300 uppercase tracking-wider leading-none">
                         {selectedDate ? "Filter Date" : "Today"}
                       </p>
-                      <p className="text-xs font-black text-white whitespace-nowrap mt-0.5">
+                      <p className="text-xs font-extrabold text-white whitespace-nowrap mt-0.5">
                         {selectedDate
                           ? formatDisplayDate(selectedDate)
                           : todayStr}
@@ -388,7 +388,7 @@ export default function CurrentAffairsLanding() {
                               ),
                             )
                           }
-                          className="p-1 hover:bg-slate-100 dark:hover:bg-white/10 rounded-lg transition-colors text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white cursor-pointer shrink-0"
+                          className="p-1 hover:bg-slate-100 dark:hover:bg-white/10 rounded-xl transition-colors text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white cursor-pointer shrink-0"
                           title="Previous Month"
                         >
                           <ChevronLeft className="w-3.5 h-3.5" />
@@ -406,7 +406,7 @@ export default function CurrentAffairsLanding() {
                               ),
                             )
                           }
-                          className="bg-slate-100 dark:bg-slate-800 text-amber-600 dark:text-amber-400 font-black text-xs rounded-lg px-1 py-0.5 border border-slate-200 dark:border-white/10 outline-none cursor-pointer"
+                          className="bg-slate-100 dark:bg-slate-800 text-amber-600 dark:text-amber-400 font-extrabold text-xs rounded-lg px-1 py-0.5 border border-slate-200 dark:border-white/10 outline-none cursor-pointer"
                         >
                           {MONTH_DISPLAY.map((mName, idx) => (
                             <option key={idx} value={String(idx)}>
@@ -427,7 +427,7 @@ export default function CurrentAffairsLanding() {
                               ),
                             )
                           }
-                          className="bg-slate-100 dark:bg-slate-800 text-amber-600 dark:text-amber-400 font-black text-xs rounded-lg px-1 py-0.5 border border-slate-200 dark:border-white/10 outline-none cursor-pointer"
+                          className="bg-slate-100 dark:bg-slate-800 text-amber-600 dark:text-amber-400 font-extrabold text-xs rounded-lg px-1 py-0.5 border border-slate-200 dark:border-white/10 outline-none cursor-pointer"
                         >
                           {availableYears.map((yr) => (
                             <option key={yr} value={yr}>
@@ -447,7 +447,7 @@ export default function CurrentAffairsLanding() {
                               ),
                             )
                           }
-                          className="p-1 hover:bg-slate-100 dark:hover:bg-white/10 rounded-lg transition-colors text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white cursor-pointer shrink-0"
+                          className="p-1 hover:bg-slate-100 dark:hover:bg-white/10 rounded-xl transition-colors text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white cursor-pointer shrink-0"
                           title="Next Month"
                         >
                           <ChevronRight className="w-3.5 h-3.5" />
@@ -461,7 +461,7 @@ export default function CurrentAffairsLanding() {
                             setSelectedDate("");
                             setShowDateDropdown(false);
                           }}
-                          className="text-[9px] font-black text-amber-700 dark:text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-lg border border-amber-500/20 hover:bg-amber-500/20 transition-all flex items-center gap-0.5 cursor-pointer shrink-0 ml-1"
+                          className="text-[9px] font-extrabold text-amber-700 dark:text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-xl border border-amber-500/20 hover:bg-amber-500/20 transition-all flex items-center gap-0.5 cursor-pointer shrink-0 ml-1"
                         >
                           <X className="w-3 h-3" /> Reset
                         </button>
@@ -490,7 +490,7 @@ export default function CurrentAffairsLanding() {
                           "text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10 hover:text-slate-900 dark:hover:text-white border-transparent";
                         if (isSel) {
                           dayClass =
-                            "bg-amber-500 text-slate-950 font-black shadow-md ring-2 ring-amber-400/50 border-amber-400";
+                            "bg-amber-500 text-slate-950 font-extrabold shadow-md ring-2 ring-amber-400/50 border-amber-400";
                         } else if (hasEd) {
                           dayClass =
                             "bg-amber-500/15 dark:bg-blue-500/20 text-amber-800 dark:text-blue-300 font-extrabold border-amber-500/30 dark:border-blue-500/40 hover:bg-amber-500/25 dark:hover:bg-blue-500/30";
@@ -551,7 +551,7 @@ export default function CurrentAffairsLanding() {
           <aside className="hidden lg:block w-60 xl:w-64 shrink-0">
             <div className="sticky top-20 space-y-1">
               {/* Card wrapper */}
-              <div className="bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl p-3 space-y-4 shadow-xs">
+              <div className="bg-[var(--card-bg)] border border-[var(--card-border)] rounded-2xl p-3 space-y-4 shadow-xs">
                 {/* DAILY UPDATES */}
                 <div className="space-y-0.5">
                   <SidebarSection
@@ -645,7 +645,7 @@ export default function CurrentAffairsLanding() {
             {/* Topic Filter Chips & Recent Articles */}
             <div className="space-y-4 pt-4 border-t border-[var(--card-border)]">
               <div className="flex items-center justify-between">
-                <h2 className="text-base font-heading font-black text-[var(--text-color)]">
+                <h2 className="text-base font-heading font-bold text-[var(--text-color)]">
                   {t("currentAffairs.articlesByRegionTopic") ||
                     "Articles by Region & Topic"}
                 </h2>
@@ -718,7 +718,7 @@ export default function CurrentAffairsLanding() {
               {/* Active Filters Bar */}
               {(searchQuery || selectedDate) && (
                 <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
-                  <span className="text-[10px] font-black uppercase text-slate-400 flex items-center gap-1">
+                  <span className="text-[10px] font-extrabold uppercase text-slate-400 flex items-center gap-1">
                     <Filter className="w-3 h-3 text-amber-500" /> Active
                     Filters:
                   </span>
@@ -752,7 +752,7 @@ export default function CurrentAffairsLanding() {
                       setSearchQuery("");
                       setSelectedDate("");
                     }}
-                    className="text-[10px] font-black text-slate-400 hover:text-amber-500 hover:underline ml-1 cursor-pointer"
+                    className="text-[10px] font-extrabold text-slate-400 hover:text-amber-500 hover:underline ml-1 cursor-pointer"
                   >
                     Clear All Filters
                   </button>
@@ -773,7 +773,7 @@ export default function CurrentAffairsLanding() {
                       <div className="p-4 space-y-2.5">
                         <div className="flex items-center justify-between gap-2">
                           <span
-                            className={`px-2 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider border ${catStyle[art.category] || catStyle.NATIONAL}`}
+                            className={`px-2 py-0.5 rounded-xl text-[9px] font-extrabold uppercase tracking-wider border ${catStyle[art.category] || catStyle.NATIONAL}`}
                           >
                             {art.category}
                           </span>
@@ -829,10 +829,10 @@ export default function CurrentAffairsLanding() {
 
             {/* Mobile sidebar quick-nav (shown only on mobile) */}
             <section className="lg:hidden space-y-3">
-              <h2 className="text-base font-heading font-black text-[var(--text-color)]">
+              <h2 className="text-base font-heading font-bold text-[var(--text-color)]">
                 Quick Navigation
               </h2>
-              <div className="bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl p-4 space-y-2">
+              <div className="bg-[var(--card-bg)] border border-[var(--card-border)] rounded-2xl p-4 space-y-2">
                 {[
                   {
                     label: "News Today",

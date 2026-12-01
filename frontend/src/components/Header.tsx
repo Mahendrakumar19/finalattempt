@@ -115,7 +115,13 @@ export default function Header() {
       }
     });
 
-    const onScroll = () => setScrolled(window.scrollY > 12);
+    // Hysteresis: collapsing the top bar shortens the page, so use separate
+    // thresholds to avoid flicker near the boundary.
+    const onScroll = () => {
+      const y = window.scrollY;
+      setScrolled(prev => (prev ? y > 8 : y > 48));
+    };
+    onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => {
       isSubscribed = false;
@@ -385,8 +391,16 @@ export default function Header() {
         }`}
         style={{ backgroundColor: 'var(--header-bg)', borderBottom: '1px solid var(--card-border)' }}
       >
-        {/* ── Top Ticker Bar ────────────────────── */}
-        <div className="hidden md:flex w-full bg-[#0F172A] text-slate-300 py-2 px-4 sm:px-6 lg:px-12 text-sm flex-wrap justify-between items-center gap-y-2 border-b border-slate-800">
+        {/* ── Top Ticker Bar (collapses on scroll) ── */}
+        <div
+          className={`hidden md:grid transition-[grid-template-rows,opacity] duration-300 ease-out ${
+            scrolled ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr] opacity-100'
+          }`}
+          aria-hidden={scrolled}
+          inert={scrolled}
+        >
+        <div className="overflow-hidden min-h-0">
+        <div className="flex w-full bg-[#0F172A] text-slate-300 py-2 px-4 sm:px-6 lg:px-12 text-sm flex-wrap justify-between items-center gap-y-2 border-b border-slate-800">
           <div className="flex items-center flex-wrap gap-x-4 gap-y-1 w-full sm:w-auto justify-center sm:justify-start">
             <a href="mailto:enquiry@finalattemptias.com" className="hover:text-white transition-colors flex items-center gap-1.5 shrink-0">
               <span className="font-semibold text-amber-500">✉</span>
@@ -449,14 +463,16 @@ export default function Header() {
             </button>
           </div>
         </div>
+        </div>
+        </div>
 
         {/* ── Main Navbar ───────────────────────── */}
         <div className="max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-10">
-          <div className="flex items-center justify-between h-[68px]">
+          <div className={`flex items-center justify-between transition-[height] duration-300 ${scrolled ? 'h-14' : 'h-[68px]'}`}>
 
             {/* Logo */}
             <Link href="/" className="flex items-center shrink-0" onClick={() => setActiveMega(null)}>
-              <div className="relative w-44 h-11">
+              <div className={`relative transition-all duration-300 ${scrolled ? 'w-36 h-9' : 'w-44 h-11'}`}>
                 <Image src="/darklogofull.png"  alt="Final Attempt" fill sizes="176px" preload className="object-contain logo-light" />
                 <Image src="/lightlogofull.png" alt="Final Attempt" fill sizes="176px" preload className="object-contain logo-dark"  />
               </div>
@@ -481,7 +497,7 @@ export default function Header() {
                     <Link
                       href={entry.href}
                       onClick={() => setActiveMega(null)}
-                      className={`flex items-center gap-1.5 px-4 py-2.5 rounded-lg text-base font-bold transition-all duration-150 whitespace-nowrap ${
+                      className={`flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-base font-bold transition-all duration-150 whitespace-nowrap ${
                         isActive
                           ? 'text-amber-600 dark:text-amber-400'
                           : 'text-slate-800 dark:text-slate-100 hover:text-amber-600 dark:hover:text-amber-400'
@@ -551,7 +567,7 @@ export default function Header() {
                       <span className="text-[10px] font-extrabold text-amber-400 uppercase tracking-[0.18em]">
                         {entry.mega.tagline}
                       </span>
-                      <h3 className="text-white font-black text-xl mt-1 leading-tight font-heading">
+                      <h3 className="text-white font-bold text-xl mt-1 leading-tight font-heading">
                         {entry.label.toUpperCase()}
                       </h3>
                     </div>
@@ -571,7 +587,7 @@ export default function Header() {
                   <div className="flex-1 grid gap-x-6 gap-y-0 max-w-4xl" style={{ gridTemplateColumns: `repeat(${Math.min(entry.mega.groups.length, 3)}, minmax(0, 300px))` }}>
                     {entry.mega.groups.map((grp) => (
                       <div key={grp.heading} className="w-full">
-                        <p className="text-[13px] font-black font-heading text-slate-900 dark:text-amber-400 uppercase tracking-widest mb-3 border-b-2 border-amber-500/40 pb-2 font-bold">
+                        <p className="text-[13px] font-heading text-slate-900 dark:text-amber-400 uppercase tracking-widest mb-3 border-b-2 border-amber-500/40 pb-2 font-bold">
                           {grp.heading || '\u00A0'}
                         </p>
                         <div className="space-y-1">
@@ -582,21 +598,21 @@ export default function Header() {
                               onClick={() => setActiveMega(null)}
                               className="group/item flex items-center gap-2.5 px-3 py-2 rounded-xl bg-white dark:bg-slate-900/40 border border-slate-200/60 dark:border-white/5 hover:border-amber-500/40 hover:bg-amber-50 dark:hover:bg-white/[0.06] transition-all duration-150"
                             >
-                              <span className="shrink-0 w-6 h-6 rounded-lg bg-slate-100 dark:bg-slate-800/80 group-hover/item:bg-amber-500 group-hover/item:text-slate-950 flex items-center justify-center transition-all duration-150 text-xs font-black">
+                              <span className="shrink-0 w-6 h-6 rounded-lg bg-slate-100 dark:bg-slate-800/80 group-hover/item:bg-amber-500 group-hover/item:text-slate-950 flex items-center justify-center transition-all duration-150 text-xs font-extrabold">
                                 {item.icon || IC.globe}
                               </span>
                               <div className="min-w-0 flex-1">
                                 <div className="flex items-center justify-between gap-1">
-                                  <span className="text-[13px] font-black text-slate-900 dark:text-slate-100 group-hover/item:text-amber-600 dark:group-hover/item:text-amber-400 transition-colors whitespace-normal leading-snug">
+                                  <span className="text-[13px] font-extrabold text-slate-900 dark:text-slate-100 group-hover/item:text-amber-600 dark:group-hover/item:text-amber-400 transition-colors whitespace-normal leading-snug">
                                     {item.label}
                                   </span>
                                   {item.isNew && (
-                                    <span className="shrink-0 px-1.5 py-0.5 bg-emerald-500 text-white text-[9px] font-extrabold rounded-md uppercase tracking-wider">
+                                    <span className="shrink-0 px-1.5 py-0.5 bg-emerald-500 text-white text-[9px] font-extrabold rounded-xl uppercase tracking-wider">
                                       New
                                     </span>
                                   )}
                                   {item.badge && item.badge !== 'CTA' && (
-                                    <span className="shrink-0 px-1.5 py-0.5 bg-amber-500 text-slate-950 text-[9px] font-extrabold rounded-md uppercase tracking-wider">
+                                    <span className="shrink-0 px-1.5 py-0.5 bg-amber-500 text-slate-950 text-[9px] font-extrabold rounded-xl uppercase tracking-wider">
                                       {item.badge}
                                     </span>
                                   )}
@@ -713,7 +729,7 @@ export default function Header() {
                       <div className="ml-4 mt-1 mb-2 space-y-3 border-l-2 border-amber-200 dark:border-amber-500/30 pl-3">
                         {entry.mega.groups.map((group) => (
                           <div key={group.heading} className="space-y-1">
-                            <p className="text-[11px] font-black text-amber-600 dark:text-amber-400 uppercase tracking-wider pt-1.5 pb-0.5 px-2 font-bold">
+                            <p className="text-[11px] text-amber-600 dark:text-amber-400 uppercase tracking-wider pt-1.5 pb-0.5 px-2 font-bold">
                               {group.heading}
                             </p>
                             {group.items.map((item) => (

@@ -454,7 +454,7 @@ export default function Home() {
               <span className="text-wave-gradient font-black block">{t('home.welcome')}</span>
             </span>
           </h1>
-          <p className="font-bold text-base sm:text-3xl font-black mt-3 text-[#1E3A8A] dark:text-amber-400">
+          <p className="font-bold text-base sm:text-3xl mt-3 text-[#1E3A8A] dark:text-amber-400">
             {t('home.welcomeDesc')}
           </p>
         </div>
@@ -481,7 +481,7 @@ export default function Home() {
             </div>
 
             {(!liveCourses || liveCourses.length === 0) ? (
-              <div className="relative overflow-hidden bg-white dark:bg-[#0F172A] rounded-3xl border border-slate-200/80 dark:border-white/10 p-8 sm:p-10 shadow-sm text-center">
+              <div className="relative overflow-hidden bg-white dark:bg-[#0F172A] rounded-2xl border border-slate-200/80 dark:border-white/10 p-8 sm:p-10 shadow-sm text-center">
                 <div className="max-w-md mx-auto space-y-4">
                   <div className="inline-flex p-3 rounded-2xl bg-blue-50 dark:bg-blue-900/30 text-[#1E3A8A] dark:text-blue-400 border border-blue-100 dark:border-blue-800/40">
                     <GraduationCap className="w-8 h-8" />
@@ -491,7 +491,7 @@ export default function Home() {
                     <span className="inline-block px-3 py-1 rounded-full text-[11px] font-extrabold uppercase tracking-wider bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800/50">
                       New Batches Launching Soon
                     </span>
-                    <h3 className="text-xl sm:text-2xl font-heading font-black text-slate-950 dark:text-white">
+                    <h3 className="text-xl sm:text-2xl font-heading font-bold text-slate-950 dark:text-white">
                       {locale === 'hi' ? '71st BPSC & UPSC नए बैच जल्द आ रहे हैं' : '71st BPSC & UPSC Foundation Batches'}
                     </h3>
                   </div>
@@ -538,7 +538,7 @@ export default function Home() {
                   >
                     <div className="flip-card-inner">
                       {/* Front Side */}
-                      <div className="flip-card-front course-card-premium rounded-3xl">
+                      <div className="flip-card-front course-card-premium rounded-2xl">
                         <div className="flip-card-front-content flex flex-col justify-between h-full p-5">
                           <div>
                             <div className="w-10 h-10 rounded-xl bg-blue-50 text-[#1E3A8A] flex items-center justify-center mb-4 transition-transform duration-300 group-hover:scale-110">
@@ -558,7 +558,7 @@ export default function Home() {
                       </div>
 
                       {/* Back Side */}
-                      <div className="flip-card-back rounded-3xl">
+                      <div className="flip-card-back rounded-2xl">
                         <div className="flip-card-back-content flex flex-col justify-between h-full bg-slate-50/50 dark:bg-slate-900/30 p-4 sm:p-5">
                           <div className="space-y-3 overflow-y-auto flex-1 pr-1">
                             <h4 className="font-heading font-extrabold text-xs text-blue-600 uppercase tracking-wider">
@@ -610,9 +610,9 @@ export default function Home() {
           <div className="lg:col-span-4 space-y-8">
 
             {/* BPSC "What's New" Official Bulletin Card */}
-            <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-white/10 p-6 shadow-md hover-lift space-y-4">
+            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-white/10 p-6 shadow-md hover-lift space-y-4">
               <div className="flex justify-between items-center border-b border-blue-900/20 dark:border-white/10 pb-3">
-                <h3 className="font-heading font-black text-base text-[#1E3A8A] dark:text-amber-400 uppercase tracking-wide flex items-center gap-2 border-b-2 border-[#1E3A8A] pb-1">
+                <h3 className="font-heading font-bold text-base text-[#1E3A8A] dark:text-amber-400 uppercase tracking-wide flex items-center gap-2 border-b-2 border-[#1E3A8A] pb-1">
                   <span>{t('home.whatsNew')}</span>
                 </h3>
               </div>
@@ -629,7 +629,7 @@ export default function Home() {
                       <div className="space-y-2">
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-2">
-                            <span className="text-[9px] font-black text-amber-700 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded-md uppercase tracking-wider">
+                            <span className="text-[9px] font-extrabold text-amber-700 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded-xl uppercase tracking-wider">
                               {ann.date}
                             </span>
                             {ann.isNew && (
@@ -765,7 +765,7 @@ export default function Home() {
                     <item.icon className="w-5 h-5" />
                   </div>
 
-                  <h3 className="font-heading font-black text-base sm:text-lg text-slate-900 dark:text-white leading-snug">
+                  <h3 className="font-heading font-bold text-base sm:text-lg text-slate-900 dark:text-white leading-snug">
                     {item.title}
                   </h3>
                 </div>
@@ -862,10 +862,10 @@ export default function Home() {
               <Link
                 key={idx}
                 href={item.link}
-                className="group relative overflow-hidden rounded-3xl p-6 sm:p-8 text-center flex flex-col items-center justify-center gap-4 sm:gap-5 transition-all duration-300 hover-lift bg-white dark:bg-slate-900 shadow-sm hover:shadow-xl hover:scale-[1.03] border border-slate-200/80 dark:border-slate-800 cursor-pointer"
+                className="group relative overflow-hidden rounded-2xl p-6 sm:p-8 text-center flex flex-col items-center justify-center gap-4 sm:gap-5 transition-all duration-300 hover-lift bg-white dark:bg-slate-900 shadow-sm hover:shadow-xl hover:scale-[1.03] border border-slate-200/80 dark:border-slate-800 cursor-pointer"
               >
                 {item.badge && (
-                  <span className="absolute top-3.5 right-3.5 inline-flex items-center gap-1 px-2 sm:px-2.5 py-0.5 rounded-full text-[9px] sm:text-[10px] font-black uppercase tracking-wider bg-gradient-to-r from-red-600 via-orange-500 to-amber-500 text-white shadow-md shadow-orange-500/25 animate-pulse">
+                  <span className="absolute top-3.5 right-3.5 inline-flex items-center gap-1 px-2 sm:px-2.5 py-0.5 rounded-full text-[9px] sm:text-[10px] font-extrabold uppercase tracking-wider bg-gradient-to-r from-red-600 via-orange-500 to-amber-500 text-white shadow-md shadow-orange-500/25 animate-pulse">
                     <Flame className="w-2.5 h-2.5 sm:w-3 sm:h-3 fill-current" />
                     {item.badge}
                   </span>
@@ -879,7 +879,7 @@ export default function Home() {
                     <item.icon className={`w-10 h-10 sm:w-11 sm:h-11 ${item.iconColor} stroke-[2.2] group-hover:scale-110 transition-all duration-300`} />
                   ) : null}
                 </div>
-                <h3 className="font-heading font-black text-[11px] sm:text-xs lg:text-[12.5px] text-slate-800 dark:text-white uppercase tracking-wider leading-snug">
+                <h3 className="font-heading font-bold text-[11px] sm:text-xs lg:text-[12.5px] text-slate-800 dark:text-white uppercase tracking-wider leading-snug">
                   {item.title}
                 </h3>
               </Link>
@@ -913,7 +913,7 @@ export default function Home() {
               {latestVideos.map((video) => (
                 <div
                   key={video.youtubeVideoId}
-                  className="course-card-premium rounded-3xl overflow-hidden flex flex-col justify-between"
+                  className="course-card-premium rounded-2xl overflow-hidden flex flex-col justify-between"
                 >
                   <div className="space-y-4">
                     {/* Embedded Player */}
@@ -992,7 +992,7 @@ export default function Home() {
                   <Link
                     key={blog.id}
                     href={blogHref}
-                    className="group bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/10 rounded-3xl overflow-hidden shadow-sm hover:shadow-xl hover:border-amber-500/50 transition-all duration-300 flex flex-col justify-between cursor-pointer"
+                    className="group bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/10 rounded-2xl overflow-hidden shadow-sm hover:shadow-xl hover:border-amber-500/50 transition-all duration-300 flex flex-col justify-between cursor-pointer"
                   >
                     <div className="space-y-4">
                       {/* Card Image Cover */}
@@ -1008,7 +1008,7 @@ export default function Home() {
                           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                         />
                         <div className="absolute top-3 left-3">
-                          <span className="text-[9px] font-black uppercase tracking-wider text-amber-900 bg-amber-400/90 backdrop-blur-md px-2.5 py-1 rounded-lg shadow-sm">
+                          <span className="text-[9px] font-extrabold uppercase tracking-wider text-amber-900 bg-amber-400/90 backdrop-blur-md px-2.5 py-1 rounded-xl shadow-sm">
                             {blog.category || 'EXAM STRATEGY'}
                           </span>
                         </div>
@@ -1057,7 +1057,7 @@ export default function Home() {
             {/* Modal Header Bar */}
             <div className="p-6 border-b border-slate-100 dark:border-white/10 flex items-center justify-between bg-slate-50/50 dark:bg-slate-900/50">
               <div className="flex items-center gap-2">
-                <span className="text-[10px] font-black uppercase tracking-wider text-amber-600 bg-amber-500/10 px-3 py-1 rounded-xl border border-amber-500/20">
+                <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-600 bg-amber-500/10 px-3 py-1 rounded-xl border border-amber-500/20">
                   {expandedBlog.category || 'ARTICLE'}
                 </span>
                 <span className="text-xs text-slate-400 font-semibold">
@@ -1116,7 +1116,7 @@ export default function Home() {
               <button
                 type="button"
                 onClick={() => setExpandedBlog(null)}
-                className="px-6 py-2.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-black rounded-xl text-xs uppercase tracking-wider shadow-sm transition-all cursor-pointer"
+                className="px-6 py-2.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold rounded-xl text-xs uppercase tracking-wider shadow-sm transition-all cursor-pointer"
               >
                 Close Article
               </button>
@@ -1132,7 +1132,7 @@ export default function Home() {
             <span className="text-xs font-bold text-amber-700 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20 px-3 py-1.5 rounded-xl uppercase tracking-widest">
               {t('home.mentorsPen')}
             </span>
-            <p className="text-s font-black text-slate-900 dark:text-white max-w-md mx-auto">
+            <p className="text-s font-extrabold text-slate-900 dark:text-white max-w-md mx-auto">
               {t('home.mentorsWords')}
             </p>
           </div>
@@ -1162,7 +1162,7 @@ export default function Home() {
             </div>
 
             {/* Right Column: Community & Call to Action */}
-            <div className="lg:col-span-5 bg-white dark:bg-slate-900/40 p-8 rounded-3xl border border-slate-100/80 dark:border-white/[0.06] shadow-sm space-y-6">
+            <div className="lg:col-span-5 bg-white dark:bg-slate-900/40 p-8 rounded-2xl border border-slate-100/80 dark:border-white/[0.06] shadow-sm space-y-6">
               <h3 className="font-heading font-extrabold text-lg text-slate-900 dark:text-white">
                 {t('home.communityTitle')}
               </h3>
@@ -1255,7 +1255,7 @@ export default function Home() {
                     }}
                   >
                     <div 
-                      className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 font-black text-sm border"
+                      className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 font-extrabold text-sm border"
                       style={{
                         backgroundColor: isDark ? 'rgba(59, 130, 246, 0.2)' : 'rgba(59, 130, 246, 0.1)',
                         borderColor: isDark ? 'rgba(59, 130, 246, 0.4)' : 'rgba(59, 130, 246, 0.25)',
@@ -1419,7 +1419,7 @@ export default function Home() {
                     </div>
                     <div className="leading-tight">
                       <span 
-                        className="text-xs font-black"
+                        className="text-xs font-extrabold"
                         style={{ color: isDark ? '#FFFFFF' : '#0A0F1D' }}
                       >
                         4.8
@@ -1543,7 +1543,7 @@ export default function Home() {
       {/* 4. STRATEGY LEAD CAPTURE FORM */}
       <section id="book-session" className="py-12 sm:py-16 bg-[var(--bg-color)] border-t border-slate-100 dark:border-white/[0.06]">
         <div className="max-w-4xl mx-auto px-4">
-          <div className="bg-white dark:bg-slate-900 rounded-3xl p-8 sm:p-12 border border-slate-100 dark:border-white/[0.06] shadow-sm relative overflow-hidden">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl p-8 sm:p-12 border border-slate-100 dark:border-white/[0.06] shadow-sm relative overflow-hidden">
             <div className="text-center space-y-4 mb-8">
               <h3 className="text-2xl font-heading font-extrabold text-slate-900 dark:text-white">
                 {t('home.counselingTitle')}
