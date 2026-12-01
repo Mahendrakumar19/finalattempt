@@ -12,7 +12,6 @@ import {
   FileText,
   GraduationCap,
   Video,
-  SlidersHorizontal,
   ExternalLink,
   ArrowRight,
   Layers,
@@ -33,7 +32,7 @@ import {
   Star
 } from 'lucide-react';
 
-import { db, Course, BlogItem, PromoBannerConfig } from '@/services/db';
+import { db, Course, BlogItem, PromoBannerConfig, TestSeriesItem } from '@/services/db';
 import { useTranslation } from '@/context/LocaleContext';
 import { useTheme } from '@/context/ThemeContext';
 import NextImage from 'next/image';
@@ -120,11 +119,6 @@ export default function Home() {
   });
   const [promoBanner, setPromoBanner] = useState<PromoBannerConfig | null>(null);
   const [liveCourses, setLiveCourses] = useState<Course[]>([]);
-  const [flippedCards, setFlippedCards] = useState<Record<string, boolean>>({});
-
-  const toggleFlip = (id: string) => {
-    setFlippedCards(prev => ({ ...prev, [id]: !prev[id] }));
-  };
   const [latestVideos, setLatestVideos] = useState<YoutubeVideoItem[]>([]);
   const [blogsList, setBlogsList] = useState<BlogItem[]>([]);
   const [expandedBlog, setExpandedBlog] = useState<BlogItem | null>(null);
@@ -192,6 +186,11 @@ export default function Home() {
 
   const [liveCaEditions, setLiveCaEditions] = useState<Record<string, unknown>[]>([]);
   const [liveTestSeries, setLiveTestSeries] = useState<Record<string, unknown>[]>([]);
+  const [programTab, setProgramTab] = useState<'courses' | 'tests' | null>(null);
+  const homeTestSeries = useMemo(() => (liveTestSeries as unknown as TestSeriesItem[])
+    .filter(ts => ts && ts.isPublished !== false && ts.status !== 'archived')
+    .sort((a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0)), [liveTestSeries]);
+  const activeProgramTab = programTab ?? (liveCourses.length === 0 && homeTestSeries.length > 0 ? 'tests' : 'courses');
   const [liveResources, setLiveResources] = useState<Record<string, unknown>[]>([]);
 
   useEffect(() => {
@@ -464,146 +463,219 @@ export default function Home() {
       <section className="max-w-8xl mx-auto w-full px-4 sm:px-6 lg:px-8 pb-12 sm:pb-20">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
 
-          {/* Left Column: Popular Courses */}
+          {/* Left Column: Courses & Test Series (tabbed) */}
           <div className="lg:col-span-8 space-y-6">
-            <div className="flex justify-between items-end border-b border-slate-150 dark:border-white/10 pb-4">
+            <div className="flex flex-wrap justify-between items-end gap-3 border-b border-slate-150 dark:border-white/10 pb-4">
               <div>
-                <span className="text-xs font-bold text-[#1E3A8A] dark:text-amber-400 uppercase tracking-widest">{t('home.popularCourses')}</span>
-                <h2 className="text-2xl font-heading font-extrabold text-slate-900 dark:text-white mt-1">{t('home.exploreClasses')}</h2>
+                <span className="text-xs font-bold text-[#1E3A8A] dark:text-amber-400 uppercase tracking-widest">
+                  {locale === 'hi' ? 'लोकप्रिय प्रोग्राम' : 'Popular Programs'}
+                </span>
+                <h2 className="text-2xl font-heading font-extrabold text-slate-900 dark:text-white mt-1">
+                  {locale === 'hi' ? 'कोर्स और टेस्ट सीरीज देखें' : 'Explore Courses & Test Series'}
+                </h2>
               </div>
-              <Link
-                href="/courses"
-                className="text-xs font-bold text-[#1E3A8A] hover:text-amber-600 transition-colors flex items-center gap-1 group"
-              >
-                <span>{t('home.viewAllCourses')}</span>
-                <ArrowRight className="w-3.5 h-3.5 transition-transform duration-300 group-hover:translate-x-1" />
-              </Link>
+              <div className="flex items-center gap-3">
+                <div role="tablist" aria-label="Program type" className="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200/80 dark:border-white/10">
+                  {([
+                    { key: 'courses', label: locale === 'hi' ? 'कोर्स' : 'Courses', count: liveCourses.length, Icon: GraduationCap },
+                    { key: 'tests', label: locale === 'hi' ? 'टेस्ट सीरीज' : 'Test Series', count: homeTestSeries.length, Icon: Layers },
+                  ] as const).map(({ key, label, count, Icon }) => {
+                    const active = activeProgramTab === key;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => setProgramTab(key)}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[#1E3A8A] text-white shadow-sm'
+                            : 'text-slate-600 dark:text-slate-300 hover:text-[#1E3A8A] dark:hover:text-white'
+                        }`}
+                      >
+                        <Icon className="w-3.5 h-3.5" />
+                        <span>{label}</span>
+                        {count > 0 && (
+                          <span className={`text-[10px] px-1.5 rounded-md ${active ? 'bg-white/20' : 'bg-slate-200 dark:bg-white/10'}`}>{count}</span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+                <Link
+                  href={activeProgramTab === 'tests' ? '/test-series' : '/courses'}
+                  className="hidden sm:flex text-xs font-bold text-[#1E3A8A] dark:text-blue-300 hover:text-amber-600 transition-colors items-center gap-1 group"
+                >
+                  <span>{locale === 'hi' ? 'सभी देखें' : 'View All'}</span>
+                  <ArrowRight className="w-3.5 h-3.5 transition-transform duration-300 group-hover:translate-x-1" />
+                </Link>
+              </div>
             </div>
 
-            {(!liveCourses || liveCourses.length === 0) ? (
-              <div className="relative overflow-hidden bg-white dark:bg-[#0F172A] rounded-2xl border border-slate-200/80 dark:border-white/10 p-8 sm:p-10 shadow-sm text-center">
-                <div className="max-w-md mx-auto space-y-4">
-                  <div className="inline-flex p-3 rounded-2xl bg-blue-50 dark:bg-blue-900/30 text-[#1E3A8A] dark:text-blue-400 border border-blue-100 dark:border-blue-800/40">
-                    <GraduationCap className="w-8 h-8" />
-                  </div>
-                  
-                  <div className="space-y-1.5">
-                    <span className="inline-block px-3 py-1 rounded-full text-[11px] font-extrabold uppercase tracking-wider bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800/50">
-                      New Batches Launching Soon
-                    </span>
-                    <h3 className="text-xl sm:text-2xl font-heading font-bold text-slate-950 dark:text-white">
-                      {locale === 'hi' ? '71st BPSC & UPSC नए बैच जल्द आ रहे हैं' : '71st BPSC & UPSC Foundation Batches'}
-                    </h3>
-                  </div>
-
-                  <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 font-medium leading-relaxed">
-                    {locale === 'hi'
-                      ? 'नए इंटीग्रेटेड मेंटरशिप प्रोग्राम, टेस्ट सीरीज और आंसर राइटिंग मॉड्यूल फाइनल किए जा रहे हैं।'
-                      : 'Comprehensive guided mentorship, high-yield Prelims test series & GS Mains answer writing programs opening shortly.'}
-                  </p>
-
-                  <div className="pt-2 flex items-center justify-center gap-3">
-                    <Link
-                      href="/courses"
-                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#1E3A8A] hover:bg-blue-800 text-white font-bold text-xs transition-all shadow-sm"
-                    >
-                      <span>Explore Courses</span>
-                      <ArrowRight className="w-4 h-4" />
-                    </Link>
-                    <a
-                      href="#book-session"
-                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 font-bold text-xs transition-all"
-                    >
-                      <span>Get Notified</span>
-                    </a>
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-                {liveCourses.slice(0, 4).map((course) => (
-                  <div
-                    key={course.id}
-                    className={`flip-card-container cursor-pointer hover-lift ${flippedCards[course.id] ? 'is-flipped' : ''}`}
-                    onClick={() => toggleFlip(course.id)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        toggleFlip(course.id);
-                      }
-                    }}
-                    tabIndex={0}
-                    role="button"
-                    aria-label={`Course: ${course.title}. Click to view syllabus.`}
-                  >
-                    <div className="flip-card-inner">
-                      {/* Front Side */}
-                      <div className="flip-card-front course-card-premium rounded-2xl">
-                        <div className="flip-card-front-content flex flex-col justify-between h-full p-5">
-                          <div>
-                            <div className="w-10 h-10 rounded-xl bg-blue-50 text-[#1E3A8A] flex items-center justify-center mb-4 transition-transform duration-300 group-hover:scale-110">
-                              {course.id === 'bpsc-foundation' || course.id === '1' ? <GraduationCap className="w-5 h-5" /> : null}
-                              {course.id === 'prelims-test-series' || course.id === '2' ? <Layers className="w-5 h-5" /> : null}
-                              {course.id === 'mains-answer-writing' || course.id === '3' ? <FileText className="w-5 h-5" /> : null}
-                              {course.id !== 'bpsc-foundation' && course.id !== '1' && course.id !== 'prelims-test-series' && course.id !== '2' && course.id !== 'mains-answer-writing' && course.id !== '3' ? <BookOpen className="w-5 h-5" /> : null}
-                            </div>
-                            <h3 className="font-heading font-extrabold text-base text-slate-900 mb-1 leading-snug">{course.title}</h3>
-                            <p className="text-xs text-slate-500 line-clamp-3 leading-relaxed">{course.description}</p>
-                          </div>
-                          <div className="pt-2 border-t border-slate-100 flex justify-between items-center text-xs font-bold">
-                            <span className="text-[10px] text-slate-400 font-bold uppercase">{course.duration}</span>
-                            <span className="text-[9px] text-blue-600 font-extrabold uppercase">Tap / Hover</span>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Back Side */}
-                      <div className="flip-card-back rounded-2xl">
-                        <div className="flip-card-back-content flex flex-col justify-between h-full bg-slate-50/50 dark:bg-slate-900/30 p-4 sm:p-5">
-                          <div className="space-y-3 overflow-y-auto flex-1 pr-1">
-                            <h4 className="font-heading font-extrabold text-xs text-blue-600 uppercase tracking-wider">
-                              Syllabus Overview
-                            </h4>
-
-                            {course.syllabus && course.syllabus.length > 0 ? (
-                              <ul className="text-xs text-slate-600 dark:text-slate-300 list-disc list-inside space-y-1">
-                                {course.syllabus.map((item: string, idx: number) => (
-                                  <li key={idx} className="line-clamp-2">{item}</li>
-                                ))}
-                              </ul>
-                            ) : (
-                              <p className="text-xs text-slate-600 dark:text-slate-300 italic">Personalized batch guidance, mock modules, and comprehensive daily strategy evaluation sessions.</p>
-                            )}
-                          </div>
-
-                          <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-3">
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                toggleFlip(course.id);
-                              }}
-                              className="text-[9px] font-bold text-slate-400 hover:text-slate-600 transition-colors uppercase cursor-pointer"
-                            >
-                              Flip Back
-                            </button>
-
-                            <Link
-                              href={`/courses/${course.slug || course.id}`}
-                              onClick={(e) => e.stopPropagation()}
-                              className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-[9px] font-bold rounded-xl transition-colors inline-flex items-center gap-1"
-                            >
-                              <span>Details</span>
-                              <SlidersHorizontal className="w-3 h-3" />
-                            </Link>
-                          </div>
-                        </div>
-                      </div>
+            {activeProgramTab === 'courses' ? (
+              liveCourses.length === 0 ? (
+                <div className="relative overflow-hidden bg-white dark:bg-[#0F172A] rounded-2xl border border-slate-200/80 dark:border-white/10 p-8 sm:p-10 shadow-sm text-center">
+                  <div className="max-w-md mx-auto space-y-4">
+                    <div className="inline-flex p-3 rounded-2xl bg-blue-50 dark:bg-blue-900/30 text-[#1E3A8A] dark:text-blue-400 border border-blue-100 dark:border-blue-800/40">
+                      <GraduationCap className="w-8 h-8" />
+                    </div>
+                    <div className="space-y-1.5">
+                      <span className="inline-block px-3 py-1 rounded-full text-[11px] font-extrabold uppercase tracking-wider bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800/50">
+                        {locale === 'hi' ? 'नए बैच जल्द' : 'New Batches Launching Soon'}
+                      </span>
+                      <h3 className="text-xl sm:text-2xl font-heading font-bold text-slate-950 dark:text-white">
+                        {locale === 'hi' ? '71st BPSC & UPSC नए बैच जल्द आ रहे हैं' : '71st BPSC & UPSC Foundation Batches'}
+                      </h3>
+                    </div>
+                    <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 font-medium leading-relaxed">
+                      {locale === 'hi'
+                        ? 'नए इंटीग्रेटेड मेंटरशिप प्रोग्राम और आंसर राइटिंग मॉड्यूल फाइनल किए जा रहे हैं।'
+                        : 'Comprehensive guided mentorship and GS Mains answer writing programs opening shortly.'}
+                    </p>
+                    <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
+                      {homeTestSeries.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setProgramTab('tests')}
+                          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#1E3A8A] hover:bg-blue-800 text-white font-bold text-xs transition-all shadow-sm cursor-pointer"
+                        >
+                          <span>{locale === 'hi' ? 'टेस्ट सीरीज देखें' : 'See Test Series'}</span>
+                          <ArrowRight className="w-4 h-4" />
+                        </button>
+                      )}
+                      <a
+                        href="#book-session"
+                        className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 font-bold text-xs transition-all"
+                      >
+                        <span>{locale === 'hi' ? 'सूचना पाएं' : 'Get Notified'}</span>
+                      </a>
                     </div>
                   </div>
-                ))}
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                  {liveCourses.slice(0, 4).map((course) => {
+                    const thumb = resolveUrl(course.thumbnailUrl || course.bannerUrl);
+                    const feeNum = Number(course.discountedPrice ?? course.price ?? course.fee);
+                    const feeLabel = !Number.isNaN(feeNum)
+                      ? (feeNum === 0 ? (locale === 'hi' ? 'निःशुल्क' : 'Free') : `₹${feeNum.toLocaleString('en-IN')}`)
+                      : String(course.fee || '');
+                    return (
+                      <Link
+                        key={course.id}
+                        href={`/courses/${course.slug || course.id}`}
+                        className="group flex flex-col overflow-hidden bg-white dark:bg-[#0F172A] rounded-2xl border border-slate-200/80 dark:border-white/10 shadow-sm hover:shadow-md hover:border-[#1E3A8A]/30 dark:hover:border-blue-400/30 transition-all"
+                      >
+                        <div className="relative w-full h-40 bg-slate-100 dark:bg-slate-950 overflow-hidden">
+                          {thumb ? (
+                            <img
+                              src={thumb}
+                              alt={course.title}
+                              loading="lazy"
+                              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                              onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
+                            />
+                          ) : (
+                            <div className="w-full h-full flex items-center justify-center text-[#1E3A8A] dark:text-blue-400">
+                              <BookOpen className="w-10 h-10 opacity-60" />
+                            </div>
+                          )}
+                          {(course.exam || course.category) && (
+                            <span className="absolute top-3 left-3 px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wide bg-white/90 dark:bg-slate-900/90 text-[#1E3A8A] dark:text-blue-300">
+                              {course.exam || course.category}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex flex-col flex-1 p-4 gap-2">
+                          <h3 className="font-heading font-bold text-base text-slate-900 dark:text-white leading-snug line-clamp-2">{course.title}</h3>
+                          <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2 leading-relaxed">{course.description}</p>
+                          <div className="mt-auto pt-3 border-t border-slate-100 dark:border-white/10 flex justify-between items-center text-xs">
+                            <span className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold">{course.duration}</span>
+                            <span className="font-bold text-slate-900 dark:text-white inline-flex items-center gap-1">
+                              {feeLabel}
+                              <ArrowRight className="w-3.5 h-3.5 text-[#1E3A8A] dark:text-blue-300 transition-transform group-hover:translate-x-0.5" />
+                            </span>
+                          </div>
+                        </div>
+                      </Link>
+                    );
+                  })}
+                </div>
+              )
+            ) : homeTestSeries.length === 0 ? (
+              <div className="bg-white dark:bg-[#0F172A] rounded-2xl border border-slate-200/80 dark:border-white/10 p-8 text-center shadow-sm">
+                <Layers className="w-8 h-8 mx-auto text-[#1E3A8A] dark:text-blue-400 mb-3" />
+                <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">
+                  {locale === 'hi' ? 'टेस्ट सीरीज जल्द आ रही है।' : 'Test series are launching soon.'}
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                {homeTestSeries.slice(0, 4).map((ts) => {
+                  const title = locale === 'hi' && ts.title_hi ? ts.title_hi : ts.title;
+                  const desc = locale === 'hi' && ts.description_hi ? ts.description_hi : ts.description;
+                  const thumb = resolveUrl(ts.thumbnailUrl || ts.bannerUrl);
+                  const price = Number(ts.discountedPrice ?? ts.price ?? 0);
+                  const isFree = !price;
+                  const comingSoon = ts.status === 'coming_soon';
+                  return (
+                    <Link
+                      key={ts.id}
+                      href={`/test-series/program/${ts.slug || ts.id}`}
+                      className="group flex flex-col overflow-hidden bg-white dark:bg-[#0F172A] rounded-2xl border border-slate-200/80 dark:border-white/10 shadow-sm hover:shadow-md hover:border-[#1E3A8A]/30 dark:hover:border-blue-400/30 transition-all"
+                    >
+                      <div className="relative w-full h-40 bg-gradient-to-br from-[#1E3A8A] to-[#0F172A] overflow-hidden">
+                        {thumb ? (
+                          <img
+                            src={thumb}
+                            alt={title}
+                            loading="lazy"
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                            onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
+                          />
+                        ) : (
+                          <div className="w-full h-full flex flex-col items-center justify-center text-white/90 gap-1">
+                            <Layers className="w-9 h-9 opacity-80" />
+                            <span className="text-[11px] font-bold uppercase tracking-widest opacity-80">{ts.exam}</span>
+                          </div>
+                        )}
+                        <div className="absolute top-3 left-3 flex gap-1.5">
+                          {ts.exam && (
+                            <span className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wide bg-white/90 dark:bg-slate-900/90 text-[#1E3A8A] dark:text-blue-300">{ts.exam}</span>
+                          )}
+                          {comingSoon && (
+                            <span className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wide bg-amber-100 text-amber-800">{locale === 'hi' ? 'जल्द' : 'Soon'}</span>
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex flex-col flex-1 p-4 gap-2">
+                        <h3 className="font-heading font-bold text-base text-slate-900 dark:text-white leading-snug line-clamp-2">{title}</h3>
+                        {desc && <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2 leading-relaxed">{desc}</p>}
+                        <div className="mt-auto pt-3 border-t border-slate-100 dark:border-white/10 flex justify-between items-center text-xs">
+                          <span className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold inline-flex items-center gap-1">
+                            <FileText className="w-3.5 h-3.5" />
+                            {ts.totalTests || 0} {locale === 'hi' ? 'टेस्ट' : 'Tests'}
+                          </span>
+                          <span className={`font-bold inline-flex items-center gap-1 ${isFree ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-900 dark:text-white'}`}>
+                            {isFree ? (locale === 'hi' ? 'निःशुल्क' : 'Free') : `₹${price.toLocaleString('en-IN')}`}
+                            <ArrowRight className="w-3.5 h-3.5 text-[#1E3A8A] dark:text-blue-300 transition-transform group-hover:translate-x-0.5" />
+                          </span>
+                        </div>
+                      </div>
+                    </Link>
+                  );
+                })}
               </div>
             )}
+
+            <Link
+              href={activeProgramTab === 'tests' ? '/test-series' : '/courses'}
+              className="sm:hidden flex justify-center text-xs font-bold text-[#1E3A8A] dark:text-blue-300 items-center gap-1"
+            >
+              <span>{locale === 'hi' ? 'सभी देखें' : 'View All'}</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
           </div>
 
           {/* Right Column: Announcements & Why Choose Us */}
