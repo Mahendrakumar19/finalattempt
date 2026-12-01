@@ -794,11 +794,35 @@ export default function CurrentAffairsLanding() {
                   ))}
                 </div>
               ) : (
-                <div className="text-center py-10 bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl">
-                  <Newspaper className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto mb-2" />
-                  <p className="text-sm text-slate-500 font-semibold">
+                <div className="text-center py-10 px-6 bg-[var(--card-bg)] border border-[var(--card-border)] rounded-2xl">
+                  <Newspaper className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto mb-3" />
+                  <p className="text-sm text-[var(--text-color)] font-bold">
                     {t("currentAffairs.noArticles")}
                   </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-sm mx-auto">
+                    {t("currentAffairs.noArticlesHint", "Try another topic or date, or read today's news.")}
+                  </p>
+                  <div className="flex flex-wrap items-center justify-center gap-2 mt-5">
+                    {(activeTopic !== "all" || selectedDate || searchQuery) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveTopic("all");
+                          setSelectedDate("");
+                          setSearchQuery("");
+                        }}
+                        className="px-4 py-2 text-xs font-bold rounded-xl border border-[var(--card-border)] text-[var(--text-color)] hover:border-slate-400 dark:hover:border-white/30 transition-colors cursor-pointer"
+                      >
+                        {t("currentAffairs.showAllTopics", "Show all topics")}
+                      </button>
+                    )}
+                    <Link
+                      href="/current-affairs/daily"
+                      className="px-4 py-2 text-xs font-bold rounded-xl bg-[#0f172a] text-white hover:bg-[#1e293b] dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200 transition-colors"
+                    >
+                      {t("currentAffairs.readTodaysNews", "Read today's news")}
+                    </Link>
+                  </div>
                 </div>
               )}
             </div>

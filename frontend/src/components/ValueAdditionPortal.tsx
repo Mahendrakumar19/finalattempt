@@ -255,7 +255,7 @@ export default function ValueAdditionPortal() {
                     download
                     target="_blank"
                     rel="noreferrer"
-                    className="flex-1 py-2.5 px-3 bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-black rounded-xl flex items-center justify-center gap-1.5 shadow-md transition-all text-center"
+                    className="flex-1 py-2.5 px-3 bg-[#0f172a] hover:bg-[#1e293b] text-white dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200 text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 transition-colors text-center"
                   >
                     <Download className="w-3.5 h-3.5" />
                     <span>{t('downloads.downloadPDF', 'Download PDF')}</span>
