@@ -702,13 +702,13 @@ export default function NewsTodayLayout({
                     </div>
                   </div>
 
-                  <h1 className="text-2xl sm:text-3xl font-heading font-black text-slate-900 dark:text-white leading-tight tracking-tight pt-1">
+                  <h1 lang={isHindiArticle ? 'hi' : undefined} className="text-2xl sm:text-3xl font-heading font-black text-slate-900 dark:text-white leading-tight tracking-tight pt-1">
                     {(isHindiArticle ? (activeArticle?.title_hi || activeArticle?.title) : activeArticle?.title) || (loading ? 'Loading Article...' : 'Current Affairs Article')}
                   </h1>
                 </div>
 
                 {/* 2. CMS ARTICLE BODY CONTENT (PARSED HTML WITH DYNAMIC HEADING IDS) */}
-                <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-white/10 p-6 sm:p-10 space-y-6 shadow-xs">
+                <div lang={isHindiArticle ? 'hi' : undefined} className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-white/10 p-6 sm:p-10 space-y-6 shadow-xs">
                   {processedHtml ? (
                     <div
                       className="article-prose-container prose prose-slate dark:prose-invert max-w-none

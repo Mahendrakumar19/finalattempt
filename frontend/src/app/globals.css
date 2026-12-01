@@ -32,10 +32,34 @@ html.locale-hi [lang="en"] {
   letter-spacing: inherit !important;
 }
 
+/* Devanagari at 800–900 weight turns into an ink blot (matras and conjuncts
+   merge), and tight leading clips the top/bottom matras. Cap the weight and
+   give Hindi text room to breathe. */
+html[lang="hi"] :is(.font-black, .font-extrabold),
+html.locale-hi :is(.font-black, .font-extrabold),
+:lang(hi):is(.font-black, .font-extrabold) {
+  font-weight: 700;
+}
+
+html[lang="hi"] :is(h1, h2, h3, h4, h5, h6, p, li):is(.leading-tight, .leading-snug),
+html.locale-hi :is(h1, h2, h3, h4, h5, h6, p, li):is(.leading-tight, .leading-snug),
+:lang(hi):is(h1, h2, h3, h4, h5, h6, p, li):is(.leading-tight, .leading-snug) {
+  line-height: 1.5;
+}
+
+/* !important: the .prose h1/h2 rules below force 900/800 with !important. */
+.prose:lang(hi) :is(h1, h2, h3, h4, strong, b) {
+  font-weight: 700 !important;
+}
+
+[lang="hi"]:is(.tracking-tight, .tracking-tighter) {
+  letter-spacing: normal;
+}
+
 @theme inline {
   --variant-dark: class;
-  --font-heading: var(--font-jakarta), 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-  --font-body: var(--font-inter), 'Inter', system-ui, -apple-system, sans-serif;
+  --font-heading: var(--font-jakarta), 'Plus Jakarta Sans', var(--font-devanagari), 'Noto Sans Devanagari', system-ui, -apple-system, sans-serif;
+  --font-body: var(--font-inter), 'Inter', var(--font-devanagari), 'Noto Sans Devanagari', system-ui, -apple-system, sans-serif;
   --font-inlander: var(--font-cinzel), 'Cinzel', 'Playfair Display', serif;
   
   /* ═══════════════════════════════════════════════════════════
