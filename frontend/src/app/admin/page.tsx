@@ -371,8 +371,8 @@ export default function AdminPortal() {
     e.preventDefault();
     setAuthError('');
     try {
-      const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || '';
-      const res = await fetch(`${backendUrl}/api/auth/admin-login`, {
+      // Use same-origin /api rewrite so httpOnly cookies are always set on the frontend domain
+      const res = await fetch('/api/auth/admin-login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
@@ -400,8 +400,7 @@ export default function AdminPortal() {
 
   const handleAdminLogout = async () => {
     try {
-      const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || '';
-      await fetch(`${backendUrl}/api/auth/logout`, { method: 'POST', credentials: 'include' });
+      await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' });
     } catch {}
     localStorage.removeItem('admin_token');
     localStorage.removeItem('is_super_admin');

@@ -487,10 +487,12 @@ router.post('/admin-login', authLimiter, async (req: Request, res: Response) => 
     const accessToken = signAccessToken(payload);
     const refreshToken = signRefreshToken(payload);
 
-    // Best-effort session record if user exists in users table
-    try {
-      await authDB.createSession(matchedAdmin.id, sessionId, refreshToken, refreshTokenExpiry());
-    } catch (_) {}
+    // Persist session only for DB-backed admin users (built-in admin-super / admin-master have no users row)
+    if (matchedAdmin.id !== 'admin-super' && matchedAdmin.id !== 'admin-master') {
+      try {
+        await authDB.createSession(matchedAdmin.id, sessionId, refreshToken, refreshTokenExpiry());
+      } catch (_) {}
+    }
 
     res.cookie('refreshToken', refreshToken, cookieOptions());
     res.cookie('accessToken', accessToken, cookieOptions());
