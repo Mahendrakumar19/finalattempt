@@ -657,48 +657,41 @@ export default function CurrentAffairsLanding() {
                     {
                       key: "all",
                       label: t("currentAffairs.allTopics") || "All Topics",
-                      color:
-                        "bg-slate-100 dark:bg-white/[0.06] text-slate-700 dark:text-slate-200 border-slate-200 dark:border-white/10",
+                      dot: null,
                     },
                     {
                       key: "editorials",
                       label: "Editorials & Mains Analysis",
-                      color:
-                        "bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20",
+                      dot: "bg-rose-500",
                     },
                     {
                       key: "hindi",
                       label: "हिन्दी दैनिक समसामयिकी",
-                      color:
-                        "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20",
+                      dot: "bg-amber-500",
                     },
                     {
                       key: "national",
                       label: t("currentAffairs.national") || "National",
-                      color:
-                        "bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20",
+                      dot: "bg-blue-500",
                     },
                     {
                       key: "international",
                       label:
                         t("currentAffairs.international") || "International",
-                      color:
-                        "bg-violet-500/10 text-violet-600 dark:text-violet-400 border-violet-500/20",
+                      dot: "bg-violet-500",
                     },
                     {
                       key: "bihar",
                       label:
                         t("currentAffairs.biharSpecial") || "Bihar Special",
-                      color:
-                        "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20",
+                      dot: "bg-orange-500",
                     },
                     {
                       key: "arunachal",
                       label:
                         t("currentAffairs.arunachalSpecial") ||
                         "Arunachal Special",
-                      color:
-                        "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20",
+                      dot: "bg-emerald-500",
                     },
                   ] as const
                 ).map((item) => (
@@ -711,8 +704,12 @@ export default function CurrentAffairsLanding() {
                       }
                       setActiveTopic(item.key);
                     }}
-                    className={`px-4 py-2 rounded-full border text-xs font-extrabold tracking-wide transition-all duration-150 cursor-pointer ${item.color} ${activeTopic === item.key ? "ring-2 ring-offset-1 ring-amber-400/50 dark:ring-offset-slate-900" : "opacity-80 hover:opacity-100"}`}
+                    aria-pressed={activeTopic === item.key}
+                    className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl border text-xs font-bold transition-colors duration-150 cursor-pointer ${activeTopic === item.key ? "bg-[#0f172a] text-white border-[#0f172a] dark:bg-white dark:text-slate-900 dark:border-white" : "bg-[var(--card-bg)] text-slate-700 dark:text-slate-200 border-[var(--card-border)] hover:border-slate-400 dark:hover:border-white/30"}`}
                   >
+                    {item.dot && (
+                      <span aria-hidden="true" className={`w-1.5 h-1.5 rounded-full ${item.dot}`} />
+                    )}
                     {item.label}
                   </button>
                 ))}
@@ -738,7 +735,7 @@ export default function CurrentAffairsLanding() {
                     </span>
                   )}
                   {selectedDate && (
-                    <span className="px-3 py-1 bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-500/30 rounded-xl font-bold flex items-center gap-1.5">
+                    <span className="px-3 py-1 bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 rounded-xl font-bold flex items-center gap-1.5">
                       <span>Date: {formatDisplayDate(selectedDate)}</span>
                       <button
                         type="button"

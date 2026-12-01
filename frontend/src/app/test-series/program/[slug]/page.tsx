@@ -1262,16 +1262,23 @@ export default function TestSeriesDetailPage() {
         </div>
         )} {/* end Mains/Prelims ternary */}
 
-        {/* ── SECTION 2: INDIVIDUAL TEST SELECTION GRID ───────────────────── */}
+        {/* ── SECTION 2: INDIVIDUAL TEST SELECTION / MAINS PAPERS GRID ───── */}
+        {(quizzes.length > 0 || mainsTests.length > 0) && (
         <div className="space-y-4 pt-4 border-t border-[var(--card-border)]">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
               <h2 className="text-xl font-heading font-black text-[var(--text-color)] flex items-center gap-2">
                 <Layers className="w-5 h-5 text-indigo-500" />
-                <span>{t('testSeries.chooseIndividualTests')}</span>
+                <span>
+                  {series.category?.toLowerCase().includes('mains') || (mainsTests.length > 0 && quizzes.length === 0)
+                    ? 'Mains Descriptive Test Papers'
+                    : t('testSeries.chooseIndividualTests')}
+                </span>
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                {t('testSeries.individualTestsDesc')}
+                {series.category?.toLowerCase().includes('mains') || (mainsTests.length > 0 && quizzes.length === 0)
+                  ? 'Attempt free demo papers or enroll in a plan above to unlock all descriptive papers.'
+                  : t('testSeries.individualTestsDesc')}
               </p>
             </div>
 
@@ -1486,6 +1493,7 @@ export default function TestSeriesDetailPage() {
             })}
           </div>
         </div>
+        )}
 
         {/* -- SECTION 3: SYLLABUS & FAQS ACCORDION -- */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start pt-6 border-t border-[var(--card-border)]">

@@ -164,12 +164,12 @@ export default function UsefulDocumentsPortal() {
         
         {/* Breadcrumbs */}
         <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 font-semibold">
-          <Link href="/" className="hover:text-rose-500 flex items-center gap-1 transition-colors">
+          <Link href="/" className="hover:text-amber-600 flex items-center gap-1 transition-colors">
             <Home className="w-3.5 h-3.5" />
             <span>{t('nav.home', 'Home')}</span>
           </Link>
           <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
-          <Link href="/downloads" className="hover:text-rose-500 transition-colors">
+          <Link href="/downloads" className="hover:text-amber-600 transition-colors">
             <span>{t('nav.downloads', 'Downloads Hub')}</span>
           </Link>
           <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
@@ -185,7 +185,7 @@ export default function UsefulDocumentsPortal() {
               className="w-full h-full object-cover"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/40 to-transparent flex flex-col justify-end p-6 sm:p-8">
-              <span className="text-[11px] font-black text-rose-400 uppercase tracking-widest mb-1.5 flex items-center gap-1.5">
+              <span className="text-[11px] font-black text-amber-400 uppercase tracking-widest mb-1.5 flex items-center gap-1.5">
                 <FileText className="w-3.5 h-3.5" />
                 <span>Useful Documents &amp; Reference Vault</span>
               </span>
@@ -201,7 +201,7 @@ export default function UsefulDocumentsPortal() {
           /* Elegant Card Header Banner */
           <div className="bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl p-6 sm:p-8 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-6">
             <div className="space-y-2">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400 text-xs font-bold">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 text-xs font-bold">
                 <FileText className="w-3.5 h-3.5" />
                 <span>Reference &amp; Study Vault</span>
               </div>
@@ -220,8 +220,8 @@ export default function UsefulDocumentsPortal() {
                 url="/downloads/useful-documents"
                 variant="compact"
               />
-              <div className="flex items-center gap-3 bg-rose-500/10 border border-rose-500/20 px-4 py-2.5 rounded-2xl shrink-0">
-                <FileText className="w-5 h-5 text-rose-500" />
+              <div className="flex items-center gap-3 bg-amber-500/10 border border-amber-500/20 px-4 py-2.5 rounded-2xl shrink-0">
+                <FileText className="w-5 h-5 text-amber-600" />
                 <div>
                   <span className="text-xs font-black text-[var(--text-color)] block">{downloadItems.length} Useful Documents</span>
                   <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Essential Resource Vault</span>
@@ -242,7 +242,7 @@ export default function UsefulDocumentsPortal() {
               placeholder={t('downloads.searchPlaceholder', 'Search documents, reference notes, guides...')}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-10 pr-4 py-2.5 text-xs bg-[var(--bg-color)] border border-[var(--card-border)] rounded-2xl outline-none text-[var(--text-color)] font-medium focus:border-rose-500 transition-colors"
+              className="w-full pl-10 pr-4 py-2.5 text-xs bg-[var(--bg-color)] border border-[var(--card-border)] rounded-2xl outline-none text-[var(--text-color)] font-medium focus:border-slate-400 transition-colors"
             />
             {searchQuery && (
               <button
@@ -265,8 +265,8 @@ export default function UsefulDocumentsPortal() {
                   onClick={() => setSelectedLanguage(lang)}
                   className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all cursor-pointer ${
                     selectedLanguage === lang 
-                      ? 'bg-rose-600 text-white shadow-xs' 
-                      : 'text-slate-600 dark:text-slate-300 hover:text-rose-500'
+                      ? 'bg-[#0f172a] text-white dark:bg-white dark:text-slate-900 shadow-xs' 
+                      : 'text-slate-600 dark:text-slate-300 hover:text-amber-600'
                   }`}
                 >
                   {lang === 'ALL' ? 'All Languages' : lang}
@@ -302,7 +302,7 @@ export default function UsefulDocumentsPortal() {
             {(searchQuery || selectedLanguage !== 'ALL' || selectedType !== 'ALL') && (
               <button
                 onClick={() => { setSearchQuery(''); setSelectedLanguage('ALL'); setSelectedType('ALL'); }}
-                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl shadow-xs transition-colors cursor-pointer"
+                className="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold rounded-xl shadow-xs transition-colors cursor-pointer"
               >
                 Reset Filters
               </button>
@@ -315,13 +315,13 @@ export default function UsefulDocumentsPortal() {
               return (
                 <div
                   key={item.id}
-                  className="bg-[var(--card-bg)] border border-[var(--card-border)] hover:border-rose-500/60 rounded-3xl p-6 space-y-4 shadow-xs hover:shadow-lg transition-all duration-300 flex flex-col justify-between group relative overflow-hidden"
+                  className="bg-[var(--card-bg)] border border-[var(--card-border)] hover:border-slate-400 dark:hover:border-white/30 rounded-2xl p-6 space-y-4 shadow-xs hover:shadow-lg transition-all duration-300 flex flex-col justify-between group relative overflow-hidden"
                 >
                   <div className="space-y-3">
                     
                     {/* Header Tags */}
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-[10px] font-black uppercase text-rose-600 dark:text-rose-400 bg-rose-500/10 border border-rose-500/20 px-2.5 py-1 rounded-lg flex items-center gap-1 shrink-0">
+                      <span className="text-[10px] font-black uppercase text-slate-600 dark:text-slate-300 bg-slate-500/10 border border-slate-500/20 px-2.5 py-1 rounded-lg flex items-center gap-1 shrink-0">
                         <FileText className="w-3 h-3 shrink-0" />
                         <span>{item.type || item.examCategory || 'Document'}</span>
                       </span>
@@ -337,7 +337,7 @@ export default function UsefulDocumentsPortal() {
                       </div>
                     </div>
 
-                    <h3 className="font-heading font-extrabold text-base text-[var(--text-color)] group-hover:text-rose-600 dark:group-hover:text-rose-400 transition-colors leading-snug">
+                    <h3 className="font-heading font-extrabold text-base text-[var(--text-color)] group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors leading-snug">
                       {item.title}
                     </h3>
 
@@ -353,9 +353,9 @@ export default function UsefulDocumentsPortal() {
                     {resolvedFileUrl && (
                       <button
                         onClick={() => setActivePreviewModal({ title: item.title, url: resolvedFileUrl })}
-                        className="flex-1 py-2.5 px-3 bg-[var(--bg-color)] hover:bg-rose-50 dark:hover:bg-rose-500/10 text-[var(--text-color)] text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 transition-all cursor-pointer border border-[var(--card-border)]"
+                        className="flex-1 py-2.5 px-3 bg-[var(--bg-color)] hover:bg-slate-100 dark:hover:bg-white/10 text-[var(--text-color)] text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 transition-all cursor-pointer border border-[var(--card-border)]"
                       >
-                        <Eye className="w-3.5 h-3.5 text-rose-500" />
+                        <Eye className="w-3.5 h-3.5 text-amber-600" />
                         <span>{t('downloads.viewPDF', 'Quick Preview')}</span>
                       </button>
                     )}
@@ -366,7 +366,7 @@ export default function UsefulDocumentsPortal() {
                         download
                         target="_blank"
                         rel="noreferrer"
-                        className="flex-1 py-2.5 px-3 bg-rose-600 hover:bg-rose-700 text-white text-xs font-black rounded-xl flex items-center justify-center gap-1.5 shadow-md transition-all text-center"
+                        className="flex-1 py-2.5 px-3 bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-black rounded-xl flex items-center justify-center gap-1.5 shadow-md transition-all text-center"
                       >
                         <Download className="w-3.5 h-3.5" />
                         <span>{t('downloads.downloadPDF', 'Download')}</span>
@@ -394,7 +394,7 @@ export default function UsefulDocumentsPortal() {
             <div className="w-full max-w-5xl bg-[var(--card-bg)] rounded-3xl border border-[var(--card-border)] shadow-2xl flex flex-col h-[90vh] overflow-hidden">
               <div className="p-4 sm:p-5 bg-[var(--bg-color)] border-b border-[var(--card-border)] flex items-center justify-between shrink-0">
                 <div className="flex items-center gap-2 max-w-xl">
-                  <FileText className="w-5 h-5 text-rose-500 shrink-0" />
+                  <FileText className="w-5 h-5 text-amber-600 shrink-0" />
                   <h3 className="font-heading font-black text-sm sm:text-base text-[var(--text-color)] truncate">
                     Preview: {activePreviewModal.title}
                   </h3>
@@ -405,7 +405,7 @@ export default function UsefulDocumentsPortal() {
                     download
                     target="_blank"
                     rel="noreferrer"
-                    className="px-3.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white font-black text-xs rounded-xl flex items-center gap-1.5 shadow-sm transition-all"
+                    className="px-3.5 py-1.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs rounded-xl flex items-center gap-1.5 shadow-sm transition-all"
                   >
                     <Download className="w-3.5 h-3.5" />
                     <span>{t('downloads.download', 'Download')}</span>

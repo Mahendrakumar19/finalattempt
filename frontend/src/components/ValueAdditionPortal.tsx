@@ -84,12 +84,12 @@ export default function ValueAdditionPortal() {
       
       {/* Breadcrumbs */}
       <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 font-semibold">
-        <Link href="/" className="hover:text-cyan-500 flex items-center gap-1">
+        <Link href="/" className="hover:text-amber-600 flex items-center gap-1">
           <Home className="w-3.5 h-3.5" />
           <span>{t('nav.home', 'Home')}</span>
         </Link>
         <ChevronRight className="w-3.5 h-3.5 text-slate-350" />
-        <Link href="/downloads" className="hover:text-cyan-500">
+        <Link href="/downloads" className="hover:text-amber-600">
           <span>{t('nav.downloads', 'Downloads Hub')}</span>
         </Link>
         <ChevronRight className="w-3.5 h-3.5 text-slate-350" />
@@ -111,8 +111,8 @@ export default function ValueAdditionPortal() {
             url="/downloads/value-added-mains"
             variant="compact"
           />
-          <div className="flex items-center gap-3 bg-cyan-500/10 border border-cyan-500/20 px-4 py-2.5 rounded-2xl shrink-0">
-            <Scale className="w-5 h-5 text-cyan-500" />
+          <div className="flex items-center gap-3 bg-amber-500/10 border border-amber-500/20 px-4 py-2.5 rounded-2xl shrink-0">
+            <Scale className="w-5 h-5 text-amber-600" />
             <div>
               <span className="text-xs font-black text-slate-900 dark:text-white block">{downloadItems.length} Mains Booklets</span>
               <span className="text-[10px] text-slate-500 font-bold uppercase">SC Judgments, Quotes &amp; Schemes</span>
@@ -143,19 +143,19 @@ export default function ValueAdditionPortal() {
           <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800/80 p-1 rounded-2xl border border-slate-200 dark:border-white/10">
             <button
               onClick={() => setSelectedLanguage('ALL')}
-              className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all ${selectedLanguage === 'ALL' ? 'bg-cyan-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'}`}
+              className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all ${selectedLanguage === 'ALL' ? 'bg-[#0f172a] text-white dark:bg-white dark:text-slate-900 shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'}`}
             >
               All Languages
             </button>
             <button
               onClick={() => setSelectedLanguage('English')}
-              className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all ${selectedLanguage === 'English' ? 'bg-cyan-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'}`}
+              className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all ${selectedLanguage === 'English' ? 'bg-[#0f172a] text-white dark:bg-white dark:text-slate-900 shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'}`}
             >
               English
             </button>
             <button
               onClick={() => setSelectedLanguage('Hindi')}
-              className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all ${selectedLanguage === 'Hindi' ? 'bg-cyan-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'}`}
+              className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all ${selectedLanguage === 'Hindi' ? 'bg-[#0f172a] text-white dark:bg-white dark:text-slate-900 shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'}`}
             >
               Hindi
             </button>
@@ -210,7 +210,7 @@ export default function ValueAdditionPortal() {
                 
                 {/* Header Tags */}
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[9px] font-black uppercase text-cyan-600 dark:text-cyan-400 bg-cyan-500/10 border border-cyan-500/20 px-2.5 py-1 rounded-lg flex items-center gap-1">
+                  <span className="text-[9px] font-black uppercase text-slate-600 dark:text-slate-300 bg-slate-500/10 border border-slate-500/20 px-2.5 py-1 rounded-lg flex items-center gap-1">
                     <Scale className="w-3 h-3" />
                     <span>{item.type || item.examCategory || 'Mains Value Added'}</span>
                   </span>
@@ -244,7 +244,7 @@ export default function ValueAdditionPortal() {
                     onClick={() => setActiveReaderModal({ title: item.title, url: item.url })}
                     className="flex-1 py-2.5 px-3 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-900 dark:text-white text-xs font-black rounded-xl flex items-center justify-center gap-1.5 transition-all cursor-pointer border border-slate-200 dark:border-white/10"
                   >
-                    <Eye className="w-3.5 h-3.5 text-cyan-500" />
+                    <Eye className="w-3.5 h-3.5 text-amber-600" />
                     <span>{t('downloads.viewPDF', 'Read Document')}</span>
                   </button>
                 )}
@@ -255,7 +255,7 @@ export default function ValueAdditionPortal() {
                     download
                     target="_blank"
                     rel="noreferrer"
-                    className="flex-1 py-2.5 px-3 bg-cyan-600 hover:bg-cyan-700 text-white text-xs font-black rounded-xl flex items-center justify-center gap-1.5 shadow-md transition-all text-center"
+                    className="flex-1 py-2.5 px-3 bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-black rounded-xl flex items-center justify-center gap-1.5 shadow-md transition-all text-center"
                   >
                     <Download className="w-3.5 h-3.5" />
                     <span>{t('downloads.downloadPDF', 'Download PDF')}</span>
@@ -274,7 +274,7 @@ export default function ValueAdditionPortal() {
           <div className="w-full max-w-5xl bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-white/10 shadow-2xl flex flex-col h-[90vh] overflow-hidden">
             <div className="p-4 sm:p-5 bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-white/10 flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2 max-w-xl">
-                <Scale className="w-5 h-5 text-cyan-500 shrink-0" />
+                <Scale className="w-5 h-5 text-amber-600 shrink-0" />
                 <h3 className="font-heading font-black text-sm sm:text-base text-slate-900 dark:text-white truncate">
                   Document Preview: {activeReaderModal.title}
                 </h3>
@@ -285,7 +285,7 @@ export default function ValueAdditionPortal() {
                   download
                   target="_blank"
                   rel="noreferrer"
-                  className="px-3.5 py-1.5 bg-cyan-600 hover:bg-cyan-700 text-white font-black text-xs rounded-xl flex items-center gap-1.5 shadow-sm transition-all"
+                  className="px-3.5 py-1.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs rounded-xl flex items-center gap-1.5 shadow-sm transition-all"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>{t('downloads.download', 'Download Booklet')}</span>

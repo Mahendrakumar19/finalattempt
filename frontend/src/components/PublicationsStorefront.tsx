@@ -194,22 +194,22 @@ export default function PublicationsStorefront() {
       
       {/* Breadcrumbs */}
       <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 font-semibold">
-        <Link href="/" className="hover:text-purple-500 flex items-center gap-1">
+        <Link href="/" className="hover:text-amber-600 flex items-center gap-1">
           <Home className="w-3.5 h-3.5" />
           <span>{t('nav.home', 'Home')}</span>
         </Link>
         <ChevronRight className="w-3.5 h-3.5 text-slate-350" />
-        <Link href="/downloads" className="hover:text-purple-500">
+        <Link href="/downloads" className="hover:text-amber-600">
           <span>{t('nav.downloads', 'Downloads Hub')}</span>
         </Link>
         <ChevronRight className="w-3.5 h-3.5 text-slate-350" />
-        <button onClick={() => setActiveFolder(null)} className="hover:text-purple-500 cursor-pointer">
+        <button onClick={() => setActiveFolder(null)} className="hover:text-amber-600 cursor-pointer">
           <span>Final Attempt Publication</span>
         </button>
         {activeFolder && (
           <>
             <ChevronRight className="w-3.5 h-3.5 text-slate-350" />
-            <span className="text-purple-600 dark:text-purple-400 font-bold">{activeFolder} Folder</span>
+            <span className="text-amber-600 dark:text-amber-400 font-bold">{activeFolder} Folder</span>
           </>
         )}
       </div>
@@ -242,8 +242,8 @@ export default function PublicationsStorefront() {
             <span>Track My Order</span>
           </Link>
 
-          <div className="flex items-center gap-3 bg-purple-500/10 border border-purple-500/20 px-4 py-2.5 rounded-2xl">
-            <BookOpen className="w-5 h-5 text-purple-500" />
+          <div className="flex items-center gap-3 bg-amber-500/10 border border-amber-500/20 px-4 py-2.5 rounded-2xl">
+            <BookOpen className="w-5 h-5 text-amber-600" />
             <div>
               <span className="text-xs font-black text-slate-900 dark:text-white block">{downloadItems.length} Total Publication</span>
               <span className="text-[10px] text-slate-500 font-bold uppercase">{allFolders.length} Exam Folders</span>
@@ -344,7 +344,7 @@ export default function PublicationsStorefront() {
                 onClick={() => setActiveFolder(null)}
                 className="px-3.5 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-900 dark:text-white text-xs font-black rounded-xl flex items-center gap-1.5 transition-all cursor-pointer border border-slate-200 dark:border-white/10 shrink-0"
               >
-                <ArrowLeft className="w-4 h-4 text-purple-500" />
+                <ArrowLeft className="w-4 h-4 text-amber-600" />
                 <span>{t('common.back', 'Back to All Folders')}</span>
               </button>
 
@@ -356,7 +356,7 @@ export default function PublicationsStorefront() {
                   <button
                     key={fName}
                     onClick={() => setActiveFolder(fName)}
-                    className={`px-3 py-1.5 text-xs font-bold rounded-xl whitespace-nowrap transition-all ${activeFolder === fName ? 'bg-purple-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'}`}
+                    className={`px-3 py-1.5 text-xs font-bold rounded-xl whitespace-nowrap transition-all ${activeFolder === fName ? 'bg-[#0f172a] text-white dark:bg-white dark:text-slate-900 shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'}`}
                   >
                     📁 {fName}
                   </button>
@@ -371,19 +371,19 @@ export default function PublicationsStorefront() {
               <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800/80 p-1 rounded-2xl border border-slate-200 dark:border-white/10">
                 <button
                   onClick={() => setSelectedLanguage('ALL')}
-                  className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all ${selectedLanguage === 'ALL' ? 'bg-purple-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300'}`}
+                  className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all ${selectedLanguage === 'ALL' ? 'bg-[#0f172a] text-white dark:bg-white dark:text-slate-900 shadow-sm' : 'text-slate-600 dark:text-slate-300'}`}
                 >
                   All
                 </button>
                 <button
                   onClick={() => setSelectedLanguage('English')}
-                  className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all ${selectedLanguage === 'English' ? 'bg-purple-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300'}`}
+                  className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all ${selectedLanguage === 'English' ? 'bg-[#0f172a] text-white dark:bg-white dark:text-slate-900 shadow-sm' : 'text-slate-600 dark:text-slate-300'}`}
                 >
                   English
                 </button>
                 <button
                   onClick={() => setSelectedLanguage('Hindi')}
-                  className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all ${selectedLanguage === 'Hindi' ? 'bg-purple-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300'}`}
+                  className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all ${selectedLanguage === 'Hindi' ? 'bg-[#0f172a] text-white dark:bg-white dark:text-slate-900 shadow-sm' : 'text-slate-600 dark:text-slate-300'}`}
                 >
                   Hindi
                 </button>
@@ -413,7 +413,7 @@ export default function PublicationsStorefront() {
               <p className="text-xs text-slate-500">New books and publication materials for {activeFolder} will be added here shortly.</p>
               <button
                 onClick={() => setActiveFolder(null)}
-                className="px-4 py-2 bg-purple-600 text-white text-xs font-bold rounded-xl"
+                className="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold rounded-xl"
               >
                 {t('common.back', 'View Other Folders')}
               </button>
@@ -434,7 +434,7 @@ export default function PublicationsStorefront() {
                         <img src={resolveUrl(item.thumbnailUrl)} alt={item.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
                       ) : (
                         <div className="p-6 text-center space-y-2">
-                          <BookOpen className="w-10 h-10 text-purple-500 mx-auto" />
+                          <BookOpen className="w-10 h-10 text-amber-600 mx-auto" />
                           <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest block">Final Attempt</span>
                         </div>
                       )}
@@ -455,7 +455,7 @@ export default function PublicationsStorefront() {
                     {/* Content Details */}
                     <div className="space-y-2 flex-1">
                       <div className="flex items-center gap-2">
-                        <span className="text-[9px] font-black uppercase text-purple-600 dark:text-purple-400 bg-purple-500/10 px-2 py-0.5 rounded-md border border-purple-500/20">
+                        <span className="text-[9px] font-black uppercase text-slate-600 dark:text-slate-300 bg-slate-500/10 px-2 py-0.5 rounded-md border border-slate-500/20">
                           {item.examCategory || item.type || activeFolder}
                         </span>
                         {item.editionYear && (
@@ -467,7 +467,7 @@ export default function PublicationsStorefront() {
 
                       <h3
                         onClick={() => setActiveDetailModal(item)}
-                        className="font-heading font-black text-base text-slate-900 dark:text-white leading-snug cursor-pointer hover:text-purple-600 dark:hover:text-purple-400 transition-colors"
+                        className="font-heading font-black text-base text-slate-900 dark:text-white leading-snug cursor-pointer hover:text-amber-600 dark:hover:text-amber-400 transition-colors"
                       >
                         {item.title}
                       </h3>
@@ -480,7 +480,7 @@ export default function PublicationsStorefront() {
                           <button
                             type="button"
                             onClick={() => setActiveDetailModal(item)}
-                            className="text-[11px] font-black text-purple-600 dark:text-purple-400 hover:underline cursor-pointer inline-flex items-center gap-1 mt-1"
+                            className="text-[11px] font-black text-amber-600 dark:text-amber-400 hover:underline cursor-pointer inline-flex items-center gap-1 mt-1"
                           >
                             <span>📖 Read Full Synopsis &amp; Features</span>
                             <span>→</span>
@@ -525,7 +525,7 @@ export default function PublicationsStorefront() {
                             onClick={() => setActiveSampleModal({ title: item.title, samplePdfUrl: item.samplePdfUrl! })}
                             className="flex-1 py-2.5 px-3 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-900 dark:text-white text-xs font-black rounded-xl flex items-center justify-center gap-1.5 transition-all cursor-pointer border border-slate-200 dark:border-white/10"
                           >
-                            <Eye className="w-3.5 h-3.5 text-purple-500" />
+                            <Eye className="w-3.5 h-3.5 text-amber-600" />
                             <span>{t('downloads.viewPDF', 'Read Sample')}</span>
                           </button>
                         )}
@@ -546,7 +546,7 @@ export default function PublicationsStorefront() {
                         ) : (
                           <button
                             onClick={() => setActiveCheckoutItem(item)}
-                            className="flex-1 py-2.5 px-3 bg-purple-600 hover:bg-purple-700 text-white text-xs font-black rounded-xl flex items-center justify-center gap-1.5 shadow-md transition-all text-center cursor-pointer"
+                            className="flex-1 py-2.5 px-3 bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-black rounded-xl flex items-center justify-center gap-1.5 shadow-md transition-all text-center cursor-pointer"
                           >
                             <BookOpen className="w-3.5 h-3.5" />
                             <span>{t('checkout.buyNow', 'Buy Now')}</span>
@@ -571,7 +571,7 @@ export default function PublicationsStorefront() {
           <div className="w-full max-w-5xl bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-white/10 shadow-2xl flex flex-col h-[90vh] overflow-hidden">
             <div className="p-4 sm:p-5 bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-white/10 flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2 max-w-xl">
-                <Eye className="w-5 h-5 text-purple-500 shrink-0" />
+                <Eye className="w-5 h-5 text-amber-600 shrink-0" />
                 <h3 className="font-heading font-black text-sm sm:text-base text-slate-900 dark:text-white truncate">
                   Sample Preview: {activeSampleModal.title}
                 </h3>
@@ -582,7 +582,7 @@ export default function PublicationsStorefront() {
                   download
                   target="_blank"
                   rel="noreferrer"
-                  className="px-3.5 py-1.5 bg-purple-600 hover:bg-purple-700 text-white font-black text-xs rounded-xl flex items-center gap-1.5 shadow-sm transition-all"
+                  className="px-3.5 py-1.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs rounded-xl flex items-center gap-1.5 shadow-sm transition-all"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>{t('downloads.download', 'Download Sample')}</span>
@@ -621,7 +621,7 @@ export default function PublicationsStorefront() {
             {/* Modal Header */}
             <div className="p-5 bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-white/10 flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2">
-                <BookOpen className="w-5 h-5 text-purple-600 dark:text-purple-400" />
+                <BookOpen className="w-5 h-5 text-amber-600 dark:text-amber-400" />
                 <h3 className="font-heading font-black text-base text-slate-900 dark:text-white">
                   Publication Overview &amp; Details
                 </h3>
@@ -650,14 +650,14 @@ export default function PublicationsStorefront() {
                   {activeDetailModal.thumbnailUrl ? (
                     <img src={resolveUrl(activeDetailModal.thumbnailUrl)} alt={activeDetailModal.title} className="w-full h-full object-cover" />
                   ) : (
-                    <BookOpen className="w-12 h-12 text-purple-500" />
+                    <BookOpen className="w-12 h-12 text-amber-600" />
                   )}
                 </div>
 
                 {/* Info */}
                 <div className="space-y-3 min-w-0 flex-1">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-[10px] font-black uppercase text-purple-600 dark:text-purple-400 bg-purple-500/10 px-2.5 py-1 rounded-lg border border-purple-500/20">
+                    <span className="text-[10px] font-black uppercase text-slate-600 dark:text-slate-300 bg-slate-500/10 px-2.5 py-1 rounded-lg border border-slate-500/20">
                       {activeDetailModal.examCategory || activeDetailModal.type || 'BPSC'}
                     </span>
                     {activeDetailModal.editionYear && (
@@ -718,7 +718,7 @@ export default function PublicationsStorefront() {
                   }}
                   className="px-4 py-2.5 bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 text-slate-900 dark:text-white text-xs font-black rounded-xl flex items-center gap-1.5 transition-all cursor-pointer"
                 >
-                  <Eye className="w-4 h-4 text-purple-500" />
+                  <Eye className="w-4 h-4 text-amber-600" />
                   <span>Read Sample PDF</span>
                 </button>
               )}
@@ -743,7 +743,7 @@ export default function PublicationsStorefront() {
                     setActiveDetailModal(null);
                     setActiveCheckoutItem(itemToCheckout);
                   }}
-                  className="px-5 py-2.5 bg-purple-600 hover:bg-purple-700 text-white text-xs font-black rounded-xl flex items-center gap-1.5 shadow-md transition-all cursor-pointer"
+                  className="px-5 py-2.5 bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-black rounded-xl flex items-center gap-1.5 shadow-md transition-all cursor-pointer"
                 >
                   <BookOpen className="w-4 h-4" />
                   <span>Buy Book Now</span>

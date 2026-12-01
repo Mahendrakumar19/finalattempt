@@ -722,37 +722,37 @@ export default function Home() {
                 title: t('home.pillar1Title'),
                 desc: t('home.pillar1Desc'),
                 icon: Users,
-                iconBg: 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20'
+                iconBg: 'bg-slate-900/5 text-slate-800 dark:bg-white/10 dark:text-slate-100 border border-slate-900/10 dark:border-white/10'
               },
               {
                 title: t('home.pillar2Title'),
                 desc: t('home.pillar2Desc'),
                 icon: GraduationCap,
-                iconBg: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20'
+                iconBg: 'bg-slate-900/5 text-slate-800 dark:bg-white/10 dark:text-slate-100 border border-slate-900/10 dark:border-white/10'
               },
               {
                 title: t('home.pillar3Title'),
                 desc: t('home.pillar3Desc'),
                 icon: Target,
-                iconBg: 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20'
+                iconBg: 'bg-slate-900/5 text-slate-800 dark:bg-white/10 dark:text-slate-100 border border-slate-900/10 dark:border-white/10'
               },
               {
                 title: t('home.pillar4Title'),
                 desc: t('home.pillar4Desc'),
                 icon: Edit3,
-                iconBg: 'bg-orange-500/10 text-orange-600 dark:text-orange-400 border border-orange-500/20'
+                iconBg: 'bg-slate-900/5 text-slate-800 dark:bg-white/10 dark:text-slate-100 border border-slate-900/10 dark:border-white/10'
               },
               {
                 title: t('home.pillar5Title'),
                 desc: t('home.pillar5Desc'),
                 icon: BarChart2,
-                iconBg: 'bg-teal-500/10 text-teal-600 dark:text-teal-400 border border-teal-500/20'
+                iconBg: 'bg-slate-900/5 text-slate-800 dark:bg-white/10 dark:text-slate-100 border border-slate-900/10 dark:border-white/10'
               },
               {
                 title: t('home.pillar6Title'),
                 desc: t('home.pillar6Desc'),
                 icon: Rocket,
-                iconBg: 'bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20'
+                iconBg: 'bg-slate-900/5 text-slate-800 dark:bg-white/10 dark:text-slate-100 border border-slate-900/10 dark:border-white/10'
               }
             ].map((item, idx) => (
               <div
@@ -800,26 +800,26 @@ export default function Home() {
               {
                 title: t('home.quickCA'),
                 icon: Newspaper,
-                iconColor: 'text-red-500',
+                iconColor: 'text-slate-800 dark:text-slate-100',
                 link: '/current-affairs'
               },
               {
                 title: t('home.quickQuiz'),
                 icon: Flame,
-                iconColor: 'text-amber-600 dark:text-amber-400',
+                iconColor: 'text-slate-800 dark:text-slate-100',
                 link: '/daily-quiz',
                 badge: 'HOT'
               },
               {
                 title: t('home.quickPYQ'),
                 icon: FileText,
-                iconColor: 'text-blue-500',
+                iconColor: 'text-slate-800 dark:text-slate-100',
                 link: '/downloads/pyq'
               },
               {
                 title: t('home.quickNCERT'),
                 icon: BookOpen,
-                iconColor: 'text-emerald-500',
+                iconColor: 'text-slate-800 dark:text-slate-100',
                 link: '/downloads/ncert'
               },
               {
@@ -832,25 +832,25 @@ export default function Home() {
               {
                 title: t('home.quickUseful', 'USEFUL DOCUMENTS'),
                 icon: Layers,
-                iconColor: 'text-rose-500',
+                iconColor: 'text-slate-800 dark:text-slate-100',
                 link: '/downloads/useful-documents'
               },
               {
                 title: t('home.quickValue'),
                 icon: Lightbulb,
-                iconColor: 'text-purple-500',
+                iconColor: 'text-slate-800 dark:text-slate-100',
                 link: '/downloads/value-added-mains'
               },
               {
                 title: t('home.quickToppers'),
                 icon: FileCheck,
-                iconColor: 'text-teal-500',
+                iconColor: 'text-slate-800 dark:text-slate-100',
                 link: '/downloads/toppers-copies'
               },
               {
                 title: t('home.quickSyllabus'),
                 icon: Compass,
-                iconColor: 'text-indigo-500',
+                iconColor: 'text-slate-800 dark:text-slate-100',
                 link: '/syllabus-strategy'
               },
               {
