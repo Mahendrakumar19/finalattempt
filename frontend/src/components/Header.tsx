@@ -115,11 +115,8 @@ export default function Header() {
       }
     });
 
-    // Hysteresis: collapsing the top bar shortens the page, so use separate
-    // thresholds to avoid flicker near the boundary.
     const onScroll = () => {
-      const y = window.scrollY;
-      setScrolled(prev => (prev ? y > 8 : y > 48));
+      setScrolled(window.scrollY > 24);
     };
     onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
@@ -383,24 +380,9 @@ export default function Header() {
   ════════════════════════════════════════════ */
   return (
     <>
-      <header
-        className={`w-full z-50 sticky top-0 transition-all duration-300 ${
-          scrolled
-            ? 'shadow-lg backdrop-blur-sm'
-            : 'shadow-sm'
-        }`}
-        style={{ backgroundColor: 'var(--header-bg)', borderBottom: '1px solid var(--card-border)' }}
-      >
-        {/* ── Top Ticker Bar (collapses on scroll) ── */}
-        <div
-          className={`hidden md:grid transition-[grid-template-rows,opacity] duration-300 ease-out ${
-            scrolled ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr] opacity-100'
-          }`}
-          aria-hidden={scrolled}
-          inert={scrolled}
-        >
-        <div className="overflow-hidden min-h-0">
-        <div className="flex w-full bg-[#0F172A] text-slate-300 py-2 px-4 sm:px-6 lg:px-12 text-sm flex-wrap justify-between items-center gap-y-2 border-b border-slate-800">
+      {/* ── Top Ticker Bar (scrolls naturally above sticky navbar — prevents layout-shift jitter) ── */}
+      <div className="hidden md:block w-full bg-[#0F172A] text-slate-300 py-2 px-4 sm:px-6 lg:px-12 text-sm border-b border-slate-800">
+        <div className="flex w-full flex-wrap justify-between items-center gap-y-2">
           <div className="flex items-center flex-wrap gap-x-4 gap-y-1 w-full sm:w-auto justify-center sm:justify-start">
             <a href="mailto:enquiry@finalattemptias.com" className="hover:text-white transition-colors flex items-center gap-1.5 shrink-0">
               <span className="font-semibold text-amber-500">✉</span>
@@ -463,16 +445,23 @@ export default function Header() {
             </button>
           </div>
         </div>
-        </div>
-        </div>
+      </div>
 
-        {/* ── Main Navbar ───────────────────────── */}
+      <header
+        className={`w-full z-50 sticky top-0 transition-shadow duration-300 ${
+          scrolled
+            ? 'shadow-lg backdrop-blur-sm'
+            : 'shadow-sm'
+        }`}
+        style={{ backgroundColor: 'var(--header-bg)', borderBottom: '1px solid var(--card-border)' }}
+      >
+        {/* ── Main Navbar (fixed height prevents sticky scroll-boundary shaking) ── */}
         <div className="max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-10">
-          <div className={`flex items-center justify-between transition-[height] duration-300 ${scrolled ? 'h-14' : 'h-[68px]'}`}>
+          <div className="flex items-center justify-between h-16">
 
             {/* Logo */}
             <Link href="/" className="flex items-center shrink-0" onClick={() => setActiveMega(null)}>
-              <div className={`relative transition-all duration-300 ${scrolled ? 'w-36 h-9' : 'w-44 h-11'}`}>
+              <div className="relative w-40 h-10">
                 <Image src="/darklogofull.png"  alt="Final Attempt" fill sizes="176px" preload className="object-contain logo-light" />
                 <Image src="/lightlogofull.png" alt="Final Attempt" fill sizes="176px" preload className="object-contain logo-dark"  />
               </div>
