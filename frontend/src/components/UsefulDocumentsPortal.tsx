@@ -312,12 +312,30 @@ export default function UsefulDocumentsPortal() {
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {filteredItems.map(item => {
               const resolvedFileUrl = resolveUrl(item.url);
+              const rawCover = (item as { coverImage?: string; thumbnailUrl?: string; imageUrl?: string }).coverImage
+                || (item as { thumbnailUrl?: string }).thumbnailUrl
+                || (item as { imageUrl?: string }).imageUrl
+                || '';
+              const resolvedCoverUrl = rawCover
+                ? (rawCover.startsWith('http') ? rawCover : `${BACKEND_URL}${rawCover.startsWith('/') ? '' : '/'}${rawCover}`)
+                : '';
+
               return (
                 <div
                   key={item.id}
+                  id={item.id}
                   className="bg-[var(--card-bg)] border border-[var(--card-border)] hover:border-slate-400 dark:hover:border-white/30 rounded-2xl p-6 space-y-4 shadow-xs hover:shadow-lg transition-all duration-300 flex flex-col justify-between group relative overflow-hidden"
                 >
                   <div className="space-y-3">
+                    {resolvedCoverUrl && (
+                      <div className="w-full h-40 rounded-xl overflow-hidden border border-[var(--card-border)] bg-slate-100 dark:bg-slate-800/60">
+                        <img
+                          src={resolvedCoverUrl}
+                          alt={item.title}
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                        />
+                      </div>
+                    )}
                     
                     {/* Header Tags */}
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -380,6 +398,12 @@ export default function UsefulDocumentsPortal() {
                         <span>Coming Soon</span>
                       </button>
                     )}
+
+                    <ShareButton
+                      title={item.title}
+                      text={item.description || item.title}
+                      url={resolvedFileUrl || `/downloads/useful-documents#${item.id}`}
+                    />
                   </div>
 
                 </div>
