@@ -418,7 +418,18 @@ export default function AdminPortal() {
   const [resourceForm, setResourceForm] = useState<ResourceDownload>({ id: '', title: '', size: '', type: 'PDF', downloadCount: 0, url: '', category: 'Prelims', subcategory: '' });
   const [resourceUploading, setResourceUploading] = useState(false);
   const [courseForm, setCourseForm] = useState<Course>({ id: '', slug: '', title: '', category: 'BPSC Course', description: '', fee: 0, duration: '', schedule: '', isPublished: true, syllabusPdfUrl: '' });
+  const [availableExams, setAvailableExams] = useState<Array<{ id: string; name: string; code: string }>>([]);
   const [coursePdfUploading, setCoursePdfUploading] = useState(false);
+
+  useEffect(() => {
+    db.getExamsHierarchy(true)
+      .then((list) => {
+        if (Array.isArray(list) && list.length > 0) {
+          setAvailableExams(list.map((e) => ({ id: e.id, name: e.name, code: e.code || e.name })));
+        }
+      })
+      .catch(() => {});
+  }, []);
   const [bannerUploading, setBannerUploading] = useState(false);
   const [bannerUrlInput, setBannerUrlInput] = useState('');
   const [bannerSaveSuccess, setBannerSaveSuccess] = useState(false);
@@ -6750,12 +6761,23 @@ export default function AdminPortal() {
                     <div className="space-y-1.5">
                       <label className="text-[10px] text-slate-400 font-bold uppercase">Target Exam State</label>
                       <select
-                        value={courseForm.exam || 'BPSC'}
+                        value={courseForm.exam || (availableExams[0]?.code || 'BPSC')}
                         onChange={(e) => setCourseForm({ ...courseForm, exam: e.target.value })}
                         className="w-full px-4 py-2 bg-slate-50 border border-slate-200 text-slate-900 text-xs rounded-2xl focus:outline-none focus:border-slate-400"
                       >
-                        <option value="BPSC">BPSC (Bihar PCS)</option>
-                        <option value="Arunachal PCS">Arunachal PCS (APPSC)</option>
+                        {availableExams.length > 0 ? (
+                          availableExams.map((ex) => (
+                            <option key={ex.id} value={ex.code || ex.name}>
+                              {ex.code && ex.name && ex.code !== ex.name ? `${ex.code} (${ex.name})` : (ex.name || ex.code)}
+                            </option>
+                          ))
+                        ) : (
+                          <>
+                            <option value="BPSC">BPSC (Bihar PCS)</option>
+                            <option value="Arunachal PCS">Arunachal PCS (APPSC)</option>
+                            <option value="UPPSC">UPPSC (UP PCS)</option>
+                          </>
+                        )}
                       </select>
                     </div>
 

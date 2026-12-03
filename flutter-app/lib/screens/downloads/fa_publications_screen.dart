@@ -362,7 +362,7 @@ class _FaPublicationsScreenState extends ConsumerState<FaPublicationsScreen> {
       _pendingOrderId = gatewayOrderId?.toString();
 
       final razorpayKey = data['key'] ?? 'rzp_test_TTzBxGpMqc0rAD';
-      final rawAmount = (book.price * 100).toInt();
+      final rawAmount = data['amount'] ?? (book.price * 100).toInt();
 
       final options = {
         'key': razorpayKey,
@@ -372,10 +372,15 @@ class _FaPublicationsScreenState extends ConsumerState<FaPublicationsScreen> {
         'order_id': gatewayOrderId,
         'description': book.title,
         'prefill': {
-          'contact': shippingAddress['mobile'] ?? '',
-          'email': authState.userEmail ?? '',
+          'name': shippingAddress['fullName'] ?? authState.userName ?? '',
+          'contact': (shippingAddress['mobile']?.toString().isNotEmpty == true)
+              ? shippingAddress['mobile']
+              : (authState.userMobile ?? ''),
+          'email': (shippingAddress['email']?.toString().isNotEmpty == true)
+              ? shippingAddress['email']
+              : (authState.userEmail ?? ''),
         },
-        'theme': {'color': '#D97706'},
+        'theme': {'color': '#15803D'},
       };
 
       if (!kIsWeb && _razorpay != null) {
