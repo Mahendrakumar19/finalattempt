@@ -144,7 +144,7 @@ export default function YouTubeVideosPortal() {
 
                   <div className="p-6 space-y-3">
                     <p className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase">
-                      Published · {new Date(video.publishedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })}
+                      Published · {video.publishedAt ? new Date(video.publishedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }) : 'Recent'}
                     </p>
                     <h3 className="font-heading font-extrabold text-sm text-slate-900 dark:text-white line-clamp-2 leading-snug">
                       {video.title}
