@@ -85,19 +85,17 @@ export default function MonthlyCompendiumViewer() {
     setSelectedMonth('');
   };
 
-  // Auto-select first available month when year changes
-  useEffect(() => {
-    if (availableMonths.length > 0 && !availableMonths.includes(selectedMonth)) {
-      setSelectedMonth(availableMonths[0]);
-    }
-  }, [availableMonths]);
+  // Derive active month without synchronous setState inside useEffect
+  const activeMonth = availableMonths.includes(selectedMonth)
+    ? selectedMonth
+    : (availableMonths[0] || '');
 
   // Sync URL
   useEffect(() => {
-    if (selectedMonth) navigate(selectedYear, selectedMonth);
-  }, [selectedYear, selectedMonth]);
+    if (activeMonth) navigate(selectedYear, activeMonth);
+  }, [selectedYear, activeMonth]);
 
-  const displayMonth = selectedMonth
+  const displayMonth = activeMonth
     ? selectedMonth.charAt(0).toUpperCase() + selectedMonth.slice(1)
     : '';
 

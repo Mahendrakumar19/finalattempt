@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -298,13 +299,24 @@ class _UsefulDocumentsScreenState extends ConsumerState<UsefulDocumentsScreen> {
                       child: Row(
                         children: [
                           Container(
-                            width: 44,
-                            height: 44,
+                            width: 52,
+                            height: 52,
                             decoration: BoxDecoration(
                               color: const Color(0xFFF59E0B).withValues(alpha: 0.12),
                               borderRadius: BorderRadius.circular(10),
                             ),
-                            child: const Icon(Icons.description_rounded, color: Color(0xFFF59E0B), size: 24),
+                            clipBehavior: Clip.antiAlias,
+                            child: (item.coverImage != null && item.coverImage!.isNotEmpty)
+                                ? Image.network(
+                                    item.coverImage!,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, __, ___) => const Icon(
+                                      Icons.description_rounded,
+                                      color: Color(0xFFF59E0B),
+                                      size: 24,
+                                    ),
+                                  )
+                                : const Icon(Icons.description_rounded, color: Color(0xFFF59E0B), size: 24),
                           ),
                           const SizedBox(width: 14),
                           Expanded(
@@ -351,7 +363,26 @@ class _UsefulDocumentsScreenState extends ConsumerState<UsefulDocumentsScreen> {
                               ],
                             ),
                           ),
-                          const SizedBox(width: 10),
+                          const SizedBox(width: 8),
+                          IconButton(
+                            tooltip: 'Copy Share Link',
+                            onPressed: () {
+                              final shareUrl = (item.fileUrl != null && item.fileUrl!.isNotEmpty)
+                                  ? item.fileUrl!
+                                  : 'https://finalattemptias.com/downloads/useful-documents#${item.id}';
+                              Clipboard.setData(ClipboardData(text: shareUrl));
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('Document link copied to clipboard!'),
+                                  backgroundColor: Color(0xFF15803D),
+                                ),
+                              );
+                            },
+                            icon: Icon(Icons.share_rounded, size: 18, color: textMuted),
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                          ),
+                          const SizedBox(width: 4),
                           ApplePressable(
                             onTap: () {
                               if (item.fileUrl != null && item.fileUrl!.isNotEmpty) {

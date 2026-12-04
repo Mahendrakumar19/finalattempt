@@ -51,7 +51,7 @@ export default function AboutPage() {
   }, []);
 
   const displayTitle = locale === 'hi'
-    ? ((settings as any)?.aboutTitle_hi || (settings?.aboutTitle && !settings.aboutTitle.includes('Final Attempt') ? settings.aboutTitle : 'फाइनल एटेम्पट'))
+    ? ((settings as (typeof settings & { aboutTitle_hi?: string }) | null)?.aboutTitle_hi || (settings?.aboutTitle && !settings.aboutTitle.includes('Final Attempt') ? settings.aboutTitle : 'फाइनल एटेम्पट'))
     : (settings?.aboutTitle || t('aboutPage.mainTitle', 'One Mentor. One Strategy. One Final Attempt.'));
 
   const displaySubtitle = (settings?.aboutSubtitle && settings.aboutSubtitle.trim() !== '')

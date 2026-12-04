@@ -79,19 +79,16 @@ export default function WeeklyCompendiumViewer() {
     setSelectedWeek(0); // will be resolved below once availableWeeks recomputes
   };
 
-  // Auto-select first available week when year changes
-  useEffect(() => {
-    if (availableWeeks.length > 0 && !availableWeeks.includes(selectedWeek)) {
-      setSelectedWeek(availableWeeks[0]);
-    }
-  }, [availableWeeks]);
+  const activeWeek = availableWeeks.includes(selectedWeek)
+    ? selectedWeek
+    : (availableWeeks[0] || 0);
 
   // Sync URL whenever selection changes
   useEffect(() => {
-    if (selectedWeek > 0) {
-      navigate(selectedYear, selectedWeek);
+    if (activeWeek > 0) {
+      navigate(selectedYear, activeWeek);
     }
-  }, [selectedYear, selectedWeek]);
+  }, [selectedYear, activeWeek]);
 
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-12 font-body space-y-8">

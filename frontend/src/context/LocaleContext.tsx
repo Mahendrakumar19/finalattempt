@@ -21,6 +21,7 @@ import React, {
   useState,
   useCallback,
   useMemo,
+  useSyncExternalStore,
 } from 'react';
 import Cookies from 'js-cookie';
 import {
@@ -57,24 +58,17 @@ const LocaleContext = createContext<LocaleContextType | undefined>(undefined);
 /* ──────────────────────────────────────────────────────────
    Provider
 ─────────────────────────────────────────────────────────── */
-export function LocaleProvider({ children }: { children: React.ReactNode }) {
-  const [locale, setLocaleState] = useState<Locale>(DEFAULT_LOCALE);
-  // null = not yet resolved (prevents flash)
-  const [isLocaleSelected, setIsLocaleSelected] = useState(false);
-  const [mounted, setMounted] = useState(false);
+const emptySubscribe = () => () => {};
 
-  // On mount: read cookie to restore locale
-  useEffect(() => {
-    const saved = Cookies.get(LOCALE_COOKIE);
-    if (saved && (saved === 'en' || saved === 'hi')) {
-      setLocaleState(saved as Locale);
-      setIsLocaleSelected(true);
-    } else {
-      // No cookie: first visit — show language selection modal
-      setIsLocaleSelected(false);
-    }
-    setMounted(true);
-  }, []);
+export function LocaleProvider({ children }: { children: React.ReactNode }) {
+  const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
+  const [overrideLocale, setOverrideLocale] = useState<Locale | null>(null);
+  const [overrideSelected, setOverrideSelected] = useState<boolean | null>(null);
+
+  const cookieLocale = mounted ? Cookies.get(LOCALE_COOKIE) : undefined;
+  const hasSavedCookie = cookieLocale === 'en' || cookieLocale === 'hi';
+  const locale: Locale = overrideLocale ?? (hasSavedCookie ? (cookieLocale as Locale) : DEFAULT_LOCALE);
+  const isLocaleSelected: boolean = overrideSelected ?? hasSavedCookie;
 
   // Keep document.documentElement.lang & locale-hi class in sync
   useEffect(() => {
@@ -88,8 +82,8 @@ export function LocaleProvider({ children }: { children: React.ReactNode }) {
     const existingCookie = Cookies.get(LOCALE_COOKIE);
     const isSameLocale = existingCookie === newLocale;
 
-    setLocaleState(newLocale);
-    setIsLocaleSelected(true);
+    setOverrideLocale(newLocale);
+    setOverrideSelected(true);
     Cookies.set(LOCALE_COOKIE, newLocale, {
       expires: LOCALE_COOKIE_MAX_AGE / 86400, // js-cookie uses days
       path: '/',

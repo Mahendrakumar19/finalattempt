@@ -5,8 +5,21 @@ import Link from 'next/link';
 import { Search, Video, ArrowRight, Play, ChevronLeft, ChevronRight, Home, Clock } from 'lucide-react';
 import { db } from '@/services/db';
 
+interface YoutubeVideoItem {
+  id?: string;
+  videoId?: string;
+  youtubeVideoId?: string;
+  title?: string;
+  thumbnail?: string;
+  thumbnailUrl?: string;
+  publishedAt?: string | number;
+  duration?: string;
+  channelTitle?: string;
+  description?: string;
+}
+
 export default function YouTubeVideosPortal() {
-  const [videos, setVideos] = useState<any[]>([]);
+  const [videos, setVideos] = useState<YoutubeVideoItem[]>([]);
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);

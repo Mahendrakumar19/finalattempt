@@ -20,7 +20,8 @@ import {
   Sun,
   Moon,
   Menu,
-  X
+  X,
+  type LucideIcon
 } from 'lucide-react';
 import { useTheme } from '@/context/ThemeContext';
 import Image from 'next/image';
@@ -33,22 +34,6 @@ export default function FacultyPortal() {
   const [activeTab, setActiveTab] = useState<FacultyTab>('Classes');
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
-  // Authentication guard
-  useEffect(() => {
-    requireAuth('/auth/login/faculty');
-  }, [requireAuth, isLoading]);
-
-  if (isLoading) {
-    return (
-      <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center">
-        <div className="text-center space-y-4">
-          <div className="w-10 h-10 border-2 border-amber-500 border-t-transparent rounded-full animate-spin mx-auto" />
-          <p className="text-slate-500 text-xs font-bold uppercase tracking-wider">Verifying Session...</p>
-        </div>
-      </div>
-    );
-  }
-  
   // Attendance tracking state
   const [attendanceList, setAttendanceList] = useState([
     { id: '1', name: 'Ritik Kumar', present: true },
@@ -70,6 +55,22 @@ export default function FacultyPortal() {
     { id: 'q-2', studentName: 'Priya Kumari', subject: 'Syllabus doubt', text: 'Is the new Bihar industrial policy included in Prelims?', status: 'Replied' }
   ]);
   const [replyInput, setReplyInput] = useState<Record<string, string>>({});
+
+  // Authentication guard
+  useEffect(() => {
+    requireAuth('/auth/login/faculty');
+  }, [requireAuth, isLoading]);
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center">
+        <div className="text-center space-y-4">
+          <div className="w-10 h-10 border-2 border-amber-500 border-t-transparent rounded-full animate-spin mx-auto" />
+          <p className="text-slate-500 text-xs font-bold uppercase tracking-wider">Verifying Session...</p>
+        </div>
+      </div>
+    );
+  }
 
   const handleToggleAttendance = (id: string) => {
     setAttendanceList(prev => prev.map(student => 
@@ -93,7 +94,7 @@ export default function FacultyPortal() {
     ));
   };
 
-  const sidebarLinks: { name: FacultyTab; icon: any }[] = [
+  const sidebarLinks: { name: FacultyTab; icon: LucideIcon }[] = [
     { name: 'Classes', icon: Calendar },
     { name: 'Attendance', icon: ClipboardList },
     { name: 'Evaluation', icon: Award },
@@ -345,7 +346,7 @@ export default function FacultyPortal() {
                   
                   <div className="space-y-1">
                     <p className="font-bold text-slate-900">{query.subject}</p>
-                    <p className="text-slate-550 italic font-medium">"{query.text}"</p>
+                    <p className="text-slate-550 italic font-medium">&ldquo;{query.text}&rdquo;</p>
                   </div>
 
                   {query.status === 'Unread' && (

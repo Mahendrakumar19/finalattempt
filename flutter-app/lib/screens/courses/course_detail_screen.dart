@@ -141,10 +141,11 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen> {
         'order_id': data['order_id'] ?? data['id'],
         'description': course.title,
         'prefill': {
-          'contact': '',
+          'name': authState.userName ?? '',
+          'contact': authState.userMobile ?? '',
           'email': authState.userEmail ?? '',
         },
-        'theme': {'color': '#1D4ED8'},
+        'theme': {'color': '#15803D'},
       };
 
       if (!kIsWeb && _razorpay != null) {

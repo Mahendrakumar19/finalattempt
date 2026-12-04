@@ -8,6 +8,7 @@ class DownloadItemModel {
   final String? language;
   final String? examCategory;
   final String? type;
+  final String? coverImage;
   final int downloadCount;
   final String? createdAt;
 
@@ -21,6 +22,7 @@ class DownloadItemModel {
     this.language,
     this.examCategory,
     this.type,
+    this.coverImage,
     this.downloadCount = 0,
     this.createdAt,
   });
@@ -33,6 +35,13 @@ class DownloadItemModel {
           : 'https://finalattemptias.com/$resolvedUrl';
     }
 
+    String? resolvedCover = json['coverImage'] ?? json['cover_image'] ?? json['thumbnailUrl'] ?? json['imageUrl'];
+    if (resolvedCover != null && resolvedCover.trim().isNotEmpty && !resolvedCover.startsWith('http')) {
+      resolvedCover = resolvedCover.startsWith('/')
+          ? 'https://finalattemptias.com$resolvedCover'
+          : 'https://finalattemptias.com/$resolvedCover';
+    }
+
     return DownloadItemModel(
       id: json['id']?.toString() ?? '',
       title: json['title'] ?? json['name'] ?? '',
@@ -43,6 +52,7 @@ class DownloadItemModel {
       language: json['language'] ?? 'Bilingual',
       examCategory: json['examCategory'] ?? json['exam_category'] ?? json['category'],
       type: json['type'],
+      coverImage: resolvedCover,
       downloadCount: json['downloadCount'] ?? json['download_count'] ?? 0,
       createdAt: json['createdAt']?.toString() ?? json['created_at']?.toString(),
     );
