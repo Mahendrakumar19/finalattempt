@@ -136,30 +136,30 @@ export default function Blog() {
           </Link>
         </div>
 
-        {/* Featured UPPSC Pre Mock Test 2026 Banner */}
+        {/* Featured UPPCS PRELIMS 2026 GS-1 PAPER Banner */}
         <Link
-          href="/blog/uppsc-pre-mock-test-2026"
+          href="/blog/uppcs-prelims-2026-gs-1-paper"
           className="block group rounded-3xl bg-gradient-to-r from-[#0F172A] via-[#1E3A8A] to-[#0F172A] border border-amber-500/40 p-6 sm:p-8 shadow-lg hover:shadow-xl hover:border-amber-400 transition-all"
         >
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
             <div className="space-y-2">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-500 text-slate-950">
-                  Free Live Mock Test
+                  Interactive Paper & Leaderboard
                 </span>
                 <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-white/10 text-amber-200 border border-white/15">
                   Bilingual (Hindi + English) • 150 Qs • 2 Hours
                 </span>
               </div>
               <h2 className="text-xl sm:text-2xl font-heading font-black text-white group-hover:text-amber-300 transition-colors">
-                UPPSC Pre Mock Test 2026 (GS Paper 1)
+                UPPCS PRELIMS 2026 GS-1 PAPER
               </h2>
               <p className="text-xs sm:text-sm text-slate-200 max-w-2xl">
-                Attempt full-length UPPCS Prelims GS-I paper with 1/3 negative marking, instant answer key, detailed explanations, and All-India student leaderboard.
+                Attempt the UPPCS Prelims 2026 GS-1 Paper online with 1/3 negative marking, instant answer key, detailed explanations, and All-India student leaderboard.
               </p>
             </div>
             <span className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-amber-500 group-hover:bg-amber-400 text-slate-950 font-black text-xs sm:text-sm uppercase tracking-wider shrink-0 self-start md:self-center shadow-md transition-colors">
-              <span>Start Mock Test</span>
+              <span>Attempt Paper</span>
               <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
             </span>
           </div>

@@ -4,25 +4,25 @@ import { ArrowLeft, ExternalLink, Award } from 'lucide-react';
 import ShareButton from '@/components/ShareButton';
 
 export const metadata: Metadata = {
-  title: 'UPPSC Pre Mock Test 2026 (GS Paper 1) | Final Attempt',
+  title: 'UPPCS PRELIMS 2026 GS-1 PAPER | Final Attempt',
   description:
-    'Free bilingual (Hindi + English) UPPSC 2026 Prelims GS Paper 1 full-length mock test with 150 questions, 1/3 negative marking, detailed explanations, and live leaderboard.',
+    'Free bilingual (Hindi + English) UPPCS PRELIMS 2026 GS-1 PAPER with 150 questions, 1/3 negative marking, detailed explanations, and live leaderboard.',
   alternates: {
-    canonical: 'https://finalattemptias.com/blog/uppsc-pre-mock-test-2026',
+    canonical: 'https://finalattemptias.com/blog/uppcs-prelims-2026-gs-1-paper',
   },
   openGraph: {
     type: 'website',
-    url: 'https://finalattemptias.com/blog/uppsc-pre-mock-test-2026',
-    title: 'UPPSC Pre Mock Test 2026 (GS Paper 1) — Free Bilingual Test',
+    url: 'https://finalattemptias.com/blog/uppcs-prelims-2026-gs-1-paper',
+    title: 'UPPCS PRELIMS 2026 GS-1 PAPER — Attempt Online (Hindi + English)',
     description:
-      'Attempt 150-question UPPSC Prelims GS Paper 1 Mock Test (Hindi + English) with timer, 1/3 negative marking, detailed explanations & live All-India ranking.',
-    images: [{ url: '/og-image.jpg', width: 1200, height: 630, alt: 'UPPSC Pre Mock Test 2026 — Final Attempt' }],
+      'Attempt 150-question UPPCS PRELIMS 2026 GS-1 PAPER (Hindi + English) with timer, 1/3 negative marking, detailed explanations & live All-India ranking.',
+    images: [{ url: '/og-image.jpg', width: 1200, height: 630, alt: 'UPPCS PRELIMS 2026 GS-1 PAPER — Final Attempt' }],
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'UPPSC Pre Mock Test 2026 (GS Paper 1) — Free Bilingual Test',
+    title: 'UPPCS PRELIMS 2026 GS-1 PAPER — Attempt Online (Hindi + English)',
     description:
-      'Attempt 150-question UPPSC Prelims GS Paper 1 Mock Test (Hindi + English) with timer, explanations & live leaderboard.',
+      'Attempt 150-question UPPCS PRELIMS 2026 GS-1 PAPER (Hindi + English) with timer, explanations & live leaderboard.',
     images: ['/og-image.jpg'],
   },
 };
@@ -42,16 +42,16 @@ export default function UppscPreMockTest2026Page() {
           <div className="flex items-center gap-2">
             <Award className="w-4 h-4 text-amber-400 hidden sm:block" />
             <h1 className="text-sm sm:text-base font-heading font-extrabold text-white">
-              UPPSC Pre Mock Test 2026 — GS Paper 1
+              UPPCS PRELIMS 2026 GS-1 PAPER
             </h1>
           </div>
         </div>
 
         <div className="flex items-center gap-2">
           <ShareButton
-            title="UPPSC Pre Mock Test 2026 (GS Paper 1) — Free Bilingual Test"
-            text="Attempt this free 150-question UPPSC Prelims 2026 GS-1 Mock Test (Hindi + English) with live timer & All-India Leaderboard on Final Attempt:"
-            path="/blog/uppsc-pre-mock-test-2026"
+            title="UPPCS PRELIMS 2026 GS-1 PAPER — Attempt Online (Hindi + English)"
+            text="Attempt UPPCS PRELIMS 2026 GS-1 PAPER (150 Qs, Hindi + English) with live timer, detailed explanations & All-India Leaderboard on Final Attempt:"
+            path="/blog/uppcs-prelims-2026-gs-1-paper"
             variant="button"
             size="sm"
           />
@@ -69,7 +69,7 @@ export default function UppscPreMockTest2026Page() {
 
       <iframe
         src="/mock-tests/uppcs-2026-pre-gs1.html"
-        title="UPPSC Pre Mock Test 2026 GS Paper 1"
+        title="UPPCS PRELIMS 2026 GS-1 PAPER"
         className="w-full flex-1 min-h-[calc(100dvh-56px)] border-0 bg-[#070d1f]"
       />
     </div>
