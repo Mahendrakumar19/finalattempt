@@ -5,7 +5,7 @@ import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import cookieParser from 'cookie-parser';
 import path from 'path';
-import { db, PERSISTENT_DIR } from './db';
+import { db, PERSISTENT_DIR, mysqlPool } from './db';
 
 import { createServer } from 'http';
 import { Server } from 'socket.io';
@@ -167,6 +167,102 @@ app.use('/api/test-series/purchase', testSeriesPurchaseRouter);
 app.get('/favicon.ico', (_req, res) => { res.status(204).end(); });
 app.get(['/api/status', '/api/health'], (_req, res) => { res.json({ success: true, status: 'ONLINE', timestamp: new Date().toISOString() }); });
 app.get('/api/config', (_req, res) => { res.json({ success: true, version: '1.0.0' }); });
+
+// ─── Public Mock Test Leaderboard (for standalone bilingual HTML mock tests) ──
+const mockLeaderboardFallback: Array<{
+  id: string; test: string; name: string; phone: string;
+  score: number; correct: number; wrong: number; skipped: number; time: number; ts: number;
+}> = [];
+let mockLeaderboardTableReady = false;
+async function ensureMockLeaderboardTable() {
+  if (mockLeaderboardTableReady || !mysqlPool) return;
+  await mysqlPool.query(`
+    CREATE TABLE IF NOT EXISTS mock_leaderboard (
+      id VARCHAR(64) PRIMARY KEY,
+      test_id VARCHAR(120) NOT NULL,
+      name VARCHAR(100) NOT NULL,
+      phone VARCHAR(20) NOT NULL,
+      score DECIMAL(8,2) NOT NULL,
+      correct_count INT NOT NULL,
+      wrong_count INT NOT NULL,
+      skipped_count INT NOT NULL,
+      time_taken INT NOT NULL,
+      ts BIGINT NOT NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      INDEX idx_mock_lb_test (test_id)
+    )
+  `);
+  mockLeaderboardTableReady = true;
+}
+
+app.post('/api/public/mock-leaderboard', express.text({ type: 'text/plain', limit: '64kb' }), async (req, res) => {
+  try {
+    const raw = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body || {});
+    const id = String(raw.id || '').trim().slice(0, 64);
+    const testId = String(raw.test || '').trim().slice(0, 120);
+    if (!id || !testId) {
+      res.status(400).json({ success: false, error: 'id and test are required.' });
+      return;
+    }
+    const name = String(raw.name || '').trim().slice(0, 100);
+    const phone = String(raw.phone || '').trim().slice(0, 20);
+    const score = Number(raw.score) || 0;
+    const correct = Math.max(0, parseInt(raw.correct, 10) || 0);
+    const wrong = Math.max(0, parseInt(raw.wrong, 10) || 0);
+    const skipped = Math.max(0, parseInt(raw.skipped, 10) || 0);
+    const time = Math.max(0, parseInt(raw.time, 10) || 0);
+    const ts = Number(raw.ts) || Date.now();
+
+    if (mysqlPool) {
+      await ensureMockLeaderboardTable();
+      await mysqlPool.query(
+        `INSERT IGNORE INTO mock_leaderboard (id, test_id, name, phone, score, correct_count, wrong_count, skipped_count, time_taken, ts)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [id, testId, name, phone, score, correct, wrong, skipped, time, ts]
+      );
+    } else if (!mockLeaderboardFallback.some(r => r.id === id)) {
+      mockLeaderboardFallback.push({ id, test: testId, name, phone, score, correct, wrong, skipped, time, ts });
+    }
+    res.type('text/plain').send('ok');
+  } catch (err: any) {
+    res.status(400).json({ success: false, error: err?.message || 'Invalid leaderboard payload.' });
+  }
+});
+
+app.get('/api/public/mock-leaderboard', async (req, res) => {
+  try {
+    const testId = String(req.query.test || '').trim();
+    if (!testId) {
+      res.json([]);
+      return;
+    }
+    if (mysqlPool) {
+      await ensureMockLeaderboardTable();
+      const [rows]: any = await mysqlPool.query(
+        `SELECT id, score, correct_count AS correct, wrong_count AS wrong, skipped_count AS skipped, time_taken AS time, ts
+         FROM mock_leaderboard WHERE test_id = ?`,
+        [testId]
+      );
+      res.json((rows || []).map((r: any) => ({
+        id: r.id,
+        score: Number(r.score),
+        correct: Number(r.correct),
+        wrong: Number(r.wrong),
+        skipped: Number(r.skipped),
+        time: Number(r.time),
+        ts: Number(r.ts)
+      })));
+      return;
+    }
+    res.json(
+      mockLeaderboardFallback
+        .filter(r => r.test === testId)
+        .map(({ id, score, correct, wrong, skipped, time, ts }) => ({ id, score, correct, wrong, skipped, time, ts }))
+    );
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err?.message || 'Failed loading leaderboard.' });
+  }
+});
 const staticUploadOptions = {
   setHeaders: (res: any, filePath: string) => {
     const ext = path.extname(filePath).toLowerCase();

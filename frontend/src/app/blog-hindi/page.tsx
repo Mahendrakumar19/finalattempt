@@ -134,6 +134,35 @@ export default function BlogHindi() {
           </Link>
         </div>
 
+        {/* Featured UPPSC Pre Mock Test 2026 Banner */}
+        <Link
+          href="/blog/uppsc-pre-mock-test-2026"
+          className="block group rounded-3xl bg-gradient-to-r from-[#0F172A] via-[#1E3A8A] to-[#0F172A] border border-amber-500/40 p-6 sm:p-8 shadow-lg hover:shadow-xl hover:border-amber-400 transition-all"
+        >
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-500 text-slate-950">
+                  निःशुल्क लाइव मॉक टेस्ट
+                </span>
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-white/10 text-amber-200 border border-white/15">
+                  द्विभाषी (हिन्दी + English) • 150 प्रश्न • 2 घंटे
+                </span>
+              </div>
+              <h2 className="text-xl sm:text-2xl font-heading font-black text-white group-hover:text-amber-300 transition-colors">
+                UPPSC Pre Mock Test 2026 (GS Paper 1)
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-200 max-w-2xl">
+                1/3 नेगेटिव मार्किंग, विस्तृत व्याख्या, OMR उत्तर-कुंजी और लाइव रैंकिंग (Leaderboard) के साथ पूर्ण-लंबाई मॉक टेस्ट हल करें।
+              </p>
+            </div>
+            <span className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-amber-500 group-hover:bg-amber-400 text-slate-950 font-black text-xs sm:text-sm uppercase tracking-wider shrink-0 self-start md:self-center shadow-md transition-colors">
+              <span>मॉक टेस्ट शुरू करें</span>
+              <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+            </span>
+          </div>
+        </Link>
+
         {/* Blogs Grid */}
         {loading ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
