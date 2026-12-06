@@ -1,10 +1,20 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
+import { useParams, usePathname } from 'next/navigation';
 import { Search, FileText, Download, BookOpen, Eye, Home, ChevronRight, X } from 'lucide-react';
 import ShareButton from '@/components/ShareButton';
+
+function toExamSlug(exam: { slug?: string; code?: string; name?: string; id?: string }): string {
+  const raw = exam.slug || exam.code || exam.name || exam.id || '';
+  return raw
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
 
 interface Exam {
   id: string;
@@ -31,6 +41,8 @@ interface PYQItem {
 }
 
 export default function PyqPage() {
+  const params = useParams();
+  const pathname = usePathname();
   const [exams, setExams] = useState<Exam[]>([]);
   const [pyqList, setPyqList] = useState<PYQItem[]>([]);
   const [allYears, setAllYears] = useState<number[]>([]);
@@ -40,7 +52,8 @@ export default function PyqPage() {
   const [loading, setLoading] = useState(false);
 
   // Active selected exam for paper modal viewer
-  const [activeExamModal, setActiveExamModal] = useState<{ id: string; name: string } | null>(null);
+  const [activeExamModal, setActiveExamModal] = useState<{ id: string; name: string; slug: string } | null>(null);
+  const autoOpenedRef = useRef(false);
 
   const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:5000';
 
@@ -109,6 +122,44 @@ export default function PyqPage() {
     }, 0);
     return () => clearTimeout(timer);
   }, [fetchPYQs]);
+
+  const updateFolderUrl = useCallback((examSlug: string | null) => {
+    if (typeof window === 'undefined') return;
+    const isDownloadsPyq = pathname?.startsWith('/downloads/pyq');
+    if (examSlug) {
+      const targetUrl = isDownloadsPyq ? `/downloads/pyq?exam=${encodeURIComponent(examSlug)}` : `/pyq/${encodeURIComponent(examSlug)}`;
+      window.history.replaceState(null, '', targetUrl);
+    } else {
+      const baseUrl = isDownloadsPyq ? '/downloads/pyq' : '/pyq';
+      window.history.replaceState(null, '', baseUrl);
+    }
+  }, [pathname]);
+
+  // Auto-open exam folder when visited via /pyq/[slug] or ?exam=<slug>
+  useEffect(() => {
+    if (autoOpenedRef.current || exams.length === 0) return;
+    const rawSlugParam = params?.slug;
+    const routeSlug = Array.isArray(rawSlugParam) ? rawSlugParam[0] : (rawSlugParam as string | undefined);
+    const queryExam = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('exam') : null;
+    const target = (routeSlug || queryExam || '').toLowerCase().trim();
+    if (!target) return;
+
+    const matched = exams.find((ex) => {
+      const s = toExamSlug(ex);
+      return (
+        s === target ||
+        (ex.slug || '').toLowerCase() === target ||
+        (ex.code || '').toLowerCase() === target ||
+        ex.id.toLowerCase() === target
+      );
+    });
+    if (matched) {
+      autoOpenedRef.current = true;
+      setTimeout(() => {
+        setActiveExamModal({ id: matched.id, name: matched.name, slug: toExamSlug(matched) });
+      }, 0);
+    }
+  }, [exams, params]);
 
   const getMediaUrl = (mediaObj?: { storagePath?: string; url?: string; path?: string } | string) => {
     if (!mediaObj) return '';
@@ -239,20 +290,23 @@ export default function PyqPage() {
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {examGroups.map(({ exam, papers }) => (
+          {examGroups.map(({ exam, papers }) => {
+            const examSlug = toExamSlug(exam);
+            return (
             <div
               key={exam.id}
               onClick={() => {
-                setActiveExamModal({ id: exam.id, name: exam.name });
+                setActiveExamModal({ id: exam.id, name: exam.name, slug: examSlug });
                 setModalStageFilter('ALL');
                 setModalYearFilter('ALL');
                 setModalEditionFilter('ALL');
                 setModalSearchQuery('');
+                updateFolderUrl(examSlug);
               }}
               className="group bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/[0.08] p-7 rounded-3xl space-y-6 shadow-sm hover:shadow-xl hover:border-amber-500/60 transition-all cursor-pointer flex flex-col justify-between relative overflow-hidden"
             >
               <div className="space-y-4 relative">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <div className="w-14 h-14 rounded-2xl bg-white text-amber-600 border border-slate-200 dark:border-slate-700 flex items-center justify-center font-black text-sm shadow-xs overflow-hidden p-1.5 shrink-0 group-hover:scale-105 transition-transform">
                     {getExamLogo(exam) ? (
                       <Image src={getExamLogo(exam)!} alt={exam.name} width={56} height={56} unoptimized className="w-full h-full object-contain" />
@@ -260,9 +314,18 @@ export default function PyqPage() {
                       <span className="font-extrabold text-amber-600 text-xs">{exam.code || exam.name}</span>
                     )}
                   </div>
-                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-600 bg-amber-500/10 border border-amber-500/20 px-3 py-1 rounded-xl">
-                    {papers.length} Papers
-                  </span>
+                  <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-600 bg-amber-500/10 border border-amber-500/20 px-3 py-1 rounded-xl">
+                      {papers.length} Papers
+                    </span>
+                    <ShareButton
+                      title={`${exam.name} Previous Year Question Papers (PYQs) | Final Attempt`}
+                      text={`Download all ${papers.length} ${exam.name} PYQ papers, answer keys & solutions on Final Attempt:`}
+                      path={`/pyq/${examSlug}`}
+                      variant="icon"
+                      size="sm"
+                    />
+                  </div>
                 </div>
 
                 <div>
@@ -284,7 +347,8 @@ export default function PyqPage() {
                 </span>
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
@@ -355,12 +419,25 @@ export default function PyqPage() {
                   </div>
                 </div>
 
-                <button
-                  onClick={() => setActiveExamModal(null)}
-                  className="p-2 text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl cursor-pointer transition-colors"
-                >
-                  <X className="w-5 h-5" />
-                </button>
+                <div className="flex items-center gap-2 shrink-0">
+                  <ShareButton
+                    title={`${activeExamModal.name} Previous Year Question Papers (PYQs) | Final Attempt`}
+                    text={`Download ${activeExamModal.name} PYQ papers, answer keys & solutions on Final Attempt:`}
+                    path={`/pyq/${activeExamModal.slug}`}
+                    variant="button"
+                    size="sm"
+                  />
+                  <button
+                    onClick={() => {
+                      setActiveExamModal(null);
+                      updateFolderUrl(null);
+                    }}
+                    className="p-2 text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl cursor-pointer transition-colors"
+                    aria-label="Close vault"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
               </div>
 
               {/* Comprehensive Filter Controls Bar */}
