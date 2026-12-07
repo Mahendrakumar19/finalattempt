@@ -71,9 +71,10 @@ const PromoOverlayModal = dynamic(() => import('@/components/PromoOverlayModal')
 const AdminChatPanel = dynamic(() => import('@/components/admin/AdminChatPanel'));
 const BookOrdersCMS = dynamic(() => import('@/components/admin/BookOrdersCMS'));
 const OffersAndNotificationsCMS = dynamic(() => import('@/components/admin/OffersAndNotificationsCMS'));
+const MockLeaderboardCMS = dynamic(() => import('@/components/admin/MockLeaderboardCMS'));
 const ClaudeCurrentAffairsModal = dynamic(() => import('@/components/admin/ClaudeCurrentAffairsModal').then(m => m.ClaudeCurrentAffairsModal));
 
-type AdminTab = 'Dashboard' | 'Student Chats' | 'Book Orders' | 'Books & Publications' | 'Offers & Notifications' | 'Home' | 'About' | 'Contact' | 'PYQ' | 'NCERT' | 'Publications' | 'Useful Documents' | 'Rapid Revision' | 'Value Addition' | 'Toppers Copies' | 'Quick Revision' | 'Blogs' | 'Users' | 'Courses' | 'Test Series' | 'Daily Quiz' | 'Mains Evaluation' | 'Leads' | 'Media Library' | 'Exams & Syllabus' | 'Current Affairs' | 'System Rules' | 'Super Admin Console';
+type AdminTab = 'Dashboard' | 'Student Chats' | 'Book Orders' | 'Books & Publications' | 'Offers & Notifications' | 'Home' | 'About' | 'Contact' | 'PYQ' | 'NCERT' | 'Publications' | 'Useful Documents' | 'Rapid Revision' | 'Value Addition' | 'Toppers Copies' | 'Quick Revision' | 'Blogs' | 'Paper Results' | 'Users' | 'Courses' | 'Test Series' | 'Daily Quiz' | 'Mains Evaluation' | 'Leads' | 'Media Library' | 'Exams & Syllabus' | 'Current Affairs' | 'System Rules' | 'Super Admin Console';
 
 
 
@@ -1422,6 +1423,7 @@ export default function AdminPortal() {
                   { id: 'Value Addition', icon: FileText },
                   { id: 'Useful Documents', icon: Sparkles },
                   { id: 'Blogs', icon: Bookmark },
+                  { id: 'Paper Results', label: 'UPPCS Paper Results', icon: Award },
                 ]
               },
               {
@@ -3034,6 +3036,11 @@ export default function AdminPortal() {
               </button>
             </form>
           </div>
+        )}
+
+        {/* TAB: PAPER RESULTS (STANDALONE HTML LEADERBOARD) */}
+        {activeTab === 'Paper Results' && (
+          <MockLeaderboardCMS getAdminAuthHeaders={getAdminAuthHeaders} />
         )}
 
         {/* TAB: SYSTEM RULES & CMS CONTROLS */}

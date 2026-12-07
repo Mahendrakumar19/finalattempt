@@ -263,6 +263,77 @@ app.get('/api/public/mock-leaderboard', async (req, res) => {
     res.status(500).json({ success: false, error: err?.message || 'Failed loading leaderboard.' });
   }
 });
+
+// Admin endpoint: full student attempts (name, phone, score, stats) for standalone HTML papers
+app.get('/api/admin/mock-leaderboard', authenticate, requireAdmin, async (req, res) => {
+  try {
+    const testId = String(req.query.test || '').trim();
+    if (mysqlPool) {
+      await ensureMockLeaderboardTable();
+      const sql = testId
+        ? `SELECT id, test_id AS testId, name, phone, score, correct_count AS correct, wrong_count AS wrong, skipped_count AS skipped, time_taken AS time, ts, created_at AS createdAt
+           FROM mock_leaderboard WHERE test_id = ? ORDER BY score DESC, time_taken ASC, ts ASC`
+        : `SELECT id, test_id AS testId, name, phone, score, correct_count AS correct, wrong_count AS wrong, skipped_count AS skipped, time_taken AS time, ts, created_at AS createdAt
+           FROM mock_leaderboard ORDER BY score DESC, time_taken ASC, ts ASC`;
+      const [rows]: any = await mysqlPool.query(sql, testId ? [testId] : []);
+      res.json({
+        success: true,
+        data: (rows || []).map((r: any) => ({
+          id: r.id,
+          testId: r.testId,
+          name: r.name,
+          phone: r.phone,
+          score: Number(r.score),
+          correct: Number(r.correct),
+          wrong: Number(r.wrong),
+          skipped: Number(r.skipped),
+          time: Number(r.time),
+          ts: Number(r.ts),
+          createdAt: r.createdAt
+        }))
+      });
+      return;
+    }
+    const list = mockLeaderboardFallback
+      .filter(r => !testId || r.test === testId)
+      .sort((a, b) => (b.score - a.score) || (a.time - b.time) || (a.ts - b.ts))
+      .map(r => ({
+        id: r.id,
+        testId: r.test,
+        name: r.name,
+        phone: r.phone,
+        score: r.score,
+        correct: r.correct,
+        wrong: r.wrong,
+        skipped: r.skipped,
+        time: r.time,
+        ts: r.ts
+      }));
+    res.json({ success: true, data: list });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err?.message || 'Failed loading admin leaderboard.' });
+  }
+});
+
+app.delete('/api/admin/mock-leaderboard/:id', authenticate, requireAdmin, async (req, res) => {
+  try {
+    const id = String(req.params.id || '').trim();
+    if (!id) {
+      res.status(400).json({ success: false, error: 'Entry id is required.' });
+      return;
+    }
+    if (mysqlPool) {
+      await ensureMockLeaderboardTable();
+      await mysqlPool.query('DELETE FROM mock_leaderboard WHERE id = ?', [id]);
+    } else {
+      const idx = mockLeaderboardFallback.findIndex(r => r.id === id);
+      if (idx >= 0) mockLeaderboardFallback.splice(idx, 1);
+    }
+    res.json({ success: true });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err?.message || 'Failed deleting entry.' });
+  }
+});
 const staticUploadOptions = {
   setHeaders: (res: any, filePath: string) => {
     const ext = path.extname(filePath).toLowerCase();
