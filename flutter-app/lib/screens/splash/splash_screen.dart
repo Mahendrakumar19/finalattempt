@@ -60,7 +60,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     final logoHeight = (screenSize.height * 0.14).clamp(96.0, 140.0);
 
     return Scaffold(
-      backgroundColor: isDark ? const Color(0xFF0F172A) : Colors.white,
+      backgroundColor: isDark ? const Color(0xFF070B16) : const Color(0xFFFFFBF2),
       body: Stack(
         children: [
           // Top-left pale blue organic accent

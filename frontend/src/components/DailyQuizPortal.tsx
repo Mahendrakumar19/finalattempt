@@ -6,10 +6,11 @@ import { db } from '@/services/db';
 import { useTranslation } from '@/context/LocaleContext';
 import { renderFormattedQuestionText } from '@/utils/questionFormatter';
 import FormattedExplanation from '@/components/FormattedExplanation';
+import ShareButton from '@/components/ShareButton';
 import { 
   Sparkles, Calendar, Clock, HelpCircle, Trophy, Award, ArrowLeft, ArrowRight,
   CheckCircle2, XCircle, AlertCircle, RefreshCw, Bookmark, ChevronRight,
-  Search, Play, Check, BarChart2, User, X, Share2, Languages
+  Search, Play, Check, BarChart2, User, X, Share2, Languages, ExternalLink
 } from 'lucide-react';
 
 interface Question {
@@ -56,6 +57,8 @@ interface QuizMeta {
   category?: string;
   attemptsCount?: number;
   passingScore?: number;
+  customHtml?: string;
+  hasCustomHtml?: boolean;
 }
 
 interface QuizResultData {
@@ -85,8 +88,9 @@ interface LeaderboardEntry {
 export default function DailyQuizPortal({ initialSlug }: { initialSlug?: string } = {}) {
   const { t } = useTranslation();
 
-  // Page mode: 'landing' | 'playing' | 'result' | 'leaderboard'
-  const [viewMode, setViewMode] = useState<'landing' | 'playing' | 'result' | 'leaderboard'>('landing');
+  // Page mode: 'landing' | 'playing' | 'result' | 'leaderboard' | 'html'
+  const [viewMode, setViewMode] = useState<'landing' | 'playing' | 'result' | 'leaderboard' | 'html'>('landing');
+  const [activeHtmlContent, setActiveHtmlContent] = useState<string>('');
 
   // Loading & error states
   const [loadingMeta, setLoadingMeta] = useState(true);
@@ -167,6 +171,16 @@ export default function DailyQuizPortal({ initialSlug }: { initialSlug?: string 
 
     try {
       const data = await db.startDailyQuiz(quizMeta.id);
+      const rawHtml = data?.customHtml || quizMeta.customHtml;
+      if (rawHtml && typeof rawHtml === 'string') {
+        const patchedHtml = rawHtml.replace(
+          /const\s+LEADERBOARD_URL\s*=\s*["']\s*["']\s*;/,
+          'const LEADERBOARD_URL = "/api/public/mock-leaderboard";'
+        );
+        setActiveHtmlContent(patchedHtml);
+        setViewMode('html');
+        return;
+      }
       if (data && data.questions && data.questions.length > 0) {
         setQuestions(data.questions);
         setTimeRemaining((quizMeta.timeLimitMins || 10) * 60);
@@ -696,6 +710,56 @@ export default function DailyQuizPortal({ initialSlug }: { initialSlug?: string 
               </div>
             </div>
 
+          </div>
+        )}
+
+        {/* ── MODE 1B: STANDALONE HTML QUIZ / PAPER EMBED ──────────────── */}
+        {viewMode === 'html' && activeQuiz && (
+          <div className="space-y-4">
+            <div className="bg-[var(--card-bg)] border border-[var(--card-border)] rounded-2xl p-3 sm:p-4 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setViewMode('landing');
+                    setActiveHtmlContent('');
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-[var(--text-color)] text-xs font-bold cursor-pointer transition-colors"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Back to Daily Quizzes</span>
+                </button>
+                <h2 className="font-heading font-black text-sm sm:text-base text-[var(--text-color)] line-clamp-1">
+                  {activeQuiz.title}
+                </h2>
+              </div>
+              <div className="flex items-center gap-2">
+                <ShareButton
+                  title={`${activeQuiz.title} | Final Attempt Daily Quiz`}
+                  text={`Attempt ${activeQuiz.title} on Final Attempt:`}
+                  path={`/daily-quiz/${activeQuiz.slug || activeQuiz.id}`}
+                  variant="button"
+                  size="sm"
+                />
+                <a
+                  href={`/api/quizzes/daily/${encodeURIComponent(activeQuiz.slug || activeQuiz.id)}/html`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-600 dark:text-amber-400 border border-amber-500/30 text-xs font-bold transition-colors"
+                >
+                  <span>Open Fullscreen</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              </div>
+            </div>
+
+            <div className="rounded-3xl overflow-hidden border border-[var(--card-border)] shadow-xl bg-[#070d1f]">
+              <iframe
+                srcDoc={activeHtmlContent}
+                title={activeQuiz.title}
+                className="w-full min-h-[calc(100dvh-140px)] border-0 bg-[#070d1f]"
+              />
+            </div>
           </div>
         )}
 

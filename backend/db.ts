@@ -8159,6 +8159,7 @@ class LmsDB {
           'ADD COLUMN slug VARCHAR(255)',
           'ADD COLUMN title_hi TEXT',
           'ADD COLUMN description_hi TEXT',
+          'ADD COLUMN customHtml LONGTEXT',
           'ADD INDEX idx_daily_quizzes_slug (slug)'
         ];
         for (const col of quizColsToAdd) {
@@ -8233,10 +8234,14 @@ class LmsDB {
       try {
         const [rows]: any = await mysqlPool.query('SELECT * FROM daily_quizzes ORDER BY publishDate DESC, createdAt DESC');
         if (Array.isArray(rows) && rows.length > 0) {
-          return rows.map((r: any) => ({
-            ...r,
-            isFree: Boolean(r.isFree)
-          }));
+          return rows.map((r: any) => {
+            const { customHtml, ...rest } = r;
+            return {
+              ...rest,
+              isFree: Boolean(r.isFree),
+              hasCustomHtml: Boolean(customHtml)
+            };
+          });
         }
       } catch (err) {
         console.error('[LmsDB] getAllDailyQuizzes MySQL error:', err);
@@ -8258,7 +8263,8 @@ class LmsDB {
         if (Array.isArray(rows) && rows.length > 0) {
           return {
             ...rows[0],
-            isFree: Boolean(rows[0].isFree)
+            isFree: Boolean(rows[0].isFree),
+            hasCustomHtml: Boolean(rows[0].customHtml)
           };
         }
       } catch (err: any) {
@@ -8303,6 +8309,11 @@ class LmsDB {
       generatedSlug = `daily-quiz-${datePart}`;
     }
 
+    const existingQuiz = quiz.id ? await this.getDailyQuizById(quiz.id).catch(() => null) : null;
+    const resolvedCustomHtml = quiz.customHtml !== undefined
+      ? (quiz.customHtml || null)
+      : (existingQuiz?.customHtml || null);
+
     const record = {
       id,
       slug: generatedSlug,
@@ -8317,14 +8328,15 @@ class LmsDB {
       passingScore: Number(quiz.passingScore || 40),
       isFree: 1,
       title_hi: quiz.title_hi || null,
-      description_hi: quiz.description_hi || null
+      description_hi: quiz.description_hi || null,
+      customHtml: resolvedCustomHtml
     };
 
     if (mysqlPool) {
       try {
         await mysqlPool.query(
-          `INSERT INTO daily_quizzes (id, slug, title, description, publishDate, timeLimitMins, totalQuestions, difficulty, category, attemptsCount, passingScore, isFree, title_hi, description_hi)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `INSERT INTO daily_quizzes (id, slug, title, description, publishDate, timeLimitMins, totalQuestions, difficulty, category, attemptsCount, passingScore, isFree, title_hi, description_hi, customHtml)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON DUPLICATE KEY UPDATE
              slug = VALUES(slug),
              title = VALUES(title),
@@ -8338,8 +8350,9 @@ class LmsDB {
              passingScore = VALUES(passingScore),
              isFree = VALUES(isFree),
              title_hi = VALUES(title_hi),
-             description_hi = VALUES(description_hi)`,
-          [record.id, record.slug, record.title, record.description, record.publishDate, record.timeLimitMins, record.totalQuestions, record.difficulty, record.category, record.attemptsCount, record.passingScore, record.isFree, record.title_hi, record.description_hi]
+             description_hi = VALUES(description_hi),
+             customHtml = VALUES(customHtml)`,
+          [record.id, record.slug, record.title, record.description, record.publishDate, record.timeLimitMins, record.totalQuestions, record.difficulty, record.category, record.attemptsCount, record.passingScore, record.isFree, record.title_hi, record.description_hi, record.customHtml]
         );
       } catch (err) {
         console.error('[LmsDB] saveDailyQuiz MySQL error:', err);

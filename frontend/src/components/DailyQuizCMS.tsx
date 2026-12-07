@@ -83,6 +83,8 @@ export interface DailyQuiz {
   defaultSet?: string;
   availableSets?: string[];
   scheduledReleaseAt?: string;
+  customHtml?: string;
+  hasCustomHtml?: boolean;
 }
 
 export interface Question {
@@ -392,7 +394,8 @@ export default function DailyQuizCMS({}: DailyQuizCMSProps = {}) {
         isFree: true,
         setMode: editingQuiz.setMode || 'single',
         defaultSet: editingQuiz.defaultSet || 'SET-A',
-        availableSets: editingQuiz.availableSets || ['SET-A', 'SET-B', 'SET-C', 'SET-D']
+        availableSets: editingQuiz.availableSets || ['SET-A', 'SET-B', 'SET-C', 'SET-D'],
+        customHtml: editingQuiz.customHtml !== undefined ? editingQuiz.customHtml : undefined
       };
 
       await db.saveDailyQuiz(newQuiz);
@@ -1039,11 +1042,19 @@ export default function DailyQuizCMS({}: DailyQuizCMSProps = {}) {
                           <Copy className="w-3.5 h-3.5" />
                         </button>
                         <button
-                          onClick={() => {
+                          onClick={async () => {
                             setEditingQuiz(q);
                             setIsSlugManuallyEdited(Boolean(q.slug));
                             setQuizModalLangTab('en');
                             setIsQuizModalOpen(true);
+                            if (q.hasCustomHtml && !q.customHtml) {
+                              try {
+                                const full = await db.getDailyQuizByIdOrSlug(q.id);
+                                if (full?.customHtml) {
+                                  setEditingQuiz(prev => ({ ...prev, customHtml: String(full.customHtml) }));
+                                }
+                              } catch {}
+                            }
                           }}
                           className="p-1 hover:text-amber-500 transition-colors"
                           title="Edit Quiz Settings"
@@ -1963,6 +1974,80 @@ export default function DailyQuizCMS({}: DailyQuizCMSProps = {}) {
                     })}
                   </div>
                 </div>
+              </div>
+
+              {/* Standalone HTML File / Embed Mode (Optional) */}
+              <div className="p-4 rounded-2xl bg-indigo-500/5 border border-indigo-500/20 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h4 className="text-xs font-black text-indigo-600 dark:text-indigo-400 uppercase tracking-wider flex items-center gap-1.5">
+                      <FileText className="w-4 h-4" />
+                      <span>Standalone HTML Quiz / Paper (Optional)</span>
+                    </h4>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      Upload any self-contained <code>.html</code> quiz file (with timer, bilingual toggle &amp; leaderboard). It will open directly on <code>/daily-quiz/[slug]</code>.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <label className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-black cursor-pointer inline-flex items-center gap-1.5 transition-colors">
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>Upload .HTML File</span>
+                      <input
+                        type="file"
+                        accept=".html,.htm,text/html"
+                        className="hidden"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          const reader = new FileReader();
+                          reader.onload = () => {
+                            const htmlText = typeof reader.result === 'string' ? reader.result : '';
+                            const titleMatch = htmlText.match(/<title[^>]*>([^<]+)<\/title>/i);
+                            const extractedTitle = titleMatch?.[1]?.split('|')?.[0]?.trim();
+                            setEditingQuiz(prev => ({
+                              ...prev,
+                              customHtml: htmlText,
+                              hasCustomHtml: Boolean(htmlText),
+                              title: prev.title?.trim() ? prev.title : (extractedTitle || file.name.replace(/\.html?$/i, '')),
+                            }));
+                          };
+                          reader.readAsText(file);
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+                    {(editingQuiz.customHtml || editingQuiz.hasCustomHtml) && (
+                      <button
+                        type="button"
+                        onClick={() => setEditingQuiz(prev => ({ ...prev, customHtml: '', hasCustomHtml: false }))}
+                        className="px-3 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 text-[11px] font-bold cursor-pointer"
+                      >
+                        Clear HTML
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {(editingQuiz.customHtml || editingQuiz.hasCustomHtml) && (
+                  <div className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
+                    <Check className="w-4 h-4" />
+                    <span>
+                      HTML Page Attached ({editingQuiz.customHtml ? `${Math.round(editingQuiz.customHtml.length / 1024)} KB` : 'Saved on server'})
+                    </span>
+                  </div>
+                )}
+
+                <textarea
+                  rows={3}
+                  placeholder="Or paste raw HTML source code here (leave blank for standard MCQ quiz)..."
+                  value={editingQuiz.customHtml || ''}
+                  onChange={(e) => setEditingQuiz(prev => ({
+                    ...prev,
+                    customHtml: e.target.value,
+                    hasCustomHtml: Boolean(e.target.value.trim())
+                  }))}
+                  className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl font-mono text-[11px] text-slate-800 dark:text-slate-200 outline-none focus:border-indigo-500"
+                />
               </div>
 
               <div className="flex gap-3 pt-4">

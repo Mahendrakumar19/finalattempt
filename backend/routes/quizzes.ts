@@ -300,6 +300,18 @@ router.get('/daily/:quizId/start', optionalAuth, async (req: AuthRequest, res: R
     }
 
     const resolvedId = quiz.id || quizIdOrSlug;
+    if (quiz.customHtml) {
+      res.json({
+        success: true,
+        data: {
+          quiz,
+          customHtml: quiz.customHtml,
+          questions: []
+        }
+      });
+      return;
+    }
+
     let questions = await lmsDB.getDailyQuizQuestions(resolvedId);
     if (!questions || questions.length === 0) {
       questions = FALLBACK_DAILY_QUESTIONS;
@@ -324,6 +336,26 @@ router.get('/daily/:quizId/start', optionalAuth, async (req: AuthRequest, res: R
   }
 });
 
+// Serve standalone HTML directly for a Daily Quiz (for fullscreen / direct open)
+router.get('/daily/:quizId/html', async (req: Request, res: Response) => {
+  try {
+    const quizIdOrSlug = req.params.quizId as string;
+    const quiz = await lmsDB.getDailyQuizById(quizIdOrSlug);
+    if (!quiz || !quiz.customHtml) {
+      res.status(404).send('HTML Quiz not found.');
+      return;
+    }
+    const patchedHtml = String(quiz.customHtml).replace(
+      /const\s+LEADERBOARD_URL\s*=\s*["']\s*["']\s*;/,
+      'const LEADERBOARD_URL = "/api/public/mock-leaderboard";'
+    );
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.send(patchedHtml);
+  } catch (err: any) {
+    res.status(500).send(err?.message || 'Failed loading HTML quiz.');
+  }
+});
+
 // Submit Public/Daily Quiz (Supports Guest & Auth Users)
 router.post('/daily/:quizId/submit', optionalAuth, async (req: AuthRequest, res: Response) => {
   try {
@@ -337,6 +369,18 @@ router.post('/daily/:quizId/submit', optionalAuth, async (req: AuthRequest, res:
 
     let quiz = await lmsDB.getDailyQuizById(quizIdOrSlug) || FALLBACK_DAILY_QUIZZES.find(q => q.id === quizIdOrSlug || q.slug === quizIdOrSlug) || FALLBACK_DAILY_QUIZZES[0];
     const resolvedId = quiz.id || quizIdOrSlug;
+    if (quiz.customHtml) {
+      res.json({
+        success: true,
+        data: {
+          quiz,
+          customHtml: quiz.customHtml,
+          questions: []
+        }
+      });
+      return;
+    }
+
     let questions = await lmsDB.getDailyQuizQuestions(resolvedId);
     if (!questions || questions.length === 0) questions = FALLBACK_DAILY_QUESTIONS;
 

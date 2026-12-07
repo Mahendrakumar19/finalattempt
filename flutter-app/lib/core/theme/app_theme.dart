@@ -107,32 +107,37 @@ class AppTheme {
     );
   }
 
-  // Pure White & Royal Blue Brand Palette
-  static const Color primaryBlue = Color(0xFF1E3A8A); // Deep Royal Blue
+  // Website Brand Palette — Warm Ivory (#FFFBF2) + Deep Navy (#0F172A) + Royal Blue (#1E3A8A) + Saffron Gold (#F59E0B)
+  static const Color primaryBlue = Color(0xFF1E3A8A); // Website Secondary Royal Blue
   static const Color secondaryBlue = Color(0xFF2563EB); // Vibrant Accent Blue
-  static const Color lightBlueBg = Color(0xFFEFF6FF); // Soft Tint Blue
-  static const Color pureWhite = Color(0xFFFFFFFF);
-  static const Color surfaceWhite = Color(0xFFF8FAFC);
+  static const Color navyPrimary = Color(0xFF0F172A); // Website Primary Deep Navy
+  static const Color accentGold = Color(0xFFF59E0B); // Website Saffron Gold
+  static const Color lightBlueBg = Color(0xFFFAF6EC); // Website --bg-color-accent
+  static const Color warmIvoryBg = Color(0xFFFFFBF2); // Website --bg-color (Light)
+  static const Color pureWhite = Color(0xFFFFFFFF); // Website --card-bg & --header-bg (Light)
+  static const Color surfaceWhite = Color(0xFFFAF6EC);
 
-  // Text Colors
-  static const Color textDarkPrimary = Color(0xFF0F172A); // Black / Dark Navy for Light theme
-  static const Color textDarkSecondary = Color(0xFF334155);
-  static const Color textLightPrimary = Color(0xFFF8FAFC); // High clarity crisp white
-  static const Color textLightSecondary = Color(0xFF94A3B8); // High contrast secondary
-  static const Color textMuted = Color(0xFF64748B);
-  static const Color borderLight = Color(0xFFE2E8F0);
-  static const Color borderDark = Color(0xFF1E293B); // Deep refined dark border
+  // Text Colors (matching Website globals.css)
+  static const Color textDarkPrimary = Color(0xFF090E1A); // Website --text-primary (Light)
+  static const Color textDarkSecondary = Color(0xFF1E293B); // Website --text-secondary (Light)
+  static const Color textLightPrimary = Color(0xFFFFFFFF); // Website --text-primary (Dark)
+  static const Color textLightSecondary = Color(0xFFE2E8F0); // Website --text-secondary (Dark)
+  static const Color textLightMuted = Color(0xFFCBD5E1); // Website --text-muted (Dark)
+  static const Color textMuted = Color(0xFF334155); // Website --text-muted (Light)
+  static const Color borderLight = Color(0xFFCBD5E1); // Website --card-border (Light)
+  static const Color borderDark = Color(0x1FFFFFFF); // Website --card-border (Dark: rgba(255,255,255,0.12))
 
   // System Status
   static const Color success = Color(0xFF10B981);
   static const Color error = Color(0xFFEF4444);
   static const Color warning = Color(0xFFF59E0B);
 
-  // Static compatibility aliases — Premium Deep Dark Palette (Pitch Black 0x050811 / Deep Obsidian 0x0B1120)
+  // Static compatibility aliases — Website Dark Palette (#070B16 bg / #0F172A card)
   static const Color amber = primaryBlue;
-  static const Color darkBg = Color(0xFF030712); // True deep midnight black (Pitch OLED grade)
-  static const Color bgDark = Color(0xFF030712);
-  static const Color darkCardBg = Color(0xFF0B132B); // Obsidian slate elevated card surface
+  static const Color darkBg = Color(0xFF070B16); // Website --bg-color (Dark)
+  static const Color bgDark = Color(0xFF070B16);
+  static const Color darkAccentBg = Color(0xFF0F1627); // Website --bg-color-accent (Dark)
+  static const Color darkCardBg = Color(0xFF0F172A); // Website --card-bg (Dark)
   static const Color bgCard = pureWhite;
   static const Color bgCardLight = lightBlueBg;
   static const Color textPrimaryCol = textDarkPrimary;
@@ -141,15 +146,15 @@ class AppTheme {
   static const Color textMutedColor = textMuted;
   static const Color borderColor = borderLight;
 
-  // Context-aware getters (black for light theme, white/sky blue for dark theme)
+  // Context-aware getters matching Website CSS variables
   static Color bgOf(BuildContext context) =>
-      Theme.of(context).brightness == Brightness.dark ? darkBg : pureWhite;
+      Theme.of(context).brightness == Brightness.dark ? darkBg : warmIvoryBg;
 
   static Color cardBgOf(BuildContext context) =>
-      Theme.of(context).brightness == Brightness.dark ? const Color(0xFF0B1120) : pureWhite;
+      Theme.of(context).brightness == Brightness.dark ? darkCardBg : pureWhite;
 
   static Color cardBgLightOf(BuildContext context) =>
-      Theme.of(context).brightness == Brightness.dark ? const Color(0xFF111827) : lightBlueBg;
+      Theme.of(context).brightness == Brightness.dark ? darkAccentBg : lightBlueBg;
 
   static Color textPrimaryOf(BuildContext context) =>
       Theme.of(context).brightness == Brightness.dark ? textLightPrimary : textDarkPrimary;
@@ -158,13 +163,13 @@ class AppTheme {
       Theme.of(context).brightness == Brightness.dark ? textLightSecondary : textDarkSecondary;
 
   static Color textMutedOf(BuildContext context) =>
-      Theme.of(context).brightness == Brightness.dark ? const Color(0xFF64748B) : textMuted;
+      Theme.of(context).brightness == Brightness.dark ? textLightMuted : textMuted;
 
   static Color primaryOf(BuildContext context) =>
       Theme.of(context).brightness == Brightness.dark ? const Color(0xFF38BDF8) : primaryBlue;
 
   static Color borderOf(BuildContext context) =>
-      Theme.of(context).brightness == Brightness.dark ? const Color(0xFF1E293B) : borderLight;
+      Theme.of(context).brightness == Brightness.dark ? borderDark : borderLight;
 
   // iOS Glass & Container Helper System
   static BoxDecoration glassDecoration(
@@ -234,12 +239,12 @@ class AppTheme {
     );
   }
 
-  // Global Pure White & Royal Blue Light Theme (Black Font Color)
+  // Global Warm Ivory (#FFFBF2) & Royal Blue Light Theme (matching Website globals.css)
   static ThemeData get lightTheme {
     return ThemeData(
       useMaterial3: true,
       brightness: Brightness.light,
-      scaffoldBackgroundColor: pureWhite,
+      scaffoldBackgroundColor: warmIvoryBg,
       colorScheme: const ColorScheme.light(
         primary: primaryBlue,
         secondary: secondaryBlue,
@@ -332,7 +337,7 @@ class AppTheme {
     );
   }
 
-  // Dark Theme with Deep Midnight Black, Obsidian Glass Cards & Luminous Accents
+  // Dark Theme matching Website Midnight Blue/Black (#070B16 bg & #0F172A card)
   static ThemeData get darkTheme {
     return ThemeData(
       useMaterial3: true,
@@ -341,24 +346,24 @@ class AppTheme {
       colorScheme: const ColorScheme.dark(
         primary: Color(0xFF38BDF8),
         secondary: Color(0xFF60A5FA),
-        surface: Color(0xFF0B1120),
+        surface: darkCardBg,
         onSurface: textLightPrimary,
-        onPrimary: Color(0xFF030712),
+        onPrimary: darkBg,
         error: error,
       ),
-      textTheme: _buildTextTheme(ThemeData.dark(), textLightPrimary, textLightSecondary, const Color(0xFF64748B)),
+      textTheme: _buildTextTheme(ThemeData.dark(), textLightPrimary, textLightSecondary, textLightMuted),
       cardTheme: CardThemeData(
-        color: const Color(0xFF0B1120),
+        color: darkCardBg,
         elevation: 0,
         shadowColor: Colors.black.withValues(alpha: 0.6),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: Color(0xFF1E293B), width: 1),
+          side: const BorderSide(color: borderDark, width: 1),
         ),
         margin: EdgeInsets.zero,
       ),
       appBarTheme: AppBarTheme(
-        backgroundColor: darkBg,
+        backgroundColor: Colors.black,
         foregroundColor: textLightPrimary,
         elevation: 0,
         centerTitle: false,
@@ -368,7 +373,7 @@ class AppTheme {
         iconTheme: const IconThemeData(color: textLightPrimary),
       ),
       navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: const Color(0xFF0B1120),
+        backgroundColor: darkCardBg,
         indicatorColor: const Color(0xFF38BDF8).withValues(alpha: 0.16),
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           return fontOutfit(
@@ -389,12 +394,12 @@ class AppTheme {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: const Color(0xFF0B1120),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: Color(0xFF1E293B))),
-        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: Color(0xFF1E293B))),
+        fillColor: darkCardBg,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: borderDark)),
+        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: borderDark)),
         focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: Color(0xFF38BDF8), width: 1.8)),
         errorBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: error)),
-        hintStyle: fontOutfit(fontSize: 13, color: const Color(0xFF64748B)),
+        hintStyle: fontOutfit(fontSize: 13, color: textLightMuted),
         labelStyle: fontOutfit(fontSize: 13, color: textLightSecondary),
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       ),

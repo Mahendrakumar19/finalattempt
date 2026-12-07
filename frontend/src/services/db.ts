@@ -134,6 +134,8 @@ export interface DailyQuizItem {
   attemptsCount?: number;
   passingScore?: number;
   isFree?: boolean;
+  customHtml?: string;
+  hasCustomHtml?: boolean;
   [key: string]: unknown;
 }
 
