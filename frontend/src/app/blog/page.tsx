@@ -136,34 +136,64 @@ export default function Blog() {
           </Link>
         </div>
 
-        {/* Featured UPPCS PRELIMS 2026 GS-1 PAPER Banner */}
-        <Link
-          href="/blog/uppcs-prelims-2026-gs-1-paper"
-          className="block group rounded-3xl bg-gradient-to-r from-[#0F172A] via-[#1E3A8A] to-[#0F172A] border border-amber-500/40 p-6 sm:p-8 shadow-lg hover:shadow-xl hover:border-amber-400 transition-all"
-        >
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
-            <div className="space-y-2">
+        {/* Featured UPPCS PRELIMS 2026 Papers */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <Link
+            href="/blog/uppcs-prelims-2026-gs-1-paper"
+            className="flex flex-col justify-between group rounded-3xl bg-gradient-to-r from-[#0F172A] via-[#1E3A8A] to-[#0F172A] border border-amber-500/40 p-6 sm:p-7 shadow-lg hover:shadow-xl hover:border-amber-400 transition-all"
+          >
+            <div className="space-y-2.5">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-500 text-slate-950">
                   Interactive Paper & Leaderboard
                 </span>
                 <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-white/10 text-amber-200 border border-white/15">
-                  Bilingual (Hindi + English) • 150 Qs • 2 Hours
+                  Bilingual • 150 Qs • 2 Hours
                 </span>
               </div>
-              <h2 className="text-xl sm:text-2xl font-heading font-black text-white group-hover:text-amber-300 transition-colors">
+              <h2 className="text-xl font-heading font-black text-white group-hover:text-amber-300 transition-colors">
                 UPPCS PRELIMS 2026 GS-1 PAPER
               </h2>
-              <p className="text-xs sm:text-sm text-slate-200 max-w-2xl">
+              <p className="text-xs sm:text-sm text-slate-200">
                 Attempt the UPPCS Prelims 2026 GS-1 Paper online with 1/3 negative marking, instant answer key, detailed explanations, and All-India student leaderboard.
               </p>
             </div>
-            <span className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-amber-500 group-hover:bg-amber-400 text-slate-950 font-black text-xs sm:text-sm uppercase tracking-wider shrink-0 self-start md:self-center shadow-md transition-colors">
-              <span>Attempt Paper</span>
-              <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-            </span>
-          </div>
-        </Link>
+            <div className="mt-5">
+              <span className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-500 group-hover:bg-amber-400 text-slate-950 font-black text-xs uppercase tracking-wider shadow-md transition-colors">
+                <span>Attempt GS-1 Paper</span>
+                <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+              </span>
+            </div>
+          </Link>
+
+          <Link
+            href="/blog/uppcs-prelims-2026-csat-paper"
+            className="flex flex-col justify-between group rounded-3xl bg-gradient-to-r from-[#0F172A] via-[#065F46] to-[#0F172A] border border-emerald-500/40 p-6 sm:p-7 shadow-lg hover:shadow-xl hover:border-emerald-400 transition-all"
+          >
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-400 text-slate-950">
+                  Interactive Paper & Leaderboard
+                </span>
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-white/10 text-emerald-200 border border-white/15">
+                  Bilingual • 100 Qs • 2 Hours
+                </span>
+              </div>
+              <h2 className="text-xl font-heading font-black text-white group-hover:text-emerald-300 transition-colors">
+                UPPCS PRELIMS 2026 CSAT (GS-2) PAPER
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-200">
+                Attempt the UPPCS Prelims 2026 CSAT (GS-2) Paper online with 1/3 negative marking, qualifying marks tracker, detailed solutions, and live leaderboard.
+              </p>
+            </div>
+            <div className="mt-5">
+              <span className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-400 group-hover:bg-emerald-300 text-slate-950 font-black text-xs uppercase tracking-wider shadow-md transition-colors">
+                <span>Attempt CSAT Paper</span>
+                <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+              </span>
+            </div>
+          </Link>
+        </div>
 
         {/* Blogs Grid */}
         {blogsList.length === 0 ? (

@@ -155,6 +155,66 @@ export default function BlogDetailClient({ idOrSlug, initialBlog }: BlogDetailCl
   const displayBlurb = isHindiArticle ? (blog.blurb_hi || blog.blurb) : (blog.blurb || blog.blurb_hi);
   const displayContent = isHindiArticle ? (blog.content_hi || blog.content) : (blog.content || blog.content_hi);
 
+  if (blog.customHtml && blog.customHtml.trim()) {
+    const patchedCustomHtml = blog.customHtml.replace(
+      /(const|let|var)\s+LEADERBOARD_URL\s*=\s*(['"])[^'"]*\2\s*;/,
+      'const LEADERBOARD_URL = "/api/public/mock-leaderboard";'
+    );
+
+    return (
+      <div className="min-h-screen bg-[#0c0d11] flex flex-col">
+        <div className="bg-[#161922] border-b border-white/10 px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <Link
+              href={isHindiArticle ? '/blog-hindi' : '/blog'}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-300 hover:text-white bg-white/5 hover:bg-white/10 px-3 py-1.5 rounded-lg transition-colors"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>{isHindiArticle ? 'ब्लॉग पर वापस' : 'Back to Blogs'}</span>
+            </Link>
+            <h1 className="text-sm sm:text-base font-bold text-white truncate max-w-[260px] sm:max-w-md">
+              {displayTitle}
+            </h1>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleShare}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white transition-colors cursor-pointer"
+            >
+              {copied ? <Check className="w-3.5 h-3.5" /> : <Share2 className="w-3.5 h-3.5" />}
+              <span>{copied ? 'Link Copied' : 'Share'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const win = window.open('', '_blank');
+                if (win) {
+                  win.document.open();
+                  win.document.write(patchedCustomHtml);
+                  win.document.close();
+                }
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
+            >
+              <span>Open Fullscreen</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="flex-1 w-full">
+          <iframe
+            srcDoc={patchedCustomHtml}
+            title={displayTitle || 'Interactive Question Paper'}
+            className="w-full h-[calc(100vh-56px)] min-h-[760px] border-0 bg-white"
+            allow="clipboard-write"
+          />
+        </div>
+      </div>
+    );
+  }
+
   const articleSchema = {
     '@context': 'https://schema.org',
     '@type': 'BlogPosting',

@@ -413,7 +413,7 @@ export default function AdminPortal() {
 
   // Form states for CRUD operations
   const [caForm, setCaForm] = useState<CurrentAffairArticle>({ id: '', title: '', category: 'GS Paper II', publishDate: '', summary: '', content: '', relevance: '', context: '', analysis: '', wayForward: '', practiceQuestion: '' });
-  const [blogForm, setBlogForm] = useState<BlogItem>({ id: '', title: '', publishDate: '', readTime: '', category: '', content: '', imageUrl: '', seoTitle: '', seoKeywords: '', seoDescription: '', blurb: '', title_hi: '', blurb_hi: '', content_hi: '', publish_target: 'both', language: 'en' });
+  const [blogForm, setBlogForm] = useState<BlogItem>({ id: '', title: '', publishDate: '', readTime: '', category: '', content: '', imageUrl: '', seoTitle: '', seoKeywords: '', seoDescription: '', blurb: '', title_hi: '', blurb_hi: '', content_hi: '', publish_target: 'both', language: 'en', customHtml: '' });
   const [blogTargetFilter, setBlogTargetFilter] = useState<'all' | 'english' | 'hindi' | 'both'>('all');
   const [caEditionTargetFilter, setCaEditionTargetFilter] = useState<'all' | 'english' | 'hindi' | 'both'>('all');
   const [resourceForm, setResourceForm] = useState<ResourceDownload>({ id: '', title: '', size: '', type: 'PDF', downloadCount: 0, url: '', category: 'Prelims', subcategory: '' });
@@ -3868,7 +3868,8 @@ export default function AdminPortal() {
                       blurb: '',
                       blurb_hi: '',
                       publish_target: 'both',
-                      language: 'en'
+                      language: 'en',
+                      customHtml: ''
                     });
                     setActiveModal({ type: 'add' });
                   }}
@@ -5364,6 +5365,77 @@ export default function AdminPortal() {
                         value={blogForm.content || ''}
                         onChange={(html) => setBlogForm({ ...blogForm, content: html })}
                       />
+                    </div>
+
+                    {/* Standalone HTML Paper / Interactive Quiz Upload (Optional) */}
+                    <div className="p-4 rounded-2xl bg-indigo-500/5 border border-indigo-500/25 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <div className="text-xs font-black text-indigo-600 dark:text-indigo-400 uppercase tracking-wider">
+                            Standalone HTML Paper / Interactive Quiz (Optional)
+                          </div>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                            Upload a self-contained <code className="font-mono">.html</code> question paper or paste HTML code. When present, <code className="font-mono">/blog/[slug]</code> renders it full-screen inside an interactive frame and auto-connects <code className="font-mono">LEADERBOARD_URL</code> to your Paper Results leaderboard.
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <label className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer transition-colors shadow-sm">
+                            <span>Upload .html File</span>
+                            <input
+                              type="file"
+                              accept=".html,.htm,text/html"
+                              className="hidden"
+                              onChange={async (ev) => {
+                                const file = ev.target.files?.[0];
+                                if (!file) return;
+                                const text = await file.text();
+                                const titleMatch = text.match(/<h1[^>]*>([^<]+)<\/h1>/i) || text.match(/<title[^>]*>([^<]+)<\/title>/i);
+                                const extractedTitle = titleMatch ? titleMatch[1].replace(/\s*\|.*$/, '').trim() : file.name.replace(/\.(html|htm)$/i, '');
+                                setBlogForm((prev) => ({
+                                  ...prev,
+                                  customHtml: text,
+                                  title: prev.title || extractedTitle,
+                                  category: prev.category || 'Question Paper',
+                                  content: prev.content || `<p>${extractedTitle}</p>`,
+                                }));
+                                ev.target.value = '';
+                              }}
+                            />
+                          </label>
+                          {blogForm.customHtml && (
+                            <button
+                              type="button"
+                              onClick={() => setBlogForm({ ...blogForm, customHtml: '' })}
+                              className="px-3 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 text-xs font-bold cursor-pointer transition-colors"
+                            >
+                              Clear HTML
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {blogForm.customHtml ? (
+                        <div className="space-y-1.5">
+                          <div className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
+                            HTML attached ({(blogForm.customHtml.length / 1024).toFixed(1)} KB)
+                          </div>
+                          <textarea
+                            rows={4}
+                            value={blogForm.customHtml}
+                            onChange={(e) => setBlogForm({ ...blogForm, customHtml: e.target.value })}
+                            placeholder="<!DOCTYPE html>..."
+                            className="w-full px-3 py-2 bg-white dark:bg-slate-950 border border-indigo-500/30 rounded-xl text-slate-900 dark:text-slate-100 text-[11px] font-mono outline-none"
+                          />
+                        </div>
+                      ) : (
+                        <textarea
+                          rows={2}
+                          value={blogForm.customHtml || ''}
+                          onChange={(e) => setBlogForm({ ...blogForm, customHtml: e.target.value })}
+                          placeholder="Or paste standalone <!DOCTYPE html> code here..."
+                          className="w-full px-3 py-2 bg-white dark:bg-slate-950 border border-slate-200 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 text-[11px] font-mono outline-none"
+                        />
+                      )}
                     </div>
                   </div>
 

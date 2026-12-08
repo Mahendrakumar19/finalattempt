@@ -262,6 +262,7 @@ export interface BlogItem {
   blurb_hi?: string;
   language?: string;
   publish_target?: string;
+  customHtml?: string;
 }
 
 export interface ResourceDownload {
@@ -832,7 +833,8 @@ async function initializeMySQLTables(pool: mysql.Pool) {
         blurb TEXT,
         title_hi TEXT,
         content_hi TEXT,
-        blurb_hi TEXT
+        blurb_hi TEXT,
+        customHtml LONGTEXT
       )
     `);
     try {
@@ -851,6 +853,9 @@ async function initializeMySQLTables(pool: mysql.Pool) {
       await pool.query('ALTER TABLE blogs ADD COLUMN IF NOT EXISTS blurb_hi TEXT');
       await pool.query('ALTER TABLE blogs ADD COLUMN IF NOT EXISTS language VARCHAR(50) DEFAULT "en"');
       await pool.query('ALTER TABLE blogs ADD COLUMN IF NOT EXISTS publish_target VARCHAR(50) DEFAULT "both"');
+    } catch (_) {}
+    try {
+      await pool.query('ALTER TABLE blogs ADD COLUMN customHtml LONGTEXT');
     } catch (_) {}
     
     // 7. Resources
@@ -3871,12 +3876,13 @@ class BackendDB {
     if (mysqlPool) {
       try {
         await mysqlPool.query(
-          'INSERT INTO blogs (id, title, slug, publishDate, readTime, category, content, imageUrl, excerpt, status, author_name, author_image, seoTitle, seoKeywords, seoDescription, blurb, title_hi, content_hi, blurb_hi, language, publish_target) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          'INSERT INTO blogs (id, title, slug, publishDate, readTime, category, content, imageUrl, excerpt, status, author_name, author_image, seoTitle, seoKeywords, seoDescription, blurb, title_hi, content_hi, blurb_hi, language, publish_target, customHtml) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
           [
             item.id, item.title, item.slug ?? null, item.publishDate, item.readTime, item.category, item.content, item.imageUrl ?? null,
             item.excerpt ?? null, item.status ?? 'published', item.author_name ?? 'Admin', item.author_image ?? (item as any).authorImage ?? null,
             item.seoTitle ?? null, item.seoKeywords ?? null, item.seoDescription ?? null, item.blurb ?? null,
-            item.title_hi ?? null, item.content_hi ?? null, item.blurb_hi ?? null, item.language ?? 'en', item.publish_target ?? 'both'
+            item.title_hi ?? null, item.content_hi ?? null, item.blurb_hi ?? null, item.language ?? 'en', item.publish_target ?? 'both',
+            item.customHtml ?? null
           ]
         );
         return item;
@@ -3893,12 +3899,13 @@ class BackendDB {
     if (mysqlPool) {
       try {
         const [result]: any = await mysqlPool.query(
-          'UPDATE blogs SET title = ?, slug = ?, publishDate = ?, readTime = ?, category = ?, content = ?, imageUrl = ?, excerpt = ?, status = ?, author_name = ?, author_image = ?, seoTitle = ?, seoKeywords = ?, seoDescription = ?, blurb = ?, title_hi = ?, content_hi = ?, blurb_hi = ?, language = ?, publish_target = ? WHERE id = ?',
+          'UPDATE blogs SET title = ?, slug = ?, publishDate = ?, readTime = ?, category = ?, content = ?, imageUrl = ?, excerpt = ?, status = ?, author_name = ?, author_image = ?, seoTitle = ?, seoKeywords = ?, seoDescription = ?, blurb = ?, title_hi = ?, content_hi = ?, blurb_hi = ?, language = ?, publish_target = ?, customHtml = ? WHERE id = ?',
           [
             updated.title, updated.slug ?? null, updated.publishDate, updated.readTime, updated.category, updated.content, updated.imageUrl ?? null,
             updated.excerpt ?? null, updated.status ?? 'published', updated.author_name ?? 'Admin', updated.author_image ?? (updated as any).authorImage ?? null,
             updated.seoTitle ?? null, updated.seoKeywords ?? null, updated.seoDescription ?? null, updated.blurb ?? null,
-            updated.title_hi ?? null, updated.content_hi ?? null, updated.blurb_hi ?? null, updated.language ?? 'en', updated.publish_target ?? 'both', id
+            updated.title_hi ?? null, updated.content_hi ?? null, updated.blurb_hi ?? null, updated.language ?? 'en', updated.publish_target ?? 'both',
+            updated.customHtml ?? null, id
           ]
         );
         return result.affectedRows > 0;

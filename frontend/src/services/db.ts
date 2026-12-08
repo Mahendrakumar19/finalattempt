@@ -113,6 +113,7 @@ export interface BlogItem {
   seoKeywords?: string;
   seoDescription?: string;
   status?: string;
+  customHtml?: string;
   language?: 'en' | 'hi' | 'bilingual' | string;
   publish_target?: string;
   publishTarget?: string;
