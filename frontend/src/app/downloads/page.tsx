@@ -4,9 +4,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import {
-  Download, FileText, ArrowRight, Search,
-  BookOpen, Eye, Layers, Folder,
-  Zap, Lightbulb, FileCheck, Flame, Newspaper
+  Download, Search, Eye, Folder, Layers
 } from 'lucide-react';
 import { db, CustomPage } from '@/services/db';
 import { useTranslation } from '@/context/LocaleContext';
@@ -46,6 +44,7 @@ export default function DedicatedDownloadsPage() {
   const [customDownloadPages, setCustomDownloadPages] = useState<CustomPage[]>([]);
   const [allPagesList, setAllPagesList] = useState<CustomPage[]>([]);
   const [pyqList, setPyqList] = useState<PYQItem[]>([]);
+  const [starterPhone, setStarterPhone] = useState('');
 
   useEffect(() => {
     const loadData = async () => {
@@ -218,38 +217,114 @@ export default function DedicatedDownloadsPage() {
   return (
     <div className="min-h-screen bg-[var(--bg-color)]">
 
-      {/* ── Hero Search Banner ─────────────────────────────────────── */}
-      <div className="border-b border-[var(--card-border)]" style={{ background: 'var(--card-bg)' }}>
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="space-y-1">
-              <span className="text-[10px] font-extrabold text-amber-600 dark:text-amber-400 uppercase tracking-widest">
-                {t('downloads.subtitle')}
-              </span>
-              <h1 className="text-2xl sm:text-3xl font-heading font-black text-[var(--text-color)] tracking-tight">
-                {t('downloads.title')}
-              </h1>
+      {/* ── 1. Dark Hero Banner (Exact FreeResources Screenshot) ── */}
+      <div className="bg-[#111] text-white border-b border-white/10">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+            <div className="lg:col-span-7 space-y-4">
+              <div className="space-y-1.5">
+                <p className="text-xs font-bold text-[#F28C00]">Home › Free Resources</p>
+                <h1 className="text-3xl sm:text-4xl font-heading font-black text-white leading-tight tracking-tight">
+                  {t('downloads.title') || 'Free study material for every exam'}
+                </h1>
+                <p className="text-xs sm:text-sm text-slate-300 max-w-xl">
+                  PYQs, mock tests, NCERTs, notes and PDFs — no login needed for most.
+                </p>
+              </div>
+
+              {/* Search */}
+              <div className="relative max-w-lg">
+                <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
+                <input
+                  type="text"
+                  id="downloads-search"
+                  placeholder={t('downloads.searchPlaceholder') || 'Search PYQs, notes, PDFs...'}
+                  value={searchQuery}
+                  onChange={e => setSearchQuery(e.target.value)}
+                  className="w-full pl-11 pr-4 py-3 text-sm bg-white border border-white/20 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#F28C00] text-slate-900 placeholder-slate-500 font-medium shadow-sm"
+                />
+              </div>
+
+              {/* Quick Filter Pills */}
+              <div className="flex flex-wrap gap-2 pt-1">
+                {[
+                  { label: 'All exams', query: '' },
+                  { label: 'UPSC', query: 'UPSC' },
+                  { label: 'BPSC', query: 'BPSC' },
+                  { label: 'UPPCS', query: 'UPPCS' },
+                  { label: 'Hindi', query: 'Hindi' },
+                  { label: 'English', query: 'English' },
+                ].map((pill) => {
+                  const isActive = searchQuery.toLowerCase() === pill.query.toLowerCase();
+                  return (
+                    <button
+                      key={pill.label}
+                      type="button"
+                      onClick={() => setSearchQuery(pill.query)}
+                      className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors cursor-pointer ${
+                        isActive
+                          ? 'bg-[#F28C00] text-[#111]'
+                          : 'border border-white/25 text-slate-200 hover:border-[#F28C00] hover:text-white'
+                      }`}
+                    >
+                      {pill.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
-            <ShareButton
-              title="Downloads & Study Resources | Final Attempt"
-              text="Download free UPSC, BPSC, and State PCS study resources, NCERT notes, and PYQs from Final Attempt."
-              url="/downloads"
-              variant="compact"
-            />
-          </div>
-
-          {/* Search */}
-          <div className="relative max-w-xl">
-            <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-            <input
-              type="text"
-              id="downloads-search"
-              placeholder={t('downloads.searchPlaceholder')}
-              value={searchQuery}
-              onChange={e => setSearchQuery(e.target.value)}
-              className="w-full pl-11 pr-4 py-3.5 text-sm bg-[var(--bg-color)] border border-[var(--card-border)] rounded-2xl focus:outline-none focus:ring-2 focus:ring-amber-500/30 text-[var(--text-color)] font-medium shadow-sm"
-            />
+            {/* Right Bookshelf Graphic Card (Matches Screenshot) */}
+            <div className="lg:col-span-5 hidden sm:block">
+              <div className="rounded-2xl bg-[#EEF4F8] dark:bg-slate-800 p-5 flex items-center justify-center shadow-inner">
+                <svg viewBox="0 0 360 190" className="w-full max-w-[340px] h-auto" aria-hidden="true">
+                  {/* Shelf 1 */}
+                  <rect x="20" y="56" width="320" height="6" rx="2" fill="#5D4037" />
+                  <rect x="42" y="16" width="18" height="40" rx="2" fill="#8B1A2B" />
+                  <rect x="64" y="20" width="16" height="36" rx="2" fill="#1E3A8A" />
+                  <rect x="84" y="14" width="20" height="42" rx="2" fill="#F28C00" />
+                  <rect x="108" y="22" width="15" height="34" rx="2" fill="#166534" />
+                  <rect x="128" y="18" width="18" height="38" rx="2" fill="#111827" />
+                  <rect x="150" y="15" width="16" height="41" rx="2" fill="#D97706" />
+                  <rect x="170" y="20" width="20" height="36" rx="2" fill="#0F766E" />
+                  <rect x="195" y="14" width="18" height="42" rx="2" fill="#8B1A2B" />
+                  <rect x="218" y="22" width="16" height="34" rx="2" fill="#334155" />
+                  <rect x="238" y="16" width="20" height="40" rx="2" fill="#1D4ED8" />
+                  <rect x="262" y="18" width="16" height="38" rx="2" fill="#B45309" />
+                  <rect x="282" y="14" width="18" height="42" rx="2" fill="#15803D" />
+                  <rect x="304" y="20" width="16" height="36" rx="2" fill="#111827" />
+                  {/* Shelf 2 */}
+                  <rect x="20" y="116" width="320" height="6" rx="2" fill="#5D4037" />
+                  <rect x="36" y="76" width="20" height="40" rx="2" fill="#1D4ED8" />
+                  <rect x="60" y="80" width="16" height="36" rx="2" fill="#F28C00" />
+                  <rect x="80" y="74" width="18" height="42" rx="2" fill="#166534" />
+                  <rect x="102" y="82" width="16" height="34" rx="2" fill="#8B1A2B" />
+                  <rect x="122" y="76" width="20" height="40" rx="2" fill="#111827" />
+                  <rect x="146" y="78" width="18" height="38" rx="2" fill="#0F766E" />
+                  <rect x="168" y="74" width="16" height="42" rx="2" fill="#D97706" />
+                  <rect x="188" y="80" width="20" height="36" rx="2" fill="#1E3A8A" />
+                  <rect x="212" y="76" width="18" height="40" rx="2" fill="#8B1A2B" />
+                  <rect x="234" y="82" width="16" height="34" rx="2" fill="#15803D" />
+                  <rect x="254" y="74" width="20" height="42" rx="2" fill="#111827" />
+                  <rect x="278" y="78" width="18" height="38" rx="2" fill="#F28C00" />
+                  <rect x="300" y="76" width="18" height="40" rx="2" fill="#334155" />
+                  {/* Shelf 3 */}
+                  <rect x="20" y="176" width="320" height="6" rx="2" fill="#5D4037" />
+                  <rect x="44" y="136" width="18" height="40" rx="2" fill="#F28C00" />
+                  <rect x="66" y="140" width="16" height="36" rx="2" fill="#111827" />
+                  <rect x="86" y="134" width="20" height="42" rx="2" fill="#8B1A2B" />
+                  <rect x="110" y="142" width="18" height="34" rx="2" fill="#1D4ED8" />
+                  <rect x="132" y="136" width="16" height="40" rx="2" fill="#166534" />
+                  <rect x="152" y="138" width="20" height="38" rx="2" fill="#B45309" />
+                  <rect x="176" y="134" width="18" height="42" rx="2" fill="#1E3A8A" />
+                  <rect x="198" y="140" width="16" height="36" rx="2" fill="#0F766E" />
+                  <rect x="218" y="136" width="20" height="40" rx="2" fill="#F28C00" />
+                  <rect x="242" y="142" width="18" height="34" rx="2" fill="#8B1A2B" />
+                  <rect x="264" y="134" width="16" height="42" rx="2" fill="#111827" />
+                  <rect x="284" y="138" width="20" height="38" rx="2" fill="#15803D" />
+                </svg>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -338,252 +413,497 @@ export default function DedicatedDownloadsPage() {
             <div className="flex items-center justify-between">
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-              {/* 1. Current Affairs */}
-              <Link
-                href="/current-affairs"
-                className="group p-5 bg-[var(--card-bg)] border border-[var(--card-border)] hover:border-amber-500/50 rounded-2xl transition-all shadow-xs flex items-center gap-4"
-              >
-                <div className="w-12 h-12 rounded-xl bg-white text-red-500 border border-slate-200 dark:border-slate-700 flex items-center justify-center shrink-0 overflow-hidden p-1 shadow-2xs">
-                  <Newspaper className="w-6 h-6 text-red-500" />
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+              {([
+                {
+                  href: '/downloads/pyq',
+                  title: t('downloadsHub.pyqTitle', locale === 'hi' ? 'पीवाइक्यू (PYQ)' : 'Previous Year Questions'),
+                  desc: locale === 'hi' ? 'वर्ष-वार और विषय-वार हल प्रश्न-पत्र।' : 'Year-wise and subject-wise, with answers.',
+                  accent: 'bg-[#FFF6E8] dark:bg-amber-500/10',
+                  logoUrl: allPagesList.find(p => p.slug === 'downloads/pyq' || p.slug === 'pyq')?.logoUrl,
+                  icon: (
+                    <svg viewBox="0 0 220 96" className="w-44 h-auto" aria-hidden="true">
+                      <rect x="34" y="10" width="76" height="78" rx="6" fill="#FFFFFF" stroke="#E2E8F0" strokeWidth="2" />
+                      <rect x="44" y="18" width="56" height="8" rx="3" fill="#CBD5E1" />
+                      <circle cx="52" cy="36" r="4" fill="#F28C00" /><circle cx="65" cy="36" r="4" fill="#E2E8F0" /><circle cx="78" cy="36" r="4" fill="#E2E8F0" /><circle cx="91" cy="36" r="4" fill="#E2E8F0" />
+                      <circle cx="52" cy="50" r="4" fill="#E2E8F0" /><circle cx="65" cy="50" r="4" fill="#111827" /><circle cx="78" cy="50" r="4" fill="#E2E8F0" /><circle cx="91" cy="50" r="4" fill="#E2E8F0" />
+                      <circle cx="52" cy="64" r="4" fill="#E2E8F0" /><circle cx="65" cy="64" r="4" fill="#E2E8F0" /><circle cx="78" cy="64" r="4" fill="#8B1A2B" /><circle cx="91" cy="64" r="4" fill="#E2E8F0" />
+                      <circle cx="52" cy="78" r="4" fill="#E2E8F0" /><circle cx="65" cy="78" r="4" fill="#F28C00" /><circle cx="78" cy="78" r="4" fill="#E2E8F0" /><circle cx="91" cy="78" r="4" fill="#E2E8F0" />
+                      <circle cx="152" cy="50" r="28" fill="#8B1A2B" />
+                      <circle cx="152" cy="50" r="22" fill="#FFFFFF" />
+                      <line x1="152" y1="50" x2="152" y2="34" stroke="#111827" strokeWidth="3" strokeLinecap="round" />
+                      <line x1="152" y1="50" x2="165" y2="54" stroke="#F28C00" strokeWidth="3" strokeLinecap="round" />
+                    </svg>
+                  ),
+                  links: [
+                    { label: 'UPSC Prelims & Mains', href: '/pyq' },
+                    { label: 'BPSC Prelims & Mains', href: '/pyq' },
+                    { label: 'UPPCS Prelims & Mains', href: '/pyq' },
+                  ],
+                },
+                {
+                  href: '/blog/uppcs-prelims-2026-gs-1-paper',
+                  title: locale === 'hi' ? 'फ्री मॉक टेस्ट' : 'Free Mock Tests',
+                  desc: locale === 'hi' ? 'व्याख्या और लीडरबोर्ड के साथ ऑनलाइन टेस्ट।' : 'Timed online tests with explanations and a leaderboard.',
+                  accent: 'bg-[#EEF7F2] dark:bg-emerald-500/10',
+                  logoUrl: undefined,
+                  icon: (
+                    <svg viewBox="0 0 220 96" className="w-44 h-auto" aria-hidden="true">
+                      <rect x="28" y="16" width="102" height="62" rx="6" fill="#1F2937" />
+                      <rect x="34" y="22" width="90" height="50" rx="3" fill="#FFFFFF" />
+                      <rect x="42" y="30" width="48" height="6" rx="2" fill="#F28C00" />
+                      <rect x="42" y="42" width="72" height="5" rx="2" fill="#E2E8F0" />
+                      <rect x="42" y="52" width="60" height="5" rx="2" fill="#E2E8F0" />
+                      <rect x="18" y="78" width="122" height="6" rx="3" fill="#111827" />
+                      <rect x="142" y="24" width="52" height="56" rx="6" fill="#FFFFFF" stroke="#CBD5E1" strokeWidth="2" />
+                      <rect x="150" y="34" width="36" height="6" rx="2" fill="#10B981" />
+                      <rect x="150" y="46" width="28" height="5" rx="2" fill="#CBD5E1" />
+                      <rect x="150" y="56" width="32" height="5" rx="2" fill="#CBD5E1" />
+                    </svg>
+                  ),
+                  links: [
+                    { label: 'UPPCS 2026 Prelims — GS-1', href: '/blog/uppcs-prelims-2026-gs-1-paper' },
+                    { label: 'UPPCS 2026 Prelims — CSAT', href: '/blog/uppcs-prelims-2026-csat-paper' },
+                    { label: 'All Test Series', href: '/test-series' },
+                  ],
+                },
+                {
+                  href: '/downloads/ncert',
+                  title: t('downloadsHub.ncertTitle', locale === 'hi' ? 'एनसीईआरटी लाइब्रेरी' : 'NCERT Library'),
+                  desc: locale === 'hi' ? 'कक्षा 6 से 12 तक हिंदी व अंग्रेज़ी में पढ़ें।' : 'Read online in Hindi and English, class 6–12.',
+                  accent: 'bg-[#EEF4F8] dark:bg-blue-500/10',
+                  logoUrl: allPagesList.find(p => p.slug === 'downloads/ncert' || p.slug === 'ncert')?.logoUrl,
+                  icon: (
+                    <svg viewBox="0 0 220 96" className="w-44 h-auto" aria-hidden="true">
+                      <rect x="24" y="34" width="172" height="5" rx="2" fill="#78350F" />
+                      <rect x="24" y="62" width="172" height="5" rx="2" fill="#78350F" />
+                      <rect x="24" y="88" width="172" height="5" rx="2" fill="#78350F" />
+                      <rect x="34" y="10" width="14" height="24" rx="2" fill="#991B1B" />
+                      <rect x="52" y="12" width="14" height="22" rx="2" fill="#D97706" />
+                      <rect x="70" y="9" width="14" height="25" rx="2" fill="#0F766E" />
+                      <rect x="88" y="14" width="14" height="20" rx="2" fill="#1D4ED8" />
+                      <rect x="106" y="10" width="14" height="24" rx="2" fill="#F28C00" />
+                      <rect x="124" y="12" width="14" height="22" rx="2" fill="#374151" />
+                      <rect x="142" y="9" width="14" height="25" rx="2" fill="#15803D" />
+                      <rect x="160" y="11" width="14" height="23" rx="2" fill="#7C2D12" />
+                      <rect x="38" y="39" width="14" height="23" rx="2" fill="#1D4ED8" />
+                      <rect x="56" y="42" width="14" height="20" rx="2" fill="#15803D" />
+                      <rect x="74" y="39" width="14" height="23" rx="2" fill="#F28C00" />
+                      <rect x="92" y="41" width="14" height="21" rx="2" fill="#991B1B" />
+                      <rect x="110" y="39" width="14" height="23" rx="2" fill="#0F766E" />
+                      <rect x="128" y="42" width="14" height="20" rx="2" fill="#B45309" />
+                      <rect x="146" y="39" width="14" height="23" rx="2" fill="#111827" />
+                      <rect x="44" y="67" width="14" height="21" rx="2" fill="#D97706" />
+                      <rect x="62" y="69" width="14" height="19" rx="2" fill="#111827" />
+                      <rect x="80" y="67" width="14" height="21" rx="2" fill="#991B1B" />
+                      <rect x="98" y="68" width="14" height="20" rx="2" fill="#0F766E" />
+                      <rect x="116" y="67" width="14" height="21" rx="2" fill="#1D4ED8" />
+                      <rect x="134" y="69" width="14" height="19" rx="2" fill="#15803D" />
+                      <rect x="152" y="67" width="14" height="21" rx="2" fill="#F28C00" />
+                    </svg>
+                  ),
+                  links: [
+                    { label: 'History', href: '/downloads/ncert' },
+                    { label: 'Geography', href: '/downloads/ncert' },
+                    { label: 'Polity & Economy', href: '/downloads/ncert' },
+                  ],
+                },
+                {
+                  href: '/downloads/rapid-revision',
+                  title: t('downloadsHub.rapidRevisionTitle', locale === 'hi' ? 'रैपिड रिवीज़न (RRM)' : 'Rapid Revision (RRM)'),
+                  desc: locale === 'hi' ? 'आखिरी महीने के लिए विषय-वार संक्षिप्त नोट्स।' : 'Subject-wise short notes for last-month revision.',
+                  accent: 'bg-[#FFF3E0] dark:bg-orange-500/10',
+                  logoUrl: allPagesList.find(p => p.slug === 'downloads/rapid-revision' || p.slug === 'rapid-revision')?.logoUrl,
+                  icon: (
+                    <svg viewBox="0 0 220 96" className="w-44 h-auto" aria-hidden="true">
+                      <rect x="64" y="14" width="66" height="72" rx="6" fill="#8B1A2B" />
+                      <rect x="80" y="10" width="66" height="76" rx="6" fill="#111827" />
+                      <rect x="80" y="10" width="10" height="76" rx="2" fill="#F28C00" />
+                      <text x="118" y="42" textAnchor="middle" fill="#F28C00" fontSize="11" fontWeight="800">RRM</text>
+                      <rect x="98" y="52" width="36" height="4" rx="2" fill="#FFFFFF" opacity="0.7" />
+                      <rect x="102" y="61" width="28" height="4" rx="2" fill="#FFFFFF" opacity="0.45" />
+                    </svg>
+                  ),
+                  links: [
+                    { label: 'Polity RRM', href: '/downloads/rapid-revision' },
+                    { label: 'History RRM', href: '/downloads/rapid-revision' },
+                    { label: 'Geography & Economy RRM', href: '/downloads/rapid-revision' },
+                  ],
+                },
+                {
+                  href: '/downloads/value-added-mains',
+                  title: t('downloadsHub.valMainsTitle', locale === 'hi' ? 'मेन्स वैल्यू-ऐडेड सामग्री' : 'Mains Value-Added Material'),
+                  desc: locale === 'hi' ? 'आँकड़े, उदाहरण, केस स्टडी और कोट्स।' : 'Data, examples, case studies and quotes.',
+                  accent: 'bg-[#FCEEF3] dark:bg-rose-500/10',
+                  logoUrl: allPagesList.find(p => p.slug === 'downloads/value-added-mains' || p.slug === 'value-added-mains')?.logoUrl,
+                  icon: (
+                    <svg viewBox="0 0 220 96" className="w-44 h-auto" aria-hidden="true">
+                      <rect x="44" y="14" width="96" height="68" rx="6" fill="#FFFFFF" stroke="#E2E8F0" strokeWidth="2" />
+                      <rect x="54" y="26" width="52" height="6" rx="2" fill="#111827" />
+                      <rect x="54" y="40" width="74" height="5" rx="2" fill="#CBD5E1" />
+                      <rect x="54" y="51" width="66" height="5" rx="2" fill="#CBD5E1" />
+                      <rect x="54" y="62" width="58" height="5" rx="2" fill="#CBD5E1" />
+                      <path d="M138 66 L174 28 L182 36 L146 74 L134 76 Z" fill="#8B1A2B" />
+                      <path d="M174 28 L180 22 L188 30 L182 36 Z" fill="#F28C00" />
+                    </svg>
+                  ),
+                  links: [
+                    { label: 'GS Model Answer Booklet', href: '/downloads/value-added-mains' },
+                    { label: 'Ethics Case Studies', href: '/downloads/value-added-mains' },
+                    { label: 'Essay Quotes & Data', href: '/downloads/value-added-mains' },
+                  ],
+                },
+                {
+                  href: '/downloads/toppers-copies',
+                  title: t('mega.resources.toppersCopies') || "Toppers' Copies",
+                  desc: locale === 'hi' ? 'स्ट्रक्चर और प्रेज़ेंटेशन सीखने के लिए असली कॉपियाँ।' : 'Real answer copies to study structure and presentation.',
+                  accent: 'bg-[#FFF6E8] dark:bg-teal-500/10',
+                  logoUrl: allPagesList.find(p => p.slug === 'downloads/toppers-copies' || p.slug === 'toppers-copies')?.logoUrl,
+                  icon: (
+                    <svg viewBox="0 0 220 96" className="w-44 h-auto" aria-hidden="true">
+                      <rect x="38" y="12" width="84" height="74" rx="6" fill="#FFFFFF" stroke="#E2E8F0" strokeWidth="2" />
+                      <rect x="48" y="22" width="46" height="5" rx="2" fill="#CBD5E1" />
+                      <rect x="48" y="34" width="62" height="4" rx="2" fill="#E2E8F0" />
+                      <rect x="48" y="44" width="56" height="4" rx="2" fill="#E2E8F0" />
+                      <rect x="48" y="54" width="60" height="4" rx="2" fill="#E2E8F0" />
+                      <circle cx="154" cy="36" r="22" fill="#8B1A2B" />
+                      <text x="154" y="41" textAnchor="middle" fill="#FFFFFF" fontSize="13" fontWeight="800">8/10</text>
+                      <path d="M132 76 L176 62 L178 67 L134 81 Z" fill="#8B1A2B" />
+                    </svg>
+                  ),
+                  links: [
+                    { label: 'GS Answer Copies', href: '/downloads/toppers-copies' },
+                    { label: 'Essay Copies', href: '/downloads/toppers-copies' },
+                    { label: 'Optional Copies', href: '/downloads/toppers-copies' },
+                  ],
+                },
+                {
+                  href: '/syllabus-strategy',
+                  title: locale === 'hi' ? 'सिलेबस और रणनीति' : 'Syllabus & Strategy',
+                  desc: locale === 'hi' ? 'परीक्षा पैटर्न, विस्तृत सिलेबस और तैयारी गाइड।' : 'Exam pattern, detailed syllabus and how to start.',
+                  accent: 'bg-[#F8F4EE] dark:bg-amber-500/10',
+                  logoUrl: undefined,
+                  icon: (
+                    <svg viewBox="0 0 220 96" className="w-44 h-auto" aria-hidden="true">
+                      <polygon points="110,12 46,38 174,38" fill="#1F2937" />
+                      <rect x="42" y="38" width="136" height="7" fill="#F28C00" />
+                      <rect x="56" y="45" width="12" height="34" fill="#FFFFFF" stroke="#CBD5E1" />
+                      <rect x="84" y="45" width="12" height="34" fill="#FFFFFF" stroke="#CBD5E1" />
+                      <rect x="124" y="45" width="12" height="34" fill="#FFFFFF" stroke="#CBD5E1" />
+                      <rect x="152" y="45" width="12" height="34" fill="#FFFFFF" stroke="#CBD5E1" />
+                      <rect x="36" y="79" width="148" height="9" rx="2" fill="#8B1A2B" />
+                    </svg>
+                  ),
+                  links: [
+                    { label: 'UPSC Syllabus', href: '/syllabus-strategy#syllabus' },
+                    { label: 'BPSC Mains Detailed Syllabus', href: '/syllabus-strategy#syllabus' },
+                    { label: 'UP-PCS Exam Pattern & Syllabus', href: '/syllabus-strategy#strategy' },
+                  ],
+                },
+                {
+                  href: '/downloads/useful-documents',
+                  title: t('downloadsHub.usefulDocumentsTitle', locale === 'hi' ? 'उपयोगी दस्तावेज' : 'Useful Documents'),
+                  desc: locale === 'hi' ? 'अधिसूचनाएँ, परीक्षा कैलेंडर और आधिकारिक PDFs।' : 'Notifications, calendars and official PDFs.',
+                  accent: 'bg-[#EEF4F8] dark:bg-rose-500/10',
+                  logoUrl: (() => {
+                    const udPage = allPagesList.find(p => p.slug === 'downloads/useful-documents' || p.slug === 'useful-documents');
+                    const logoUrl = udPage?.logoUrl;
+                    return logoUrl ? (logoUrl.startsWith('http') || logoUrl.startsWith('data:') ? logoUrl : `${BACKEND_URL}/${logoUrl.replace(/^\//, '')}`) : undefined;
+                  })(),
+                  icon: (
+                    <svg viewBox="0 0 220 96" className="w-44 h-auto" aria-hidden="true">
+                      <rect x="64" y="14" width="92" height="72" rx="8" fill="#FFFFFF" stroke="#E2E8F0" strokeWidth="2" />
+                      <rect x="64" y="14" width="92" height="18" rx="6" fill="#8B1A2B" />
+                      <rect x="78" y="42" width="14" height="10" rx="2" fill="#E2E8F0" />
+                      <rect x="103" y="42" width="14" height="10" rx="2" fill="#E2E8F0" />
+                      <rect x="128" y="42" width="14" height="10" rx="2" fill="#E2E8F0" />
+                      <rect x="78" y="60" width="14" height="10" rx="2" fill="#E2E8F0" />
+                      <circle cx="110" cy="65" r="8" fill="#F28C00" />
+                      <rect x="128" y="60" width="14" height="10" rx="2" fill="#E2E8F0" />
+                    </svg>
+                  ),
+                  links: [
+                    { label: 'BPSC Exam Calendar', href: '/downloads/useful-documents' },
+                    { label: 'Official Notifications', href: '/downloads/useful-documents' },
+                    { label: 'Important Forms & Lists', href: '/downloads/useful-documents' },
+                  ],
+                },
+                {
+                  href: '/daily-quiz',
+                  title: t('downloadsHub.dailyQuizTitle', locale === 'hi' ? 'दैनिक क्विज़ संग्रह' : 'Daily Quiz Archive'),
+                  desc: locale === 'hi' ? 'तारीख़ और विषय के अनुसार हर पिछली क्विज़।' : 'Every past quiz, by date and subject.',
+                  accent: 'bg-[#18181B]',
+                  darkHeader: true,
+                  logoUrl: undefined,
+                  icon: (
+                    <svg viewBox="0 0 220 96" className="w-44 h-auto" aria-hidden="true">
+                      <rect x="26" y="14" width="100" height="68" rx="6" fill="#27272A" stroke="#3F3F46" strokeWidth="1.5" />
+                      <rect x="38" y="26" width="54" height="6" rx="2" fill="#10B981" />
+                      <rect x="38" y="40" width="76" height="5" rx="2" fill="#52525B" />
+                      <rect x="38" y="52" width="66" height="5" rx="2" fill="#52525B" />
+                      <rect x="38" y="64" width="44" height="5" rx="2" fill="#F28C00" />
+                      <path d="M148 24 H182 V42 C182 54 172 60 165 62 C158 60 148 54 148 42 Z" fill="#F28C00" />
+                      <rect x="161" y="62" width="8" height="12" fill="#F28C00" />
+                      <rect x="151" y="74" width="28" height="6" rx="2" fill="#D97706" />
+                    </svg>
+                  ),
+                  links: [
+                    { label: 'Today & This Week', href: '/daily-quiz' },
+                    { label: 'This Month Quizzes', href: '/daily-quiz' },
+                    { label: 'By Subject', href: '/daily-quiz' },
+                  ],
+                },
+                {
+                  href: '/current-affairs',
+                  title: t('downloadsHub.currentAffairsTitle', locale === 'hi' ? 'करंट अफेयर्स PDFs' : 'Current Affairs PDFs'),
+                  desc: locale === 'hi' ? 'न्यूज़ टुडे, मासिक पत्रिका और राज्य विशेष अंक।' : 'News Today, monthly magazine and state editions.',
+                  accent: 'bg-[#EEF4F8] dark:bg-blue-500/10',
+                  logoUrl: undefined,
+                  icon: (
+                    <svg viewBox="0 0 220 96" className="w-44 h-auto" aria-hidden="true">
+                      <rect x="28" y="16" width="84" height="64" rx="6" fill="#FFFFFF" stroke="#CBD5E1" strokeWidth="2" />
+                      <rect x="38" y="26" width="32" height="22" rx="3" fill="#F28C00" />
+                      <rect x="76" y="26" width="26" height="5" rx="2" fill="#111827" />
+                      <rect x="76" y="36" width="26" height="4" rx="2" fill="#CBD5E1" />
+                      <rect x="38" y="56" width="64" height="4" rx="2" fill="#CBD5E1" />
+                      <rect x="38" y="66" width="52" height="4" rx="2" fill="#CBD5E1" />
+                      <circle cx="158" cy="48" r="28" fill="#2563EB" />
+                      <path d="M142 36 Q156 28 168 40 Q162 56 146 58 Z" fill="#10B981" />
+                      <path d="M164 50 Q176 46 180 58 Q168 68 158 62 Z" fill="#10B981" />
+                    </svg>
+                  ),
+                  links: [
+                    { label: 'Monthly Magazine', href: '/current-affairs/monthly' },
+                    { label: 'State Specials', href: '/current-affairs/daily?topic=bihar' },
+                    { label: 'Yearly ORBIT', href: '/current-affairs/yearly' },
+                  ],
+                },
+                {
+                  href: '/downloads/fa-publication',
+                  title: t('mega.resources.faPublication') || 'Final Attempt Publications',
+                  desc: locale === 'hi' ? 'ORBIT पत्रिका, राज्य विशेष व मानक पुस्तकें।' : 'ORBIT magazines, state specials & printed books.',
+                  accent: 'bg-[#FFF6E8] dark:bg-amber-500/10',
+                  logoUrl: allPagesList.find(p => p.slug === 'downloads/fa-publication' || p.slug === 'fa-publication')?.logoUrl,
+                  icon: (
+                    <div className="w-16 h-16 rounded-2xl bg-white dark:bg-slate-900 border border-[var(--card-border)] flex items-center justify-center p-2 shadow-xs">
+                      <Image src="/favicon.png" alt="FA Publication" width={48} height={48} className="w-12 h-12 rounded-full object-cover" />
+                    </div>
+                  ),
+                  links: [
+                    { label: 'ORBIT Current Affairs', href: '/downloads/fa-publication' },
+                    { label: 'Bihar Special Books', href: '/downloads/fa-publication' },
+                    { label: 'RRM Booklets', href: '/downloads/fa-publication' },
+                  ],
+                },
+              ] as Array<{
+                href: string;
+                title: string;
+                desc: string;
+                accent: string;
+                darkHeader?: boolean;
+                logoUrl?: string;
+                icon: React.ReactNode;
+                links: Array<{ label: string; href: string }>;
+              }>).map((card) => (
+                <div
+                  key={card.href + card.title}
+                  className="group relative bg-[var(--card-bg)] border border-[var(--card-border)] hover:border-[#F28C00] rounded-2xl overflow-hidden flex flex-col justify-between transition-all shadow-xs"
+                >
+                  <div className={`relative h-28 ${card.accent} border-b border-[var(--card-border)] flex items-center justify-center overflow-hidden px-3`}>
+                    {card.logoUrl ? (
+                      <div className={`w-16 h-16 rounded-2xl ${card.darkHeader ? 'bg-white/10 border-white/20' : 'bg-white dark:bg-slate-900 border-[var(--card-border)]'} border flex items-center justify-center p-2 shadow-xs`}>
+                        <img src={card.logoUrl} alt={card.title} className="w-full h-full object-contain" />
+                      </div>
+                    ) : (
+                      card.icon
+                    )}
+                    <div className="absolute top-2.5 right-2.5">
+                      <ShareButton title={card.title} url={card.href} variant="icon" />
+                    </div>
+                  </div>
+
+                  <div className="p-4 flex-1 flex flex-col justify-between gap-3">
+                    <div className="space-y-1">
+                      <h4 className="font-heading font-black text-base text-[var(--text-color)] group-hover:text-[#F28C00] transition-colors">
+                        {card.title}
+                      </h4>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                        {card.desc}
+                      </p>
+                    </div>
+
+                    <div className="divide-y divide-[var(--card-border)] border-t border-[var(--card-border)]">
+                      {card.links.map((sub) => (
+                        <div key={sub.label} className="py-1.5 flex items-center justify-between gap-2">
+                          <Link
+                            href={sub.href}
+                            className="text-xs font-medium text-[var(--text-color)] hover:text-[#F28C00] truncate flex-1"
+                          >
+                            {sub.label} →
+                          </Link>
+                          <ShareButton title={sub.label} url={sub.href} variant="icon" />
+                        </div>
+                      ))}
+                    </div>
+
+                    <Link
+                      href={card.href}
+                      className="block w-full text-center py-2 rounded-xl border border-[#111] dark:border-white/25 hover:bg-[#111] hover:text-white dark:hover:bg-[#F28C00] dark:hover:text-[#111] text-xs font-extrabold text-[var(--text-color)] transition-colors"
+                    >
+                      Open
+                    </Link>
+                  </div>
                 </div>
-                <div className="min-w-0 flex-1">
-                  <h4 className="font-heading font-extrabold text-sm sm:text-base text-[var(--text-color)] group-hover:text-amber-500 transition-colors truncate">
-                    {t('downloadsHub.currentAffairsTitle', locale === 'hi' ? 'समसामयिकी (CURRENT AFFAIRS)' : 'Current Affairs')}
-                  </h4>
-                </div>
-                <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-amber-500 group-hover:translate-x-1 transition-all shrink-0" />
-              </Link>
-
-              {/* 2. Daily Quiz */}
-              <Link
-                href="/daily-quiz"
-                className="group p-5 bg-[var(--card-bg)] border border-[var(--card-border)] hover:border-amber-500/50 rounded-2xl transition-all shadow-xs flex items-center gap-4"
-              >
-                <div className="w-12 h-12 rounded-xl bg-white text-amber-500 border border-slate-200 dark:border-slate-700 flex items-center justify-center shrink-0 overflow-hidden p-1 shadow-2xs">
-                  <Flame className="w-6 h-6 text-amber-500" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <h4 className="font-heading font-extrabold text-sm sm:text-base text-[var(--text-color)] group-hover:text-amber-500 transition-colors truncate">
-                    {t('downloadsHub.dailyQuizTitle', locale === 'hi' ? 'दैनिक क्विज़ (DAILY QUIZ)' : 'Daily Quiz')}
-                  </h4>
-                </div>
-                <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-amber-500 group-hover:translate-x-1 transition-all shrink-0" />
-              </Link>
-
-              {/* 3. PYQ Vault */}
-              {(() => {
-                const pyqPage = allPagesList.find(p => p.slug === 'downloads/pyq' || p.slug === 'pyq');
-                const logoUrl = pyqPage?.logoUrl;
-                return (
-                  <Link
-                    href="/downloads/pyq"
-                    className="group p-5 bg-[var(--card-bg)] border border-[var(--card-border)] hover:border-amber-500/50 rounded-2xl transition-all shadow-xs flex items-center gap-4"
-                  >
-                    <div className="w-12 h-12 rounded-xl bg-white text-blue-500 border border-slate-200 dark:border-slate-700 flex items-center justify-center shrink-0 overflow-hidden p-1 shadow-2xs">
-                      {logoUrl ? (
-                        <img src={logoUrl} alt="PYQs" className="w-full h-full object-contain" />
-                      ) : (
-                        <FileText className="w-6 h-6 text-blue-500" />
-                      )}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <h4 className="font-heading font-extrabold text-sm sm:text-base text-[var(--text-color)] group-hover:text-amber-500 transition-colors truncate">
-                        {t('downloadsHub.pyqTitle', locale === 'hi' ? 'पीवाइक्यू (PYQ)' : 'PYQs')}
-                      </h4>
-                    </div>
-                    <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-amber-500 group-hover:translate-x-1 transition-all shrink-0" />
-                  </Link>
-                );
-              })()}
-
-              {/* 4. NCERT Repository */}
-              {(() => {
-                const ncertPage = allPagesList.find(p => p.slug === 'downloads/ncert' || p.slug === 'ncert');
-                const logoUrl = ncertPage?.logoUrl;
-                return (
-                  <Link
-                    href="/downloads/ncert"
-                    className="group p-5 bg-[var(--card-bg)] border border-[var(--card-border)] hover:border-amber-500/50 rounded-2xl transition-all shadow-xs flex items-center gap-4"
-                  >
-                    <div className="w-12 h-12 rounded-xl bg-white text-emerald-500 border border-slate-200 dark:border-slate-700 flex items-center justify-center shrink-0 overflow-hidden p-1 shadow-2xs">
-                      {logoUrl ? (
-                        <img src={logoUrl} alt="NCERT" className="w-full h-full object-contain" />
-                      ) : (
-                        <BookOpen className="w-6 h-6 text-emerald-500" />
-                      )}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <h4 className="font-heading font-extrabold text-sm sm:text-base text-[var(--text-color)] group-hover:text-amber-500 transition-colors truncate">
-                        {t('downloadsHub.ncertTitle', locale === 'hi' ? 'एनसीईआरटी (NCERT)' : 'NCERT')}
-                      </h4>
-                    </div>
-                    <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-amber-500 group-hover:translate-x-1 transition-all shrink-0" />
-                  </Link>
-                );
-              })()}
-
-              {/* 5. Useful Documents */}
-              {(() => {
-                const udPage = allPagesList.find(p => p.slug === 'downloads/useful-documents' || p.slug === 'useful-documents');
-                const logoUrl = udPage?.logoUrl;
-                const resolvedImg = logoUrl ? (logoUrl.startsWith('http') || logoUrl.startsWith('data:') ? logoUrl : `${BACKEND_URL}/${logoUrl.replace(/^\//, '')}`) : null;
-                return (
-                  <Link
-                    href="/downloads/useful-documents"
-                    className="group p-5 bg-[var(--card-bg)] border border-[var(--card-border)] hover:border-amber-500/50 rounded-2xl transition-all shadow-xs flex items-center gap-4"
-                  >
-                    <div className="w-12 h-12 rounded-xl bg-white text-rose-500 border border-slate-200 dark:border-slate-700 flex items-center justify-center shrink-0 overflow-hidden p-1 shadow-2xs">
-                      {resolvedImg ? (
-                        <img src={resolvedImg} alt="Useful Documents" className="w-full h-full object-contain" />
-                      ) : (
-                        <FileText className="w-6 h-6 text-rose-500" />
-                      )}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <h4 className="font-heading font-extrabold text-sm sm:text-base text-[var(--text-color)] group-hover:text-amber-500 transition-colors truncate">
-                        {t('downloadsHub.usefulDocumentsTitle', locale === 'hi' ? 'उपयोगी दस्तावेज (USEFUL DOCUMENTS)' : 'Useful Documents')}
-                      </h4>
-                    </div>
-                    <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-amber-500 group-hover:translate-x-1 transition-all shrink-0" />
-                  </Link>
-                );
-              })()}
-
-              {/* 6. Value Added Materials Mains */}
-              {(() => {
-                const vaPage = allPagesList.find(p => p.slug === 'downloads/value-added-mains' || p.slug === 'value-added-mains');
-                const logoUrl = vaPage?.logoUrl;
-                return (
-                  <Link
-                    href="/downloads/value-added-mains"
-                    className="group p-5 bg-[var(--card-bg)] border border-[var(--card-border)] hover:border-amber-500/50 rounded-2xl transition-all shadow-xs flex items-center gap-4"
-                  >
-                    <div className="w-12 h-12 rounded-xl bg-white text-purple-500 border border-slate-200 dark:border-slate-700 flex items-center justify-center shrink-0 overflow-hidden p-1 shadow-2xs">
-                      {logoUrl ? (
-                        <img src={logoUrl} alt="Value Added Materials" className="w-full h-full object-contain" />
-                      ) : (
-                        <Lightbulb className="w-6 h-6 text-purple-500" />
-                      )}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <h4 className="font-heading font-extrabold text-sm sm:text-base text-[var(--text-color)] group-hover:text-amber-500 transition-colors truncate">
-                        {t('downloadsHub.valMainsTitle', locale === 'hi' ? 'वैल्यू एडेड सामग्री — मुख्य परीक्षा' : 'Value Added Materials — Mains')}
-                      </h4>
-                    </div>
-                    <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-amber-500 group-hover:translate-x-1 transition-all shrink-0" />
-                  </Link>
-                );
-              })()}
-
-              {/* 4. Toppers Copies */}
-              {(() => {
-                const tcPage = allPagesList.find(p => p.slug === 'downloads/toppers-copies' || p.slug === 'toppers-copies');
-                const logoUrl = tcPage?.logoUrl;
-                return (
-                  <Link
-                    href="/downloads/toppers-copies"
-                    className="group p-5 bg-[var(--card-bg)] border border-[var(--card-border)] hover:border-amber-500/50 rounded-2xl transition-all shadow-xs flex items-center gap-4"
-                  >
-                    <div className="w-12 h-12 rounded-xl bg-white text-teal-500 border border-slate-200 dark:border-slate-700 flex items-center justify-center shrink-0 overflow-hidden p-1 shadow-2xs">
-                      {logoUrl ? (
-                        <img src={logoUrl} alt="Toppers Copies" className="w-full h-full object-contain" />
-                      ) : (
-                        <FileCheck className="w-6 h-6 text-teal-500" />
-                      )}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <h4 className="font-heading font-extrabold text-base text-[var(--text-color)] group-hover:text-amber-500 transition-colors truncate">
-                        {t('mega.resources.toppersCopies') || 'Toppers\' Copies'}
-                      </h4>
-                    </div>
-                    <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-amber-500 group-hover:translate-x-1 transition-all shrink-0" />
-                  </Link>
-                );
-              })()}
-
-              {/* 5. FA Publication */}
-              {(() => {
-                const faPage = allPagesList.find(p => p.slug === 'downloads/fa-publication' || p.slug === 'fa-publication');
-                const logoUrl = faPage?.logoUrl;
-                return (
-                  <Link
-                    href="/downloads/fa-publication"
-                    className="group p-5 bg-[var(--card-bg)] border border-[var(--card-border)] hover:border-amber-500/50 rounded-2xl transition-all shadow-xs flex items-center gap-4"
-                  >
-                    <div className="w-12 h-12 rounded-xl bg-white border border-slate-200 dark:border-slate-700 flex items-center justify-center shrink-0 overflow-hidden p-1 shadow-2xs">
-                      {logoUrl ? (
-                        <img src={logoUrl} alt="FA Publication" className="w-full h-full object-contain" />
-                      ) : (
-                        <Image src="/favicon.png" alt="FA Publication" width={28} height={28} className="w-7 h-7 rounded-full object-cover" />
-                      )}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <h4 className="font-heading font-extrabold text-base text-[var(--text-color)] group-hover:text-amber-500 transition-colors truncate">
-                        {t('mega.resources.faPublication') || 'Final Attempt Publication'}
-                      </h4>
-                    </div>
-                    <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-amber-500 group-hover:translate-x-1 transition-all shrink-0" />
-                  </Link>
-                );
-              })()}
-
-              {/* 9. Rapid Revision Material (RRM) */}
-              {(() => {
-                const rrmPage = allPagesList.find(p => p.slug === 'downloads/rapid-revision' || p.slug === 'rapid-revision' || p.slug === 'downloads/quick-revision-material' || p.slug === 'quick-revision-material');
-                const logoUrl = rrmPage?.logoUrl;
-                return (
-                  <Link
-                    href="/downloads/rapid-revision"
-                    className="group p-5 bg-[var(--card-bg)] border border-[var(--card-border)] hover:border-amber-500/50 rounded-2xl transition-all shadow-xs flex items-center gap-4"
-                  >
-                    <div className="w-12 h-12 rounded-xl bg-white text-amber-500 border border-slate-200 dark:border-slate-700 flex items-center justify-center shrink-0 overflow-hidden p-1 shadow-2xs">
-                      {logoUrl ? (
-                        <img src={logoUrl} alt="Rapid Revision Material (RRM)" className="w-full h-full object-contain" />
-                      ) : (
-                        <Zap className="w-6 h-6 text-amber-500" />
-                      )}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <h4 className="font-heading font-extrabold text-base text-[var(--text-color)] group-hover:text-amber-500 transition-colors truncate">
-                        {t('downloadsHub.rapidRevisionTitle', locale === 'hi' ? 'रैपिड रिवीजन मटेरियल (RRM)' : 'Rapid Revision Material (RRM)')}
-                      </h4>
-                    </div>
-                    <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-amber-500 group-hover:translate-x-1 transition-all shrink-0" />
-                  </Link>
-                );
-              })()}
+              ))}
 
               {/* Custom Created Download Sub-Pages */}
               {customDownloadPages.map((pg: CustomPage) => {
                 const cleanSlug = pg.slug.startsWith('downloads/') ? pg.slug : `downloads/${pg.slug}`;
                 const logoUrl = pg.logoUrl;
                 return (
-                  <Link
+                  <div
                     key={pg.id}
-                    href={`/${cleanSlug}`}
-                    className="group p-5 bg-[var(--card-bg)] border border-[var(--card-border)] hover:border-amber-500/50 rounded-2xl transition-all shadow-xs flex items-center gap-4"
+                    className="group relative bg-[var(--card-bg)] border border-[var(--card-border)] hover:border-[#F28C00] rounded-2xl overflow-hidden flex flex-col justify-between transition-all shadow-xs"
                   >
-                    <div className="w-12 h-12 rounded-xl bg-white text-blue-500 border border-slate-200 dark:border-slate-700 flex items-center justify-center shrink-0 overflow-hidden p-1 shadow-2xs">
-                      {logoUrl ? (
-                        <img src={logoUrl} alt={pg.title} className="w-full h-full object-contain" />
-                      ) : (
-                        <Folder className="w-6 h-6 text-blue-500" />
-                      )}
+                    <div className="relative h-28 bg-[#EEF4F8] dark:bg-blue-500/10 border-b border-[var(--card-border)] flex items-center justify-center">
+                      <div className="w-14 h-14 rounded-2xl bg-white dark:bg-slate-900 border border-[var(--card-border)] flex items-center justify-center p-2 shadow-xs">
+                        {logoUrl ? (
+                          <img src={logoUrl} alt={pg.title} className="w-full h-full object-contain" />
+                        ) : (
+                          <Folder className="w-8 h-8 text-blue-500" />
+                        )}
+                      </div>
+                      <div className="absolute top-2.5 right-2.5">
+                        <ShareButton title={pg.title} url={`/${cleanSlug}`} variant="icon" />
+                      </div>
                     </div>
-                    <div className="min-w-0 flex-1">
-                      <h4 className="font-heading font-extrabold text-base text-[var(--text-color)] group-hover:text-amber-500 transition-colors truncate">
-                        {pg.title}
-                      </h4>
-                      <span className="text-[10px] text-slate-400 font-medium">{pg.downloadItems?.length || 0} Files Package</span>
+
+                    <div className="p-4 flex-1 flex flex-col justify-between gap-3">
+                      <div className="space-y-1">
+                        <h4 className="font-heading font-black text-base text-[var(--text-color)] group-hover:text-[#F28C00] transition-colors">
+                          {pg.title}
+                        </h4>
+                        <p className="text-xs text-slate-500 dark:text-slate-400">
+                          {pg.downloadItems?.length || 0} Files Package
+                        </p>
+                      </div>
+                      <Link
+                        href={`/${cleanSlug}`}
+                        className="block w-full text-center py-2 rounded-xl border border-[#111] dark:border-white/25 hover:bg-[#111] hover:text-white dark:hover:bg-[#F28C00] dark:hover:text-[#111] text-xs font-extrabold text-[var(--text-color)] transition-colors"
+                      >
+                        Open
+                      </Link>
                     </div>
-                    <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-amber-500 group-hover:translate-x-1 transition-all shrink-0" />
-                  </Link>
+                  </div>
                 );
               })}
             </div>
           </div>
         )}
+
+        {/* ── 3. Bottom 2-Column Split: Most Downloaded + Free Starter Kit ── */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 pt-4">
+          <div className="lg:col-span-7 bg-[var(--card-bg)] border border-[var(--card-border)] rounded-2xl p-6 space-y-3">
+            <h2 className="text-xl font-heading font-black text-[var(--text-color)]">
+              Most downloaded this month
+            </h2>
+            <div className="divide-y divide-[var(--card-border)]">
+              {(resourcesList.length > 0
+                ? [...resourcesList].sort((a, b) => (b.downloadCount || 0) - (a.downloadCount || 0)).slice(0, 5)
+                : [
+                    { id: 'f1', title: 'UPPCS Prelims 2026 GS-1 Paper', type: 'Interactive Paper', size: 'Live', downloadCount: 0, url: '/blog/uppcs-prelims-2026-gs-1-paper' },
+                    { id: 'f2', title: 'UPPCS Prelims 2026 CSAT (GS-2) Paper', type: 'Interactive Paper', size: 'Live', downloadCount: 0, url: '/blog/uppcs-prelims-2026-csat-paper' },
+                    { id: 'f3', title: 'NCERT Chapter-wise Library', type: 'PDF · Hindi + English', size: 'Free', downloadCount: 0, url: '/downloads/ncert' },
+                    { id: 'f4', title: 'Rapid Revision Material (RRM)', type: 'PDF · Notes', size: 'Free', downloadCount: 0, url: '/downloads/rapid-revision' },
+                    { id: 'f5', title: 'Previous Year Question Papers', type: 'PDF · Official', size: 'Archive', downloadCount: 0, url: '/pyq' },
+                  ]
+              ).map((item) => {
+                const targetUrl = item.url.startsWith('/') ? item.url : resolveUrl(item.url);
+                const isInternal = item.url.startsWith('/');
+                return (
+                  <div key={item.id} className="py-3 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-[var(--text-color)] truncate">{item.title}</p>
+                      <span className="text-xs text-slate-500 dark:text-slate-400">
+                        {item.type}{item.size ? ` · ${item.size}` : ''}{item.downloadCount ? ` · ${item.downloadCount} downloads` : ''}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {isInternal ? (
+                        <Link
+                          href={targetUrl}
+                          className="px-3.5 py-1.5 rounded-lg bg-[#111] hover:bg-slate-800 dark:bg-[#F28C00] dark:text-[#111] text-white text-xs font-bold transition-colors"
+                        >
+                          Download
+                        </Link>
+                      ) : (
+                        <a
+                          href={targetUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-3.5 py-1.5 rounded-lg bg-[#111] hover:bg-slate-800 dark:bg-[#F28C00] dark:text-[#111] text-white text-xs font-bold transition-colors"
+                        >
+                          Download
+                        </a>
+                      )}
+                      <ShareButton title={item.title} url={targetUrl} variant="icon" />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="lg:col-span-5 bg-[#F28C00] text-[#111] rounded-2xl p-5 flex flex-col justify-between gap-4 shadow-md">
+            <div className="rounded-xl bg-[#FFF6E8] p-4 flex items-center justify-center">
+              <svg viewBox="0 0 240 90" className="w-48 h-auto" aria-hidden="true">
+                <circle cx="75" cy="36" r="14" fill="#1F2937" />
+                <path d="M52 82 C52 62 98 62 98 82 Z" fill="#8B1A2B" />
+                <circle cx="165" cy="36" r="14" fill="#1F2937" />
+                <path d="M142 82 C142 62 188 62 188 82 Z" fill="#111827" />
+                <rect x="96" y="18" width="48" height="24" rx="6" fill="#FFFFFF" stroke="#E5E7EB" />
+                <line x1="104" y1="27" x2="136" y2="27" stroke="#CBD5E1" strokeWidth="3" strokeLinecap="round" />
+                <line x1="104" y1="34" x2="128" y2="34" stroke="#F28C00" strokeWidth="3" strokeLinecap="round" />
+              </svg>
+            </div>
+            <div className="space-y-1.5">
+              <h2 className="text-xl font-heading font-black leading-tight">Get the Free Starter Kit</h2>
+              <p className="text-xs sm:text-sm font-medium text-[#111]/90">
+                Syllabus PDF + PYQ trend analysis + 30-day plan for your exam, on WhatsApp.
+              </p>
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const msg = starterPhone.trim()
+                  ? `Hi Final Attempt, please send me the Free Starter Kit on ${starterPhone.trim()}.`
+                  : 'Hi Final Attempt, please send me the Free Starter Kit (Syllabus + PYQ Trend + 30-day Plan).';
+                window.open(`https://wa.me/919709992093?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
+              }}
+              className="space-y-1.5"
+            >
+              <label htmlFor="fr-mobile" className="block text-xs font-extrabold">
+                Mobile number
+              </label>
+              <div className="flex gap-2">
+                <input
+                  id="fr-mobile"
+                  type="tel"
+                  value={starterPhone}
+                  onChange={(e) => setStarterPhone(e.target.value)}
+                  placeholder="10-digit mobile"
+                  className="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl bg-white text-slate-900 placeholder-slate-400 text-sm font-medium outline-none"
+                />
+                <button
+                  type="submit"
+                  className="px-5 py-2.5 rounded-xl bg-[#111] hover:bg-slate-800 text-white text-xs font-black cursor-pointer transition-colors"
+                >
+                  Send
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       </div>
     </div>
   );

@@ -415,7 +415,7 @@ export default function AdminPortal() {
   // Form states for CRUD operations
   const [caForm, setCaForm] = useState<CurrentAffairArticle>({ id: '', title: '', category: 'GS Paper II', publishDate: '', summary: '', content: '', relevance: '', context: '', analysis: '', wayForward: '', practiceQuestion: '' });
   const [blogForm, setBlogForm] = useState<BlogItem>({ id: '', title: '', publishDate: '', readTime: '', category: '', content: '', imageUrl: '', seoTitle: '', seoKeywords: '', seoDescription: '', blurb: '', title_hi: '', blurb_hi: '', content_hi: '', publish_target: 'both', language: 'en', customHtml: '' });
-  const [blogTargetFilter, setBlogTargetFilter] = useState<'all' | 'english' | 'hindi' | 'both'>('all');
+  const [blogTargetFilter, setBlogTargetFilter] = useState<'all' | 'english' | 'hindi' | 'both' | 'exam-html'>('all');
   const [caEditionTargetFilter, setCaEditionTargetFilter] = useState<'all' | 'english' | 'hindi' | 'both'>('all');
   const [resourceForm, setResourceForm] = useState<ResourceDownload>({ id: '', title: '', size: '', type: 'PDF', downloadCount: 0, url: '', category: 'Prelims', subcategory: '' });
   const [resourceUploading, setResourceUploading] = useState(false);
@@ -3858,6 +3858,35 @@ export default function AdminPortal() {
                       title: '',
                       title_hi: '',
                       publishDate: new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
+                      readTime: 'Bilingual • 2 Hours',
+                      category: 'Exam Paper',
+                      content: '',
+                      content_hi: '',
+                      imageUrl: '',
+                      seoTitle: '',
+                      seoKeywords: '',
+                      seoDescription: '',
+                      blurb: 'Attempt this interactive exam paper online with live timer, answer key, and All-UP/India student leaderboard.',
+                      blurb_hi: 'लाइव टाइमर, उत्तर-कुंजी और लीडरबोर्ड के साथ यह इंटरैक्टिव पेपर ऑनलाइन हल करें।',
+                      publish_target: 'both',
+                      language: 'bilingual',
+                      customHtml: ''
+                    });
+                    setActiveModal({ type: 'add' });
+                  }}
+                  className="flex items-center gap-1.5 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-black rounded-2xl text-xs cursor-pointer shadow-md transition-all"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Upload Exam HTML Page</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBlogForm({
+                      id: '',
+                      title: '',
+                      title_hi: '',
+                      publishDate: new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
                       readTime: '5 min read',
                       category: 'Strategy',
                       content: '',
@@ -3889,6 +3918,7 @@ export default function AdminPortal() {
                 <span className="text-[10px] font-black uppercase text-slate-400 px-2">Destination Filter:</span>
                 {[
                   { id: 'all', label: 'All Articles' },
+                  { id: 'exam-html', label: 'Exam HTML Boxes' },
                   { id: 'english', label: 'English Page Only' },
                   { id: 'hindi', label: 'Hindi Page Only' },
                   { id: 'both', label: 'Both Hubs' }
@@ -3896,7 +3926,7 @@ export default function AdminPortal() {
                   <button
                     key={tab.id}
                     type="button"
-                    onClick={() => setBlogTargetFilter(tab.id as 'all' | 'english' | 'hindi' | 'both')}
+                    onClick={() => setBlogTargetFilter(tab.id as 'all' | 'english' | 'hindi' | 'both' | 'exam-html')}
                     className={`px-3 py-1.5 rounded-xl text-xs font-extrabold transition-all cursor-pointer ${
                       blogTargetFilter === tab.id
                         ? 'bg-amber-500 text-slate-950 shadow-sm'
@@ -3927,6 +3957,7 @@ export default function AdminPortal() {
                   </thead>
                   <tbody>
                     {blogsList.filter(b => {
+                      if (blogTargetFilter === 'exam-html') return Boolean(b.customHtml && b.customHtml.trim());
                       const target = b.publish_target || b.publishTarget || 'both';
                       if (blogTargetFilter === 'all') return true;
                       return target === blogTargetFilter;
@@ -3939,6 +3970,7 @@ export default function AdminPortal() {
                     ) : (
                       blogsList
                         .filter(b => {
+                          if (blogTargetFilter === 'exam-html') return Boolean(b.customHtml && b.customHtml.trim());
                           const target = b.publish_target || b.publishTarget || 'both';
                           if (blogTargetFilter === 'all') return true;
                           return target === blogTargetFilter;
@@ -3947,10 +3979,18 @@ export default function AdminPortal() {
                           const isBilingual = blog.language === 'bilingual' || (Boolean(blog.title_hi) && Boolean(blog.title));
                           const isHindi = blog.language === 'hi';
                           const targetPage = blog.publish_target || blog.publishTarget || 'both';
+                          const hasExamHtml = Boolean(blog.customHtml && blog.customHtml.trim());
                           return (
                             <tr key={blog.id || idx} className="border-b border-slate-100 dark:border-white/5 hover:bg-slate-50/50 dark:hover:bg-slate-800/40 transition-colors">
                               <td className="p-4 max-w-sm">
-                                <div className="font-extrabold text-slate-900 dark:text-white line-clamp-1">{blog.title}</div>
+                                <div className="flex items-center gap-2">
+                                  <div className="font-extrabold text-slate-900 dark:text-white line-clamp-1">{blog.title}</div>
+                                  {hasExamHtml && (
+                                    <span className="shrink-0 px-2 py-0.5 rounded-md text-[9px] font-black uppercase bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-500/30">
+                                      Exam HTML Box
+                                    </span>
+                                  )}
+                                </div>
                                 {blog.title_hi && <div className="text-[10px] text-amber-500 font-bold line-clamp-1 mt-0.5"><span className="text-[9px] uppercase px-1 py-0.2 rounded bg-amber-500/10 border border-amber-500/20 mr-1">Hindi</span>{blog.title_hi}</div>}
                                 {blog.blurb && <div className="text-[10px] text-slate-500 dark:text-slate-400 line-clamp-1 mt-0.5">{blog.blurb}</div>}
                               </td>

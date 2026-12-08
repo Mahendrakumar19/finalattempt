@@ -1,882 +1,1011 @@
+/* eslint-disable @next/next/no-img-element */
 'use client';
 
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import {
-  Layers, ArrowRight, ChevronRight, ChevronLeft,
-  Flame, Globe, RefreshCw, TrendingUp,
-  Calendar, Zap, Search, X, Filter, ChevronDown, Newspaper
+  ArrowRight, ChevronDown, ChevronLeft, ChevronRight,
+  Globe, Search, X, Newspaper,
+  BookOpen, HelpCircle, Download, Target,
+  Play, MessageCircle
 } from 'lucide-react';
-import { db, DynamicCurrentAffairEdition } from '@/services/db';
-import { useTranslation, useLocale } from '@/context/LocaleContext';
-import { useRouter } from 'next/navigation';
-
-/* ── helpers ─────────────────────────────────────────────────── */
-function getISOWeek(dateStr: string): { week: number; year: number } {
-  const d = new Date(dateStr + 'T00:00:00');
-  if (isNaN(d.getTime())) return { week: 0, year: 0 };
-  d.setDate(d.getDate() + 4 - (d.getDay() || 7));
-  const ys = new Date(d.getFullYear(), 0, 1);
-  return { week: Math.ceil((((d.getTime() - ys.getTime()) / 86400000) + 1) / 7), year: d.getFullYear() };
-}
-
-const MONTH_NAMES = ['january','february','march','april','may','june','july','august','september','october','november','december'];
-const MONTH_DISPLAY = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+import { db, DynamicCurrentAffairEdition, CurrentAffairCompilation } from '@/services/db';
+import { useLocale } from '@/context/LocaleContext';
+import ShareButton from '@/components/ShareButton';
 
 function formatDisplayDate(dateStr: string): string {
   const d = new Date(dateStr + 'T00:00:00');
   if (isNaN(d.getTime())) return dateStr;
-  return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' });
+  return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
-/* ── Badge component ─────────────────────────────────────────── */
-function Badge({ label, variant }: { label: string; variant: 'popular' | 'premium' | 'new' | 'hot' }) {
-  const styles = {
-    popular: 'bg-amber-500/20 text-amber-600 dark:text-amber-400 border-amber-500/30',
-    premium: 'bg-violet-500/20 text-violet-600 dark:text-violet-400 border-violet-500/30',
-    new:     'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border-emerald-500/30',
-    hot:     'bg-red-500/20 text-red-600 dark:text-red-400 border-red-500/30',
-  };
-  return (
-    <span className={`shrink-0 px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase tracking-wider border ${styles[variant]}`}>
-      {label}
-    </span>
-  );
+interface YoutubeVideo {
+  id?: string;
+  videoId?: string;
+  title?: string;
+  thumbnail?: string;
+  publishedAt?: string;
 }
 
-/* ── Sidebar nav item ────────────────────────────────────────── */
-function SidebarItem({
-  label, href, badge, isActive
-}: { label: string; href: string; badge?: { label: string; variant: 'popular'|'premium'|'new'|'hot' }; isActive?: boolean }) {
-  return (
-    <Link
-      href={href}
-      className={`group flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all duration-150 ${
-        isActive
-          ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/25'
-          : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.06] hover:text-slate-900 dark:hover:text-white border border-transparent'
-      }`}
-    >
-      <span className="flex items-center gap-2 min-w-0">
-        <ChevronRight className={`w-3 h-3 shrink-0 transition-transform ${isActive ? 'text-amber-500' : 'text-slate-400 group-hover:text-slate-600 dark:group-hover:text-slate-300 group-hover:translate-x-0.5'}`} />
-        <span className="truncate">{label}</span>
-      </span>
-      {badge && <Badge label={badge.label} variant={badge.variant} />}
-    </Link>
-  );
-}
-
-/* ── Sidebar section heading ─────────────────────────────────── */
-function SidebarSection({ icon, title }: { icon: React.ReactNode; title: string }) {
-  return (
-    <div className="flex items-center gap-2 px-1 pt-1 pb-1">
-      <span className="text-amber-500">{icon}</span>
-      <p className="text-[10px] font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-widest">{title}</p>
-    </div>
-  );
-}
-
-/* ═══════════════════════════════════════════════════════════════
-   MAIN PAGE
-═══════════════════════════════════════════════════════════════ */
 export default function CurrentAffairsLanding() {
-  const router = useRouter();
-  const { t } = useTranslation();
   const { locale, setLocale } = useLocale();
   const [editions, setEditions] = useState<DynamicCurrentAffairEdition[]>([]);
-  const [activeTopic, setActiveTopic] = useState<'all' | 'editorials' | 'hindi' | 'national' | 'international' | 'bihar' | 'arunachal'>('all');
+  const [compilations, setCompilations] = useState<CurrentAffairCompilation[]>([]);
+  const [videos, setVideos] = useState<YoutubeVideo[]>([]);
+  const [activeTopic, setActiveTopic] = useState<'all' | 'editorials' | 'national' | 'international' | 'bihar' | 'arunachal'>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedDate, setSelectedDate] = useState<string>('');
-  const [showDateDropdown, setShowDateDropdown] = useState<boolean>(false);
-  const [bannerCalDate, setBannerCalDate] = useState<Date>(new Date());
-
-  const dateDropdownRef = useRef<HTMLDivElement>(null);
+  const [openMenu, setOpenMenu] = useState<number | null>(null);
+  const [hlOffset, setHlOffset] = useState<number>(0);
 
   useEffect(() => {
     if (locale !== 'en') {
       setLocale('en', true);
     }
-    db.getDynamicCurrentAffairsEditions(false)
-      .then(list => setEditions(list || []))
-      .catch(err => console.error('Error loading current affairs editions:', err));
+    Promise.all([
+      db.getDynamicCurrentAffairsEditions(false).catch(() => []),
+      db.getCompilations().catch(() => []),
+      db.getYoutubeVideos(3, 1, '').catch(() => ({ videos: [] })),
+    ]).then(([edList, compList, vidRes]) => {
+      setEditions(edList || []);
+      setCompilations(compList || []);
+      setVideos((vidRes?.videos as YoutubeVideo[]) || []);
+    });
   }, [locale, setLocale]);
-
-  // Close Date Dropdown on Outside Click
-  useEffect(() => {
-    function handleClickOutside(e: MouseEvent) {
-      if (dateDropdownRef.current && !dateDropdownRef.current.contains(e.target as Node)) {
-        setShowDateDropdown(false);
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
 
   const publishedDatesList = useMemo(() => {
     const datesSet = new Set<string>();
-    if (Array.isArray(editions)) {
-      editions.forEach(ed => {
-        if (ed.publishDate) datesSet.add(ed.publishDate);
-      });
-    }
+    editions.forEach((ed) => {
+      if (ed.publishDate) datesSet.add(ed.publishDate);
+    });
     return Array.from(datesSet).sort((a, b) => b.localeCompare(a));
   }, [editions]);
 
-  const availableYears = useMemo(() => {
-    const yrs = new Set<string>();
-    const currentYear = new Date().getFullYear();
-    for (let y = currentYear; y >= 2020; y--) {
-      yrs.add(String(y));
-    }
-    if (Array.isArray(editions)) {
-      editions.forEach(ed => {
-        if (ed.publishDate && ed.publishDate.includes('-')) {
-          yrs.add(ed.publishDate.split('-')[0]);
-        }
-      });
-    }
-    return Array.from(yrs).sort((a, b) => b.localeCompare(a));
-  }, [editions]);
-
-  const heroCalendarDays = useMemo(() => {
-    const year = bannerCalDate.getFullYear();
-    const month = bannerCalDate.getMonth();
-    const firstDayIndex = new Date(year, month, 1).getDay();
-    const totalDays = new Date(year, month + 1, 0).getDate();
-
-    const days: Array<{ day: number | null; dateStr: string | null; hasEdition: boolean; isSelected: boolean }> = [];
-    for (let i = 0; i < firstDayIndex; i++) {
-      days.push({ day: null, dateStr: null, hasEdition: false, isSelected: false });
-    }
-
-    for (let d = 1; d <= totalDays; d++) {
-      const mStr = String(month + 1).padStart(2, '0');
-      const dStr = String(d).padStart(2, '0');
-      const formatted = `${year}-${mStr}-${dStr}`;
-      days.push({
-        day: d,
-        dateStr: formatted,
-        hasEdition: publishedDatesList.includes(formatted),
-        isSelected: formatted === selectedDate
-      });
-    }
-
-    return days;
-  }, [bannerCalDate, publishedDatesList, selectedDate]);
-
   const latestDailyHref = useMemo(() => {
-    if (!Array.isArray(editions) || editions.length === 0) return '/current-affairs/daily';
-    const latest = [...editions].sort((a, b) => (b.publishDate || '').localeCompare(a.publishDate || ''))[0];
-    if (!latest || !latest.publishDate) return '/current-affairs/daily';
+    const latest = [...editions]
+      .filter((e) => (e.publish_target || 'both') !== 'hindi')
+      .sort((a, b) => (b.publishDate || '').localeCompare(a.publishDate || ''))[0];
+    if (!latest?.publishDate) return '/current-affairs/daily';
     return `/current-affairs/daily?date=${latest.publishDate}`;
   }, [editions]);
 
-  const latestWeekHref = useMemo(() => {
-    let bestWeek = 0, bestYear = 0;
-    if (Array.isArray(editions)) {
-      editions.forEach(ed => {
-        if (!ed.publishDate) return;
-        const { week, year } = getISOWeek(ed.publishDate);
-        if (year > bestYear || (year === bestYear && week > bestWeek)) { bestWeek = week; bestYear = year; }
-      });
-    }
-    if (bestWeek === 0) return '/current-affairs/weekly/week-1-2026';
-    return `/current-affairs/weekly/week-${bestWeek}-${bestYear}`;
-  }, [editions]);
+  const allArticles = useMemo(() => {
+    const list: Array<{
+      title: string;
+      summary: string;
+      date: string;
+      category: string;
+      slug: string;
+      tags: string[];
+      subjects: string[];
+    }> = [];
 
-  const latestMonthHref = useMemo(() => {
-    let bestDate = '';
-    if (Array.isArray(editions)) {
-      editions.forEach(ed => { if (ed.publishDate && (!bestDate || ed.publishDate > bestDate)) bestDate = ed.publishDate; });
-    }
-    if (!bestDate || !bestDate.includes('-')) return `/current-affairs/monthly/january-${new Date().getFullYear()}`;
-    const parts = bestDate.split('-');
-    const moIdx = parseInt(parts[1] || '1', 10) - 1;
-    return `/current-affairs/monthly/${MONTH_NAMES[moIdx] || 'january'}-${parts[0]}`;
-  }, [editions]);
-
-  const latestYearHref = useMemo(() => {
-    let bestYear = new Date().getFullYear();
-    if (Array.isArray(editions)) {
-      editions.forEach(ed => {
-        if (!ed.publishDate) return;
-        const yr = parseInt(ed.publishDate.split('-')[0], 10);
-        if (yr > bestYear) bestYear = yr;
-      });
-    }
-    return `/current-affairs/yearly/${bestYear}`;
-  }, [editions]);
-
-  const recentArticles = useMemo(() => {
-    const all: Array<{ title: string; date: string; category: string; slug: string; editionId: string }> = [];
-    const query = searchQuery.trim().toLowerCase();
-
-    if (Array.isArray(editions)) {
-      [...editions]
-        .filter(ed => {
-          const edTarget = ed.publish_target || 'both';
-          // Strictly reject Hindi-only editions from English page
-          return edTarget === 'both' || edTarget === 'english';
-        })
-        .sort((a, b) => (b.publishDate || '').localeCompare(a.publishDate || ''))
-        .forEach(ed => {
-          if (selectedDate && ed.publishDate !== selectedDate) {
-            return;
-          }
-          (ed.articles || []).forEach(art => {
-            const artTarget = art.publish_target || ed.publish_target || 'both';
-            // Exclude Hindi-only articles from English page
-            if (artTarget === 'hindi') return;
-            if (art.language === 'hi' && artTarget !== 'both' && artTarget !== 'english') return;
-
-            // Only display articles with valid English titles
-            const titleText = (art.title || '').trim();
-            if (!titleText && artTarget !== 'both') return;
-
-            const cat = art.category?.toLowerCase() || '';
-            const lowerTitle = titleText.toLowerCase();
-            const tagsText = (art.tags || []).join(' ').toLowerCase();
-
-            const matchesTopic = activeTopic === 'all' 
-              || cat === activeTopic 
-              || (activeTopic === 'editorials' && (cat === 'editorial' || cat === 'editorials' || cat === 'mains'))
-              || (activeTopic === 'arunachal' && cat === 'arunachal');
-            const matchesQuery = !query || lowerTitle.includes(query) || cat.includes(query) || tagsText.includes(query);
-
-            if (matchesTopic && matchesQuery) {
-              all.push({
-                title: titleText || 'Current Affairs Article',
-                date: ed.publishDate || '',
-                category: art.category || 'NATIONAL',
-                slug: art.slug || '',
-                editionId: ed.id || '',
-              });
-            }
+    [...editions]
+      .sort((a, b) => (b.publishDate || '').localeCompare(a.publishDate || ''))
+      .forEach((ed) => {
+        (ed.articles || []).forEach((art) => {
+          const target = art.publish_target || ed.publish_target || 'both';
+          if (target === 'hindi') return;
+          if (!art.title) return;
+          list.push({
+            title: art.title,
+            summary: art.summary || '',
+            date: ed.publishDate || '',
+            category: (art.category || 'NATIONAL').toUpperCase(),
+            slug: art.slug || '',
+            tags: art.tags || [],
+            subjects: art.subjects || [],
           });
         });
+      });
+
+    return list;
+  }, [editions]);
+
+  const filteredArticles = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return allArticles.filter((art) => {
+      const cat = art.category.toLowerCase();
+      const matchesTopic =
+        activeTopic === 'all' ||
+        cat === activeTopic ||
+        (activeTopic === 'editorials' && (cat === 'editorial' || cat === 'editorials' || cat === 'mains'));
+      const matchesDate = !selectedDate || art.date === selectedDate;
+      const matchesQuery =
+        !q ||
+        art.title.toLowerCase().includes(q) ||
+        cat.includes(q) ||
+        art.tags.some((tg) => tg.toLowerCase().includes(q));
+      return matchesTopic && matchesDate && matchesQuery;
+    });
+  }, [allArticles, activeTopic, selectedDate, searchQuery]);
+
+  const highlights = useMemo(() => {
+    if (filteredArticles.length === 0) return [];
+    const safeOffset = hlOffset >= filteredArticles.length ? 0 : hlOffset;
+    return filteredArticles.slice(safeOffset, safeOffset + 4);
+  }, [filteredArticles, hlOffset]);
+
+  const newsUpdates = useMemo(
+    () => (filteredArticles.slice(4, 9).length > 0 ? filteredArticles.slice(4, 9) : filteredArticles.slice(0, 5)),
+    [filteredArticles]
+  );
+
+  const editorialArticles = useMemo(() => {
+    const eds = allArticles.filter((a) => {
+      const c = a.category.toLowerCase();
+      return c === 'editorial' || c === 'editorials' || c === 'mains';
+    });
+    return (eds.length > 0 ? eds : allArticles).slice(0, 4);
+  }, [allArticles]);
+
+  const subjectGroups = useMemo(() => {
+    const SUBJECT_CATALOG: Array<{ key: string; title: string; topicSlug: string; keywords: string[] }> = [
+      { key: 'polity', title: 'Polity & Governance', topicSlug: 'polity', keywords: ['polity', 'governance', 'constitution', 'parliament', 'supreme court', 'election', 'bill', 'act', 'law', 'commission'] },
+      { key: 'economy', title: 'Economy', topicSlug: 'economy', keywords: ['economy', 'economic', 'finance', 'rbi', 'budget', 'gdp', 'banking', 'tax', 'gst', 'inflation', 'trade'] },
+      { key: 'ir', title: 'International Relations', topicSlug: 'international', keywords: ['international', 'diplomacy', 'summit', 'bilateral', 'foreign', 'quad', 'brics', 'g20', 'un ', 'border'] },
+      { key: 'environment', title: 'Environment & Ecology', topicSlug: 'environment', keywords: ['environment', 'ecology', 'climate', 'emission', 'biodiversity', 'forest', 'wildlife', 'cop', 'pollution'] },
+      { key: 'science', title: 'Science & Technology', topicSlug: 'science', keywords: ['science', 'tech', 'space', 'isro', 'ai', 'quantum', 'biotech', 'cyber', 'satellite'] },
+      { key: 'security', title: 'Security & Defence', topicSlug: 'security', keywords: ['security', 'defence', 'defense', 'military', 'exercise', 'drdo', 'navy', 'army', 'air force'] },
+      { key: 'geography', title: 'Geography', topicSlug: 'geography', keywords: ['geography', 'river', 'monsoon', 'earthquake', 'glacier', 'cyclone', 'ocean', 'mountain'] },
+      { key: 'culture', title: 'Art, Culture & History', topicSlug: 'history', keywords: ['art', 'culture', 'history', 'heritage', 'unesco', 'archaeolog', 'temple', 'museum', 'festival'] },
+      { key: 'bihar', title: 'Bihar Special', topicSlug: 'bihar', keywords: ['bihar', 'patna', 'bpsc'] },
+      { key: 'up', title: 'Uttar Pradesh Special', topicSlug: 'uttar-pradesh', keywords: ['uttar pradesh', 'uppcs', 'lucknow', 'up '] },
+      { key: 'arunachal', title: 'Arunachal Special', topicSlug: 'arunachal', keywords: ['arunachal', 'itanagar', 'appsc'] },
+      { key: 'social', title: 'Social Issues', topicSlug: 'social', keywords: ['social', 'education', 'health', 'women', 'welfare', 'scheme', 'poverty', 'nutrition'] },
+    ];
+
+    const buckets = new Map<string, { title: string; topicSlug: string; items: typeof filteredArticles }>();
+    SUBJECT_CATALOG.forEach((s) => {
+      buckets.set(s.title, { title: s.title, topicSlug: s.topicSlug, items: [] });
+    });
+
+    filteredArticles.forEach((art) => {
+      const catLower = art.category.toLowerCase();
+      const haystack = `${art.title} ${art.tags.join(' ')} ${art.subjects.join(' ')} ${catLower}`.toLowerCase();
+      let matched = false;
+
+      // 1. Check explicit subjects array from CMS first
+      art.subjects.forEach((subName) => {
+        const subTrim = subName.trim();
+        if (!subTrim) return;
+        const catalogHit = SUBJECT_CATALOG.find(
+          (s) => s.title.toLowerCase() === subTrim.toLowerCase() || s.keywords.some((kw) => subTrim.toLowerCase().includes(kw.trim()))
+        );
+        if (catalogHit) {
+          const b = buckets.get(catalogHit.title)!;
+          if (!b.items.includes(art)) b.items.push(art);
+          matched = true;
+        } else {
+          if (!buckets.has(subTrim)) {
+            buckets.set(subTrim, { title: subTrim, topicSlug: subTrim.toLowerCase().replace(/\s+/g, '-'), items: [] });
+          }
+          const b = buckets.get(subTrim)!;
+          if (!b.items.includes(art)) b.items.push(art);
+          matched = true;
+        }
+      });
+
+      // 2. Match against subject keywords / category
+      if (!matched) {
+        SUBJECT_CATALOG.forEach((s) => {
+          if (s.keywords.some((kw) => haystack.includes(kw))) {
+            const b = buckets.get(s.title)!;
+            if (!b.items.includes(art)) b.items.push(art);
+            matched = true;
+          }
+        });
+      }
+
+      // 3. Fallback: if still unmatched, place into National/category or Polity & Governance
+      if (!matched) {
+        if (catLower === 'international') {
+          buckets.get('International Relations')!.items.push(art);
+        } else if (catLower === 'bihar') {
+          buckets.get('Bihar Special')!.items.push(art);
+        } else if (catLower === 'arunachal') {
+          buckets.get('Arunachal Special')!.items.push(art);
+        } else {
+          buckets.get('Polity & Governance')!.items.push(art);
+        }
+      }
+    });
+
+    return Array.from(buckets.values());
+  }, [filteredArticles]);
+
+  const trendingTags = useMemo(() => {
+    const set = new Set<string>();
+    allArticles.forEach((a) => a.tags.forEach((tg) => tg.trim() && set.add(tg.trim())));
+    return Array.from(set).slice(0, 5);
+  }, [allArticles]);
+
+  const latestDownloads = useMemo(() => {
+    if (compilations.length > 0) {
+      return compilations.slice(0, 5).map((c) => ({
+        title: c.title || c.periodKey || 'Current Affairs Compilation',
+        kind: (c.type || 'PDF').toUpperCase(),
+        href: c.type === 'MONTHLY' ? '/current-affairs/monthly' : c.type === 'WEEKLY' ? '/current-affairs/weekly' : '/current-affairs/yearly',
+      }));
     }
-    return all.slice(0, 18);
-  }, [editions, activeTopic, searchQuery, selectedDate]);
+    return editions.slice(0, 5).map((ed) => ({
+      title: `News Today — ${formatDisplayDate(ed.publishDate)}`,
+      kind: 'Daily',
+      href: `/current-affairs/daily?date=${ed.publishDate}`,
+    }));
+  }, [compilations, editions]);
 
-  const today = new Date();
-  const todayStr = today.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const orbitMenus = [
+    {
+      title: 'Current Affairs',
+      cap: 'News Today, Editorials',
+      live: true,
+      cols: [
+        { h: 'Daily', items: [{ t: 'News Today', href: latestDailyHref }, { t: 'Editorial Analysis', href: '/current-affairs/daily?topic=editorials' }] },
+        { h: 'By Subject', items: [{ t: 'National Affairs', href: '/current-affairs/daily?topic=national' }, { t: 'International Relations', href: '/current-affairs/daily?topic=international' }] },
+      ],
+    },
+    {
+      title: 'Smart Practice',
+      cap: 'Quiz, answer writing',
+      cols: [
+        { h: 'Test Your Knowledge', items: [{ t: 'Daily Quiz', href: '/daily-quiz' }, { t: 'UPPCS 2026 GS-1 Paper', href: '/blog/uppcs-prelims-2026-gs-1-paper' }, { t: 'UPPCS 2026 CSAT Paper', href: '/blog/uppcs-prelims-2026-csat-paper' }, { t: 'PYQ Question Bank', href: '/pyq' }] },
+      ],
+    },
+    {
+      title: 'Videos',
+      cap: 'Daily news videos',
+      cols: [
+        { h: 'YouTube & Explainers', items: [{ t: 'All Current Affairs Videos', href: '/current-affairs/videos' }] },
+      ],
+    },
+    {
+      title: 'Downloads & Archives',
+      cap: 'Daily & monthly PDFs',
+      cols: [
+        { h: 'Periodic Editions', items: [{ t: 'Weekly Focus', href: '/current-affairs/weekly' }, { t: 'Monthly Magazine', href: '/current-affairs/monthly' }, { t: 'ORBIT 360° Yearly', href: '/current-affairs/yearly' }, { t: 'All Downloads', href: '/downloads' }] },
+      ],
+    },
+    {
+      title: 'State Specials',
+      cap: 'Bihar, UP, Arunachal',
+      cols: [
+        { h: 'State Editions', items: [{ t: 'Bihar Special', href: '/current-affairs/daily?topic=bihar' }, { t: 'Arunachal Special', href: '/current-affairs/daily?topic=arunachal' }] },
+      ],
+    },
+  ];
 
-  const catStyle: Record<string, string> = {
-    NATIONAL:      'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20',
-    INTERNATIONAL: 'bg-violet-500/10 text-violet-600 dark:text-violet-400 border-violet-500/20',
-    BIHAR:         'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20',
-    ARUNACHAL:     'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20',
-  };
+  const todayStr = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+  const monthLabel = publishedDatesList[0]
+    ? new Date(publishedDatesList[0] + 'T00:00:00').toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
+    : new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+
+  const highlightGradients = [
+    'from-slate-900 via-amber-950/90 to-slate-950',
+    'from-slate-900 via-emerald-950/90 to-slate-950',
+    'from-slate-900 via-blue-950/90 to-slate-950',
+    'from-slate-900 via-rose-950/90 to-slate-950',
+  ];
 
   return (
-    <div className="min-h-screen bg-[var(--bg-color)]">
-      {/* ── Hero Banner ───────────────────────────────────────── */}
-      <div
-        className="relative z-20 border-b border-slate-200 dark:border-white/[0.07]"
-        style={{
-          background:
-            "linear-gradient(135deg, #0F172A 0%, #1E3A8A 60%, #1E40AF 100%)",
-        }}
-      >
-        {/* Ambient glow */}
-        <div className="absolute inset-0 overflow-hidden pointer-events-none">
-          <div className="absolute top-0 right-0 w-96 h-96 bg-amber-500/10 rounded-full blur-3xl" />
-          <div className="absolute bottom-0 left-0 w-64 h-64 bg-blue-600/10 rounded-full blur-3xl" />
-        </div>
-
-        <div className="relative max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-10 py-7 sm:py-9 space-y-4">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div className="space-y-2 flex-1 max-w-xl">
-              {/* Live pulse badge */}
-              <div className="flex items-center gap-2">
-                <span className="relative flex h-2 w-2">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
-                </span>
-                <span className="text-[10px] font-extrabold text-emerald-400 uppercase tracking-[0.2em]">
-                  Updated Daily
-                </span>
+    <div className="min-h-screen bg-white dark:bg-[#0B0F19] text-[#111] dark:text-slate-100">
+      {/* ── 1. ORBIT 360° Slim Dark Top Sub-Nav ── */}
+      <div className="relative z-30">
+        <div className="bg-[#111] text-white border-b border-white/10">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-4 sm:gap-5">
+              <div className="flex items-center gap-2.5 pr-3 border-r border-white/15">
+                <Image
+                  src="/fa-logo-mark.png"
+                  alt="Final Attempt"
+                  width={34}
+                  height={34}
+                  className="w-8 h-8 rounded-full object-cover bg-white p-0.5 shrink-0"
+                />
+                <div className="leading-tight">
+                  <span className="block text-sm font-black tracking-wide text-[#F28C00]">ORBIT 360°</span>
+                  <span className="block text-[10px] text-slate-300">Current Affairs</span>
+                </div>
               </div>
 
-              <h1 className="text-2xl sm:text-3xl font-heading font-black text-white leading-tight">
-                {t("currentAffairs.title")}
-              </h1>
+              {orbitMenus.map((m, idx) => (
+                <button
+                  key={m.title}
+                  type="button"
+                  onClick={() => setOpenMenu(openMenu === idx ? null : idx)}
+                  className={`text-left py-1 border-b-2 transition-colors cursor-pointer ${
+                    openMenu === idx ? 'border-[#F28C00] text-[#F28C00]' : 'border-transparent text-slate-100 hover:text-white'
+                  }`}
+                >
+                  <span className="flex items-center gap-1.5 text-xs sm:text-sm font-bold">
+                    {m.live && <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />}
+                    <span>{m.title}</span>
+                    <ChevronDown className="w-3.5 h-3.5" />
+                  </span>
+                  <span className="hidden lg:block text-[10px] text-slate-400">{m.cap}</span>
+                </button>
+              ))}
+            </div>
 
-              {/* 🔍 TOPIC SEARCH INPUT BAR */}
-              <div className="relative max-w-md pt-1">
-                <Search className="w-4 h-4 text-amber-400 absolute left-3.5 top-[18px] -translate-y-1/2" />
+            <div className="flex items-center gap-2.5 flex-1 sm:flex-initial justify-end">
+              <div className="relative flex-1 sm:w-56">
+                <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
-                  placeholder="Search Current Affairs by topic or keyword (e.g. SEBI, Bihar, Gorkha)..."
+                  placeholder="Search topics, schemes, places..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full pl-10 pr-9 py-2.5 bg-white/10 border border-white/20 focus:border-amber-400 text-white placeholder-slate-300 text-xs font-semibold rounded-2xl outline-none backdrop-blur-md transition-all shadow-inner"
+                  className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-white text-slate-900 placeholder-slate-500 text-xs font-medium outline-none"
                 />
                 {searchQuery && (
                   <button
                     type="button"
-                    onClick={() => setSearchQuery("")}
-                    className="absolute right-3 top-[18px] -translate-y-1/2 text-slate-300 hover:text-white"
+                    onClick={() => setSearchQuery('')}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-900 cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
                 )}
               </div>
-            </div>
 
-            <div className="flex flex-wrap sm:flex-nowrap items-center gap-3 shrink-0">
-              {/* 📅 CLEAN THEME-MATCHED DATE CALENDAR BUTTON */}
-              <div className="relative" ref={dateDropdownRef}>
-                <div
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => setShowDateDropdown((prev) => !prev)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      setShowDateDropdown((prev) => !prev);
-                    }
-                  }}
-                  className="bg-white/10 hover:bg-white/15 border border-white/20 backdrop-blur-md rounded-2xl px-4 py-2.5 flex items-center gap-2.5 transition-all cursor-pointer shadow-md select-none group"
-                >
-                  <Calendar className="w-4 h-4 text-amber-400 shrink-0 group-hover:scale-110 transition-transform" />
-                  <div className="flex items-center gap-2">
-                    <div className="text-left">
-                      <p className="text-[9px] font-extrabold text-blue-300 uppercase tracking-wider leading-none">
-                        {selectedDate ? "Filter Date" : "Today"}
-                      </p>
-                      <p className="text-xs font-extrabold text-white whitespace-nowrap mt-0.5">
-                        {selectedDate
-                          ? formatDisplayDate(selectedDate)
-                          : todayStr}
-                      </p>
-                    </div>
-                    {selectedDate ? (
-                      <span
-                        role="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setSelectedDate("");
-                        }}
-                        className="text-amber-400 hover:text-white p-1 rounded-full transition-colors ml-1 cursor-pointer"
-                        title="Reset Date Filter"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </span>
-                    ) : (
-                      <ChevronDown
-                        className={`w-3.5 h-3.5 text-amber-400/80 group-hover:text-amber-400 transition-transform ml-1 ${showDateDropdown ? "rotate-180" : ""}`}
-                      />
-                    )}
-                  </div>
-                </div>
-
-                {/* 🎨 CUSTOM THEME-HARMONIOUS CALENDAR POPUP */}
-                {showDateDropdown && (
-                  <div className="absolute right-0 top-full mt-2 w-[260px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/20 backdrop-blur-2xl rounded-2xl p-3.5 shadow-2xl z-50 text-slate-900 dark:text-white space-y-3 select-none">
-                    {/* Header */}
-                    <div className="flex items-center justify-between border-b border-slate-100 dark:border-white/10 pb-2.5">
-                      <div className="flex items-center gap-1 min-w-0">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setBannerCalDate(
-                              new Date(
-                                bannerCalDate.getFullYear(),
-                                bannerCalDate.getMonth() - 1,
-                                1,
-                              ),
-                            )
-                          }
-                          className="p-1 hover:bg-slate-100 dark:hover:bg-white/10 rounded-xl transition-colors text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white cursor-pointer shrink-0"
-                          title="Previous Month"
-                        >
-                          <ChevronLeft className="w-3.5 h-3.5" />
-                        </button>
-
-                        {/* Month Selector */}
-                        <select
-                          value={String(bannerCalDate.getMonth())}
-                          onChange={(e) =>
-                            setBannerCalDate(
-                              new Date(
-                                bannerCalDate.getFullYear(),
-                                parseInt(e.target.value, 10),
-                                1,
-                              ),
-                            )
-                          }
-                          className="bg-slate-100 dark:bg-slate-800 text-amber-600 dark:text-amber-400 font-extrabold text-xs rounded-lg px-1 py-0.5 border border-slate-200 dark:border-white/10 outline-none cursor-pointer"
-                        >
-                          {MONTH_DISPLAY.map((mName, idx) => (
-                            <option key={idx} value={String(idx)}>
-                              {mName.slice(0, 3)}
-                            </option>
-                          ))}
-                        </select>
-
-                        {/* Year Selector */}
-                        <select
-                          value={String(bannerCalDate.getFullYear())}
-                          onChange={(e) =>
-                            setBannerCalDate(
-                              new Date(
-                                parseInt(e.target.value, 10),
-                                bannerCalDate.getMonth(),
-                                1,
-                              ),
-                            )
-                          }
-                          className="bg-slate-100 dark:bg-slate-800 text-amber-600 dark:text-amber-400 font-extrabold text-xs rounded-lg px-1 py-0.5 border border-slate-200 dark:border-white/10 outline-none cursor-pointer"
-                        >
-                          {availableYears.map((yr) => (
-                            <option key={yr} value={yr}>
-                              {yr}
-                            </option>
-                          ))}
-                        </select>
-
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setBannerCalDate(
-                              new Date(
-                                bannerCalDate.getFullYear(),
-                                bannerCalDate.getMonth() + 1,
-                                1,
-                              ),
-                            )
-                          }
-                          className="p-1 hover:bg-slate-100 dark:hover:bg-white/10 rounded-xl transition-colors text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white cursor-pointer shrink-0"
-                          title="Next Month"
-                        >
-                          <ChevronRight className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-
-                      {selectedDate && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedDate("");
-                            setShowDateDropdown(false);
-                          }}
-                          className="text-[9px] font-extrabold text-amber-700 dark:text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-xl border border-amber-500/20 hover:bg-amber-500/20 transition-all flex items-center gap-0.5 cursor-pointer shrink-0 ml-1"
-                        >
-                          <X className="w-3 h-3" /> Reset
-                        </button>
-                      )}
-                    </div>
-
-                    {/* Weekday headers */}
-                    <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-extrabold text-slate-400 dark:text-blue-300">
-                      <span>Su</span>
-                      <span>Mo</span>
-                      <span>Tu</span>
-                      <span>We</span>
-                      <span>Th</span>
-                      <span>Fr</span>
-                      <span>Sa</span>
-                    </div>
-
-                    {/* Calendar grid */}
-                    <div className="grid grid-cols-7 gap-1 text-center">
-                      {heroCalendarDays.map((item, idx) => {
-                        if (!item.day) return <div key={idx} className="h-8" />;
-                        const isSel = item.isSelected;
-                        const hasEd = item.hasEdition;
-
-                        let dayClass =
-                          "text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10 hover:text-slate-900 dark:hover:text-white border-transparent";
-                        if (isSel) {
-                          dayClass =
-                            "bg-amber-500 text-slate-950 font-extrabold shadow-md ring-2 ring-amber-400/50 border-amber-400";
-                        } else if (hasEd) {
-                          dayClass =
-                            "bg-amber-500/15 dark:bg-blue-500/20 text-amber-800 dark:text-blue-300 font-extrabold border-amber-500/30 dark:border-blue-500/40 hover:bg-amber-500/25 dark:hover:bg-blue-500/30";
-                        }
-
-                        return (
-                          <button
-                            key={idx}
-                            type="button"
-                            onClick={() => {
-                              if (item.dateStr) {
-                                setSelectedDate(item.dateStr);
-                                setShowDateDropdown(false);
-                              }
-                            }}
-                            className={`h-8 w-full rounded-xl text-xs font-bold flex flex-col items-center justify-center transition-all cursor-pointer border relative ${dayClass}`}
-                          >
-                            <span>{item.day}</span>
-                            {hasEd && !isSel && (
-                              <span className="w-1 h-1 rounded-full bg-amber-500 dark:bg-amber-400 absolute bottom-1" />
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Switch to Hindi Portal Button */}
               <Link
                 href="/current-affairs-hindi"
-                className="flex items-center justify-center gap-1.5 px-3.5 py-3 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 text-xs font-bold rounded-2xl transition-all hover:scale-[1.02] shadow-sm"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-[#F28C00] text-xs font-bold shrink-0"
               >
-                <Globe className="w-3.5 h-3.5 text-amber-400" />
-                <span>हिंदी करंट अफेयर्स</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </Link>
-
-              {/* CTA */}
-              <Link
-                href={latestDailyHref}
-                className="flex items-center justify-center gap-2 px-4 py-3 bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold rounded-2xl transition-all hover:scale-[1.02] shadow-md shadow-amber-500/20"
-              >
-                <Zap className="w-3.5 h-3.5" />
-                <span>{t("nav.todaysCA")}</span>
-                <ArrowRight className="w-3.5 h-3.5" />
+                <Globe className="w-3.5 h-3.5" />
+                <span>हिंदी</span>
               </Link>
             </div>
           </div>
         </div>
+
+        {openMenu !== null && (
+          <div className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border-b border-slate-200 dark:border-white/10 shadow-xl">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 flex flex-wrap items-start justify-between gap-6">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 flex-1">
+                {orbitMenus[openMenu].cols.map((col) => (
+                  <div key={col.h} className="space-y-2">
+                    <div className="text-[11px] font-black uppercase tracking-wider text-[#8B1A2B] dark:text-amber-400">
+                      {col.h}
+                    </div>
+                    <div className="divide-y divide-slate-200 dark:divide-white/10">
+                      {col.items.map((item) => (
+                        <Link
+                          key={item.t}
+                          href={item.href}
+                          onClick={() => setOpenMenu(null)}
+                          className="block py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:text-[#F28C00] transition-colors"
+                        >
+                          {item.t} →
+                        </Link>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => setOpenMenu(null)}
+                className="px-3.5 py-1.5 rounded-lg border border-slate-200 dark:border-white/15 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 text-xs font-bold cursor-pointer"
+              >
+                Close ✕
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
-      {/* ── Body: Sidebar + Main ──────────────────────────────── */}
-      <div className="max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-10 py-8">
-        <div className="flex gap-8">
-          {/* ════ LEFT SIDEBAR ════ */}
-          <aside className="hidden lg:block w-60 xl:w-64 shrink-0">
-            <div className="sticky top-20 space-y-1">
-              {/* Card wrapper */}
-              <div className="bg-[var(--card-bg)] border border-[var(--card-border)] rounded-2xl p-3 space-y-4 shadow-xs">
-                {/* DAILY UPDATES */}
-                <div className="space-y-0.5">
-                  <SidebarSection
-                    icon={<Flame className="w-3.5 h-3.5" />}
-                    title={t("currentAffairs.dailyUpdates") || "Daily Updates"}
-                  />
-                  <SidebarItem
-                    label={t("currentAffairs.newsToday") || "News Today"}
-                    href="/current-affairs/daily"
-                  />
+      {/* ── 2. Quick-Action 4-Card Strip (#FFF6E8 in Light, dark:bg-slate-900/70 in Dark) ── */}
+      <section className="bg-[#FFF6E8] dark:bg-slate-900/70 border-b border-[#f0e2c8] dark:border-white/10 py-6">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-4">
+            {/* News Today Card (Amber Gradient + Exclusive Glare Flash) */}
+            <div className="lg:col-span-5 relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#F28C00] to-[#FFB443] text-[#111] p-5 pb-0 flex flex-col justify-between shadow-md">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/55 to-transparent animate-exclusive-glare z-20"
+              />
+              <div className="space-y-3 relative z-10">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 bg-[#111] text-white rounded-full px-2.5 py-0.5 text-[11px] font-black">
+                    <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
+                    LIVE
+                  </span>
+                  <span className="bg-white/60 rounded-full px-2.5 py-0.5 text-[11px] font-extrabold">
+                    TODAY · {publishedDatesList[0] ? formatDisplayDate(publishedDatesList[0]) : todayStr}
+                  </span>
+                  {filteredArticles.length > 0 && (
+                    <span className="bg-[#E0242C] text-white rounded-md px-2 py-0.5 text-[10px] font-black">
+                      {filteredArticles.length} NEW
+                    </span>
+                  )}
                 </div>
 
-                <div className="h-px bg-slate-100 dark:bg-white/[0.06]" />
-
-                {/* WEEKLY & MONTHLY */}
-                <div className="space-y-0.5">
-                  <SidebarSection
-                    icon={<Layers className="w-3.5 h-3.5" />}
-                    title={
-                      t("currentAffairs.weeklyMonthly") || "Weekly & Monthly"
-                    }
-                  />
-                  <SidebarItem
-                    label={t("currentAffairs.weekly") || "Weekly"}
-                    href="/current-affairs/weekly"
-                  />
-                  <SidebarItem
-                    label={
-                      t("currentAffairs.monthlyMagazine") || "Monthly Magazine"
-                    }
-                    href="/current-affairs/monthly"
-                  />
+                <div className="flex items-center gap-3.5">
+                  <div className="w-14 h-14 shrink-0 rounded-2xl bg-[#111] text-[#F28C00] flex items-center justify-center">
+                    <Newspaper className="w-7 h-7" />
+                  </div>
+                  <div>
+                    <h1 className="text-2xl font-heading font-black leading-tight">News Today</h1>
+                    <p className="text-xs font-medium text-[#111]/85">
+                      Today&apos;s important news, explained — updated every morning.
+                    </p>
+                  </div>
                 </div>
 
-                <div className="h-px bg-slate-100 dark:bg-white/[0.06]" />
-
-                {/* PERIODIC REVIEWS */}
-                <div className="space-y-0.5">
-                  <SidebarSection
-                    icon={<RefreshCw className="w-3.5 h-3.5" />}
-                    title={
-                      t("currentAffairs.periodicReviews") || "Periodic Reviews"
-                    }
-                  />
-                  <SidebarItem
-                    label={t("currentAffairs.yearly") || "Yearly"}
-                    href="/current-affairs/yearly"
-                  />
-                  <SidebarItem
-                    label={t("currentAffairs.bihar") || "Bihar"}
-                    href="/current-affairs/daily?topic=bihar"
-                  />
-                  <SidebarItem
-                    label={t("currentAffairs.arunachal") || "Arunachal"}
-                    href="/current-affairs/daily?topic=arunachal"
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <Link
+                    href={latestDailyHref}
+                    className="inline-flex items-center gap-1.5 bg-[#111] hover:bg-slate-800 text-white rounded-xl px-3.5 py-2 text-xs font-extrabold transition-colors"
+                  >
+                    <span>Read today&apos;s news</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                  <ShareButton
+                    title="News Today — Daily Current Affairs | Final Attempt"
+                    text="Read today's UPSC, BPSC & State PCS Current Affairs on Final Attempt:"
+                    url={latestDailyHref}
+                    variant="compact"
                   />
                 </div>
+              </div>
 
-                <div className="h-px bg-slate-100 dark:bg-white/[0.06]" />
+              <div className="mt-4 -mx-5 bg-[#111]/90 text-white px-4 py-2 text-[11px] font-semibold flex items-center gap-5 overflow-x-auto whitespace-nowrap">
+                {filteredArticles.slice(0, 6).map((a, idx) => (
+                  <Link
+                    key={idx}
+                    href={`/current-affairs/daily/${a.date}/${a.category.toLowerCase()}/${a.slug}`}
+                    className="hover:text-[#F28C00] transition-colors"
+                  >
+                    ● {a.title}
+                  </Link>
+                ))}
+              </div>
+            </div>
 
-                {/* TOPICS */}
-                <div className="space-y-0.5">
-                  <SidebarSection
-                    icon={<TrendingUp className="w-3.5 h-3.5" />}
-                    title={t("currentAffairs.topics") || "Topics"}
-                  />
-                  <SidebarItem
-                    label={
-                      t("currentAffairs.nationalAffairs") || "National Affairs"
-                    }
-                    href="/current-affairs/daily?topic=national"
-                  />
-                  <SidebarItem
-                    label={
-                      t("currentAffairs.internationalAffairs") ||
-                      "International Affairs"
-                    }
-                    href="/current-affairs/daily?topic=international"
-                  />
-                  <SidebarItem
-                    label={t("currentAffairs.biharState") || "Bihar & State"}
-                    href="/current-affairs/daily?topic=bihar"
-                  />
+            {/* Editorial Analysis Card */}
+            <Link
+              href="/current-affairs/daily?topic=editorials"
+              className="lg:col-span-2 bg-white dark:bg-slate-900 border border-[#eadfcd] dark:border-white/10 hover:border-[#F28C00] rounded-2xl p-4 flex flex-col justify-between gap-2 transition-all hover:-translate-y-0.5 shadow-xs"
+            >
+              <div className="space-y-1.5">
+                <div className="w-10 h-10 rounded-xl bg-[#FFE8EC] dark:bg-rose-500/15 text-[#8B1A2B] dark:text-rose-400 flex items-center justify-center">
+                  <BookOpen className="w-5 h-5" />
                 </div>
+                <div className="text-[11px] font-extrabold text-[#8B1A2B] dark:text-rose-400">Daily</div>
+                <h2 className="text-base font-heading font-black">Editorial Analysis</h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">Today&apos;s key editorials for Mains.</p>
+              </div>
+              <span className="text-xs font-extrabold pt-2">Read →</span>
+            </Link>
+
+            {/* Daily Quiz Dark Card */}
+            <Link
+              href="/daily-quiz"
+              className="lg:col-span-3 bg-[#111] text-white border border-white/10 hover:border-[#F28C00] rounded-2xl p-4 flex flex-col justify-between gap-2 transition-all hover:-translate-y-0.5 shadow-md"
+            >
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <div className="w-10 h-10 rounded-xl bg-[#2a2a2a] text-[#F28C00] flex items-center justify-center">
+                    <HelpCircle className="w-5 h-5" />
+                  </div>
+                  <span className="bg-[#F28C00] text-[#111] rounded-md px-2 py-0.5 text-[10px] font-black">NEW</span>
+                </div>
+                <div className="text-[11px] font-extrabold text-[#F28C00]">Daily · 10 Qs</div>
+                <h2 className="text-base font-heading font-black">Daily Quiz</h2>
+                <p className="text-xs text-slate-300">10 questions on today&apos;s news.</p>
+              </div>
+              <span className="text-xs font-extrabold text-[#F28C00] pt-2">Start quiz →</span>
+            </Link>
+
+            {/* Monthly Magazine Card */}
+            <Link
+              href="/current-affairs/monthly"
+              className="lg:col-span-2 bg-white dark:bg-slate-900 border border-[#eadfcd] dark:border-white/10 hover:border-[#F28C00] rounded-2xl p-4 flex flex-col justify-between gap-2 transition-all hover:-translate-y-0.5 shadow-xs"
+            >
+              <div className="space-y-1.5">
+                <div className="w-10 h-10 rounded-xl bg-[#FFF0D9] dark:bg-amber-500/15 text-[#B45F00] dark:text-amber-400 flex items-center justify-center">
+                  <Download className="w-5 h-5" />
+                </div>
+                <div className="text-[11px] font-extrabold text-[#8B1A2B] dark:text-amber-400">Monthly</div>
+                <h2 className="text-base font-heading font-black">Monthly Magazine</h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">Consolidated PDF &amp; ORBIT 360°.</p>
+              </div>
+              <span className="text-xs font-extrabold pt-2">Open →</span>
+            </Link>
+          </div>
+        </div>
+      </section>
+
+      {/* ── 3. Filter Pills + News Today by Date Strip ── */}
+      <section className="border-b border-[#eee] dark:border-white/10 py-3.5">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            {(
+              [
+                { key: 'all', label: 'All topics' },
+                { key: 'editorials', label: 'Editorials' },
+                { key: 'national', label: 'National' },
+                { key: 'international', label: 'International' },
+                { key: 'bihar', label: 'Bihar' },
+                { key: 'arunachal', label: 'Arunachal' },
+              ] as const
+            ).map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => {
+                  setActiveTopic(item.key);
+                  setHlOffset(0);
+                }}
+                className={`px-3.5 py-1.5 rounded-full text-xs font-bold border transition-colors cursor-pointer ${
+                  activeTopic === item.key
+                    ? 'bg-[#111] text-white border-[#111] dark:bg-[#F28C00] dark:text-[#111] dark:border-[#F28C00]'
+                    : 'bg-transparent border-slate-300 dark:border-white/20 hover:border-[#F28C00]'
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+
+          {publishedDatesList.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <div className="text-xs text-slate-500 dark:text-slate-400 mr-1 leading-tight">
+                <b className="text-[#111] dark:text-white block">News Today by date</b>
+                <span>{monthLabel}</span>
+              </div>
+              {publishedDatesList.slice(0, 7).map((dt) => {
+                const dObj = new Date(dt + 'T00:00:00');
+                const wk = isNaN(dObj.getTime()) ? '' : dObj.toLocaleDateString('en-US', { weekday: 'short' });
+                const dayNum = isNaN(dObj.getTime()) ? dt : String(dObj.getDate());
+                const isSel = selectedDate === dt;
+                return (
+                  <button
+                    key={dt}
+                    type="button"
+                    onClick={() => {
+                      setSelectedDate(isSel ? '' : dt);
+                      setHlOffset(0);
+                    }}
+                    className={`w-11 py-1 rounded-xl border text-center transition-colors cursor-pointer ${
+                      isSel
+                        ? 'bg-[#111] text-white border-[#111] dark:bg-[#F28C00] dark:text-[#111] dark:border-[#F28C00]'
+                        : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-white/15 hover:border-[#F28C00]'
+                    }`}
+                  >
+                    <span className="block text-[10px] opacity-75">{wk}</span>
+                    <span className="block text-sm font-black leading-tight">{dayNum}</span>
+                  </button>
+                );
+              })}
+              <Link href="/current-affairs/daily" className="text-xs font-extrabold hover:text-[#F28C00] ml-1.5">
+                Archive →
+              </Link>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* ── 4. Highlights (4 Tall Dark Cards) + Trending + Right Aside ── */}
+      <section className="py-7">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div className="lg:col-span-8 space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-2xl sm:text-3xl font-heading font-black tracking-tight">Highlights</h2>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  aria-label="Previous"
+                  onClick={() => setHlOffset((prev) => Math.max(0, prev - 4))}
+                  className="w-9 h-9 rounded-xl bg-[#111] dark:bg-slate-800 text-white flex items-center justify-center cursor-pointer hover:bg-[#F28C00] hover:text-[#111] transition-colors"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Next"
+                  onClick={() => setHlOffset((prev) => (prev + 4 < filteredArticles.length ? prev + 4 : 0))}
+                  className="w-9 h-9 rounded-xl bg-[#111] dark:bg-slate-800 text-white flex items-center justify-center cursor-pointer hover:bg-[#F28C00] hover:text-[#111] transition-colors"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            {highlights.length > 0 ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                {highlights.map((art, i) => (
+                  <div
+                    key={i}
+                    className={`relative rounded-2xl overflow-hidden min-h-[260px] flex flex-col justify-between bg-gradient-to-br ${highlightGradients[i % highlightGradients.length]} text-white shadow-sm group`}
+                  >
+                    <div className="p-3 flex items-center justify-between gap-2 relative z-10">
+                      <ShareButton
+                        title={art.title}
+                        url={`/current-affairs/daily/${art.date}/${art.category.toLowerCase()}/${art.slug}`}
+                        variant="icon"
+                      />
+                      <span className="bg-black/60 rounded-full px-2.5 py-0.5 text-[11px] font-semibold">
+                        {formatDisplayDate(art.date)}
+                      </span>
+                    </div>
+
+                    <Link
+                      href={`/current-affairs/daily/${art.date}/${art.category.toLowerCase()}/${art.slug}`}
+                      className="relative z-10 p-4 pt-10 bg-gradient-to-t from-black/90 via-black/50 to-transparent flex flex-col gap-1.5"
+                    >
+                      <span className="text-[11px] font-extrabold text-[#F28C00]">{art.category}</span>
+                      <h3 className="text-sm font-heading font-bold leading-snug line-clamp-3 group-hover:text-[#F28C00] transition-colors">
+                        {art.title}
+                      </h3>
+                      <span className="text-xs font-extrabold pt-1">Read article →</span>
+                    </Link>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="p-10 text-center border border-slate-200 dark:border-white/10 rounded-2xl text-xs text-slate-500">
+                No articles match the current filter.
+              </div>
+            )}
+
+            {/* Trending Strip */}
+            {trendingTags.length > 0 && (
+              <div className="border border-[#eee] dark:border-white/10 rounded-2xl px-4 py-3 flex flex-wrap items-center gap-2">
+                <b className="text-xs mr-1">Trending</b>
+                {trendingTags.map((tg) => (
+                  <button
+                    key={tg}
+                    type="button"
+                    onClick={() => setSearchQuery(tg)}
+                    className="text-xs font-semibold px-3 py-1 rounded-full border border-[#F28C00] text-[#8a4b00] dark:text-[#F28C00] hover:bg-[#F28C00]/10 transition-colors cursor-pointer"
+                  >
+                    {tg} →
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Right Aside: Announcements + News Updates */}
+          <aside className="lg:col-span-4 space-y-4">
+            <div className="border border-[#eee] dark:border-white/10 rounded-2xl overflow-hidden bg-white dark:bg-slate-900">
+              <div className="flex items-center justify-between px-4 py-3 bg-[#FFF6E8] dark:bg-slate-800/70">
+                <b className="text-sm">Announcements</b>
+                <Link href="/current-affairs/monthly" className="text-xs font-bold hover:text-[#F28C00]">
+                  View all
+                </Link>
+              </div>
+              <p className="p-4 text-xs sm:text-sm text-slate-700 dark:text-slate-300">
+                Latest Monthly Magazine &amp; ORBIT 360° editions are live.{' '}
+                <Link href="/current-affairs/monthly" className="font-extrabold text-[#8B1A2B] dark:text-[#F28C00] hover:underline">
+                  Download
+                </Link>
+              </p>
+            </div>
+
+            <div className="border border-[#eee] dark:border-white/10 rounded-2xl overflow-hidden bg-white dark:bg-slate-900">
+              <div className="flex items-center justify-between px-4 py-3 bg-[#FFF6E8] dark:bg-slate-800/70">
+                <b className="text-sm">News Updates</b>
+                <Link href="/current-affairs/daily" className="text-xs font-bold hover:text-[#F28C00]">
+                  View all
+                </Link>
+              </div>
+              <div className="divide-y divide-[#f2f2f2] dark:divide-white/10">
+                {newsUpdates.map((art, idx) => (
+                  <div key={idx} className="px-4 py-2.5 flex items-center justify-between gap-2">
+                    <Link
+                      href={`/current-affairs/daily/${art.date}/${art.category.toLowerCase()}/${art.slug}`}
+                      className="text-xs font-medium hover:text-[#F28C00] line-clamp-2 flex-1"
+                    >
+                      › {art.title}
+                    </Link>
+                    <ShareButton
+                      title={art.title}
+                      url={`/current-affairs/daily/${art.date}/${art.category.toLowerCase()}/${art.slug}`}
+                      variant="icon"
+                    />
+                  </div>
+                ))}
               </div>
             </div>
           </aside>
+        </div>
+      </section>
 
-          {/* ════ MAIN CONTENT ════ */}
-          <main className="flex-1 min-w-0 space-y-10">
-            {/* Topic Filter Chips & Recent Articles */}
-            <div className="space-y-4 pt-4 border-t border-[var(--card-border)]">
-              <div className="flex items-center justify-between">
-                <h2 className="text-base font-heading font-bold text-[var(--text-color)]">
-                  {t("currentAffairs.articlesByRegionTopic") ||
-                    "Articles by Region & Topic"}
-                </h2>
-              </div>
+      {/* ── 5. Explore Subject-wise Articles (4-Column Grid) ── */}
+      <section className="py-9 bg-[#FAFAF8] dark:bg-slate-900/40 border-y border-[#eee] dark:border-white/10">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-5">
+          <div>
+            <h2 className="text-2xl sm:text-3xl font-heading font-black">Explore subject-wise articles</h2>
+            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+              Every article is tagged by subject &amp; region, so students can revise one topic end to end.
+            </p>
+          </div>
 
-              <div className="flex flex-wrap items-center gap-2">
-                {(
-                  [
-                    {
-                      key: "all",
-                      label: t("currentAffairs.allTopics") || "All Topics",
-                      dot: null,
-                    },
-                    {
-                      key: "editorials",
-                      label: "Editorials & Mains Analysis",
-                      dot: "bg-rose-500",
-                    },
-                    {
-                      key: "hindi",
-                      label: "हिन्दी दैनिक समसामयिकी",
-                      dot: "bg-amber-500",
-                    },
-                    {
-                      key: "national",
-                      label: t("currentAffairs.national") || "National",
-                      dot: "bg-blue-500",
-                    },
-                    {
-                      key: "international",
-                      label:
-                        t("currentAffairs.international") || "International",
-                      dot: "bg-violet-500",
-                    },
-                    {
-                      key: "bihar",
-                      label:
-                        t("currentAffairs.biharSpecial") || "Bihar Special",
-                      dot: "bg-orange-500",
-                    },
-                    {
-                      key: "arunachal",
-                      label:
-                        t("currentAffairs.arunachalSpecial") ||
-                        "Arunachal Special",
-                      dot: "bg-emerald-500",
-                    },
-                  ] as const
-                ).map((item) => (
-                  <button
-                    key={item.key}
-                    onClick={() => {
-                      if (item.key === 'hindi') {
-                        router.push('/current-affairs-hindi');
-                        return;
-                      }
-                      setActiveTopic(item.key);
-                    }}
-                    aria-pressed={activeTopic === item.key}
-                    className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl border text-xs font-bold transition-colors duration-150 cursor-pointer ${activeTopic === item.key ? "bg-[#0f172a] text-white border-[#0f172a] dark:bg-white dark:text-slate-900 dark:border-white" : "bg-[var(--card-bg)] text-slate-700 dark:text-slate-200 border-[var(--card-border)] hover:border-slate-400 dark:hover:border-white/30"}`}
-                  >
-                    {item.dot && (
-                      <span aria-hidden="true" className={`w-1.5 h-1.5 rounded-full ${item.dot}`} />
-                    )}
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-
-              {/* Active Filters Bar */}
-              {(searchQuery || selectedDate) && (
-                <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
-                  <span className="text-[10px] font-extrabold uppercase text-slate-400 flex items-center gap-1">
-                    <Filter className="w-3 h-3 text-amber-500" /> Active
-                    Filters:
-                  </span>
-                  {searchQuery && (
-                    <span className="px-3 py-1 bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 rounded-xl font-bold flex items-center gap-1.5">
-                      <span>Search: &ldquo;{searchQuery}&rdquo;</span>
-                      <button
-                        type="button"
-                        onClick={() => setSearchQuery("")}
-                        className="hover:text-red-500 cursor-pointer"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    </span>
-                  )}
-                  {selectedDate && (
-                    <span className="px-3 py-1 bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 rounded-xl font-bold flex items-center gap-1.5">
-                      <span>Date: {formatDisplayDate(selectedDate)}</span>
-                      <button
-                        type="button"
-                        onClick={() => setSelectedDate("")}
-                        className="hover:text-red-500 cursor-pointer"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    </span>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSearchQuery("");
-                      setSelectedDate("");
-                    }}
-                    className="text-[10px] font-extrabold text-slate-400 hover:text-amber-500 hover:underline ml-1 cursor-pointer"
-                  >
-                    Clear All Filters
-                  </button>
-                </div>
-              )}
-
-              {recentArticles.length > 0 ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-                  {recentArticles.map((art, i) => (
-                    <Link
-                      key={i}
-                      href={`/current-affairs/daily/${art.date}/${art.category.toLowerCase()}/${art.slug}`}
-                      className="group bg-[var(--card-bg)] border border-[var(--card-border)] rounded-2xl overflow-hidden hover:border-amber-500/30 hover:-translate-y-1 transition-all duration-200 shadow-xs"
-                    >
-                      <div
-                        className={`h-1 w-full ${art.category === "BIHAR" ? "bg-amber-500" : art.category === "ARUNACHAL" ? "bg-emerald-500" : art.category === "INTERNATIONAL" ? "bg-violet-500" : "bg-blue-500"}`}
-                      />
-                      <div className="p-4 space-y-2.5">
-                        <div className="flex items-center justify-between gap-2">
-                          <span
-                            className={`px-2 py-0.5 rounded-xl text-[9px] font-extrabold uppercase tracking-wider border ${catStyle[art.category] || catStyle.NATIONAL}`}
-                          >
-                            {art.category}
-                          </span>
-                          <span className="text-[10px] text-slate-400 font-medium flex items-center gap-1">
-                            <Calendar className="w-3 h-3" />
-                            {formatDisplayDate(art.date)}
-                          </span>
-                        </div>
-                        <h3 className="text-xs font-bold text-[var(--text-color)] leading-relaxed line-clamp-2 group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">
-                          {art.title}
-                        </h3>
-                        <span className="text-[10px] font-extrabold text-amber-600 dark:text-amber-400 flex items-center gap-1">
-                          {t("currentAffairs.readMore")}{" "}
-                          <ChevronRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {subjectGroups.map((group) => (
+              <div
+                key={group.title}
+                className="bg-white dark:bg-slate-900 border border-[#e6e6e6] dark:border-white/10 rounded-2xl overflow-hidden flex flex-col justify-between"
+              >
+                <div>
+                  <div className="px-4 py-3 border-b border-[#f0f0f0] dark:border-white/10 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-10 h-8 rounded-lg bg-[#FFF6E8] dark:bg-amber-500/15 text-[#8B1A2B] dark:text-amber-400 flex items-center justify-center shrink-0">
+                        <Newspaper className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <h3 className="text-sm font-heading font-black truncate">{group.title}</h3>
+                        <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                          {group.items.length} articles
                         </span>
                       </div>
-                    </Link>
-                  ))}
-                </div>
-              ) : (
-                <div className="text-center py-10 px-6 bg-[var(--card-bg)] border border-[var(--card-border)] rounded-2xl">
-                  <Newspaper className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto mb-3" />
-                  <p className="text-sm text-[var(--text-color)] font-bold">
-                    {t("currentAffairs.noArticles")}
-                  </p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-sm mx-auto">
-                    {t("currentAffairs.noArticlesHint", "Try another topic or date, or read today's news.")}
-                  </p>
-                  <div className="flex flex-wrap items-center justify-center gap-2 mt-5">
-                    {(activeTopic !== "all" || selectedDate || searchQuery) && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setActiveTopic("all");
-                          setSelectedDate("");
-                          setSearchQuery("");
-                        }}
-                        className="px-4 py-2 text-xs font-bold rounded-xl border border-[var(--card-border)] text-[var(--text-color)] hover:border-slate-400 dark:hover:border-white/30 transition-colors cursor-pointer"
-                      >
-                        {t("currentAffairs.showAllTopics", "Show all topics")}
-                      </button>
+                    </div>
+                    <ShareButton
+                      title={`${group.title} Current Affairs | Final Attempt`}
+                      url={`/current-affairs/daily?topic=${group.topicSlug}`}
+                      variant="icon"
+                    />
+                  </div>
+
+                  <div className="px-4 py-3 space-y-2.5">
+                    {group.items.length > 0 ? (
+                      group.items.slice(0, 3).map((art, idx) => (
+                        <div key={idx} className="flex items-center gap-2">
+                          <Link
+                            href={`/current-affairs/daily/${art.date}/${art.category.toLowerCase()}/${art.slug}`}
+                            className="flex-1 min-w-0 pl-3 py-1 border-l-2 border-[#F28C00] text-xs font-medium leading-snug hover:text-[#F28C00] line-clamp-2"
+                          >
+                            {art.title}
+                          </Link>
+                          <ShareButton
+                            title={art.title}
+                            url={`/current-affairs/daily/${art.date}/${art.category.toLowerCase()}/${art.slug}`}
+                            variant="icon"
+                          />
+                        </div>
+                      ))
+                    ) : (
+                      <p className="text-xs text-slate-400 dark:text-slate-500 py-2">
+                        No articles in this filter yet.
+                      </p>
                     )}
-                    <Link
-                      href="/current-affairs/daily"
-                      className="px-4 py-2 text-xs font-bold rounded-xl bg-[#0f172a] text-white hover:bg-[#1e293b] dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200 transition-colors"
-                    >
-                      {t("currentAffairs.readTodaysNews", "Read today's news")}
-                    </Link>
                   </div>
                 </div>
-              )}
-            </div>
 
-            {/* Mobile sidebar quick-nav (shown only on mobile) */}
-            <section className="lg:hidden space-y-3">
-              <h2 className="text-base font-heading font-bold text-[var(--text-color)]">
-                Quick Navigation
-              </h2>
-              <div className="bg-[var(--card-bg)] border border-[var(--card-border)] rounded-2xl p-4 space-y-2">
-                {[
-                  {
-                    label: "News Today",
-                    href: "/current-affairs/daily",
-                    badge: { label: "Popular", variant: "popular" as const },
-                  },
-                  {
-                    label: "Weekly Focus",
-                    href: latestWeekHref,
-                    badge: { label: "Popular", variant: "popular" as const },
-                  },
-                  {
-                    label: "Monthly Magazine",
-                    href: latestMonthHref,
-                    badge: { label: "Premium", variant: "premium" as const },
-                  },
-                  {
-                    label: "Bihar Special Edition",
-                    href: "/current-affairs/daily?topic=bihar",
-                    badge: { label: "New", variant: "new" as const },
-                  },
-                  {
-                    label: "Yearly Compilations",
-                    href: latestYearHref,
-                    undefined,
-                  },
-                  {
-                    label: "Video Updates",
-                    href: "/current-affairs/videos",
-                    undefined,
-                  },
-                ].map((item) => (
-                  <SidebarItem
-                    key={item.label}
-                    label={item.label}
-                    href={item.href}
-                    badge={item.badge}
-                  />
-                ))}
+                <div className="p-3.5 pt-1">
+                  <Link
+                    href={`/current-affairs/daily?topic=${group.topicSlug}`}
+                    className="block w-full text-center py-2 rounded-xl border border-[#111] dark:border-white/25 hover:bg-[#111] hover:text-white dark:hover:bg-[#F28C00] dark:hover:text-[#111] text-xs font-bold transition-colors"
+                  >
+                    View all articles →
+                  </Link>
+                </div>
               </div>
-            </section>
-          </main>
+            ))}
+          </div>
         </div>
-      </div>
+      </section>
+
+      {/* ── 6. Editorial Analysis + Smart Practice ── */}
+      <section className="py-9">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="border border-[#eee] dark:border-white/10 rounded-2xl p-5 bg-white dark:bg-slate-900">
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="text-xl font-heading font-black">Editorial analysis</h2>
+              <Link href="/current-affairs/daily?topic=editorials" className="text-xs font-bold hover:text-[#F28C00]">
+                All editorials →
+              </Link>
+            </div>
+            <div className="divide-y divide-[#f2f2f2] dark:divide-white/10">
+              {editorialArticles.map((art, idx) => (
+                <div key={idx} className="py-3 flex items-center gap-3">
+                  <div className="w-12 h-9 rounded-lg bg-[#FFF6E8] dark:bg-amber-500/15 text-[#8B1A2B] dark:text-amber-400 flex items-center justify-center shrink-0">
+                    <BookOpen className="w-4 h-4" />
+                  </div>
+                  <Link
+                    href={`/current-affairs/daily/${art.date}/${art.category.toLowerCase()}/${art.slug}`}
+                    className="text-xs sm:text-sm font-semibold hover:text-[#F28C00] line-clamp-2 flex-1"
+                  >
+                    {art.title}
+                  </Link>
+                  <ShareButton
+                    title={art.title}
+                    url={`/current-affairs/daily/${art.date}/${art.category.toLowerCase()}/${art.slug}`}
+                    variant="icon"
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="bg-[#111] text-white rounded-2xl p-5 space-y-3">
+            <div>
+              <h2 className="text-xl font-heading font-black">Smart practice</h2>
+              <p className="text-xs text-slate-400">Test what you read — every day, month and year.</p>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {[
+                { title: 'Daily Quiz', tag: 'Popular', href: '/daily-quiz', accent: 'text-[#F28C00]' },
+                { title: 'UPPCS 2026 GS-1 Paper', tag: 'Live Leaderboard', href: '/blog/uppcs-prelims-2026-gs-1-paper', accent: 'text-[#F28C00]' },
+                { title: 'UPPCS 2026 CSAT Paper', tag: 'Live Leaderboard', href: '/blog/uppcs-prelims-2026-csat-paper', accent: 'text-slate-400' },
+                { title: 'PYQ Question Bank', tag: 'UPSC · BPSC · UPPCS', href: '/pyq', accent: 'text-slate-400' },
+              ].map((item) => (
+                <Link
+                  key={item.title}
+                  href={item.href}
+                  className="border border-white/15 hover:border-[#F28C00] rounded-xl p-3.5 transition-colors block"
+                >
+                  <div className="text-sm font-bold flex items-center justify-between gap-1">
+                    <span>{item.title}</span>
+                    <Target className="w-3.5 h-3.5 text-[#F28C00] shrink-0" />
+                  </div>
+                  <span className={`text-xs ${item.accent}`}>{item.tag}</span>
+                </Link>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ── 7. Our Current Affairs Products (#FFF6E8 / Dark) ── */}
+      <section className="py-9 bg-[#FFF6E8] dark:bg-slate-900/60 border-y border-[#f0e2c8] dark:border-white/10">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-5">
+          <div>
+            <h2 className="text-2xl sm:text-3xl font-heading font-black">Our current affairs products</h2>
+            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400">Daily to yearly — one place for every format.</p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
+            {[
+              { freq: 'Daily', title: 'News Today', desc: 'Daily bulletin: key news & exam terms.', href: '/current-affairs/daily' },
+              { freq: 'Daily', title: 'Editorial Analysis', desc: 'Mains-oriented analysis of key editorials.', href: '/current-affairs/daily?topic=editorials' },
+              { freq: 'Weekly', title: 'Weekly Focus', desc: 'One theme each week, analysed in depth.', href: '/current-affairs/weekly' },
+              { freq: 'Monthly', title: 'Monthly Magazine', desc: 'Whole month consolidated PDF & reader.', href: '/current-affairs/monthly' },
+              { freq: 'Yearly', title: 'ORBIT 360° Yearly', desc: 'Annual compilation for Prelims & Mains.', href: '/current-affairs/yearly' },
+              { freq: 'Weekly', title: 'State Specials', desc: 'Separate Bihar & Arunachal editions.', href: '/current-affairs/daily?topic=bihar' },
+            ].map((prod) => (
+              <div
+                key={prod.title}
+                className="relative bg-white dark:bg-slate-900 border border-[#eee] dark:border-white/10 rounded-2xl overflow-hidden flex flex-col justify-between"
+              >
+                <div className="h-20 bg-gradient-to-br from-[#F28C00]/20 to-[#8B1A2B]/15 border-b border-[#eee] dark:border-white/10 flex items-center justify-center relative">
+                  <Newspaper className="w-6 h-6 text-[#8B1A2B] dark:text-[#F28C00]" />
+                  <div className="absolute top-2 right-2">
+                    <ShareButton title={prod.title} url={prod.href} variant="icon" />
+                  </div>
+                </div>
+                <Link href={prod.href} className="p-3.5 flex-1 flex flex-col justify-between gap-2">
+                  <div className="space-y-1">
+                    <span className="text-[11px] font-bold text-[#8B1A2B] dark:text-[#F28C00]">{prod.freq}</span>
+                    <h3 className="text-sm font-heading font-black">{prod.title}</h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">{prod.desc}</p>
+                  </div>
+                  <span className="text-xs font-extrabold pt-1 hover:text-[#F28C00]">Explore →</span>
+                </Link>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ── 8. Latest Videos + Latest Downloads ── */}
+      <section className="py-9">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+          {/* Latest Videos */}
+          <div className="lg:col-span-7 space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-xl font-heading font-black">Latest videos</h2>
+              <Link href="/current-affairs/videos" className="text-xs font-bold hover:text-[#F28C00]">
+                View all →
+              </Link>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+              {(videos.length > 0
+                ? videos
+                : [
+                    { title: 'News Today — Daily Video Briefing', videoId: '' },
+                    { title: 'Editorial Analysis — Mains Focus', videoId: '' },
+                    { title: 'Weekly Focus — Explainer Series', videoId: '' },
+                  ]
+              ).map((v, i) => {
+                const vidHref = v.videoId ? `https://www.youtube.com/watch?v=${v.videoId}` : '/current-affairs/videos';
+                return (
+                  <div key={i} className="space-y-2">
+                    <Link
+                      href={vidHref}
+                      target={v.videoId ? '_blank' : undefined}
+                      className="relative block aspect-video rounded-xl overflow-hidden bg-slate-900 group"
+                    >
+                      {v.thumbnail ? (
+                        <img src={v.thumbnail} alt={v.title || 'Video'} className="w-full h-full object-cover opacity-80 group-hover:opacity-100 transition-opacity" />
+                      ) : (
+                        <div className="w-full h-full bg-gradient-to-br from-slate-800 to-slate-950" />
+                      )}
+                      <span className="absolute inset-0 flex items-center justify-center">
+                        <span className="w-11 h-11 rounded-full bg-[#E0242C] flex items-center justify-center text-white shadow-lg">
+                          <Play className="w-4 h-4 fill-current ml-0.5" />
+                        </span>
+                      </span>
+                    </Link>
+                    <div className="flex items-start gap-2">
+                      <Link
+                        href={vidHref}
+                        target={v.videoId ? '_blank' : undefined}
+                        className="text-xs font-bold leading-snug line-clamp-2 flex-1 hover:text-[#F28C00]"
+                      >
+                        {v.title}
+                      </Link>
+                      <ShareButton title={v.title || 'Final Attempt Video'} url="/current-affairs/videos" variant="icon" />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Latest Downloads */}
+          <div className="lg:col-span-5 border border-[#eee] dark:border-white/10 rounded-2xl p-5 bg-white dark:bg-slate-900">
+            <div className="flex items-center justify-between mb-2">
+              <h2 className="text-xl font-heading font-black">Latest downloads</h2>
+              <Link href="/downloads" className="text-xs font-bold hover:text-[#F28C00]">
+                Archive →
+              </Link>
+            </div>
+            <div className="divide-y divide-[#f2f2f2] dark:divide-white/10">
+              {latestDownloads.map((d, idx) => (
+                <div key={idx} className="py-2.5 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <span className="text-[10px] font-bold text-[#8B1A2B] dark:text-[#F28C00] uppercase">{d.kind}</span>
+                    <p className="text-xs font-bold truncate">{d.title}</p>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <Link
+                      href={d.href}
+                      className="text-[11px] font-bold border border-[#111] dark:border-white/25 rounded-lg px-2.5 py-1 hover:bg-[#111] hover:text-white transition-colors"
+                    >
+                      Read
+                    </Link>
+                    <Link
+                      href={d.href}
+                      className="text-[11px] font-bold bg-[#111] dark:bg-[#F28C00] text-white dark:text-[#111] rounded-lg px-2.5 py-1"
+                    >
+                      PDF
+                    </Link>
+                    <ShareButton title={d.title} url={d.href} variant="icon" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ── 9. Bottom Maroon WhatsApp CTA Banner ── */}
+      <section className="pb-10">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6">
+          <div className="rounded-2xl bg-[#8B1A2B] text-white p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-lg">
+            <div>
+              <h3 className="text-xl font-heading font-black">Get News Today on WhatsApp every morning</h3>
+              <p className="text-xs sm:text-sm text-[#f3d6db] mt-1">
+                One PDF, 7 am, in Hindi or English.
+              </p>
+            </div>
+            <a
+              href="https://wa.me/919709992093?text=Hi%20Final%20Attempt%2C%20I%20want%20to%20subscribe%20to%20Daily%20Current%20Affairs%20PDF"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 bg-[#F28C00] hover:bg-amber-400 text-[#111] font-black text-xs sm:text-sm px-5 py-3 rounded-xl shrink-0 self-start sm:self-center transition-colors"
+            >
+              <MessageCircle className="w-4 h-4" />
+              <span>Subscribe Free</span>
+            </a>
+          </div>
+        </div>
+      </section>
     </div>
   );
 }

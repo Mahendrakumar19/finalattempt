@@ -47,6 +47,9 @@ export default function BlogHindi() {
     return html.replace(/<[^>]*>?/gm, '');
   };
 
+  const examPaperBlogs = blogsList.filter((b) => Boolean(b.customHtml && b.customHtml.trim()));
+  const regularBlogs = blogsList.filter((b) => !(b.customHtml && b.customHtml.trim()));
+
   return (
     <div className="min-h-screen bg-[var(--bg-color)] py-12 sm:py-16">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
@@ -191,6 +194,43 @@ export default function BlogHindi() {
               </span>
             </div>
           </Link>
+
+          {examPaperBlogs.map((paper) => {
+            const paperTitle = paper.title_hi || paper.title;
+            const paperBlurb = paper.blurb_hi || paper.blurb || stripHtml(paper.content_hi || paper.content);
+            return (
+              <Link
+                key={paper.id}
+                href={`/blog/${paper.slug || paper.id}?lang=hi`}
+                className="flex flex-col justify-between group rounded-3xl bg-gradient-to-r from-[#0F172A] via-[#312E81] to-[#0F172A] border border-indigo-400/40 p-6 sm:p-7 shadow-lg hover:shadow-xl hover:border-indigo-300 transition-all"
+              >
+                <div className="space-y-2.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-indigo-400 text-slate-950">
+                      इंटरैक्टिव पेपर एवं रैंकिंग
+                    </span>
+                    {paper.readTime && (
+                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-white/10 text-indigo-200 border border-white/15">
+                        {paper.readTime}
+                      </span>
+                    )}
+                  </div>
+                  <h2 className="text-xl font-heading font-black text-white group-hover:text-indigo-300 transition-colors">
+                    {paperTitle}
+                  </h2>
+                  <p className="text-xs sm:text-sm text-slate-200 line-clamp-2">
+                    {paperBlurb || 'लाइव टाइमर, विस्तृत व्याख्या और लाइव रैंकिंग (Leaderboard) के साथ यह पेपर ऑनलाइन हल करें।'}
+                  </p>
+                </div>
+                <div className="mt-5">
+                  <span className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-400 group-hover:bg-indigo-300 text-slate-950 font-black text-xs uppercase tracking-wider shadow-md transition-colors">
+                    <span>पेपर हल करें</span>
+                    <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+                  </span>
+                </div>
+              </Link>
+            );
+          })}
         </div>
 
         {/* Blogs Grid */}
@@ -200,7 +240,7 @@ export default function BlogHindi() {
               <div key={i} className="h-64 bg-slate-100 dark:bg-slate-900/60 rounded-3xl animate-pulse" />
             ))}
           </div>
-        ) : blogsList.length === 0 ? (
+        ) : regularBlogs.length === 0 ? (
           <div className="bg-gradient-to-br from-orange-500/5 via-slate-50 to-amber-500/5 dark:from-slate-900 dark:via-slate-900/60 dark:to-slate-900 rounded-3xl border border-dashed border-orange-500/30 p-12 text-center space-y-4 max-w-2xl mx-auto shadow-xs">
             <div className="w-16 h-16 rounded-2xl bg-orange-500/10 text-orange-500 border border-orange-500/20 flex items-center justify-center mx-auto">
               <BookOpen className="w-8 h-8 text-orange-500" />
@@ -223,7 +263,7 @@ export default function BlogHindi() {
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-            {blogsList.map((post) => {
+            {regularBlogs.map((post) => {
               const displayTitle = post.title_hi || post.title;
               const displayBlurb = post.blurb_hi || post.blurb || stripHtml(post.content_hi || post.content);
 
