@@ -161,6 +161,7 @@ interface BlogItem {
   publishTarget?: string;
   tags?: string[];
   createdAt?: string;
+  customHtml?: string;
 }
 
 interface ResourceDownload {
