@@ -40,6 +40,8 @@ const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:500
 export default function DedicatedDownloadsPage() {
   const { t, locale } = useTranslation();
   const [searchQuery, setSearchQuery] = useState('');
+  const [activeCategory, setActiveCategory] = useState<'ALL' | 'CURRENT_AFFAIRS' | 'PYQ' | 'R_AND_M' | 'USEFUL_DOCUMENTS'>('ALL');
+  const [activeExam, setActiveExam] = useState<'ALL' | 'UPSC' | 'STATE_PCS' | 'PES'>('ALL');
   const [resourcesList, setResourcesList] = useState<ResourceItem[]>([]);
   const [customDownloadPages, setCustomDownloadPages] = useState<CustomPage[]>([]);
   const [allPagesList, setAllPagesList] = useState<CustomPage[]>([]);
@@ -248,19 +250,26 @@ export default function DedicatedDownloadsPage() {
               {/* Quick Filter Pills */}
               <div className="flex flex-wrap gap-2 pt-1">
                 {[
-                  { label: 'All exams', query: '' },
-                  { label: 'UPSC', query: 'UPSC' },
-                  { label: 'BPSC', query: 'BPSC' },
-                  { label: 'UPPCS', query: 'UPPCS' },
-                  { label: 'Hindi', query: 'Hindi' },
-                  { label: 'English', query: 'English' },
+                  { label: 'All exams', exam: 'ALL' as const, query: '' },
+                  { label: 'UPSC', exam: 'UPSC' as const, query: '' },
+                  { label: 'State PCS', exam: 'STATE_PCS' as const, query: '' },
+                  { label: 'PES', exam: 'PES' as const, query: '' },
+                  { label: 'Hindi', exam: null, query: 'Hindi' },
+                  { label: 'English', exam: null, query: 'English' },
                 ].map((pill) => {
-                  const isActive = searchQuery.toLowerCase() === pill.query.toLowerCase();
+                  const isActive = pill.exam ? activeExam === pill.exam && !searchQuery : searchQuery.toLowerCase() === pill.query.toLowerCase() && pill.query !== '';
                   return (
                     <button
                       key={pill.label}
                       type="button"
-                      onClick={() => setSearchQuery(pill.query)}
+                      onClick={() => {
+                        if (pill.exam) {
+                          setActiveExam(pill.exam);
+                          setSearchQuery('');
+                        } else {
+                          setSearchQuery(pill.query);
+                        }
+                      }}
                       className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors cursor-pointer ${
                         isActive
                           ? 'bg-[#F28C00] text-[#111]'
@@ -409,14 +418,127 @@ export default function DedicatedDownloadsPage() {
           </div>
         ) : (
           /* Default Page Grid View */
-          <div className="space-y-4 pt-4 border-t border-[var(--card-border)]">
-            <div className="flex items-center justify-between">
+          <div className="space-y-8 pt-4 border-t border-[var(--card-border)]">
+
+            {/* ── Separate Section: Free Mock Tests ── */}
+            <section className="rounded-3xl bg-[#FFF6E8] dark:bg-slate-900/70 border border-[#f0e2c8] dark:border-white/10 p-5 sm:p-6 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#111] text-[#F28C00] text-[10px] font-black uppercase tracking-wider mb-1">
+                    {locale === 'hi' ? 'निःशुल्क ऑनलाइन टेस्ट' : 'Free Mock Tests'}
+                  </span>
+                  <h2 className="text-xl sm:text-2xl font-heading font-black text-[#111] dark:text-white">
+                    {locale === 'hi' ? 'फ्री मॉक टेस्ट और लाइव रैंकिंग' : 'Attempt Free Mock Tests Online'}
+                  </h2>
+                </div>
+                <Link
+                  href="/test-series"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#111] hover:bg-slate-800 dark:bg-[#F28C00] dark:text-[#111] text-white text-xs font-extrabold self-start sm:self-center transition-colors"
+                >
+                  <span>{locale === 'hi' ? 'सभी टेस्ट सीरीज़ देखें →' : 'All Test Series →'}</span>
+                </Link>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {[
+                  {
+                    tag: 'Free · Live Leaderboard',
+                    title: 'UPPCS 2026 Prelims — GS Paper 1',
+                    desc: 'Timed 150-question paper with bilingual explanations & ranking.',
+                    href: '/blog/uppcs-prelims-2026-gs-1-paper',
+                  },
+                  {
+                    tag: 'Free · Live Leaderboard',
+                    title: 'UPPCS 2026 Prelims — CSAT (GS-2)',
+                    desc: '100-question qualifying paper with instant evaluation.',
+                    href: '/blog/uppcs-prelims-2026-csat-paper',
+                  },
+                  {
+                    tag: 'Free · Daily Practice',
+                    title: 'Daily Current Affairs Quiz',
+                    desc: 'Timed daily MCQs based on News Today & State Specials.',
+                    href: '/daily-quiz',
+                  },
+                ].map((mock) => (
+                  <div
+                    key={mock.title}
+                    className="bg-white dark:bg-slate-900 border border-[#e6e6e6] dark:border-white/10 rounded-2xl p-4 flex flex-col justify-between gap-3 shadow-xs"
+                  >
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#E8F7EE] text-[#127a46] dark:bg-emerald-500/15 dark:text-emerald-400">
+                          {mock.tag}
+                        </span>
+                        <ShareButton title={mock.title} url={mock.href} variant="icon" />
+                      </div>
+                      <h3 className="font-heading font-black text-base text-[var(--text-color)]">{mock.title}</h3>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">{mock.desc}</p>
+                    </div>
+                    <Link
+                      href={mock.href}
+                      className="block w-full text-center py-2 rounded-xl bg-[#F28C00] hover:bg-amber-400 text-[#111] text-xs font-extrabold transition-colors"
+                    >
+                      Start Test →
+                    </Link>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            {/* ── Reorganized Resources Header & Category/Exam Filters ── */}
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                {([
+                  { key: 'ALL', label: 'All Resources' },
+                  { key: 'CURRENT_AFFAIRS', label: 'Current Affairs' },
+                  { key: 'PYQ', label: 'PYQ' },
+                  { key: 'R_AND_M', label: 'R&M (Rapid Revision)' },
+                  { key: 'USEFUL_DOCUMENTS', label: 'Useful Documents' },
+                ] as const).map((cat) => (
+                  <button
+                    key={cat.key}
+                    type="button"
+                    onClick={() => setActiveCategory(cat.key)}
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-bold border transition-colors cursor-pointer ${
+                      activeCategory === cat.key
+                        ? 'bg-[#111] text-white border-[#111] dark:bg-[#F28C00] dark:text-[#111] dark:border-[#F28C00]'
+                        : 'bg-[var(--card-bg)] border-[var(--card-border)] hover:border-[#F28C00]'
+                    }`}
+                  >
+                    {cat.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                {([
+                  { key: 'ALL', label: 'All Exams' },
+                  { key: 'UPSC', label: 'UPSC' },
+                  { key: 'STATE_PCS', label: 'State PCS' },
+                  { key: 'PES', label: 'PES' },
+                ] as const).map((ex) => (
+                  <button
+                    key={ex.key}
+                    type="button"
+                    onClick={() => setActiveExam(ex.key)}
+                    className={`px-3 py-1 rounded-lg text-[11px] font-extrabold border transition-colors cursor-pointer ${
+                      activeExam === ex.key
+                        ? 'bg-[#8B1A2B] text-white border-[#8B1A2B]'
+                        : 'bg-transparent border-[var(--card-border)] text-slate-500 hover:border-[#8B1A2B]'
+                    }`}
+                  >
+                    {ex.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
               {([
                 {
                   href: '/downloads/pyq',
+                  catKey: 'PYQ',
+                  exams: ['UPSC', 'STATE_PCS', 'PES'],
                   title: t('downloadsHub.pyqTitle', locale === 'hi' ? 'पीवाइक्यू (PYQ)' : 'Previous Year Questions'),
                   desc: locale === 'hi' ? 'वर्ष-वार और विषय-वार हल प्रश्न-पत्र।' : 'Year-wise and subject-wise, with answers.',
                   accent: 'bg-[#FFF6E8] dark:bg-amber-500/10',
@@ -437,38 +559,14 @@ export default function DedicatedDownloadsPage() {
                   ),
                   links: [
                     { label: 'UPSC Prelims & Mains', href: '/pyq' },
-                    { label: 'BPSC Prelims & Mains', href: '/pyq' },
-                    { label: 'UPPCS Prelims & Mains', href: '/pyq' },
-                  ],
-                },
-                {
-                  href: '/blog/uppcs-prelims-2026-gs-1-paper',
-                  title: locale === 'hi' ? 'फ्री मॉक टेस्ट' : 'Free Mock Tests',
-                  desc: locale === 'hi' ? 'व्याख्या और लीडरबोर्ड के साथ ऑनलाइन टेस्ट।' : 'Timed online tests with explanations and a leaderboard.',
-                  accent: 'bg-[#EEF7F2] dark:bg-emerald-500/10',
-                  logoUrl: undefined,
-                  icon: (
-                    <svg viewBox="0 0 220 96" className="w-44 h-auto" aria-hidden="true">
-                      <rect x="28" y="16" width="102" height="62" rx="6" fill="#1F2937" />
-                      <rect x="34" y="22" width="90" height="50" rx="3" fill="#FFFFFF" />
-                      <rect x="42" y="30" width="48" height="6" rx="2" fill="#F28C00" />
-                      <rect x="42" y="42" width="72" height="5" rx="2" fill="#E2E8F0" />
-                      <rect x="42" y="52" width="60" height="5" rx="2" fill="#E2E8F0" />
-                      <rect x="18" y="78" width="122" height="6" rx="3" fill="#111827" />
-                      <rect x="142" y="24" width="52" height="56" rx="6" fill="#FFFFFF" stroke="#CBD5E1" strokeWidth="2" />
-                      <rect x="150" y="34" width="36" height="6" rx="2" fill="#10B981" />
-                      <rect x="150" y="46" width="28" height="5" rx="2" fill="#CBD5E1" />
-                      <rect x="150" y="56" width="32" height="5" rx="2" fill="#CBD5E1" />
-                    </svg>
-                  ),
-                  links: [
-                    { label: 'UPPCS 2026 Prelims — GS-1', href: '/blog/uppcs-prelims-2026-gs-1-paper' },
-                    { label: 'UPPCS 2026 Prelims — CSAT', href: '/blog/uppcs-prelims-2026-csat-paper' },
-                    { label: 'All Test Series', href: '/test-series' },
+                    { label: 'State PCS (BPSC & UPPCS)', href: '/pyq' },
+                    { label: 'PES Question Papers', href: '/pyq' },
                   ],
                 },
                 {
                   href: '/downloads/ncert',
+                  catKey: 'R_AND_M',
+                  exams: ['UPSC', 'STATE_PCS', 'PES'],
                   title: t('downloadsHub.ncertTitle', locale === 'hi' ? 'एनसीईआरटी लाइब्रेरी' : 'NCERT Library'),
                   desc: locale === 'hi' ? 'कक्षा 6 से 12 तक हिंदी व अंग्रेज़ी में पढ़ें।' : 'Read online in Hindi and English, class 6–12.',
                   accent: 'bg-[#EEF4F8] dark:bg-blue-500/10',
@@ -510,6 +608,8 @@ export default function DedicatedDownloadsPage() {
                 },
                 {
                   href: '/downloads/rapid-revision',
+                  catKey: 'R_AND_M',
+                  exams: ['UPSC', 'STATE_PCS', 'PES'],
                   title: t('downloadsHub.rapidRevisionTitle', locale === 'hi' ? 'रैपिड रिवीज़न (RRM)' : 'Rapid Revision (RRM)'),
                   desc: locale === 'hi' ? 'आखिरी महीने के लिए विषय-वार संक्षिप्त नोट्स।' : 'Subject-wise short notes for last-month revision.',
                   accent: 'bg-[#FFF3E0] dark:bg-orange-500/10',
@@ -532,6 +632,8 @@ export default function DedicatedDownloadsPage() {
                 },
                 {
                   href: '/downloads/value-added-mains',
+                  catKey: 'R_AND_M',
+                  exams: ['UPSC', 'STATE_PCS'],
                   title: t('downloadsHub.valMainsTitle', locale === 'hi' ? 'मेन्स वैल्यू-ऐडेड सामग्री' : 'Mains Value-Added Material'),
                   desc: locale === 'hi' ? 'आँकड़े, उदाहरण, केस स्टडी और कोट्स।' : 'Data, examples, case studies and quotes.',
                   accent: 'bg-[#FCEEF3] dark:bg-rose-500/10',
@@ -555,6 +657,8 @@ export default function DedicatedDownloadsPage() {
                 },
                 {
                   href: '/downloads/toppers-copies',
+                  catKey: 'USEFUL_DOCUMENTS',
+                  exams: ['UPSC', 'STATE_PCS'],
                   title: t('mega.resources.toppersCopies') || "Toppers' Copies",
                   desc: locale === 'hi' ? 'स्ट्रक्चर और प्रेज़ेंटेशन सीखने के लिए असली कॉपियाँ।' : 'Real answer copies to study structure and presentation.',
                   accent: 'bg-[#FFF6E8] dark:bg-teal-500/10',
@@ -579,6 +683,8 @@ export default function DedicatedDownloadsPage() {
                 },
                 {
                   href: '/syllabus-strategy',
+                  catKey: 'USEFUL_DOCUMENTS',
+                  exams: ['UPSC', 'STATE_PCS', 'PES'],
                   title: locale === 'hi' ? 'सिलेबस और रणनीति' : 'Syllabus & Strategy',
                   desc: locale === 'hi' ? 'परीक्षा पैटर्न, विस्तृत सिलेबस और तैयारी गाइड।' : 'Exam pattern, detailed syllabus and how to start.',
                   accent: 'bg-[#F8F4EE] dark:bg-amber-500/10',
@@ -602,6 +708,8 @@ export default function DedicatedDownloadsPage() {
                 },
                 {
                   href: '/downloads/useful-documents',
+                  catKey: 'USEFUL_DOCUMENTS',
+                  exams: ['UPSC', 'STATE_PCS', 'PES'],
                   title: t('downloadsHub.usefulDocumentsTitle', locale === 'hi' ? 'उपयोगी दस्तावेज' : 'Useful Documents'),
                   desc: locale === 'hi' ? 'अधिसूचनाएँ, परीक्षा कैलेंडर और आधिकारिक PDFs।' : 'Notifications, calendars and official PDFs.',
                   accent: 'bg-[#EEF4F8] dark:bg-rose-500/10',
@@ -630,6 +738,8 @@ export default function DedicatedDownloadsPage() {
                 },
                 {
                   href: '/daily-quiz',
+                  catKey: 'CURRENT_AFFAIRS',
+                  exams: ['UPSC', 'STATE_PCS', 'PES'],
                   title: t('downloadsHub.dailyQuizTitle', locale === 'hi' ? 'दैनिक क्विज़ संग्रह' : 'Daily Quiz Archive'),
                   desc: locale === 'hi' ? 'तारीख़ और विषय के अनुसार हर पिछली क्विज़।' : 'Every past quiz, by date and subject.',
                   accent: 'bg-[#18181B]',
@@ -655,6 +765,8 @@ export default function DedicatedDownloadsPage() {
                 },
                 {
                   href: '/current-affairs',
+                  catKey: 'CURRENT_AFFAIRS',
+                  exams: ['UPSC', 'STATE_PCS', 'PES'],
                   title: t('downloadsHub.currentAffairsTitle', locale === 'hi' ? 'करंट अफेयर्स PDFs' : 'Current Affairs PDFs'),
                   desc: locale === 'hi' ? 'न्यूज़ टुडे, मासिक पत्रिका और राज्य विशेष अंक।' : 'News Today, monthly magazine and state editions.',
                   accent: 'bg-[#EEF4F8] dark:bg-blue-500/10',
@@ -680,6 +792,8 @@ export default function DedicatedDownloadsPage() {
                 },
                 {
                   href: '/downloads/fa-publication',
+                  catKey: 'R_AND_M',
+                  exams: ['UPSC', 'STATE_PCS', 'PES'],
                   title: t('mega.resources.faPublication') || 'Final Attempt Publications',
                   desc: locale === 'hi' ? 'ORBIT पत्रिका, राज्य विशेष व मानक पुस्तकें।' : 'ORBIT magazines, state specials & printed books.',
                   accent: 'bg-[#FFF6E8] dark:bg-amber-500/10',
@@ -697,6 +811,8 @@ export default function DedicatedDownloadsPage() {
                 },
               ] as Array<{
                 href: string;
+                catKey: string;
+                exams: string[];
                 title: string;
                 desc: string;
                 accent: string;
@@ -704,7 +820,9 @@ export default function DedicatedDownloadsPage() {
                 logoUrl?: string;
                 icon: React.ReactNode;
                 links: Array<{ label: string; href: string }>;
-              }>).map((card) => (
+              }>)
+                .filter((card) => (activeCategory === 'ALL' || card.catKey === activeCategory) && (activeExam === 'ALL' || card.exams.includes(activeExam)))
+                .map((card) => (
                 <div
                   key={card.href + card.title}
                   className="group relative bg-[var(--card-bg)] border border-[var(--card-border)] hover:border-[#F28C00] rounded-2xl overflow-hidden flex flex-col justify-between transition-all shadow-xs"

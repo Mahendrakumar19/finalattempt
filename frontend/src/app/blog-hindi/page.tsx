@@ -5,8 +5,10 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { Calendar, ArrowRight, BookOpen, Compass, Globe } from 'lucide-react';
 import { db, BlogItem } from '@/services/db';
+import { useLocale } from '@/context/LocaleContext';
 
 export default function BlogHindi() {
+  const { locale, setLocale } = useLocale();
   const [blogsList, setBlogsList] = useState<BlogItem[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -18,14 +20,17 @@ export default function BlogHindi() {
   };
 
   useEffect(() => {
+    if (locale !== 'hi') {
+      setLocale('hi', true);
+    }
     const loadBlogs = async () => {
       try {
-        db.clearCache('blogs_cache');
+        db.clearCache();
         const bg = await db.getBlogs();
-        // Filter out items targeted strictly for English only
+        // Include Hindi-targeted, bilingual, and Hindi-titled articles
         const filtered = (bg || []).filter((b: BlogItem) => {
           const target = b.publish_target || b.publishTarget || 'both';
-          return target === 'both' || target === 'hindi';
+          return target === 'both' || target === 'hindi' || b.language === 'hi' || Boolean(b.title_hi && b.title_hi.trim());
         });
         const sorted = [...filtered].sort((a: BlogItem, b: BlogItem) => {
           const timeA = new Date(a.publishDate || a.createdAt || 0).getTime() || 0;
@@ -40,7 +45,7 @@ export default function BlogHindi() {
       }
     };
     loadBlogs();
-  }, []);
+  }, [locale, setLocale]);
 
   const stripHtml = (html: string) => {
     if (!html) return '';

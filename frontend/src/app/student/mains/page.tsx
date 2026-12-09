@@ -65,6 +65,7 @@ export default function StudentMainsPage() {
   const [selectedSeriesId, setSelectedSeriesId] = useState<string>('ALL');
 
   const [mainsTests, setMainsTests] = useState<MainsTestItem[]>([]);
+  const [selectedMedium, setSelectedMedium] = useState<'ALL' | 'HINDI' | 'ENGLISH'>('ALL');
   const [loadingTests, setLoadingTests] = useState(true);
 
   const [mySubmissions, setMySubmissions] = useState<Record<string, StudentSubmission>>({});
@@ -255,16 +256,37 @@ export default function StudentMainsPage() {
 
           {/* MAINS TESTS GRID */}
           <div className="space-y-4">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-base font-heading font-black text-[var(--text-color)]">
-                Mains Test Papers ({mainsTests.length})
+                Mains Test Papers ({mainsTests.filter((tst) => {
+                  if (selectedMedium === 'ALL') return true;
+                  const med = (tst.medium || 'Bilingual').toLowerCase();
+                  if (selectedMedium === 'HINDI') return med.includes('hindi') || med.includes('bilingual') || Boolean(tst.questionPaperUrlHi || tst.titleHi);
+                  return med.includes('english') || med.includes('bilingual');
+                }).length})
               </h2>
-              <Link
-                href="/student/upload-mains"
-                className="text-xs font-extrabold text-indigo-500 hover:underline flex items-center gap-1"
-              >
-                <Upload className="w-3.5 h-3.5" /> Submit Answer Copy Here &rarr;
-              </Link>
+              <div className="flex flex-wrap items-center gap-2">
+                {(['ALL', 'HINDI', 'ENGLISH'] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setSelectedMedium(m)}
+                    className={`px-3 py-1 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
+                      selectedMedium === m
+                        ? 'bg-[#F28C00] text-[#111] border-[#F28C00]'
+                        : 'bg-[var(--card-bg)] border-[var(--card-border)] text-slate-500 hover:border-[#F28C00]'
+                    }`}
+                  >
+                    {m === 'ALL' ? 'All Mediums' : m === 'HINDI' ? 'हिंदी माध्यम (Hindi)' : 'English Medium'}
+                  </button>
+                ))}
+                <Link
+                  href="/student/upload-mains"
+                  className="text-xs font-extrabold text-indigo-500 hover:underline flex items-center gap-1 ml-2"
+                >
+                  <Upload className="w-3.5 h-3.5" /> Submit Answer Copy Here &rarr;
+                </Link>
+              </div>
             </div>
 
             {loadingTests ? (
@@ -280,7 +302,14 @@ export default function StudentMainsPage() {
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {mainsTests.map((test) => {
+                {mainsTests
+                  .filter((tst) => {
+                    if (selectedMedium === 'ALL') return true;
+                    const med = (tst.medium || 'Bilingual').toLowerCase();
+                    if (selectedMedium === 'HINDI') return med.includes('hindi') || med.includes('bilingual') || Boolean(tst.questionPaperUrlHi || tst.titleHi);
+                    return med.includes('english') || med.includes('bilingual');
+                  })
+                  .map((test) => {
                   const sub = mySubmissions[test.id];
                   const isEvaluated = sub?.status === 'Evaluated';
 

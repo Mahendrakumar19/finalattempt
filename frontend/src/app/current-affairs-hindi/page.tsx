@@ -11,7 +11,24 @@ import {
   Play, MessageCircle
 } from 'lucide-react';
 import { db, DynamicCurrentAffairEdition, CurrentAffairCompilation } from '@/services/db';
+import { useLocale } from '@/context/LocaleContext';
 import ShareButton from '@/components/ShareButton';
+
+interface AutoQuizQuestion {
+  id: string;
+  question: string;
+  options: string[];
+  correctIndex: number;
+  explanation?: string;
+}
+
+const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:5000';
+
+function resolveMediaUrl(url?: string): string {
+  if (!url) return '';
+  if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:')) return url;
+  return `${BACKEND_URL}/${url.replace(/^\//, '')}`;
+}
 
 function formatDisplayDateHindi(dateStr: string): string {
   const d = new Date(dateStr + 'T00:00:00');
@@ -38,27 +55,55 @@ const catHindiLabel: Record<string, string> = {
 };
 
 export default function CurrentAffairsHindiLanding() {
+  const { locale, setLocale } = useLocale();
   const [editions, setEditions] = useState<DynamicCurrentAffairEdition[]>([]);
   const [compilations, setCompilations] = useState<CurrentAffairCompilation[]>([]);
   const [videos, setVideos] = useState<YoutubeVideo[]>([]);
+  const [autoQuizQuestions, setAutoQuizQuestions] = useState<AutoQuizQuestion[]>([]);
+  const [quizIdx, setQuizIdx] = useState<number>(0);
+  const [quizPick, setQuizPick] = useState<number | null>(null);
   type TopicKey = 'all' | 'editorials' | 'national' | 'international' | 'bihar' | 'arunachal';
   const [activeTopic, setActiveTopic] = useState<TopicKey>('all');
+  const [activeSubjectKey, setActiveSubjectKey] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedDate, setSelectedDate] = useState<string>('');
   const [openMenu, setOpenMenu] = useState<number | null>(null);
   const [hlOffset, setHlOffset] = useState<number>(0);
 
   useEffect(() => {
+    if (locale !== 'hi') {
+      setLocale('hi', true);
+    }
     Promise.all([
       db.getDynamicCurrentAffairsEditions(false).catch(() => []),
       db.getCompilations().catch(() => []),
       db.getYoutubeVideos(3, 1, '').catch(() => ({ videos: [] })),
-    ]).then(([edList, compList, vidRes]) => {
+      db.getTodayDailyQuiz().catch(() => null),
+      db.getPreviousDailyQuizzes().catch(() => []),
+    ]).then(([edList, compList, vidRes, todayQuiz, prevQuizzes]) => {
       setEditions(edList || []);
       setCompilations(compList || []);
       setVideos((vidRes?.videos as YoutubeVideo[]) || []);
+
+      const quizSource = todayQuiz && Array.isArray(todayQuiz.questions) && todayQuiz.questions.length > 0
+        ? todayQuiz
+        : (Array.isArray(prevQuizzes) ? prevQuizzes.find((q) => Array.isArray(q?.questions) && q.questions.length > 0) : null);
+
+      if (quizSource && Array.isArray(quizSource.questions)) {
+        const mapped: AutoQuizQuestion[] = quizSource.questions
+          .slice(0, 5)
+          .map((q: { id?: string; question?: string; title?: string; options?: string[]; correctAnswer?: number; correctIndex?: number; answer?: number; explanation?: string }, i: number) => ({
+            id: q.id || `aq-hi-${i}`,
+            question: q.question || q.title || '',
+            options: Array.isArray(q.options) ? q.options : [],
+            correctIndex: typeof q.correctIndex === 'number' ? q.correctIndex : (typeof q.correctAnswer === 'number' ? q.correctAnswer : (typeof q.answer === 'number' ? q.answer : 0)),
+            explanation: q.explanation || '',
+          }))
+          .filter((q: AutoQuizQuestion) => q.question && q.options.length >= 2);
+        setAutoQuizQuestions(mapped);
+      }
     });
-  }, []);
+  }, [locale, setLocale]);
 
   const publishedDatesList = useMemo(() => {
     const datesSet = new Set<string>();
@@ -87,6 +132,7 @@ export default function CurrentAffairsHindiLanding() {
       slug: string;
       tags: string[];
       subjects: string[];
+      imageUrl: string;
     }> = [];
 
     [...editions]
@@ -97,10 +143,11 @@ export default function CurrentAffairsHindiLanding() {
           if (target === 'english') return;
           if (art.language === 'en' && target !== 'both' && target !== 'hindi') return;
 
-          const titleHi = (art.title_hi || '').trim() || (target === 'hindi' ? (art.title || '').trim() : '');
+          const titleHi = (art.title_hi || '').trim() || (art.title || '').trim();
           if (!titleHi) return;
 
-          const summaryHi = (art.summary_hi || '').trim() || (target === 'hindi' ? (art.summary || '').trim() : '');
+          const summaryHi = (art.summary_hi || '').trim() || (art.summary || '').trim();
+          const rawImg = art.media?.[0]?.url || (art as { imageUrl?: string }).imageUrl || '';
           all.push({
             title: titleHi,
             summary: summaryHi,
@@ -109,6 +156,7 @@ export default function CurrentAffairsHindiLanding() {
             slug: art.slug || '',
             tags: art.tags || [],
             subjects: art.subjects || [],
+            imageUrl: resolveMediaUrl(rawImg),
           });
         });
       });
@@ -359,13 +407,23 @@ export default function CurrentAffairsHindiLanding() {
                 )}
               </div>
 
-              <Link
-                href="/current-affairs"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-[#F28C00] text-xs font-bold shrink-0"
-              >
-                <Globe className="w-3.5 h-3.5" />
-                <span>EN</span>
-              </Link>
+              <div className="inline-flex items-center rounded-xl border border-white/15 bg-white/5 p-0.5 shrink-0" role="group" aria-label="भाषा">
+                <Link
+                  href="/current-affairs"
+                  onClick={() => setLocale('en', true)}
+                  className="px-3 py-1 rounded-lg text-white hover:text-[#F28C00] text-xs font-bold transition-colors"
+                >
+                  English
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => setLocale('hi', true)}
+                  className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-[#F28C00] text-[#111] text-xs font-extrabold cursor-pointer"
+                >
+                  <Globe className="w-3 h-3" />
+                  <span>हिंदी</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -625,22 +683,39 @@ export default function CurrentAffairsHindiLanding() {
                 {highlights.map((art, i) => (
                   <div
                     key={i}
-                    className={`relative rounded-2xl overflow-hidden min-h-[260px] flex flex-col justify-between bg-gradient-to-br ${highlightGradients[i % highlightGradients.length]} text-white shadow-sm group`}
+                    className={`relative rounded-2xl overflow-hidden min-h-[265px] flex flex-col justify-between bg-gradient-to-br ${highlightGradients[i % highlightGradients.length]} text-white shadow-md hover:shadow-2xl hover:-translate-y-1.5 transition-all duration-300 border border-white/10 group`}
                   >
+                    {art.imageUrl ? (
+                      <img
+                        src={art.imageUrl}
+                        alt={art.title}
+                        className="absolute inset-0 w-full h-full object-cover opacity-55 group-hover:scale-105 transition-transform duration-500"
+                      />
+                    ) : (
+                      <div
+                        aria-hidden="true"
+                        className="absolute inset-0 opacity-25 bg-[radial-gradient(#F28C00_1px,transparent_1px)] [background-size:14px_14px]"
+                      />
+                    )}
                     <div className="p-3 flex items-center justify-between gap-2 relative z-10">
                       <ShareButton
                         title={art.title}
                         url={`/current-affairs/daily/${art.date}/${art.category.toLowerCase()}/${art.slug}?lang=hi`}
                         variant="icon"
                       />
-                      <span className="bg-black/60 rounded-full px-2.5 py-0.5 text-[11px] font-semibold">
-                        {formatDisplayDateHindi(art.date)}
-                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <span className="bg-[#F28C00] text-[#111] rounded-full px-2 py-0.5 text-[9px] font-black uppercase">
+                          {art.imageUrl ? 'Photo' : '3D'}
+                        </span>
+                        <span className="bg-black/65 rounded-full px-2.5 py-0.5 text-[11px] font-semibold">
+                          {formatDisplayDateHindi(art.date)}
+                        </span>
+                      </div>
                     </div>
 
                     <Link
                       href={`/current-affairs/daily/${art.date}/${art.category.toLowerCase()}/${art.slug}?lang=hi`}
-                      className="relative z-10 p-4 pt-10 bg-gradient-to-t from-black/90 via-black/50 to-transparent flex flex-col gap-1.5"
+                      className="relative z-10 p-4 pt-10 bg-gradient-to-t from-black/95 via-black/65 to-transparent flex flex-col gap-1.5"
                     >
                       <span className="text-[11px] font-extrabold text-[#F28C00]">
                         {catHindiLabel[art.category] || art.category}
@@ -724,15 +799,46 @@ export default function CurrentAffairsHindiLanding() {
       {/* ── 5. Subject-wise Articles (4-Column Grid) ── */}
       <section className="py-9 bg-[#FAFAF8] dark:bg-slate-900/40 border-y border-[#eee] dark:border-white/10">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-5">
-          <div>
-            <h2 className="text-2xl sm:text-3xl font-heading font-black">विषय-वार लेख</h2>
-            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-              हर लेख विषय और परीक्षा से टैग है, ताकि विद्यार्थी एक विषय पूरा दोहरा सकें।
-            </p>
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+            <div>
+              <h2 className="text-2xl sm:text-3xl font-heading font-black">विषय-वार लेख</h2>
+              <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+                हर विषय को अलग-अलग सेक्शन में व्यवस्थित किया गया है ताकि विद्यार्थी विषय-वार दोहराव कर सकें।
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => setActiveSubjectKey('ALL')}
+                className={`px-3 py-1 rounded-full text-xs font-bold border transition-colors cursor-pointer ${
+                  activeSubjectKey === 'ALL'
+                    ? 'bg-[#111] text-white border-[#111] dark:bg-[#F28C00] dark:text-[#111] dark:border-[#F28C00]'
+                    : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-white/15 hover:border-[#F28C00]'
+                }`}
+              >
+                सभी विषय
+              </button>
+              {subjectGroups.slice(0, 6).map((g) => (
+                <button
+                  key={g.title}
+                  type="button"
+                  onClick={() => setActiveSubjectKey(activeSubjectKey === g.title ? 'ALL' : g.title)}
+                  className={`px-3 py-1 rounded-full text-xs font-bold border transition-colors cursor-pointer ${
+                    activeSubjectKey === g.title
+                      ? 'bg-[#111] text-white border-[#111] dark:bg-[#F28C00] dark:text-[#111] dark:border-[#F28C00]'
+                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-white/15 hover:border-[#F28C00]'
+                  }`}
+                >
+                  {g.title}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {subjectGroups.map((group) => (
+            {subjectGroups
+              .filter((g) => activeSubjectKey === 'ALL' || g.title === activeSubjectKey)
+              .map((group) => (
               <div
                 key={group.title}
                 className="bg-white dark:bg-slate-900 border border-[#e6e6e6] dark:border-white/10 rounded-2xl overflow-hidden flex flex-col justify-between"
@@ -826,31 +932,93 @@ export default function CurrentAffairsHindiLanding() {
             </div>
           </div>
 
-          <div className="bg-[#111] text-white rounded-2xl p-5 space-y-3">
-            <div>
-              <h2 className="text-xl font-heading font-black">स्मार्ट अभ्यास</h2>
-              <p className="text-xs text-slate-400">जो पढ़ा उसे परखें — रोज़, हर महीने और हर साल।</p>
+          <div className="bg-[#111] text-white rounded-2xl p-5 space-y-4 flex flex-col justify-between">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h2 className="text-xl font-heading font-black">स्मार्ट अभ्यास</h2>
+                <p className="text-xs text-slate-400">ऑटोमैटिक करंट अफेयर्स क्विज़ — आज के संस्करण से लाइव प्रश्न।</p>
+              </div>
+              <Link
+                href="/daily-quiz"
+                className="text-xs font-extrabold text-[#F28C00] hover:underline shrink-0"
+              >
+                पूरा क्विज़ →
+              </Link>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {[
-                { title: 'डेली क्विज़', tag: 'लोकप्रिय', href: '/daily-quiz', accent: 'text-[#F28C00]' },
-                { title: 'UPPCS 2026 GS-1 पेपर', tag: 'लाइव रैंकिंग', href: '/blog/uppcs-prelims-2026-gs-1-paper', accent: 'text-[#F28C00]' },
-                { title: 'UPPCS 2026 CSAT पेपर', tag: 'लाइव रैंकिंग', href: '/blog/uppcs-prelims-2026-csat-paper', accent: 'text-slate-400' },
-                { title: 'PYQ प्रश्न बैंक', tag: 'UPSC · BPSC · UPPCS', href: '/pyq', accent: 'text-slate-400' },
-              ].map((item) => (
-                <Link
-                  key={item.title}
-                  href={item.href}
-                  className="border border-white/15 hover:border-[#F28C00] rounded-xl p-3.5 transition-colors block"
-                >
-                  <div className="text-sm font-bold flex items-center justify-between gap-1">
-                    <span>{item.title}</span>
-                    <Target className="w-3.5 h-3.5 text-[#F28C00] shrink-0" />
+
+            {autoQuizQuestions.length > 0 ? (
+              (() => {
+                const currentQ = autoQuizQuestions[quizIdx % autoQuizQuestions.length];
+                return (
+                  <div className="bg-white/5 border border-white/10 rounded-xl p-4 space-y-3">
+                    <div className="flex items-center justify-between text-[11px] font-bold text-[#F28C00]">
+                      <span>AUTO CA QUIZ · प्रश्न {(quizIdx % autoQuizQuestions.length) + 1}/{autoQuizQuestions.length}</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setQuizIdx((prev) => (prev + 1) % autoQuizQuestions.length);
+                          setQuizPick(null);
+                        }}
+                        className="text-white/80 hover:text-[#F28C00] cursor-pointer"
+                      >
+                        अगला प्रश्न →
+                      </button>
+                    </div>
+                    <p className="text-xs sm:text-sm font-semibold leading-snug">{currentQ.question}</p>
+                    <div className="grid grid-cols-1 gap-2">
+                      {currentQ.options.map((opt, oIdx) => {
+                        const isPicked = quizPick === oIdx;
+                        const isCorrect = oIdx === currentQ.correctIndex;
+                        const btnStyle =
+                          quizPick === null
+                            ? 'border-white/15 hover:border-[#F28C00] bg-transparent'
+                            : isCorrect
+                              ? 'border-emerald-500 bg-emerald-500/20 text-emerald-200'
+                              : isPicked
+                                ? 'border-rose-500 bg-rose-500/20 text-rose-200'
+                                : 'border-white/10 opacity-60';
+                        return (
+                          <button
+                            key={oIdx}
+                            type="button"
+                            onClick={() => setQuizPick(oIdx)}
+                            className={`text-left text-xs font-medium px-3 py-2 rounded-lg border transition-colors cursor-pointer ${btnStyle}`}
+                          >
+                            {opt}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {quizPick !== null && currentQ.explanation && (
+                      <p className="text-[11px] text-slate-300 bg-black/40 rounded-lg p-2.5">
+                        {currentQ.explanation}
+                      </p>
+                    )}
                   </div>
-                  <span className={`text-xs ${item.accent}`}>{item.tag}</span>
-                </Link>
-              ))}
-            </div>
+                );
+              })()
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {[
+                  { title: 'डेली CA क्विज़', tag: 'ऑटोमैटिक अभ्यास', href: '/daily-quiz', accent: 'text-[#F28C00]' },
+                  { title: 'UPPCS 2026 GS-1 पेपर', tag: 'लाइव रैंकिंग', href: '/blog/uppcs-prelims-2026-gs-1-paper', accent: 'text-[#F28C00]' },
+                  { title: 'UPPCS 2026 CSAT पेपर', tag: 'लाइव रैंकिंग', href: '/blog/uppcs-prelims-2026-csat-paper', accent: 'text-slate-400' },
+                  { title: 'सभी दैनिक संस्करण', tag: 'तिथि-वार दोहराव', href: '/current-affairs/daily?lang=hi', accent: 'text-slate-400' },
+                ].map((item) => (
+                  <Link
+                    key={item.title}
+                    href={item.href}
+                    className="border border-white/15 hover:border-[#F28C00] rounded-xl p-3.5 transition-colors block"
+                  >
+                    <div className="text-sm font-bold flex items-center justify-between gap-1">
+                      <span>{item.title}</span>
+                      <Target className="w-3.5 h-3.5 text-[#F28C00] shrink-0" />
+                    </div>
+                    <span className={`text-xs ${item.accent}`}>{item.tag}</span>
+                  </Link>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       </section>
@@ -899,58 +1067,53 @@ export default function CurrentAffairsHindiLanding() {
       {/* ── 8. Latest Videos + Latest Downloads ── */}
       <section className="py-9">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-7 space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="text-xl font-heading font-black">नए वीडियो</h2>
-              <Link href="/current-affairs/videos" className="text-xs font-bold hover:text-[#F28C00]">
-                सभी देखें →
-              </Link>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-              {(videos.length > 0
-                ? videos
-                : [
-                    { title: 'न्यूज़ टुडे — दैनिक वीडियो बुलेटिन', videoId: '' },
-                    { title: 'संपादकीय विश्लेषण — मुख्य परीक्षा', videoId: '' },
-                    { title: 'वीकली फ़ोकस — विशेष श्रृंखला', videoId: '' },
-                  ]
-              ).map((v, i) => {
-                const vidHref = v.videoId ? `https://www.youtube.com/watch?v=${v.videoId}` : '/current-affairs/videos';
-                return (
-                  <div key={i} className="space-y-2">
-                    <Link
-                      href={vidHref}
-                      target={v.videoId ? '_blank' : undefined}
-                      className="relative block aspect-video rounded-xl overflow-hidden bg-slate-900 group"
-                    >
-                      {v.thumbnail ? (
-                        <img src={v.thumbnail} alt={v.title || 'Video'} className="w-full h-full object-cover opacity-80 group-hover:opacity-100 transition-opacity" />
-                      ) : (
-                        <div className="w-full h-full bg-gradient-to-br from-slate-800 to-slate-950" />
-                      )}
-                      <span className="absolute inset-0 flex items-center justify-center">
-                        <span className="w-11 h-11 rounded-full bg-[#E0242C] flex items-center justify-center text-white shadow-lg">
-                          <Play className="w-4 h-4 fill-current ml-0.5" />
-                        </span>
-                      </span>
-                    </Link>
-                    <div className="flex items-start gap-2">
+          {videos.length > 0 && (
+            <div className="lg:col-span-7 space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="text-xl font-heading font-black">नए वीडियो</h2>
+                <Link href="/current-affairs/videos" className="text-xs font-bold hover:text-[#F28C00]">
+                  सभी देखें →
+                </Link>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                {videos.map((v, i) => {
+                  const vidHref = v.videoId ? `https://www.youtube.com/watch?v=${v.videoId}` : '/current-affairs/videos';
+                  return (
+                    <div key={i} className="space-y-2">
                       <Link
                         href={vidHref}
                         target={v.videoId ? '_blank' : undefined}
-                        className="text-xs font-bold leading-snug line-clamp-2 flex-1 hover:text-[#F28C00]"
+                        className="relative block aspect-video rounded-xl overflow-hidden bg-slate-900 group"
                       >
-                        {v.title}
+                        {v.thumbnail ? (
+                          <img src={v.thumbnail} alt={v.title || 'Video'} className="w-full h-full object-cover opacity-80 group-hover:opacity-100 transition-opacity" />
+                        ) : (
+                          <div className="w-full h-full bg-gradient-to-br from-slate-800 to-slate-950" />
+                        )}
+                        <span className="absolute inset-0 flex items-center justify-center">
+                          <span className="w-11 h-11 rounded-full bg-[#E0242C] flex items-center justify-center text-white shadow-lg">
+                            <Play className="w-4 h-4 fill-current ml-0.5" />
+                          </span>
+                        </span>
                       </Link>
-                      <ShareButton title={v.title || 'Final Attempt Video'} url="/current-affairs/videos" variant="icon" />
+                      <div className="flex items-start gap-2">
+                        <Link
+                          href={vidHref}
+                          target={v.videoId ? '_blank' : undefined}
+                          className="text-xs font-bold leading-snug line-clamp-2 flex-1 hover:text-[#F28C00]"
+                        >
+                          {v.title}
+                        </Link>
+                        <ShareButton title={v.title || 'Final Attempt Video'} url="/current-affairs/videos" variant="icon" />
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
             </div>
-          </div>
+          )}
 
-          <div className="lg:col-span-5 border border-[#eee] dark:border-white/10 rounded-2xl p-5 bg-white dark:bg-slate-900">
+          <div className={`${videos.length > 0 ? 'lg:col-span-5' : 'lg:col-span-12'} border border-[#eee] dark:border-white/10 rounded-2xl p-5 bg-white dark:bg-slate-900`}>
             <div className="flex items-center justify-between mb-2">
               <h2 className="text-xl font-heading font-black">नए डाउनलोड</h2>
               <Link href="/downloads" className="text-xs font-bold hover:text-[#F28C00]">

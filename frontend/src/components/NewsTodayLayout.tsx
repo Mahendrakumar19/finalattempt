@@ -761,7 +761,7 @@ export default function NewsTodayLayout({
       {/* ═════════════════════════════════════════════════════════════════════
           MOBILE FLOATING NAVIGATION TRIGGER & DRAWER
       ═════════════════════════════════════════════════════════════════════ */}
-      <div className="lg:hidden fixed bottom-6 right-6 z-50">
+      <div className="lg:hidden fixed bottom-6 left-4 z-50">
         <button
           onClick={() => setMobileDrawerOpen(true)}
           className="px-5 py-3 rounded-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-heading font-black text-xs shadow-xl flex items-center gap-2 transition-all hover:scale-105 cursor-pointer border border-amber-400"

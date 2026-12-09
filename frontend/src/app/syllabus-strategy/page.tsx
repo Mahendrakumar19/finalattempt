@@ -90,23 +90,37 @@ export default function SyllabusStrategyPage() {
     let ignore = false;
     const fetchData = async () => {
       try {
+        const CORE_EXAMS: Exam[] = [
+          { id: 'core-upsc', name: 'UPSC CSE', code: 'UPSC', slug: 'upsc', isActive: true },
+          { id: 'core-bpsc', name: 'BPSC', code: 'BPSC', slug: 'bpsc', isActive: true },
+          { id: 'core-uppcs', name: 'UPPCS', code: 'UPPCS', slug: 'uppcs', isActive: true },
+          { id: 'core-state-pcs', name: 'State PCS', code: 'STATE_PCS', slug: 'state-pcs', isActive: true },
+          { id: 'core-pes', name: 'PES', code: 'PES', slug: 'pes', isActive: true },
+        ];
+
         const examsRes = await fetch(`${BACKEND_URL}/api/syllabus-strategy/exams`, {
           headers: { 'Accept-Language': 'en' }
         });
         const examsData = await examsRes.json();
-        if (!ignore && examsData.success && Array.isArray(examsData.data)) {
-          const activeExams = examsData.data.filter((e: Exam) => e.isActive);
-          activeExams.sort((a: Exam, b: Exam) => {
+        if (!ignore) {
+          const activeExams: Exam[] = (examsData.success && Array.isArray(examsData.data))
+            ? examsData.data.filter((e: Exam) => e.isActive)
+            : [];
+          const mergedExams = [...activeExams];
+          CORE_EXAMS.forEach((ce) => {
+            const exists = mergedExams.some(
+              (ae) => ae.name.toLowerCase().includes(ce.code.toLowerCase()) || (ae.code || '').toLowerCase() === ce.code.toLowerCase()
+            );
+            if (!exists) mergedExams.push(ce);
+          });
+          mergedExams.sort((a: Exam, b: Exam) => {
             const isABpsc = a.name.toUpperCase().includes('BPSC') || (a.code || '').toUpperCase().includes('BPSC');
             const isBBpsc = b.name.toUpperCase().includes('BPSC') || (b.code || '').toUpperCase().includes('BPSC');
             if (isABpsc) return -1;
             if (isBBpsc) return 1;
             return a.name.localeCompare(b.name);
           });
-          setExams(activeExams);
-          if (activeExams.length > 0) {
-            setSelectedExamId(activeExams[0].id);
-          }
+          setExams(mergedExams);
         }
 
         const syllabusRes = await fetch(`${BACKEND_URL}/api/syllabus-strategy/syllabus`, {

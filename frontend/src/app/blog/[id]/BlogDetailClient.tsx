@@ -252,12 +252,34 @@ export default function BlogDetailClient({ idOrSlug, initialBlog }: BlogDetailCl
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
         
         {/* Top Breadcrumb Header Navigation */}
-        <div className="flex items-center justify-start gap-3 text-xs text-slate-400 font-medium border-b border-slate-100 dark:border-white/10 pb-4">
-          <Link href="/" className="hover:text-amber-500">Home</Link>
-          <span>/</span>
-          <Link href="/blog" className="hover:text-amber-500">Blog</Link>
-          <span>/</span>
-          <span className="text-slate-700 dark:text-slate-200 truncate max-w-[280px]">{displayTitle}</span>
+        <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-400 font-medium border-b border-slate-100 dark:border-white/10 pb-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <Link href="/" className="hover:text-amber-500">Home</Link>
+            <span>/</span>
+            <Link href={isHindiArticle ? '/blog-hindi' : '/blog'} className="hover:text-amber-500">
+              {isHindiArticle ? 'हिन्दी ब्लॉग' : 'Blog'}
+            </Link>
+            <span>/</span>
+            <span className="text-slate-700 dark:text-slate-200 truncate max-w-[260px]">{displayTitle}</span>
+          </div>
+          <div className="inline-flex items-center rounded-xl border border-slate-200 dark:border-white/15 p-0.5 bg-slate-50 dark:bg-slate-900">
+            <Link
+              href={`/blog/${blog.slug || blog.id}`}
+              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors ${
+                !isHindiArticle ? 'bg-[#F28C00] text-[#111]' : 'text-slate-600 dark:text-slate-300 hover:text-amber-500'
+              }`}
+            >
+              English
+            </Link>
+            <Link
+              href={`/blog/${blog.slug || blog.id}?lang=hi`}
+              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors ${
+                isHindiArticle ? 'bg-[#F28C00] text-[#111]' : 'text-slate-600 dark:text-slate-300 hover:text-amber-500'
+              }`}
+            >
+              हिंदी
+            </Link>
+          </div>
         </div>
 
         {/* 2-Column Responsive Layout */}
@@ -282,7 +304,7 @@ export default function BlogDetailClient({ idOrSlug, initialBlog }: BlogDetailCl
                   return (
                     <li key={item.id}>
                       <Link
-                        href={`/blog/${item.slug || item.id}`}
+                        href={`/blog/${item.slug || item.id}${isHindiArticle ? '?lang=hi' : ''}`}
                         className={`group flex items-start gap-2.5 p-2.5 rounded-2xl transition-all duration-200 ${
                           isCurrent
                             ? 'bg-amber-500/10 border border-amber-500/30 text-amber-600 dark:text-amber-400 font-black'
@@ -294,7 +316,7 @@ export default function BlogDetailClient({ idOrSlug, initialBlog }: BlogDetailCl
                         </span>
                         <div className="space-y-1 min-w-0">
                           <p className="text-xs font-bold leading-snug line-clamp-2 group-hover:text-amber-500 transition-colors">
-                            {item.title}
+                            {isHindiArticle ? (item.title_hi || item.title) : item.title}
                           </p>
                           <p className="text-[10px] text-slate-400 flex items-center gap-2 font-medium">
                             <span className="text-amber-500 font-bold">{item.category || 'Strategy'}</span>
