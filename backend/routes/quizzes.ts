@@ -2,7 +2,8 @@ import crypto from 'crypto';
 import { Router, Request, Response } from 'express';
 import { authenticate, optionalAuth, AuthRequest } from '../middleware/auth';
 import { requireStudent, requireAdmin } from '../middleware/role';
-import { lmsDB } from '../db';
+import { lmsDB, istTodayDateString, normalizeDailyQuizDate } from '../db';
+import { dailyQuizAgent } from '../services/dailyQuizAgent';
 import { ContentLocalizer, getTargetLang } from '../services/contentLocalizer';
 import { AdapterFactory } from '../services/documentEngine/adapters/AdapterFactory';
 import { QnaExtractor } from '../services/documentEngine/extraction/QnaExtractor';
@@ -174,7 +175,7 @@ const FALLBACK_DAILY_QUIZZES = [
     slug: 'daily-current-affairs-bihar-gs-practice-set-14',
     title: 'Daily Current Affairs & Bihar GS Practice (Set 14)',
     description: '10 high-yield practice questions covering National & International Current Affairs, Bihar Budget & Economic Survey, and Indian Polity.',
-    publishDate: new Date().toISOString().split('T')[0],
+    publishDate: istTodayDateString(),
     timeLimitMins: 10,
     totalQuestions: 10,
     difficulty: 'MEDIUM',
@@ -188,7 +189,7 @@ const FALLBACK_DAILY_QUIZZES = [
     slug: 'daily-practice-polity-constitutional-landmarks-set-13',
     title: 'Daily Practice: Polity & Constitutional Landmarks (Set 13)',
     description: '10 Questions on Fundamental Rights, DPSP, Executive Powers, and Supreme Court Landmark Rulings.',
-    publishDate: new Date(Date.now() - 86400000).toISOString().split('T')[0],
+    publishDate: istTodayDateString(new Date(Date.now() - 86400000)),
     timeLimitMins: 10,
     totalQuestions: 10,
     difficulty: 'HIGH',
@@ -202,7 +203,7 @@ const FALLBACK_DAILY_QUIZZES = [
     slug: 'daily-practice-bihar-history-freedom-struggle-set-12',
     title: 'Daily Practice: Bihar History & Freedom Struggle (Set 12)',
     description: '10 Questions on Champaran Satyagraha, 1857 Revolt in Bihar, and Quit India Movement leadership.',
-    publishDate: new Date(Date.now() - 2 * 86400000).toISOString().split('T')[0],
+    publishDate: istTodayDateString(new Date(Date.now() - 2 * 86400000)),
     timeLimitMins: 10,
     totalQuestions: 10,
     difficulty: 'MEDIUM',
@@ -216,7 +217,7 @@ const FALLBACK_DAILY_QUIZZES = [
     slug: 'daily-practice-environment-geography-mapping-set-11',
     title: 'Daily Practice: Environment & Geography Mapping (Set 11)',
     description: '10 High-yield questions on Wetlands, Tiger Reserves, River Basins, and Physical Geography.',
-    publishDate: new Date(Date.now() - 3 * 86400000).toISOString().split('T')[0],
+    publishDate: istTodayDateString(new Date(Date.now() - 3 * 86400000)),
     timeLimitMins: 10,
     totalQuestions: 10,
     difficulty: 'EASY',
@@ -229,37 +230,72 @@ const FALLBACK_DAILY_QUIZZES = [
 
 // ─── DAILY QUIZ PUBLIC & ADMIN ENDPOINTS (MUST BE BEFORE Wildcard /:quizId) ──
 
+// A daily quiz is public when it is published and its publish date (IST) is today or earlier.
+// Drafts and future-dated (scheduled) quizzes stay visible to admins only.
+function isDailyQuizPublic(q: any, today: string = istTodayDateString()): boolean {
+  if (!q) return false;
+  if (q.isPublished === false || q.isPublished === 0) return false;
+  return normalizeDailyQuizDate(q.publishDate) <= today;
+}
+
+function isFallbackDailyQuiz(q: any): boolean {
+  return Boolean(q) && FALLBACK_DAILY_QUIZZES.some(f => f.id === q.id);
+}
+
+function isAdminRequest(req: AuthRequest): boolean {
+  return req.user?.role === 'admin';
+}
+
+// Resolve a daily quiz for public endpoints: real quizzes must be public (or the caller an admin);
+// the built-in sample quizzes are only served while the database has no daily quiz at all.
+async function resolvePublicDailyQuiz(req: AuthRequest, idOrSlug: string): Promise<any | null> {
+  const quiz = await lmsDB.getDailyQuizById(idOrSlug);
+  if (quiz) return (isDailyQuizPublic(quiz) || isAdminRequest(req)) ? quiz : null;
+  const all = await lmsDB.getAllDailyQuizzes();
+  if (all.length > 0) return null;
+  return FALLBACK_DAILY_QUIZZES.find(q => q.id === idOrSlug || q.slug === idOrSlug) || null;
+}
+
 // Get Today's Daily Quiz Metadata
 router.get('/daily/today', optionalAuth, async (req: AuthRequest, res: Response) => {
   try {
     const targetLang = getTargetLang(req);
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = istTodayDateString();
     const cacheKey = `dq:today:${todayStr}:${targetLang}`;
     const cached = memoryCache.get(cacheKey);
     if (cached) return res.json({ success: true, data: cached });
 
-    const list = await lmsDB.getAllDailyQuizzes();
-    let todayQuiz = list.find((q: any) => q.publishDate === todayStr) || list[0] || FALLBACK_DAILY_QUIZZES[0];
+    const all = await lmsDB.getAllDailyQuizzes();
+    const visible = all.filter((q: any) => isDailyQuizPublic(q, todayStr));
+    // Today's quiz first (a manual one wins over the automatic one), otherwise the latest published one.
+    const todays = visible.filter((q: any) => normalizeDailyQuizDate(q.publishDate) === todayStr);
+    let todayQuiz: any = todays.find((q: any) => q.source !== 'auto') || todays[0] || visible[0] || null;
+    if (todays.length === 0) dailyQuizAgent.kick(todayStr);
+    if (!todayQuiz && all.length === 0) todayQuiz = FALLBACK_DAILY_QUIZZES[0];
+    if (!todayQuiz) return res.json({ success: true, data: null });
+
     if (targetLang === 'hi') {
       todayQuiz = await ContentLocalizer.localizeEntity('daily_quiz', todayQuiz, ['title', 'description'], targetLang);
     }
-    memoryCache.set(cacheKey, todayQuiz, 300, 'daily_quizzes');
+    // Short TTL while today's quiz is missing so a freshly generated one shows up quickly.
+    memoryCache.set(cacheKey, todayQuiz, todays.length > 0 ? 300 : 60, 'daily_quizzes');
     res.json({ success: true, data: todayQuiz });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
   }
 });
 
-// Get Previous Daily Quizzes List
+// Get Previous Daily Quizzes List (published, publish date today or earlier, newest first)
 router.get('/daily/list', optionalAuth, async (req: AuthRequest, res: Response) => {
   try {
     const targetLang = getTargetLang(req);
-    const cacheKey = `dq:list:${targetLang}`;
+    const todayStr = istTodayDateString();
+    const cacheKey = `dq:list:${todayStr}:${targetLang}`;
     const cached = memoryCache.get(cacheKey);
     if (cached) return res.json({ success: true, data: cached });
 
-    const list = await lmsDB.getAllDailyQuizzes();
-    let data = (list && list.length > 0) ? list : FALLBACK_DAILY_QUIZZES;
+    const all = await lmsDB.getAllDailyQuizzes();
+    let data = all.length > 0 ? all.filter((q: any) => isDailyQuizPublic(q, todayStr)) : FALLBACK_DAILY_QUIZZES;
     if (targetLang === 'hi') {
       data = await ContentLocalizer.localizeEntityList('daily_quiz', data, ['title', 'description'], targetLang);
     }
@@ -275,7 +311,7 @@ router.get('/daily/:quizId', optionalAuth, async (req: AuthRequest, res: Respons
   try {
     const quizIdOrSlug = req.params.quizId as string;
     const targetLang = getTargetLang(req);
-    let quiz = await lmsDB.getDailyQuizById(quizIdOrSlug) || FALLBACK_DAILY_QUIZZES.find(q => q.id === quizIdOrSlug || q.slug === quizIdOrSlug);
+    let quiz = await resolvePublicDailyQuiz(req, quizIdOrSlug);
     if (!quiz) {
       res.status(404).json({ success: false, error: 'Daily Quiz not found.' });
       return;
@@ -294,7 +330,11 @@ router.get('/daily/:quizId/start', optionalAuth, async (req: AuthRequest, res: R
   try {
     const quizIdOrSlug = req.params.quizId as string;
     const targetLang = getTargetLang(req);
-    let quiz = await lmsDB.getDailyQuizById(quizIdOrSlug) || FALLBACK_DAILY_QUIZZES.find(q => q.id === quizIdOrSlug || q.slug === quizIdOrSlug) || { ...FALLBACK_DAILY_QUIZZES[0], id: quizIdOrSlug };
+    let quiz = await resolvePublicDailyQuiz(req, quizIdOrSlug);
+    if (!quiz) {
+      res.status(404).json({ success: false, error: 'Daily Quiz not found.' });
+      return;
+    }
     if (targetLang === 'hi') {
       quiz = await ContentLocalizer.localizeEntity('daily_quiz', quiz, ['title', 'description'], targetLang);
     }
@@ -313,7 +353,8 @@ router.get('/daily/:quizId/start', optionalAuth, async (req: AuthRequest, res: R
     }
 
     let questions = await lmsDB.getDailyQuizQuestions(resolvedId);
-    if (!questions || questions.length === 0) {
+    // Sample questions only for the built-in sample quizzes, never in place of a real quiz's own questions.
+    if ((!questions || questions.length === 0) && isFallbackDailyQuiz(quiz)) {
       questions = FALLBACK_DAILY_QUESTIONS;
     }
 
@@ -367,7 +408,11 @@ router.post('/daily/:quizId/submit', optionalAuth, async (req: AuthRequest, res:
       return;
     }
 
-    let quiz = await lmsDB.getDailyQuizById(quizIdOrSlug) || FALLBACK_DAILY_QUIZZES.find(q => q.id === quizIdOrSlug || q.slug === quizIdOrSlug) || FALLBACK_DAILY_QUIZZES[0];
+    const quiz = await resolvePublicDailyQuiz(req, quizIdOrSlug);
+    if (!quiz) {
+      res.status(404).json({ success: false, error: 'Daily Quiz not found.' });
+      return;
+    }
     const resolvedId = quiz.id || quizIdOrSlug;
     if (quiz.customHtml) {
       res.json({
@@ -382,7 +427,7 @@ router.post('/daily/:quizId/submit', optionalAuth, async (req: AuthRequest, res:
     }
 
     let questions = await lmsDB.getDailyQuizQuestions(resolvedId);
-    if (!questions || questions.length === 0) questions = FALLBACK_DAILY_QUESTIONS;
+    if ((!questions || questions.length === 0) && isFallbackDailyQuiz(quiz)) questions = FALLBACK_DAILY_QUESTIONS;
 
     let score = 0;
     let maxScore = 0;
@@ -466,6 +511,44 @@ router.post('/daily/:quizId/submit', optionalAuth, async (req: AuthRequest, res:
         details
       }
     });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Admin List All Daily Quizzes (drafts and scheduled ones included)
+router.get('/admin/daily', authenticate, requireAdmin, async (_req: AuthRequest, res: Response) => {
+  try {
+    const all = await lmsDB.getAllDailyQuizzes();
+    res.json({ success: true, today: istTodayDateString(), data: all });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Admin: create today's automatic quiz now (or for body.date). force=true rebuilds the automatic quiz.
+router.post('/admin/daily/auto-generate', authenticate, requireAdmin, async (req: AuthRequest, res: Response) => {
+  try {
+    const date = typeof req.body?.date === 'string' && req.body.date ? req.body.date : istTodayDateString();
+    const result = await dailyQuizAgent.ensureDailyQuiz(date, { force: req.body?.force === true });
+    memoryCache.invalidateTag('daily_quizzes');
+    res.json({ success: result.status !== 'skipped', data: result, error: result.status === 'skipped' ? result.reason : undefined });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Admin Publish / Unpublish a Daily Quiz
+router.post('/admin/daily/:id/publish', authenticate, requireAdmin, async (req: AuthRequest, res: Response) => {
+  try {
+    const existing = await lmsDB.getDailyQuizById(req.params.id as string);
+    if (!existing) {
+      res.status(404).json({ success: false, error: 'Daily Quiz not found.' });
+      return;
+    }
+    const quiz = await lmsDB.saveDailyQuiz({ ...existing, isPublished: req.body?.isPublished !== false });
+    memoryCache.invalidateTag('daily_quizzes');
+    res.json({ success: true, data: quiz });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
   }

@@ -34,6 +34,7 @@ import { memoryCache } from './services/cacheService';
 import { authenticate } from './middleware/auth';
 import { requireAdmin } from './middleware/role';
 import { autoNewsAgent } from './services/autoNewsAgent';
+import { dailyQuizAgent } from './services/dailyQuizAgent';
 const app = express();
 const PORT = process.env.PORT || 5000;
 
@@ -955,7 +956,7 @@ app.get('/api/dynamic-current-affairs/search', async (req, res) => {
   }
 });
 
-app.post('/api/admin/dynamic-current-affairs/edition', async (req, res) => {
+app.post('/api/admin/dynamic-current-affairs/edition', authenticate, requireAdmin, async (req, res) => {
   try {
     const ok = await db.createOrUpdateDynamicCurrentAffairEdition(req.body);
     memoryCache.invalidateTag('current_affairs');
@@ -965,9 +966,9 @@ app.post('/api/admin/dynamic-current-affairs/edition', async (req, res) => {
   }
 });
 
-app.delete('/api/admin/dynamic-current-affairs/edition/:id', async (req, res) => {
+app.delete('/api/admin/dynamic-current-affairs/edition/:id', authenticate, requireAdmin, async (req, res) => {
   try {
-    const ok = await db.deleteDynamicCurrentAffairEdition(req.params.id);
+    const ok = await db.deleteDynamicCurrentAffairEdition(String(req.params.id));
     memoryCache.invalidateTag('current_affairs');
     res.json({ success: ok });
   } catch (err: any) {
@@ -975,9 +976,9 @@ app.delete('/api/admin/dynamic-current-affairs/edition/:id', async (req, res) =>
   }
 });
 
-app.delete('/api/admin/dynamic-current-affairs/article/:id', async (req, res) => {
+app.delete('/api/admin/dynamic-current-affairs/article/:id', authenticate, requireAdmin, async (req, res) => {
   try {
-    const ok = await db.deleteDynamicCurrentAffairArticle(req.params.id);
+    const ok = await db.deleteDynamicCurrentAffairArticle(String(req.params.id));
     memoryCache.invalidateTag('current_affairs');
     res.json({ success: ok });
   } catch (err: any) {
@@ -986,7 +987,13 @@ app.delete('/api/admin/dynamic-current-affairs/article/:id', async (req, res) =>
 });
 
 // ── AI AUTO-NEWS GENERATION & HUMAN APPROVAL ──────────────────────────────────
+let autoNewsRunning = false;
 app.post('/api/admin/dynamic-current-affairs/auto-generate', authenticate, requireAdmin, async (req, res) => {
+  // One run at a time: a double click used to create two sets of drafts
+  if (autoNewsRunning) {
+    return res.status(409).json({ success: false, error: 'An auto-draft is already running. Please wait for it to finish.' });
+  }
+  autoNewsRunning = true;
   try {
     const targetDate = req.body?.targetDate;
     const asDraft = req.body?.asDraft !== false; // default true for human review
@@ -996,6 +1003,8 @@ app.post('/api/admin/dynamic-current-affairs/auto-generate', authenticate, requi
   } catch (err: any) {
     console.error('[AutoNews] Generation error:', err);
     res.status(500).json({ success: false, error: err.message });
+  } finally {
+    autoNewsRunning = false;
   }
 });
 
@@ -1431,6 +1440,23 @@ httpServer.listen(PORT, () => {
       console.error('[YouTube Scheduler] Initial sync error:', e.message);
     }
   }, 5000);
+
+  // ── Automatic Daily Quiz ──────────────────────────────────────────────────
+  // Every 30 minutes, make sure today's (IST) daily quiz exists; it is built from that day's
+  // published current affairs. Idempotent: skips dates that already have a quiz.
+  // Set DAILY_QUIZ_AUTOGEN=off to disable (e.g. a local backend pointed at the live database).
+  if (String(process.env.DAILY_QUIZ_AUTOGEN || '').toLowerCase() !== 'off') {
+    const runDailyQuizAutogen = async () => {
+      try {
+        const result = await dailyQuizAgent.ensureDailyQuiz();
+        if (result.status !== 'exists') console.log('[DailyQuiz Scheduler]', JSON.stringify(result));
+      } catch (e: any) {
+        console.error('[DailyQuiz Scheduler] error:', e?.message || e);
+      }
+    };
+    setTimeout(runDailyQuizAutogen, 60 * 1000);
+    setInterval(runDailyQuizAutogen, THIRTY_MINUTES_MS);
+  }
 
   // ── Hindi Translation Warm-Up Engine ──────────────────────────────────────
   // Pre-translates all dynamic current affairs articles and blogs into Hindi

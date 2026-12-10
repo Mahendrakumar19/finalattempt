@@ -156,6 +156,21 @@ export interface CurrentAffairArticle {
   practiceQuestion?: string;
 }
 
+/** Today's calendar date in India (YYYY-MM-DD), independent of the server's own timezone. */
+export function istTodayDateString(now: Date = new Date()): string {
+  return now.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+}
+
+/** Normalise a stored publish date (string, Date or datetime) to YYYY-MM-DD in IST. */
+export function normalizeDailyQuizDate(value: unknown): string {
+  if (value instanceof Date && !isNaN(value.getTime())) return istTodayDateString(value);
+  const str = String(value ?? '').trim();
+  const m = str.match(/^(\d{4}-\d{2}-\d{2})/);
+  if (m) return m[1];
+  const parsed = new Date(str);
+  return str && !isNaN(parsed.getTime()) ? istTodayDateString(parsed) : str;
+}
+
 export interface DynamicCurrentAffairSeo {
   id?: string;
   canonicalUrl?: string;
@@ -1217,6 +1232,8 @@ async function initializeMySQLTables(pool: mysql.Pool) {
         'ALTER TABLE daily_quizzes ADD COLUMN IF NOT EXISTS slug VARCHAR(255)',
         'ALTER TABLE daily_quizzes ADD COLUMN IF NOT EXISTS title_hi TEXT',
         'ALTER TABLE daily_quizzes ADD COLUMN IF NOT EXISTS description_hi TEXT',
+        'ALTER TABLE daily_quizzes ADD COLUMN isPublished TINYINT(1) DEFAULT 1',
+        'ALTER TABLE daily_quizzes ADD COLUMN source VARCHAR(50)',
         'ALTER TABLE daily_quiz_questions ADD COLUMN optionE TEXT',
         'ALTER TABLE daily_quiz_questions ADD COLUMN optionEHi TEXT',
         'ALTER TABLE daily_quiz_questions ADD COLUMN questionImageUrl TEXT',
@@ -3170,20 +3187,10 @@ class BackendDB {
           }
           
           if (edition.articles) {
-            // Delete any existing articles in this edition that were removed from the incoming articles array
-            const incomingIds = edition.articles.map(a => a.id).filter(Boolean);
-            if (incomingIds.length > 0) {
-              await conn.query(
-                'DELETE FROM current_affair_articles WHERE editionId = ? AND id NOT IN (?)',
-                [edId, incomingIds]
-              );
-            } else {
-              await conn.query(
-                'DELETE FROM current_affair_articles WHERE editionId = ?',
-                [edId]
-              );
-            }
-
+            // Upsert only. Articles missing from the incoming list are NOT deleted here:
+            // a stale admin copy, a "new" edition for an existing date, or an AI auto-draft
+            // used to wipe every other article of that day. Removing an article goes through
+            // DELETE /api/admin/dynamic-current-affairs/article/:id instead.
             for (const art of edition.articles) {
               const artId = art.id || `art-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
               const finalTitle = (art.title || art.title_hi || 'Current Affairs Article').trim();
@@ -3356,7 +3363,10 @@ class BackendDB {
     };
     
     if (existingEdIdx >= 0) {
-      editions[existingEdIdx] = nextEd;
+      // Keep articles that were not part of this save (same upsert rule as the MySQL path)
+      const incomingIds = new Set(newArticles.map(a => a.id));
+      const kept = (editions[existingEdIdx].articles || []).filter(a => !incomingIds.has(a.id));
+      editions[existingEdIdx] = { ...nextEd, id: editions[existingEdIdx].id || edId, articles: [...kept, ...newArticles] };
     } else {
       editions.unshift(nextEd);
     }
@@ -8137,7 +8147,10 @@ class LmsDB {
 
   // ── DAILY QUIZ CMS & PERSISTENCE METHODS ────────────────────────────────────
 
+  private dailyQuizTablesReady = false;
+
   private async initDailyQuizTables() {
+    if (this.dailyQuizTablesReady) return;
     if (mysqlPool) {
       try {
         await mysqlPool.query(`
@@ -8167,6 +8180,8 @@ class LmsDB {
           'ADD COLUMN title_hi TEXT',
           'ADD COLUMN description_hi TEXT',
           'ADD COLUMN customHtml LONGTEXT',
+          'ADD COLUMN isPublished TINYINT(1) DEFAULT 1',
+          'ADD COLUMN source VARCHAR(50)',
           'ADD INDEX idx_daily_quizzes_slug (slug)'
         ];
         for (const col of quizColsToAdd) {
@@ -8222,13 +8237,8 @@ class LmsDB {
           } catch (_) {}
         }
 
-        // Seed default daily-quiz-today if not present
-        try {
-          await mysqlPool.query(
-            `INSERT IGNORE INTO daily_quizzes (id, slug, title, description, publishDate, timeLimitMins, totalQuestions, difficulty, category, attemptsCount, passingScore, isFree)
-             VALUES ('daily-quiz-today', 'daily-current-affairs-bihar-gs-practice-set-14', 'Daily Current Affairs & Bihar GS Practice (Set 14)', '10 high-yield practice questions covering National & International Current Affairs, Bihar Budget & Economic Survey, and Indian Polity.', CURDATE(), 10, 10, 'MEDIUM', 'Daily Practice', 142, 40, 1)`
-          );
-        } catch (_) {}
+        // No seed row here: it used to re-create "daily-quiz-today" on every call, so it could never be deleted.
+        this.dailyQuizTablesReady = true;
       } catch (err) {
         console.error('[LmsDB] initDailyQuizTables MySQL error:', err);
       }
@@ -8246,6 +8256,8 @@ class LmsDB {
             return {
               ...rest,
               isFree: Boolean(r.isFree),
+              isPublished: r.isPublished === undefined || r.isPublished === null ? true : Boolean(r.isPublished),
+              publishDate: normalizeDailyQuizDate(r.publishDate),
               hasCustomHtml: Boolean(customHtml)
             };
           });
@@ -8271,6 +8283,8 @@ class LmsDB {
           return {
             ...rows[0],
             isFree: Boolean(rows[0].isFree),
+            isPublished: rows[0].isPublished === undefined || rows[0].isPublished === null ? true : Boolean(rows[0].isPublished),
+            publishDate: normalizeDailyQuizDate(rows[0].publishDate),
             hasCustomHtml: Boolean(rows[0].customHtml)
           };
         }
@@ -8306,7 +8320,8 @@ class LmsDB {
       .trim()
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-+|-+$/g, '');
-    const datePart = (quiz.publishDate || new Date().toISOString().split('T')[0]).trim();
+    const existingQuiz = quiz.id ? await this.getDailyQuizById(quiz.id).catch(() => null) : null;
+    const datePart = normalizeDailyQuizDate(quiz.publishDate || existingQuiz?.publishDate || istTodayDateString());
 
     let generatedSlug = (quiz.slug && quiz.slug.trim())
       ? quiz.slug.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
@@ -8316,7 +8331,6 @@ class LmsDB {
       generatedSlug = `daily-quiz-${datePart}`;
     }
 
-    const existingQuiz = quiz.id ? await this.getDailyQuizById(quiz.id).catch(() => null) : null;
     const resolvedCustomHtml = quiz.customHtml !== undefined
       ? (quiz.customHtml || null)
       : (existingQuiz?.customHtml || null);
@@ -8326,14 +8340,17 @@ class LmsDB {
       slug: generatedSlug,
       title: quiz.title || 'Daily Practice Quiz',
       description: quiz.description || '',
-      publishDate: quiz.publishDate || new Date().toISOString().split('T')[0],
+      publishDate: datePart,
       timeLimitMins: Number(quiz.timeLimitMins || 10),
       totalQuestions: Number(quiz.totalQuestions || 10),
       difficulty: quiz.difficulty || 'MEDIUM',
       category: quiz.category || 'Daily Practice',
-      attemptsCount: Number(quiz.attemptsCount || 0),
+      attemptsCount: Number(quiz.attemptsCount ?? existingQuiz?.attemptsCount ?? 0),
       passingScore: Number(quiz.passingScore || 40),
       isFree: 1,
+      // Keep the stored publish state when the payload does not say (e.g. totalQuestions refresh after a bulk import).
+      isPublished: (quiz.isPublished !== undefined ? Boolean(quiz.isPublished) : (existingQuiz ? existingQuiz.isPublished !== false : true)) ? 1 : 0,
+      source: quiz.source || existingQuiz?.source || 'manual',
       title_hi: quiz.title_hi || null,
       description_hi: quiz.description_hi || null,
       customHtml: resolvedCustomHtml
@@ -8342,8 +8359,8 @@ class LmsDB {
     if (mysqlPool) {
       try {
         await mysqlPool.query(
-          `INSERT INTO daily_quizzes (id, slug, title, description, publishDate, timeLimitMins, totalQuestions, difficulty, category, attemptsCount, passingScore, isFree, title_hi, description_hi, customHtml)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `INSERT INTO daily_quizzes (id, slug, title, description, publishDate, timeLimitMins, totalQuestions, difficulty, category, attemptsCount, passingScore, isFree, isPublished, source, title_hi, description_hi, customHtml)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON DUPLICATE KEY UPDATE
              slug = VALUES(slug),
              title = VALUES(title),
@@ -8356,13 +8373,17 @@ class LmsDB {
              attemptsCount = VALUES(attemptsCount),
              passingScore = VALUES(passingScore),
              isFree = VALUES(isFree),
+             isPublished = VALUES(isPublished),
+             source = VALUES(source),
              title_hi = VALUES(title_hi),
              description_hi = VALUES(description_hi),
              customHtml = VALUES(customHtml)`,
-          [record.id, record.slug, record.title, record.description, record.publishDate, record.timeLimitMins, record.totalQuestions, record.difficulty, record.category, record.attemptsCount, record.passingScore, record.isFree, record.title_hi, record.description_hi, record.customHtml]
+          [record.id, record.slug, record.title, record.description, record.publishDate, record.timeLimitMins, record.totalQuestions, record.difficulty, record.category, record.attemptsCount, record.passingScore, record.isFree, record.isPublished, record.source, record.title_hi, record.description_hi, record.customHtml]
         );
       } catch (err) {
         console.error('[LmsDB] saveDailyQuiz MySQL error:', err);
+        // Do not report success when the live DB rejected the write: the public page reads MySQL, not the local store.
+        throw err;
       }
     }
 
@@ -8371,13 +8392,14 @@ class LmsDB {
     }
     const store = (db.localStore as any).dynamicDailyQuizzes;
     const idx = store.findIndex((q: any) => q.id === record.id);
+    const stored = { ...record, isFree: true, isPublished: Boolean(record.isPublished) };
     if (idx >= 0) {
-      store[idx] = { ...record, isFree: true };
+      store[idx] = stored;
     } else {
-      store.unshift({ ...record, isFree: true });
+      store.unshift(stored);
     }
     db.saveLocalData();
-    return { ...record, isFree: true };
+    return stored;
   }
 
   public async deleteDailyQuiz(id: string): Promise<boolean> {
@@ -8445,12 +8467,13 @@ class LmsDB {
         // Ensure the parent quiz exists in daily_quizzes to satisfy FOREIGN KEY (quizId) REFERENCES daily_quizzes(id)
         await mysqlPool.query(
           `INSERT IGNORE INTO daily_quizzes (id, slug, title, description, publishDate, timeLimitMins, totalQuestions, difficulty, category, attemptsCount, passingScore, isFree)
-           VALUES (?, ?, ?, ?, CURDATE(), 10, 10, 'MEDIUM', 'Daily Practice', 0, 40, 1)`,
+           VALUES (?, ?, ?, ?, ?, 10, 10, 'MEDIUM', 'Daily Practice', 0, 40, 1)`,
           [
             quizId,
             quizId === 'daily-quiz-today' ? 'daily-current-affairs-bihar-gs-practice' : quizId,
             quizId === 'daily-quiz-today' ? 'Daily Current Affairs & Bihar GS Practice' : `Daily Quiz (${quizId})`,
-            'Daily Practice Quiz'
+            'Daily Practice Quiz',
+            istTodayDateString()
           ]
         );
 
@@ -8485,6 +8508,7 @@ class LmsDB {
         );
       } catch (err) {
         console.error('[LmsDB] saveDailyQuizQuestion MySQL error:', err);
+        throw err;
       }
     }
 

@@ -251,6 +251,11 @@ export class ContentLocalizer {
       fields.forEach((field) => {
         const hiField = `${field}_hi`;
         const altHiField = `${field}Hi`;
+        // Keep the original English as `<field>_en` so a page can still switch a Hindi-locale view back to English
+        const enField = `${field}_en`;
+        if (localized[enField] === undefined && typeof entity[field] === 'string') {
+          (localized as any)[enField] = entity[field];
+        }
         if (typeof localized[hiField] === 'string' && localized[hiField].trim().length > 0) {
           localized[field as keyof T] = localized[hiField] as any;
         } else if (typeof localized[altHiField] === 'string' && localized[altHiField].trim().length > 0) {

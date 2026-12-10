@@ -13,6 +13,7 @@ import {
 import { db, DynamicCurrentAffairEdition, DynamicCurrentAffairArticle } from '@/services/db';
 import PdfLetterhead, { triggerPdfDownload } from '@/components/PdfLetterhead';
 import ArticleStudyTools from '@/components/ArticleStudyTools';
+import { toHouseHtml } from '@/utils/houseHtml';
 
 interface NewsTodayLayoutProps {
   currentDateStr?: string;
@@ -273,7 +274,7 @@ export default function NewsTodayLayout({
 
   // Which language versions this article actually has
   const hasHindiVersion = !!(activeArticle?.content_hi || activeArticle?.title_hi) && activeArticle?.publish_target !== 'english';
-  const hasEnglishVersion = !!activeArticle?.content && activeArticle?.publish_target !== 'hindi' && currentEdition?.publish_target !== 'hindi';
+  const hasEnglishVersion = !!(activeArticle?.content_en || activeArticle?.content) && activeArticle?.publish_target !== 'hindi' && currentEdition?.publish_target !== 'hindi';
   const canSwitchLanguage = hasHindiVersion && hasEnglishVersion;
 
   // Check if article should render in Hindi (explicit ?lang= wins over site locale)
@@ -297,10 +298,11 @@ export default function NewsTodayLayout({
 
   const rawArticleContent = useMemo(() => {
     if (!activeArticle) return '';
+    // Older AI drafts were saved as markdown; render them in the same HTML layout as manual articles
     if (isHindiArticle) {
-      return activeArticle.content_hi || activeArticle.content || '';
+      return toHouseHtml(activeArticle.content_hi || activeArticle.content || '');
     }
-    return activeArticle.content || activeArticle.content_hi || '';
+    return toHouseHtml(activeArticle.content_en || activeArticle.content || activeArticle.content_hi || '');
   }, [activeArticle, isHindiArticle]);
 
   // ══════════════════════════════════════════════════════════════════════════
@@ -318,7 +320,7 @@ export default function NewsTodayLayout({
 
       // The CMS body often opens with the article title as an <h1>; the page header already shows it
       const norm = (v: string) => v.replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
-      const titles = [activeArticle?.title, activeArticle?.title_hi].filter((t): t is string => !!t).map(norm);
+      const titles = [activeArticle?.title, activeArticle?.title_en, activeArticle?.title_hi].filter((t): t is string => !!t).map(norm);
       const bodyHtml = rawArticleContent.replace(/^\s*<h1[^>]*>([\s\S]*?)<\/h1>/i, (match: string, inner: string) => (
         titles.includes(norm(inner)) ? '' : match
       ));
@@ -578,7 +580,7 @@ export default function NewsTodayLayout({
                     {String(idx + 1).padStart(2, '0')}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <span className="line-clamp-2">{isHindiArticle ? (art.title_hi || art.title) : art.title}</span>
+                    <span className="line-clamp-2">{isHindiArticle ? (art.title_hi || art.title) : (art.title_en || art.title)}</span>
                     {art.category && (
                       <span className={`text-[9px] font-extrabold block mt-0.5 uppercase tracking-wider ${isSelected ? 'text-slate-900/80' : 'text-slate-400 dark:text-slate-500'}`}>
                         {art.category}
@@ -799,14 +801,14 @@ export default function NewsTodayLayout({
                   </div>
 
                   <h1 lang={isHindiArticle ? 'hi' : undefined} className="text-2xl sm:text-3xl font-heading font-black text-slate-900 dark:text-white leading-tight tracking-tight pt-1">
-                    {(isHindiArticle ? (activeArticle?.title_hi || activeArticle?.title) : activeArticle?.title) || (loading ? 'Loading Article...' : 'Current Affairs Article')}
+                    {(isHindiArticle ? (activeArticle?.title_hi || activeArticle?.title) : (activeArticle?.title_en || activeArticle?.title)) || (loading ? 'Loading Article...' : 'Current Affairs Article')}
                   </h1>
 
                   {activeArticle?.slug && processedHtml && (
                     <ArticleStudyTools
                       key={`${activeArticle.slug}-${isHindiArticle ? 'hi' : 'en'}`}
                       slug={activeArticle.slug}
-                      title={(isHindiArticle ? (activeArticle.title_hi || activeArticle.title) : activeArticle.title) || ''}
+                      title={(isHindiArticle ? (activeArticle.title_hi || activeArticle.title) : (activeArticle.title_en || activeArticle.title)) || ''}
                       url={`/current-affairs/daily/${currentDateStr || currentEdition?.publishDate || ''}/${(activeArticle.category || 'general').toLowerCase().replace(/\s+/g, '-')}/${activeArticle.slug}${isHindiArticle ? '?lang=hi' : ''}`}
                       date={currentDateStr || currentEdition?.publishDate}
                       lang={isHindiArticle ? 'hi' : 'en'}

@@ -19,6 +19,7 @@ import {
   Tag
 } from 'lucide-react';
 import { db, DynamicCurrentAffairEdition, DynamicCurrentAffairArticle } from '@/services/db';
+import { toHouseHtml } from '@/utils/houseHtml';
 
 interface ClaudeCurrentAffairsModalProps {
   isOpen: boolean;
@@ -135,7 +136,7 @@ JSON FORMAT:
         let cat: 'NATIONAL' | 'INTERNATIONAL' | 'BIHAR' | 'ARUNACHAL' | 'UP' = 'NATIONAL';
         if (rawCat.includes('BIHAR')) cat = 'BIHAR';
         else if (rawCat.includes('ARUNACHAL')) cat = 'ARUNACHAL';
-        else if (/UP|UTTAR|UPPSC/.test(rawCat)) cat = 'UP';
+        else if (/\bUP\b|UTTAR|UPPSC/.test(rawCat)) cat = 'UP';
         else if (rawCat.includes('INTER') || rawCat.includes('GLOBAL') || rawCat.includes('WORLD')) cat = 'INTERNATIONAL';
 
         const rawImp = String(art.importance || '').toUpperCase();
@@ -153,11 +154,14 @@ JSON FORMAT:
         if (!contentEn && (art.whyInNews || art.keyHighlights || art.importantFacts)) {
           contentEn = `### Why in News?\n${art.whyInNews || ''}\n\n### Key Highlights\n${art.keyHighlights || ''}\n\n### Prelims Pointers\n${art.importantFacts || ''}\n\n### Mains Perspective\n${art.examRelevance || ''}`;
         }
+        // The site renders HTML, not markdown: convert to the manual-article layout
+        contentEn = toHouseHtml(contentEn);
 
         let contentHi = art.content_hi || '';
         if (!contentHi && (art.whyInNews || art.keyHighlights || art.importantFacts)) {
           contentHi = `### चर्चा में क्यों?\n${art.whyInNews || ''}\n\n### प्रमुख बिंदु\n${art.keyHighlights || ''}\n\n### प्रारंभिक परीक्षा दृष्टि\n${art.importantFacts || ''}\n\n### मुख्य परीक्षा दृष्टिकोण\n${art.examRelevance || ''}`;
         }
+        contentHi = toHouseHtml(contentHi);
 
         const tags = Array.isArray(art.tags) 
           ? art.tags.map(String) 

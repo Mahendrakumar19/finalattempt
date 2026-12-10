@@ -11,7 +11,7 @@ import {
   Search, Image as ImageIcon, Layers,
   BookOpen, Share2, ExternalLink, Link2
 } from 'lucide-react';
-import { db } from '@/services/db';
+import { db, istTodayDateString } from '@/services/db';
 import { renderFormattedQuestionText, sanitizeAndRepairQuestion } from '@/utils/questionFormatter';
 
 export function generateDailyQuizSlug(title: string, publishDate: string): string {
@@ -20,7 +20,7 @@ export function generateDailyQuizSlug(title: string, publishDate: string): strin
     .trim()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '');
-  const cleanDate = (publishDate || new Date().toISOString().split('T')[0]).trim();
+  const cleanDate = (publishDate || istTodayDateString()).trim();
   return `${cleanTitle || 'daily-quiz'}-${cleanDate}`.replace(/--+/g, '-');
 }
 
@@ -85,6 +85,8 @@ export interface DailyQuiz {
   scheduledReleaseAt?: string;
   customHtml?: string;
   hasCustomHtml?: boolean;
+  isPublished?: boolean;
+  source?: 'manual' | 'auto' | string;
 }
 
 export interface Question {
@@ -117,8 +119,9 @@ const BLANK_DAILY_QUIZ: Partial<DailyQuiz> = {
   slug: '',
   description: '10 high-yield questions covering National & Bihar Current Affairs, Polity, and Bihar Special static GS.',
   description_hi: 'राष्ट्रीय व बिहार समसामयिकी, राजव्यवस्था, एवं बिहार विशेष के 10 महत्वपूर्ण अभ्यास प्रश्न।',
-  publishDate: new Date().toISOString().split('T')[0],
+  publishDate: istTodayDateString(),
   publish_target: 'both',
+  isPublished: true,
   timeLimitMins: 10,
   totalQuestions: 10,
   difficulty: 'MEDIUM',
@@ -175,6 +178,8 @@ interface DailyQuizCMSProps {
 
 export default function DailyQuizCMS({}: DailyQuizCMSProps = {}) {
   const [quizzes, setQuizzes] = useState<DailyQuiz[]>([]);
+  const [listError, setListError] = useState<string | null>(null);
+  const [autoGenerating, setAutoGenerating] = useState(false);
   const [loading, setLoading] = useState(true);
   const [searchQuizQuery, setSearchQuizQuery] = useState('');
 
@@ -231,30 +236,23 @@ export default function DailyQuizCMS({}: DailyQuizCMSProps = {}) {
     setLoadingQuestions(true);
     setSelectedSetCode('SET-A');
     try {
-      const adminQuestions = await (db as unknown as { getAdminDailyQuizQuestions: (id: string) => Promise<Question[]> }).getAdminDailyQuizQuestions(quizId);
-      if (Array.isArray(adminQuestions) && adminQuestions.length > 0) {
-        setQuestions(adminQuestions);
-      } else {
-        const data = await db.startDailyQuiz(quizId);
-        if (data && data.questions) {
-          setQuestions(data.questions);
-        } else {
-          setQuestions([]);
-        }
-      }
+      const adminQuestions = await db.getAdminDailyQuizQuestions<Question>(quizId);
+      setQuestions(Array.isArray(adminQuestions) ? adminQuestions : []);
     } catch (err) {
       console.error('Failed loading questions:', err);
       setQuestions([]);
+      setListError(err instanceof Error ? err.message : 'Failed loading questions.');
     } finally {
       setLoadingQuestions(false);
     }
   }, []);
 
-  // Fetch all daily quizzes
+  // Fetch all daily quizzes (admin list: drafts and scheduled ones included)
   const loadQuizzes = useCallback(async () => {
     setLoading(true);
+    setListError(null);
     try {
-      const data = await db.getPreviousDailyQuizzes();
+      const data = await db.getAdminDailyQuizzes<DailyQuiz>();
       setQuizzes(data || []);
       if (data && data.length > 0) {
         setSelectedQuizId(prev => {
@@ -266,6 +264,7 @@ export default function DailyQuizCMS({}: DailyQuizCMSProps = {}) {
       }
     } catch (err) {
       console.error('Failed loading daily quizzes:', err);
+      setListError(err instanceof Error ? err.message : 'Failed loading daily quizzes.');
     } finally {
       setLoading(false);
     }
@@ -273,7 +272,7 @@ export default function DailyQuizCMS({}: DailyQuizCMSProps = {}) {
 
   useEffect(() => {
     let isSubscribed = true;
-    db.getPreviousDailyQuizzes()
+    db.getAdminDailyQuizzes<DailyQuiz>()
       .then(data => {
         if (!isSubscribed) return;
         setQuizzes(data || []);
@@ -286,7 +285,10 @@ export default function DailyQuizCMS({}: DailyQuizCMSProps = {}) {
           });
         }
       })
-      .catch(err => console.error('Failed loading daily quizzes:', err))
+      .catch(err => {
+        console.error('Failed loading daily quizzes:', err);
+        if (isSubscribed) setListError(err instanceof Error ? err.message : 'Failed loading daily quizzes.');
+      })
       .finally(() => {
         if (isSubscribed) setLoading(false);
       });
@@ -371,7 +373,7 @@ export default function DailyQuizCMS({}: DailyQuizCMSProps = {}) {
 
     try {
       const titleForSlug = editingQuiz.title || 'daily-practice-quiz';
-      const fallbackDate = editingQuiz.publishDate || new Date().toISOString().split('T')[0];
+      const fallbackDate = editingQuiz.publishDate || istTodayDateString();
       const autoSlug = (editingQuiz.slug && editingQuiz.slug.trim())
         ? editingQuiz.slug.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
         : generateDailyQuizSlug(titleForSlug, fallbackDate);
@@ -383,7 +385,8 @@ export default function DailyQuizCMS({}: DailyQuizCMSProps = {}) {
         title_hi: editingQuiz.title_hi || undefined,
         description: editingQuiz.description || '',
         description_hi: editingQuiz.description_hi || undefined,
-        publishDate: editingQuiz.publishDate || new Date().toISOString().split('T')[0],
+        publishDate: editingQuiz.publishDate || istTodayDateString(),
+        isPublished: editingQuiz.isPublished !== false,
         publish_target: editingQuiz.publish_target || 'both',
         timeLimitMins: Number(editingQuiz.timeLimitMins || 10),
         totalQuestions: Number(editingQuiz.totalQuestions || 10),
@@ -402,10 +405,14 @@ export default function DailyQuizCMS({}: DailyQuizCMSProps = {}) {
       await loadQuizzes();
       setSelectedQuizId(newQuiz.id);
       setIsQuizModalOpen(false);
-      alert('Daily Practice Quiz saved successfully!');
+      alert(newQuiz.isPublished
+        ? (newQuiz.publishDate > istTodayDateString()
+          ? `Quiz saved. Students will see it from ${newQuiz.publishDate}.`
+          : 'Quiz saved and published for students.')
+        : 'Quiz saved as a draft (hidden from students).');
     } catch (err) {
       console.error('Error saving quiz:', err);
-      alert('Failed saving quiz.');
+      alert(`Failed saving quiz: ${err instanceof Error ? err.message : 'unknown error'}`);
     } finally {
       setSavingQuiz(false);
     }
@@ -423,6 +430,39 @@ export default function DailyQuizCMS({}: DailyQuizCMSProps = {}) {
       await loadQuizzes();
     } catch (err) {
       console.error('Error deleting quiz:', err);
+      alert(`Failed deleting quiz: ${err instanceof Error ? err.message : 'unknown error'}`);
+    }
+  };
+
+  // Publish / unpublish from the list
+  const handleTogglePublished = async (quiz: DailyQuiz) => {
+    const next = quiz.isPublished === false;
+    try {
+      await db.setDailyQuizPublished(quiz.id, next);
+      await loadQuizzes();
+    } catch (err) {
+      alert(`Failed updating publish state: ${err instanceof Error ? err.message : 'unknown error'}`);
+    }
+  };
+
+  // Build today's automatic quiz from published current affairs right now
+  const handleAutoGenerateToday = async () => {
+    setAutoGenerating(true);
+    try {
+      const result = await db.autoGenerateDailyQuiz();
+      if (result.status === 'created') {
+        alert(`Today's automatic quiz is ready (${result.questionCount} questions).`);
+      } else if (result.status === 'exists') {
+        alert('A quiz for today already exists, so nothing new was generated.');
+      } else {
+        alert(`Not generated: ${result.reason || 'unknown reason'}`);
+      }
+      await loadQuizzes();
+      if (result.quizId) handleSelectQuizForQuestions(result.quizId);
+    } catch (err) {
+      alert(`Automatic generation failed: ${err instanceof Error ? err.message : 'unknown error'}`);
+    } finally {
+      setAutoGenerating(false);
     }
   };
 
@@ -431,22 +471,25 @@ export default function DailyQuizCMS({}: DailyQuizCMSProps = {}) {
     try {
       const duplicateId = generateUniqueId('dq');
       const duplicateTitle = `${quiz.title} (Copy)`;
-      const today = new Date().toISOString().split('T')[0];
+      const today = istTodayDateString();
       const dupQuiz: DailyQuiz = {
         ...quiz,
         id: duplicateId,
         title: duplicateTitle,
         publishDate: today,
         slug: generateDailyQuizSlug(duplicateTitle, today),
-        attemptsCount: 0
+        attemptsCount: 0,
+        // A copy starts as a draft so it never shows up next to the original by surprise.
+        isPublished: false,
+        source: 'manual'
       };
 
       await db.saveDailyQuiz(dupQuiz);
 
-      // Copy questions as well
-      const origData = await db.startDailyQuiz(quiz.id);
-      if (origData && origData.questions && origData.questions.length > 0) {
-        const clonedQs = origData.questions.map((q: Question, idx: number) => ({
+      // Copy questions as well (admin endpoint, so answers and explanations come along)
+      const origQuestions = await db.getAdminDailyQuizQuestions<Question>(quiz.id);
+      if (origQuestions.length > 0) {
+        const clonedQs = origQuestions.map((q: Question, idx: number) => ({
           ...q,
           id: generateUniqueId(`q-${duplicateId}-${idx + 1}`)
         }));
@@ -455,10 +498,10 @@ export default function DailyQuizCMS({}: DailyQuizCMSProps = {}) {
 
       await loadQuizzes();
       setSelectedQuizId(duplicateId);
-      alert('Daily Quiz duplicated successfully with all questions!');
+      alert('Daily Quiz duplicated as a draft with all questions. Publish it when ready.');
     } catch (err) {
       console.error('Error duplicating quiz:', err);
-      alert('Failed duplicating quiz.');
+      alert(`Failed duplicating quiz: ${err instanceof Error ? err.message : 'unknown error'}`);
     }
   };
 
@@ -513,7 +556,7 @@ export default function DailyQuizCMS({}: DailyQuizCMSProps = {}) {
       setIsQModalOpen(false);
     } catch (err) {
       console.error('Error saving question:', err);
-      alert('Failed saving question.');
+      alert(`Failed saving question: ${err instanceof Error ? err.message : "unknown error"}`);
     } finally {
       setSavingQ(false);
     }
@@ -527,7 +570,7 @@ export default function DailyQuizCMS({}: DailyQuizCMSProps = {}) {
       await db.deleteDailyQuizQuestion(selectedQuizId, qId);
       await handleSelectQuizForQuestions(selectedQuizId);
     } catch (err) {
-      console.error('Error deleting question:', err);
+      console.error('Error deleting question:', err); alert(`Failed deleting question: ${err instanceof Error ? err.message : "unknown error"}`);
     }
   };
 
@@ -543,7 +586,7 @@ export default function DailyQuizCMS({}: DailyQuizCMSProps = {}) {
       await db.saveDailyQuizQuestion(selectedQuizId, cloned);
       await handleSelectQuizForQuestions(selectedQuizId);
     } catch (err) {
-      console.error('Error duplicating question:', err);
+      console.error('Error duplicating question:', err); alert(`Failed duplicating question: ${err instanceof Error ? err.message : "unknown error"}`);
     }
   };
 
@@ -556,7 +599,7 @@ export default function DailyQuizCMS({}: DailyQuizCMSProps = {}) {
     try {
       await db.saveDailyQuizQuestion(selectedQuizId, updatedQ);
     } catch (err) {
-      console.error('Failed quick saving correct answer:', err);
+      console.error('Failed quick saving correct answer:', err); alert(`Failed saving correct answer: ${err instanceof Error ? err.message : "unknown error"}`);
       await handleSelectQuizForQuestions(selectedQuizId);
     }
   };
@@ -576,7 +619,7 @@ export default function DailyQuizCMS({}: DailyQuizCMSProps = {}) {
     try {
       await (db as any).saveDailyQuizQuestionsBulk(selectedQuizId, nextList);
     } catch (e) {
-      console.error('Error updating order:', e);
+      console.error('Error updating order:', e); alert(`Failed saving question order: ${e instanceof Error ? e.message : "unknown error"}`);
     }
   };
 
@@ -901,8 +944,18 @@ export default function DailyQuizCMS({}: DailyQuizCMSProps = {}) {
           </Link>
 
           <button
+            onClick={handleAutoGenerateToday}
+            disabled={autoGenerating}
+            title="Build today's quiz from today's published current affairs (also runs automatically every 30 minutes)"
+            className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-bold rounded-xl text-xs flex items-center gap-2 transition-all cursor-pointer"
+          >
+            <Sparkles className={`w-4 h-4 ${autoGenerating ? 'animate-spin' : ''}`} />
+            <span>{autoGenerating ? 'Generating…' : "Auto-generate Today's Quiz"}</span>
+          </button>
+
+          <button
             onClick={() => {
-              const today = new Date().toISOString().split('T')[0];
+              const today = istTodayDateString();
               const defaultTitle = 'Daily Practice: Current Affairs & Bihar GS';
               setEditingQuiz({
                 ...BLANK_DAILY_QUIZ,
@@ -954,6 +1007,12 @@ export default function DailyQuizCMS({}: DailyQuizCMSProps = {}) {
             />
           </div>
 
+          {listError && (
+            <div className="p-3 bg-red-500/10 border border-red-500/30 rounded-xl text-[11px] font-bold text-red-600 dark:text-red-400">
+              {listError}
+            </div>
+          )}
+
           {loading ? (
             <div className="space-y-3">
               {[1, 2, 3].map(i => (
@@ -996,6 +1055,16 @@ export default function DailyQuizCMS({}: DailyQuizCMSProps = {}) {
                         <span className="text-[9px] font-bold px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 text-slate-500 rounded">
                           {q.difficulty}
                         </span>
+                        {q.isPublished === false ? (
+                          <span className="text-[9px] font-black px-1.5 py-0.5 bg-slate-500/10 text-slate-500 border border-slate-400/40 rounded">DRAFT</span>
+                        ) : String(q.publishDate) > istTodayDateString() ? (
+                          <span className="text-[9px] font-black px-1.5 py-0.5 bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/30 rounded">SCHEDULED</span>
+                        ) : (
+                          <span className="text-[9px] font-black px-1.5 py-0.5 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 rounded">LIVE</span>
+                        )}
+                        {q.source === 'auto' && (
+                          <span className="text-[9px] font-black px-1.5 py-0.5 bg-violet-500/10 text-violet-600 dark:text-violet-400 border border-violet-500/30 rounded">AUTO</span>
+                        )}
                       </div>
 
                       <span className="text-[10px] text-slate-400 font-mono">
@@ -1033,6 +1102,13 @@ export default function DailyQuizCMS({}: DailyQuizCMSProps = {}) {
                           ) : (
                             <Share2 className="w-3.5 h-3.5" />
                           )}
+                        </button>
+                        <button
+                          onClick={() => handleTogglePublished(q)}
+                          className={`px-1.5 py-0.5 text-[10px] font-black rounded transition-colors ${q.isPublished === false ? 'text-emerald-600 hover:bg-emerald-500/10' : 'text-slate-500 hover:bg-slate-500/10'}`}
+                          title={q.isPublished === false ? 'Publish for students' : 'Unpublish (hide from students)'}
+                        >
+                          {q.isPublished === false ? 'Publish' : 'Unpublish'}
                         </button>
                         <button
                           onClick={() => handleDuplicateQuiz(q)}
@@ -1720,7 +1796,7 @@ export default function DailyQuizCMS({}: DailyQuizCMSProps = {}) {
                       onChange={e => {
                         const newTitle = e.target.value;
                         setEditingQuiz(prev => {
-                          const datePart = prev.publishDate || new Date().toISOString().split('T')[0];
+                          const datePart = prev.publishDate || istTodayDateString();
                           const newSlug = (!isSlugManuallyEdited || !prev.slug)
                             ? generateDailyQuizSlug(newTitle, datePart)
                             : prev.slug;
@@ -1867,6 +1943,14 @@ export default function DailyQuizCMS({}: DailyQuizCMSProps = {}) {
                     }}
                     className="w-full p-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl outline-none text-slate-900 dark:text-white focus:border-amber-500 shadow-2xs"
                   />
+                  <label className="flex items-center gap-2 pt-1 text-[11px] font-bold text-slate-600 dark:text-slate-400 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={editingQuiz.isPublished !== false}
+                      onChange={e => setEditingQuiz(prev => ({ ...prev, isPublished: e.target.checked }))}
+                    />
+                    <span>Published (visible to students from this date)</span>
+                  </label>
                 </div>
 
                 <div className="space-y-1">
