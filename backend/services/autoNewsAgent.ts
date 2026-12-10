@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { db, DynamicCurrentAffairEdition, DynamicCurrentAffairArticle } from '../db';
 import { ArticleCoverService, coverImageHtml } from './articleCoverService';
+import { readEnvList } from './envConfig';
 
 interface RawNewsItem {
   source: string;
@@ -71,7 +72,9 @@ export class AutoNewsAgent {
   public async generateGeminiText(prompt: string, maxOutputTokens: number = 3500, timeoutMs: number = 20000): Promise<string> {
     const apiKeys = this.getApiKeys();
     if (apiKeys.length === 0) {
-      throw new Error('No GEMINI_API_KEY or GEMINI_API_KEYS found. Please configure them in backend/.env');
+      const viaGroq = await groqText(prompt, maxOutputTokens, timeoutMs).catch(() => '');
+      if (viaGroq) return viaGroq;
+      throw new Error('No GEMINI_API_KEY / GEMINI_API_KEYS (or GROQ_API_KEY) found. Please configure them in backend/.env');
     }
 
     console.log(`[AutoNewsAgent] Active key pool size: ${apiKeys.length} Gemini API keys.`);
@@ -150,6 +153,13 @@ export class AutoNewsAgent {
     }
 
     if (!geminiResponseText) {
+      // Gemini quota used up or overloaded: fall back to Groq when a key is configured
+      try {
+        const viaGroq = await groqText(prompt, maxOutputTokens, timeoutMs);
+        if (viaGroq) return viaGroq;
+      } catch (err: any) {
+        errorsList.push(`Groq: ${err.message}`);
+      }
       throw new Error(`All ${apiKeys.length} Gemini API keys failed or exhausted. Reason: ${errorsList.join(' | ')}`);
     }
     return geminiResponseText;
@@ -505,6 +515,57 @@ IMPORTANT: your previous attempt was only ${firstWords} words. Write the FULL ${
     console.log(`[AutoNewsAgent] Added ${newArticles.length} draft article(s) to ${pubDate}${failures.length ? ` (${failures.length} failed)` : ''}.`);
     return saved || edition;
   }
+}
+
+// ─── Groq fallback (OpenAI-compatible API) ──────────────────────────────────
+
+const GROQ_MODELS = ['llama-3.3-70b-versatile', 'openai/gpt-oss-120b', 'qwen/qwen3-32b'];
+
+/** Text from Groq, used when Gemini is exhausted. Returns '' when no Groq key is configured. */
+async function groqText(prompt: string, maxTokens: number, timeoutMs: number): Promise<string> {
+  const keys = readEnvList('GROQ_API_KEYS', 'GROQ_API_KEY', 'GROQ_KEY');
+  if (keys.length === 0) return '';
+  const errors: string[] = [];
+  for (const model of GROQ_MODELS) {
+    for (const key of keys) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), Math.max(timeoutMs, 60000));
+      try {
+        const resp = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            model,
+            messages: [
+              { role: 'system', content: 'You are a careful assistant. Reply with a single valid JSON object only.' },
+              { role: 'user', content: prompt },
+            ],
+            temperature: 0.2,
+            max_tokens: Math.min(Math.max(maxTokens, 1024), 16000),
+            response_format: { type: 'json_object' },
+          }),
+          signal: ctrl.signal,
+        });
+        if (resp.ok) {
+          const data: any = await resp.json();
+          const text = data.choices?.[0]?.message?.content || '';
+          if (text) {
+            console.log(`[AutoNewsAgent] Generated with Groq ${model} (${text.length} chars)`);
+            return text;
+          }
+          errors.push(`${model}: empty reply`);
+        } else {
+          const body = await resp.text().catch(() => '');
+          errors.push(`${model} HTTP ${resp.status}: ${body.slice(0, 120).replace(/\s+/g, ' ')}`);
+        }
+      } catch (err: any) {
+        errors.push(`${model}: ${err.message}`);
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+  }
+  throw new Error(errors.join(' | '));
 }
 
 /** Run `fn` over items with at most `limit` in flight; a failed item is retried once after a pause. */

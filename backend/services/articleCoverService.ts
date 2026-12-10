@@ -4,6 +4,7 @@ import { execSync } from 'child_process';
 import sharp from 'sharp';
 import { PERSISTENT_DIR } from '../db';
 import { minioStorage } from './minioStorage';
+import { readEnv } from './envConfig';
 
 /**
  * 16:9 article cover images in the Final Attempt style:
@@ -155,8 +156,9 @@ const AI_STYLE = 'photorealistic editorial news photograph, 16:9 wide shot, natu
  * .env: CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_AI_TOKEN (API token with "Workers AI" permission).
  */
 async function cloudflareBackground(prompt: string): Promise<Buffer | null> {
-  const account = process.env.CLOUDFLARE_ACCOUNT_ID;
-  const token = process.env.CLOUDFLARE_AI_TOKEN;
+  const account = readEnv('CLOUDFLARE_ACCOUNT_ID', 'CF_ACCOUNT_ID', 'CLOUDFLARE_ACCOUNT');
+  const token = readEnv('CLOUDFLARE_AI_TOKEN', 'CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_WORKERS_AI_TOKEN', 'CF_API_TOKEN', 'CF_AI_TOKEN', 'CLOUDFLARE_TOKEN');
+  if (token && !account) console.warn('[ArticleCover] Cloudflare token found but CLOUDFLARE_ACCOUNT_ID is missing; skipping Cloudflare AI.');
   if (!account || !token) return null;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 60000);
@@ -187,7 +189,7 @@ async function cloudflareBackground(prompt: string): Promise<Buffer | null> {
  * .env: HF_TOKEN (a "read" access token from huggingface.co/settings/tokens).
  */
 async function huggingFaceBackground(prompt: string): Promise<Buffer | null> {
-  const token = process.env.HF_TOKEN;
+  const token = readEnv('HF_TOKEN', 'HUGGINGFACE_TOKEN', 'HUGGING_FACE_TOKEN');
   if (!token) return null;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 90000);
