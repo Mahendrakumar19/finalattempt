@@ -21,7 +21,14 @@ import { readEnv } from './envConfig';
 
 const W = 1280;
 const H = 720;
-const LOGO_PATH = path.join(__dirname, '..', 'assets', 'fa-logo-banner.png');
+// tsc does not copy assets into dist/, so look in the source folder as well
+// (compiled file lives at backend/dist/backend/services, source at backend/services)
+const LOGO_PATH = [
+  path.join(__dirname, '..', 'assets', 'fa-logo-banner.png'),
+  path.join(__dirname, '..', '..', '..', 'assets', 'fa-logo-banner.png'),
+  path.join(process.cwd(), 'assets', 'fa-logo-banner.png'),
+  path.join(process.cwd(), 'backend', 'assets', 'fa-logo-banner.png'),
+].find(p => fs.existsSync(p)) || path.join(__dirname, '..', 'assets', 'fa-logo-banner.png');
 const PERSISTENT_UPLOADS_DIR = path.join(PERSISTENT_DIR, 'uploads');
 const LOCAL_UPLOADS_DIR = path.join(__dirname, '..', 'uploads');
 const UA = 'FinalAttemptCoverBot/1.0 (education site; cover images)';
@@ -105,7 +112,7 @@ export class ArticleCoverService {
   private async geminiBackground(prompt: string): Promise<Buffer | null> {
     if (Date.now() < imageQuotaBlockedUntil) return null;
     const keys = this.getKeys();
-    const fullPrompt = `${prompt}\n\nStyle: photorealistic editorial news photograph, natural light, rich but not garish colours. Absolutely no text, letters, numbers, logos, flags with writing or watermarks. Keep the centre of the frame calm and uncluttered (a headline will be placed over it).`;
+    const fullPrompt = `${prompt}\n\nStyle: vibrant cinematic photorealistic scene like a YouTube thumbnail background, rich saturated colours, golden-hour light, highly detailed. Put the main subject on the RIGHT half of the frame and keep the LEFT half open and simple (a headline will be placed there). Absolutely no text, letters, numbers, logos, flags with writing or watermarks.`;
     let allQuotaZero = true;
 
     for (const model of IMAGE_MODELS) {
@@ -149,7 +156,7 @@ export class ArticleCoverService {
 
 // ─── Background: other AI image generators (used only when configured in .env) ───
 
-const AI_STYLE = 'photorealistic editorial news photograph, 16:9 wide shot, natural light, no text, no letters, no logos, no watermark, calm uncluttered centre';
+const AI_STYLE = 'vibrant cinematic 16:9 wide scene, rich saturated colours, golden-hour light, highly detailed, photorealistic, main subject on the right half of the frame, open sky or soft background on the left half, no text, no letters, no logos, no watermark';
 
 /**
  * Cloudflare Workers AI (FLUX.1 schnell). Free daily allowance on any Cloudflare account.
@@ -249,24 +256,25 @@ async function wikimediaBackground(query: string): Promise<{ buffer: Buffer; cre
 
 // ─── Composition ────────────────────────────────────────────────────────────
 
-async function composeCover(bg: Buffer | null, title: string, category: string | undefined, date: string | undefined, lang: 'en' | 'hi'): Promise<Buffer> {
+async function composeCover(bg: Buffer | null, title: string, category: string | undefined, _date: string | undefined, lang: 'en' | 'hi'): Promise<Buffer> {
   const cat = CATEGORY_LABEL[(category || 'NATIONAL').toUpperCase()] || CATEGORY_LABEL.NATIONAL;
 
   const background = bg
-    ? await sharp(bg).resize(W, H, { fit: 'cover', position: 'attention' }).modulate({ saturation: 1.05 }).toBuffer()
+    ? await sharp(bg).resize(W, H, { fit: 'cover', position: 'attention' }).modulate({ saturation: 1.12, brightness: 1.02 }).toBuffer()
     : await sharp(Buffer.from(gradientSvg(cat.color))).png().toBuffer();
 
-  const logo = await sharp(LOGO_PATH).resize({ width: 560 }).png().toBuffer();
-  const logoMeta = await sharp(logo).metadata();
-  const logoH = logoMeta.height || 103;
+  const logoW = 440;
+  const logo = await sharp(LOGO_PATH).resize({ width: logoW }).png().toBuffer();
+  const logoH = (await sharp(logo).metadata()).height || 81;
+  const logoTop = 24;
 
-  const overlay = overlaySvg(title, lang, cat, date, 40 + logoH);
+  const overlay = overlaySvg(title, lang, logoTop + logoH);
   return sharp(background)
     .composite([
       { input: Buffer.from(overlay), top: 0, left: 0 },
-      { input: logo, top: 40, left: Math.round((W - 560) / 2) },
+      { input: logo, top: logoTop, left: Math.round((W - logoW) / 2) },
     ])
-    .webp({ quality: 84 })
+    .webp({ quality: 86 })
     .toBuffer();
 }
 
@@ -282,76 +290,104 @@ function gradientSvg(accent: string): string {
 </svg>`;
 }
 
-function overlaySvg(title: string, lang: 'en' | 'hi', cat: { en: string; hi: string; color: string }, date: string | undefined, logoBottom: number): string {
+const SITE_LABEL = 'FINALATTEMPTIAS.COM';
+
+/**
+ * Thumbnail-style layout: big bold title on the left (last line in yellow), black outline and
+ * shadow so it reads on any photo, the site name under it, and the picture left visible on the right.
+ */
+function overlaySvg(title: string, lang: 'en' | 'hi', logoBottom: number): string {
   const len = [...title].length;
-  const fontSize = lang === 'hi'
-    ? (len <= 30 ? 60 : len <= 55 ? 52 : 44)
-    : (len <= 38 ? 64 : len <= 64 ? 56 : 46);
-  const maxChars = Math.floor(1060 / (fontSize * (lang === 'hi' ? 0.62 : 0.56)));
-  const lines = wrap(title, maxChars, 3);
-  const lineH = Math.round(fontSize * 1.22);
-  const blockH = lines.length * lineH;
-  const areaTop = logoBottom + 20;
-  const areaBottom = H - 96;
-  const firstBaseline = Math.round(areaTop + (areaBottom - areaTop - blockH) / 2 + fontSize * 0.9);
+  const textW = 820;
+  const charW = 0.6; // average glyph width of a heavy font, as a fraction of the font size
+  // Balanced lines (e.g. "Wildlife Sanctuaries / in Bihar"), then the biggest font that fits
+  const nLines = Math.min(4, Math.max(2, Math.ceil(len / (lang === 'hi' ? 16 : 18))));
+  const lines = balanceLines(title, nLines);
+  const longest = Math.max(...lines.map(l => [...l].length));
+  const fontSize = Math.max(44, Math.min(lang === 'hi' ? 84 : 96, Math.floor(textW / (longest * charW))));
+
+  const lineH = Math.round(fontSize * 1.12);
+  const blockH = lines.length * lineH + 56; // title + site line
+  const areaTop = logoBottom + 30;
+  const areaBottom = H - 40;
+  const firstBaseline = Math.round(areaTop + Math.max(0, (areaBottom - areaTop - blockH) / 2) + fontSize * 0.85);
+  const x = 64;
+  const italic = lang === 'en' ? ' font-style="italic"' : '';
   const family = lang === 'hi'
     ? `'Nirmala UI','Noto Sans Devanagari','Mangal','Lohit Devanagari',sans-serif`
-    : `'Poppins','Segoe UI','Helvetica Neue','DejaVu Sans',Arial,sans-serif`;
-  const dateLabel = formatDate(date, lang);
-  const catLabel = lang === 'hi' ? cat.hi : cat.en;
-  const footer = lang === 'hi' ? 'दैनिक समसामयिकी' : 'Daily Current Affairs';
-  const chipW = Math.max(150, [...catLabel].length * (lang === 'hi' ? 11 : 13) + 48);
+    : `'Poppins','Montserrat','Arial Black','Segoe UI','DejaVu Sans',Arial,sans-serif`;
+  const siteY = firstBaseline + (lines.length - 1) * lineH + 52;
+  const siteTextW = SITE_LABEL.length * 17;
+
+  const textLines = lines.map((l, i) => {
+    const highlight = i === lines.length - 1 && lines.length > 1;
+    return `<text x="${x}" y="${firstBaseline + i * lineH}" fill="${highlight ? 'url(#gold)' : '#ffffff'}">${xml(l)}</text>`;
+  }).join('\n    ');
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
   <defs>
-    <linearGradient id="shade" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#020617" stop-opacity="0.35"/>
-      <stop offset="0.45" stop-color="#020617" stop-opacity="0.62"/>
-      <stop offset="1" stop-color="#020617" stop-opacity="0.88"/>
+    <linearGradient id="leftShade" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#000" stop-opacity="0.62"/>
+      <stop offset="0.5" stop-color="#000" stop-opacity="0.3"/>
+      <stop offset="0.8" stop-color="#000" stop-opacity="0"/>
     </linearGradient>
-    <filter id="ts" x="-5%" y="-20%" width="110%" height="140%">
-      <feDropShadow dx="0" dy="3" stdDeviation="5" flood-color="#000" flood-opacity="0.75"/>
+    <linearGradient id="topShade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#000" stop-opacity="0.35"/>
+      <stop offset="0.3" stop-color="#000" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff7ad"/>
+      <stop offset="0.45" stop-color="#fde047"/>
+      <stop offset="1" stop-color="#f59e0b"/>
+    </linearGradient>
+    <filter id="ts" x="-5%" y="-25%" width="115%" height="150%">
+      <feDropShadow dx="3" dy="5" stdDeviation="4" flood-color="#000" flood-opacity="0.8"/>
     </filter>
   </defs>
-  <rect width="${W}" height="${H}" fill="url(#shade)"/>
-  <g filter="url(#ts)" font-family="${family}" font-weight="800" font-size="${fontSize}" fill="#ffffff" text-anchor="middle">
-    ${lines.map((l, i) => `<text x="${W / 2}" y="${firstBaseline + i * lineH}">${xml(l)}</text>`).join('\n    ')}
+  <rect width="${W}" height="${H}" fill="url(#leftShade)"/>
+  <rect width="${W}" height="${H}" fill="url(#topShade)"/>
+  <g filter="url(#ts)" font-family="${family}" font-weight="900"${italic} font-size="${fontSize}"
+     stroke="#000000" stroke-width="${Math.round(fontSize / 11)}" stroke-linejoin="round" paint-order="stroke">
+    ${textLines}
   </g>
-  <rect x="${W / 2 - 60}" y="${firstBaseline + (lines.length - 1) * lineH + 30}" width="120" height="6" rx="3" fill="#f59e0b"/>
-  <g font-family="${family}" font-weight="700">
-    <rect x="48" y="${H - 72}" width="${chipW}" height="40" rx="20" fill="${cat.color}"/>
-    <text x="${48 + chipW / 2}" y="${H - 45}" font-size="20" fill="#ffffff" text-anchor="middle">${xml(catLabel)}</text>
-    <text x="${W - 48}" y="${H - 45}" font-size="22" fill="#e2e8f0" text-anchor="end">${xml(footer)}${dateLabel ? ` • ${xml(dateLabel)}` : ''}</text>
+  <g font-family="'Segoe UI','DejaVu Sans',Arial,sans-serif" font-weight="600" fill="#ffffff">
+    <rect x="${x}" y="${siteY - 7}" width="70" height="2" fill="#ffffff" opacity="0.9"/>
+    <text x="${x + 86}" y="${siteY}" font-size="20" letter-spacing="4">${SITE_LABEL}</text>
+    <rect x="${x + 102 + siteTextW}" y="${siteY - 7}" width="70" height="2" fill="#ffffff" opacity="0.9"/>
   </g>
 </svg>`;
 }
 
-function wrap(text: string, maxChars: number, maxLines: number): string[] {
+/**
+ * Split words into `n` lines with the shortest possible longest line; on a tie prefer longer
+ * upper lines ("Wildlife Sanctuaries / in Bihar", not "Wildlife / Sanctuaries in Bihar").
+ */
+function balanceLines(text: string, n: number): string[] {
   const words = text.trim().split(/\s+/);
-  const lines: string[] = [];
-  let cur = '';
-  for (const w of words) {
-    const next = cur ? `${cur} ${w}` : w;
-    if ([...next].length > maxChars && cur) {
-      lines.push(cur);
-      cur = w;
-    } else {
-      cur = next;
+  if (words.length <= 1) return [text.trim()];
+  n = Math.min(n, words.length);
+  const lenOf = (from: number, to: number) => [...words.slice(from, to).join(' ')].length;
+  let best: number[] | null = null;
+  let bestScore = Infinity;
+  const cuts: number[] = [];
+  const search = (start: number, linesLeft: number) => {
+    if (linesLeft === 1) {
+      const bounds = [0, ...cuts, words.length];
+      const lens = bounds.slice(1).map((end, i) => lenOf(bounds[i], end));
+      // longest line dominates; then prefer the first line longer than the last
+      const score = Math.max(...lens) * 1000 + (lens[lens.length - 1] - lens[0]) + 500;
+      if (score < bestScore) { bestScore = score; best = [...cuts]; }
+      return;
     }
-  }
-  if (cur) lines.push(cur);
-  if (lines.length > maxLines) {
-    const kept = lines.slice(0, maxLines);
-    kept[maxLines - 1] = `${kept[maxLines - 1].replace(/[\s,.:;-]+$/, '')}…`;
-    return kept;
-  }
-  return lines;
-}
-
-function formatDate(date: string | undefined, lang: 'en' | 'hi'): string {
-  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return '';
-  const d = new Date(`${date}T12:00:00+05:30`);
-  return d.toLocaleDateString(lang === 'hi' ? 'hi-IN' : 'en-IN', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata' });
+    for (let c = start + 1; c <= words.length - (linesLeft - 1); c++) {
+      cuts.push(c);
+      search(c, linesLeft - 1);
+      cuts.pop();
+    }
+  };
+  search(0, n);
+  const bounds = [0, ...(best || []), words.length];
+  return bounds.slice(1).map((end, i) => words.slice(bounds[i], end).join(' '));
 }
 
 function hasDevanagariFont(): boolean {
