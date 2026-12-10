@@ -44,7 +44,7 @@ export const ClaudeCurrentAffairsModal: React.FC<ClaudeCurrentAffairsModalProps>
   const masterPrompt = `You are a senior UPSC/BPSC Current Affairs content creator for "Final Attempt" (a premier Civil Services mentorship portal). 
 Generate today's complete bilingual Current Affairs edition for ${todayIso} in the exact JSON format below.
 
-Include 4 to 6 top high-impact news items (covering National, International, Economy, Polity, Science & Tech, Environment, and Bihar Special).
+Include 4 to 6 top high-impact news items (covering National, International, Economy, Polity, Science & Tech, Environment, and Bihar Special, UP Special).
 
 OUTPUT RULES:
 1. Provide ONLY valid JSON. Do not write any conversational intro or outro.
@@ -61,7 +61,7 @@ JSON FORMAT:
     {
       "title": "Clear Headline in English",
       "title_hi": "स्पष्ट एवं सटीक शीर्षक हिंदी में",
-      "category": "NATIONAL", // One of: "NATIONAL", "INTERNATIONAL", "BIHAR", "ARUNACHAL"
+      "category": "NATIONAL", // One of: "NATIONAL", "INTERNATIONAL", "BIHAR", "ARUNACHAL", "UP"
       "importance": "HIGH", // "HIGH", "MEDIUM", or "LOW"
       "readingTime": "4 mins",
       "tags": ["Polity", "Governance", "BPSC", "GS2"],
@@ -132,9 +132,10 @@ JSON FORMAT:
       // Normalize each article safely
       const normalizedArticles: DynamicCurrentAffairArticle[] = rawArticles.map((art: any, idx: number) => {
         const rawCat = String(art.category || '').toUpperCase();
-        let cat: 'NATIONAL' | 'INTERNATIONAL' | 'BIHAR' | 'ARUNACHAL' = 'NATIONAL';
+        let cat: 'NATIONAL' | 'INTERNATIONAL' | 'BIHAR' | 'ARUNACHAL' | 'UP' = 'NATIONAL';
         if (rawCat.includes('BIHAR')) cat = 'BIHAR';
         else if (rawCat.includes('ARUNACHAL')) cat = 'ARUNACHAL';
+        else if (/UP|UTTAR|UPPSC/.test(rawCat)) cat = 'UP';
         else if (rawCat.includes('INTER') || rawCat.includes('GLOBAL') || rawCat.includes('WORLD')) cat = 'INTERNATIONAL';
 
         const rawImp = String(art.importance || '').toUpperCase();
@@ -442,7 +443,8 @@ JSON FORMAT:
                     BIHAR: 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20',
                     INTERNATIONAL: 'bg-indigo-500/10 text-indigo-600 border-indigo-500/20',
                     NATIONAL: 'bg-amber-500/10 text-amber-600 border-amber-500/20',
-                    ARUNACHAL: 'bg-rose-500/10 text-rose-600 border-rose-500/20'
+                    ARUNACHAL: 'bg-rose-500/10 text-rose-600 border-rose-500/20',
+                    UP: 'bg-sky-500/10 text-sky-600 border-sky-500/20'
                   };
 
                   return (

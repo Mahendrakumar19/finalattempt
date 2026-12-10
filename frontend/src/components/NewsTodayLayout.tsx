@@ -26,6 +26,23 @@ interface TocItem {
   level: number;
 }
 
+// ?topic= values used by the Current Affairs menus (State Specials, subjects, editorials)
+const TOPIC_LABELS: Record<string, { en: string; hi: string }> = {
+  bihar: { en: 'Bihar Special', hi: 'बिहार विशेष' },
+  up: { en: 'UP Special', hi: 'उत्तर प्रदेश विशेष' },
+  arunachal: { en: 'Arunachal Special', hi: 'अरुणाचल विशेष' },
+  national: { en: 'National', hi: 'राष्ट्रीय' },
+  international: { en: 'International', hi: 'अंतर्राष्ट्रीय' },
+  editorials: { en: 'Editorials', hi: 'संपादकीय' },
+};
+
+function articleMatchesTopic(category: string | undefined, topic: string): boolean {
+  if (!topic) return true;
+  const c = (category || '').toLowerCase();
+  if (topic === 'editorials') return c === 'editorial' || c === 'editorials' || c === 'mains';
+  return c === topic;
+}
+
 const MONTH_NAMES = [
   'January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December'
@@ -38,6 +55,8 @@ export default function NewsTodayLayout({
   const router = useRouter();
   const searchParams = useSearchParams();
   const { locale } = useLocale();
+  const rawTopic = (searchParams?.get('topic') || '').toLowerCase();
+  const topicParam = TOPIC_LABELS[rawTopic] ? rawTopic : '';
 
   const [editions, setEditions] = useState<DynamicCurrentAffairEdition[]>([]);
   const [currentEdition, setCurrentEdition] = useState<DynamicCurrentAffairEdition | null>(null);
@@ -124,10 +143,12 @@ export default function NewsTodayLayout({
 
         if (!initialDate && !resolvedEdition && list && list.length > 0) {
           const sorted = [...list].filter(e => e && e.publishDate).sort((a, b) => b.publishDate.localeCompare(a.publishDate));
-          if (sorted.length > 0) {
-            resolvedEdition = await db.getDynamicCurrentAffairsEditionByDate(sorted[0].publishDate, false).catch(() => null);
+          // With ?topic= (e.g. State Specials), open the latest edition that actually has that topic
+          const target = (topicParam && sorted.find(e => e.articles?.some(a => articleMatchesTopic(a.category, topicParam)))) || sorted[0];
+          if (target) {
+            resolvedEdition = await db.getDynamicCurrentAffairsEditionByDate(target.publishDate, false).catch(() => null);
             if (!resolvedEdition) {
-              resolvedEdition = sorted[0];
+              resolvedEdition = target;
             }
           }
         }
@@ -142,7 +163,7 @@ export default function NewsTodayLayout({
                   a.id === currentArticleSlug ||
                   (cleanCurrentSlug && a.slug === cleanCurrentSlug)
                 )
-              : resolvedEdition.articles[0];
+              : (resolvedEdition.articles.find(a => articleMatchesTopic(a.category, topicParam)) || resolvedEdition.articles[0]);
 
             if (!matched) matched = resolvedEdition.articles[0];
 
@@ -168,7 +189,7 @@ export default function NewsTodayLayout({
       }
     }
     loadData();
-  }, [currentDateStr, currentArticleSlug, locale]);
+  }, [currentDateStr, currentArticleSlug, locale, topicParam]);
 
   // Set of dates that have published editions (YYYY-MM-DD)
   const publishedDatesSet = useMemo(() => {
@@ -367,6 +388,11 @@ export default function NewsTodayLayout({
     }
   };
 
+  // Sidebar list follows ?topic= when the open edition has articles for it
+  const topicArticles = (currentEdition?.articles || []).filter(a => articleMatchesTopic(a.category, topicParam));
+  const sidebarTopicActive = !!topicParam && topicArticles.length > 0;
+  const sidebarArticles = sidebarTopicActive ? topicArticles : (currentEdition?.articles || []);
+
   // Reusable Left Sidebar Content Renderer
   const renderSidebarContent = () => (
     <div className="space-y-6">
@@ -488,7 +514,9 @@ export default function NewsTodayLayout({
             <div className="flex items-center gap-2">
               <FileText className="w-4 h-4 text-amber-500" />
               <h3 className="font-heading font-black text-xs uppercase tracking-wider text-slate-900 dark:text-white">
-                Today&apos;s Topics ({currentEdition.articles.length})
+                {sidebarTopicActive
+                  ? `${TOPIC_LABELS[topicParam][locale === 'hi' ? 'hi' : 'en']} (${sidebarArticles.length})`
+                  : <>Today&apos;s Topics ({currentEdition.articles.length})</>}
               </h3>
             </div>
             {activeDateFormatted && (
@@ -498,8 +526,23 @@ export default function NewsTodayLayout({
             )}
           </div>
 
+          {sidebarTopicActive && (
+            <button
+              type="button"
+              onClick={() => {
+                const params = new URLSearchParams(window.location.search);
+                params.delete('topic');
+                const qs = params.toString();
+                router.replace(`${window.location.pathname}${qs ? `?${qs}` : ''}`, { scroll: false });
+              }}
+              className="text-[11px] font-bold text-[#1E3A8A] dark:text-amber-400 hover:underline cursor-pointer"
+            >
+              {locale === 'hi' ? `सभी ${currentEdition.articles.length} विषय देखें →` : `Show all ${currentEdition.articles.length} topics →`}
+            </button>
+          )}
+
           <div className="space-y-1.5 pt-1 text-xs">
-            {currentEdition.articles.map((art, idx) => {
+            {sidebarArticles.map((art, idx) => {
               const isSelected = activeArticle?.id === art.id || (activeArticle?.slug && activeArticle.slug === art.slug);
               return (
                 <button

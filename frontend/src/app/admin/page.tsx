@@ -252,7 +252,7 @@ export default function AdminPortal() {
   const [dynamicEditionsList, setDynamicEditionsList] = useState<DynamicCurrentAffairEdition[]>([]);
   const [editingEdition, setEditingEdition] = useState<DynamicCurrentAffairEdition | null>(null);
   const [editingArticle, setEditingArticle] = useState<Partial<DynamicCurrentAffairArticle> | null>(null);
-  const [activeArticleCategory, setActiveArticleCategory] = useState<'NATIONAL' | 'INTERNATIONAL' | 'BIHAR' | 'ARUNACHAL'>('NATIONAL');
+  const [activeArticleCategory, setActiveArticleCategory] = useState<'NATIONAL' | 'INTERNATIONAL' | 'BIHAR' | 'ARUNACHAL' | 'UP'>('NATIONAL');
   const [isEditionModalOpen, setIsEditionModalOpen] = useState(false);
   const [isArticleModalOpen, setIsArticleModalOpen] = useState(false);
   const [isClaudeImportOpen, setIsClaudeImportOpen] = useState(false);
@@ -914,7 +914,7 @@ export default function AdminPortal() {
     }
   };
 
-  const handleAddArticleToEdition = (category: 'NATIONAL' | 'INTERNATIONAL' | 'BIHAR' | 'ARUNACHAL') => {
+  const handleAddArticleToEdition = (category: 'NATIONAL' | 'INTERNATIONAL' | 'BIHAR' | 'ARUNACHAL' | 'UP') => {
     if (!editingEdition) return;
     setActiveArticleCategory(category);
     setEditingArticle({
@@ -1005,6 +1005,7 @@ export default function AdminPortal() {
       else if (category === 'INTERNATIONAL') subjects = ['International Relations', 'Global Diplomacy', 'General Studies'];
       else if (category === 'BIHAR') subjects = ['Bihar State Current Affairs', 'Bihar Economy & Governance', 'BPSC General Studies'];
       else if (category === 'ARUNACHAL') subjects = ['Arunachal Pradesh State Affairs', 'Northeast Development', 'State PCS'];
+      else if (category === 'UP') subjects = ['Uttar Pradesh State Affairs', 'UP Economy & Governance', 'UPPSC General Studies'];
       else subjects = ['General Studies', 'Polity & Economy'];
     }
 
@@ -5723,13 +5724,14 @@ export default function AdminPortal() {
                         <label className="text-[10px] text-slate-400 font-bold uppercase">Category</label>
                         <select
                           value={editingArticle.category || 'NATIONAL'}
-                          onChange={(e) => setEditingArticle({ ...editingArticle, category: e.target.value as 'NATIONAL' | 'INTERNATIONAL' | 'BIHAR' | 'ARUNACHAL' })}
+                          onChange={(e) => setEditingArticle({ ...editingArticle, category: e.target.value as 'NATIONAL' | 'INTERNATIONAL' | 'BIHAR' | 'ARUNACHAL' | 'UP' })}
                           className="w-full px-4 py-2 border border-slate-200 rounded-2xl text-slate-900 text-xs focus:border-slate-400 outline-none"
                         >
                           <option value="NATIONAL">NATIONAL</option>
                           <option value="INTERNATIONAL">INTERNATIONAL</option>
                           <option value="BIHAR">BIHAR</option>
                           <option value="ARUNACHAL">ARUNACHAL</option>
+                          <option value="UP">UP (UTTAR PRADESH)</option>
                         </select>
                       </div>
                       <div className="space-y-1.5">

@@ -175,7 +175,7 @@ export interface DynamicCurrentAffairArticle {
   slug: string;
   title: string;
   summary: string;
-  category: 'NATIONAL' | 'INTERNATIONAL' | 'BIHAR';
+  category: 'NATIONAL' | 'INTERNATIONAL' | 'BIHAR' | 'ARUNACHAL' | 'UP';
   publishStatus: 'DRAFT' | 'PUBLISHED';
   publishedDate: string;
   readingTime: string;

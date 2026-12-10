@@ -60,7 +60,7 @@ export default function CurrentAffairsLanding() {
   const [autoQuizQuestions, setAutoQuizQuestions] = useState<AutoQuizQuestion[]>([]);
   const [quizIdx, setQuizIdx] = useState<number>(0);
   const [quizPick, setQuizPick] = useState<number | null>(null);
-  const [activeTopic, setActiveTopic] = useState<'all' | 'editorials' | 'national' | 'international' | 'bihar' | 'arunachal'>('all');
+  const [activeTopic, setActiveTopic] = useState<'all' | 'editorials' | 'national' | 'international' | 'bihar' | 'up' | 'arunachal'>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedDate, setSelectedDate] = useState<string>('');
   const [openMenu, setOpenMenu] = useState<number | null>(null);
@@ -245,7 +245,7 @@ export default function CurrentAffairsLanding() {
       title: 'State Specials',
       cap: 'Bihar, UP, Arunachal',
       cols: [
-        { h: 'State Editions', items: [{ t: 'Bihar Special', href: '/current-affairs/daily?topic=bihar' }, { t: 'Arunachal Special', href: '/current-affairs/daily?topic=arunachal' }] },
+        { h: 'State Editions', items: [{ t: 'Bihar Special', href: '/current-affairs/daily?topic=bihar' }, { t: 'UP Special', href: '/current-affairs/daily?topic=up' }, { t: 'Arunachal Special', href: '/current-affairs/daily?topic=arunachal' }] },
       ],
     },
   ];
@@ -513,6 +513,7 @@ export default function CurrentAffairsLanding() {
                 { key: 'national', label: 'National' },
                 { key: 'international', label: 'International' },
                 { key: 'bihar', label: 'Bihar' },
+                { key: 'up', label: 'UP' },
                 { key: 'arunachal', label: 'Arunachal' },
               ] as const
             ).map((item) => (
@@ -863,7 +864,7 @@ export default function CurrentAffairsLanding() {
               { freq: 'Weekly', title: 'Weekly Focus', desc: 'One theme each week, analysed in depth.', href: '/current-affairs/weekly' },
               { freq: 'Monthly', title: 'Monthly Magazine', desc: 'Whole month consolidated PDF & reader.', href: '/current-affairs/monthly' },
               { freq: 'Yearly', title: 'ORBIT 360° Yearly', desc: 'Annual compilation for Prelims & Mains.', href: '/current-affairs/yearly' },
-              { freq: 'Weekly', title: 'State Specials', desc: 'Separate Bihar & Arunachal editions.', href: '/current-affairs/daily?topic=bihar' },
+              { freq: 'Weekly', title: 'State Specials', desc: 'Separate Bihar, UP & Arunachal editions.', href: '/current-affairs/daily?topic=bihar' },
             ].map((prod) => (
               <div
                 key={prod.title}

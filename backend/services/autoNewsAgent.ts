@@ -151,7 +151,7 @@ Your task:
     {
       "title": "Clear Headline in English",
       "title_hi": "सटीक शीर्षक हिंदी में",
-      "category": "NATIONAL", // Strictly one of: "NATIONAL", "INTERNATIONAL", "BIHAR"
+      "category": "NATIONAL", // Strictly one of: "NATIONAL", "INTERNATIONAL", "BIHAR", "ARUNACHAL", "UP"
       "importance": "HIGH", // "HIGH", "MEDIUM", or "LOW"
       "readingTime": "4 mins",
       "tags": ["Polity", "Governance", "BPSC", "GS2"],
@@ -270,9 +270,10 @@ Return ONLY the raw JSON object. No markdown codeblock fences, no conversational
     const editionId = `edition-${pubDate}`;
     const normalizedArticles: DynamicCurrentAffairArticle[] = (parsed.articles || []).map((art: any, idx: number) => {
       const rawCat = String(art.category || '').toUpperCase();
-      let cat: 'NATIONAL' | 'INTERNATIONAL' | 'BIHAR' | 'ARUNACHAL' = 'NATIONAL';
+      let cat: 'NATIONAL' | 'INTERNATIONAL' | 'BIHAR' | 'ARUNACHAL' | 'UP' = 'NATIONAL';
       if (rawCat.includes('BIHAR')) cat = 'BIHAR';
       else if (rawCat.includes('ARUNACHAL')) cat = 'ARUNACHAL';
+      else if (/UP|UTTAR|UPPSC/.test(rawCat)) cat = 'UP';
       else if (rawCat.includes('INTER') || rawCat.includes('GLOBAL') || rawCat.includes('WORLD')) cat = 'INTERNATIONAL';
 
       const artTitle = (art.title || art.title_hi || `Article ${idx + 1}`).trim();

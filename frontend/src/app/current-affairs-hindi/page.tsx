@@ -60,7 +60,7 @@ export default function CurrentAffairsHindiLanding() {
   const [autoQuizQuestions, setAutoQuizQuestions] = useState<AutoQuizQuestion[]>([]);
   const [quizIdx, setQuizIdx] = useState<number>(0);
   const [quizPick, setQuizPick] = useState<number | null>(null);
-  type TopicKey = 'all' | 'editorials' | 'national' | 'international' | 'bihar' | 'arunachal';
+  type TopicKey = 'all' | 'editorials' | 'national' | 'international' | 'bihar' | 'up' | 'arunachal';
   const [activeTopic, setActiveTopic] = useState<TopicKey>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedDate, setSelectedDate] = useState<string>('');
@@ -251,9 +251,9 @@ export default function CurrentAffairsHindiLanding() {
     },
     {
       title: 'राज्य विशेष',
-      cap: 'बिहार, UP, अरुणाचल',
+      cap: 'बिहार, उत्तर प्रदेश, अरुणाचल',
       cols: [
-        { h: 'राज्य संस्करण', items: [{ t: 'बिहार विशेष', href: '/current-affairs/daily?topic=bihar&lang=hi' }, { t: 'अरुणाचल विशेष', href: '/current-affairs/daily?topic=arunachal&lang=hi' }] },
+        { h: 'राज्य संस्करण', items: [{ t: 'बिहार विशेष', href: '/current-affairs/daily?topic=bihar&lang=hi' }, { t: 'उत्तर प्रदेश विशेष', href: '/current-affairs/daily?topic=up&lang=hi' }, { t: 'अरुणाचल विशेष', href: '/current-affairs/daily?topic=arunachal&lang=hi' }] },
       ],
     },
   ];
@@ -517,6 +517,7 @@ export default function CurrentAffairsHindiLanding() {
                 { key: 'national', label: 'राष्ट्रीय' },
                 { key: 'international', label: 'अंतर्राष्ट्रीय' },
                 { key: 'bihar', label: 'बिहार विशेष' },
+                { key: 'up', label: 'उत्तर प्रदेश' },
                 { key: 'arunachal', label: 'अरुणाचल' },
               ] as const
             ).map((item) => (
@@ -860,7 +861,7 @@ export default function CurrentAffairsHindiLanding() {
               { freq: 'साप्ताहिक', title: 'वीकली फ़ोकस', desc: 'हर सप्ताह एक विषय का गहन विश्लेषण।', href: '/current-affairs/weekly?lang=hi' },
               { freq: 'मासिक', title: 'मासिक पत्रिका', desc: 'पूरे महीने का संकलन व PDF।', href: '/current-affairs/monthly?lang=hi' },
               { freq: 'वार्षिक', title: 'ORBIT 360° वार्षिक', desc: 'प्रीलिम्स व मेन्स के लिए वार्षिक संकलन।', href: '/current-affairs/yearly?lang=hi' },
-              { freq: 'साप्ताहिक', title: 'राज्य विशेष', desc: 'बिहार व अरुणाचल विशेष संस्करण।', href: '/current-affairs/daily?topic=bihar&lang=hi' },
+              { freq: 'साप्ताहिक', title: 'राज्य विशेष', desc: 'बिहार, उत्तर प्रदेश व अरुणाचल विशेष संस्करण।', href: '/current-affairs/daily?topic=bihar&lang=hi' },
             ].map((prod) => (
               <div
                 key={prod.title}
