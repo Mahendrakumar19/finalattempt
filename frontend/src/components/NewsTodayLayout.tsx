@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { db, DynamicCurrentAffairEdition, DynamicCurrentAffairArticle } from '@/services/db';
 import PdfLetterhead, { triggerPdfDownload } from '@/components/PdfLetterhead';
+import ArticleStudyTools from '@/components/ArticleStudyTools';
 
 interface NewsTodayLayoutProps {
   currentDateStr?: string;
@@ -103,6 +104,7 @@ export default function NewsTodayLayout({
 
   // In-memory article cache to enable instant 0ms topic switching
   const articleCacheRef = useRef<Map<string, DynamicCurrentAffairArticle>>(new Map());
+  const articleBodyRef = useRef<HTMLDivElement>(null);
 
   // Fetch All Editions
   useEffect(() => {
@@ -293,8 +295,15 @@ export default function NewsTodayLayout({
       const items: TocItem[] = [];
       const idCounts: Record<string, number> = {};
 
+      // The CMS body often opens with the article title as an <h1>; the page header already shows it
+      const norm = (v: string) => v.replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+      const titles = [activeArticle?.title, activeArticle?.title_hi].filter((t): t is string => !!t).map(norm);
+      const bodyHtml = rawArticleContent.replace(/^\s*<h1[^>]*>([\s\S]*?)<\/h1>/i, (match: string, inner: string) => (
+        titles.includes(norm(inner)) ? '' : match
+      ));
+
       const headingRegex = /<h([1-4])([^>]*)>(.*?)<\/h\1>/gi;
-      const htmlWithIds = rawArticleContent.replace(headingRegex, (match: string, levelStr: string, attrs: string, innerHtml: string) => {
+      const htmlWithIds = bodyHtml.replace(headingRegex, (match: string, levelStr: string, attrs: string, innerHtml: string) => {
         const text = innerHtml.replace(/<[^>]+>/g, '').trim();
         if (!text) return match;
 
@@ -328,7 +337,7 @@ export default function NewsTodayLayout({
       console.error('Error parsing headings for dynamic TOC:', err);
       return { processedHtml: rawArticleContent, tocItems: [] };
     }
-  }, [rawArticleContent]);
+  }, [rawArticleContent, activeArticle]);
 
   // Selected date formatted dynamically (No hardcoded fallback)
   const activeDateFormatted = useMemo(() => {
@@ -588,7 +597,7 @@ export default function NewsTodayLayout({
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-body py-8 px-3 sm:px-6 lg:px-8 transition-colors duration-200">
-      <div className="max-w-7xl mx-auto space-y-6">
+      <div className="max-w-[1440px] mx-auto space-y-6">
 
         {/* Top Breadcrumbs */}
         <div className="no-print flex items-center justify-between text-xs text-slate-500 font-semibold border-b border-slate-200 dark:border-white/10 pb-4">
@@ -616,15 +625,15 @@ export default function NewsTodayLayout({
         {/* ═════════════════════════════════════════════════════════════════════
             MAIN LAYOUT GRID (DESKTOP: SIDEBAR + MAIN CONTENT)
         ═════════════════════════════════════════════════════════════════════ */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-[280px_minmax(0,1fr)] xl:grid-cols-[300px_minmax(0,1fr)] gap-6 xl:gap-8 items-start">
 
           {/* ════ LEFT SIDEBAR (DESKTOP) ════ */}
-          <aside className="hidden lg:block lg:col-span-4 xl:col-span-4 lg:sticky lg:top-24 space-y-6">
+          <aside className="hidden lg:block lg:sticky lg:top-24 space-y-6">
             {renderSidebarContent()}
           </aside>
 
           {/* ════ MAIN ARTICLE CONTENT ════ */}
-          <main className="lg:col-span-8 xl:col-span-8 space-y-6 max-w-4xl">
+          <main className="min-w-0 space-y-6">
 
             {!loading && (!currentEdition || !activeArticle) ? (
               <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-white/10 p-8 sm:p-12 text-center space-y-5 shadow-xs">
@@ -749,12 +758,26 @@ export default function NewsTodayLayout({
                   <h1 lang={isHindiArticle ? 'hi' : undefined} className="text-2xl sm:text-3xl font-heading font-black text-slate-900 dark:text-white leading-tight tracking-tight pt-1">
                     {(isHindiArticle ? (activeArticle?.title_hi || activeArticle?.title) : activeArticle?.title) || (loading ? 'Loading Article...' : 'Current Affairs Article')}
                   </h1>
+
+                  {activeArticle?.slug && processedHtml && (
+                    <ArticleStudyTools
+                      key={`${activeArticle.slug}-${isHindiArticle ? 'hi' : 'en'}`}
+                      slug={activeArticle.slug}
+                      title={(isHindiArticle ? (activeArticle.title_hi || activeArticle.title) : activeArticle.title) || ''}
+                      url={`/current-affairs/daily/${currentDateStr || currentEdition?.publishDate || ''}/${(activeArticle.category || 'general').toLowerCase().replace(/\s+/g, '-')}/${activeArticle.slug}${isHindiArticle ? '?lang=hi' : ''}`}
+                      date={currentDateStr || currentEdition?.publishDate}
+                      lang={isHindiArticle ? 'hi' : 'en'}
+                      contentRef={articleBodyRef}
+                      contentVersion={processedHtml}
+                    />
+                  )}
                 </div>
 
                 {/* 2. CMS ARTICLE BODY CONTENT (PARSED HTML WITH DYNAMIC HEADING IDS) */}
                 <div lang={isHindiArticle ? 'hi' : undefined} className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-white/10 p-6 sm:p-10 space-y-6 shadow-xs">
                   {processedHtml ? (
                     <div
+                      ref={articleBodyRef}
                       className="article-prose-container prose prose-slate dark:prose-invert max-w-none
                         prose-headings:font-heading prose-headings:font-black prose-headings:scroll-mt-28
                         prose-headings:text-slate-950 dark:prose-headings:text-white
