@@ -1675,7 +1675,7 @@ class FinalAttemptDB {
       nextList = [...currentList];
       nextList[existingIdx] = { ...nextList[existingIdx], ...sanitizedSeries } as TestSeriesItem;
     } else {
-      nextList = [sanitizedSeries as TestSeriesItem, ...currentList];
+      nextList = [...currentList, sanitizedSeries as TestSeriesItem];
     }
 
     this.setLocalTestSeriesStore(nextList);
@@ -1687,6 +1687,23 @@ class FinalAttemptDB {
     });
     this.clearCache();
     return res?.success || true;
+  }
+
+  /** Save the admin's test-series order: ids[0] shows first everywhere. */
+  public async reorderTestSeries(ids: string[]): Promise<boolean> {
+    this.clearCache('test_series');
+    const byId = new Map(this.getLocalTestSeriesStore().map(s => [s.id, s]));
+    const reordered = ids
+      .map((id, i) => byId.get(id) ? { ...byId.get(id)!, displayOrder: i + 1 } : null)
+      .filter(Boolean) as TestSeriesItem[];
+    if (reordered.length) this.setLocalTestSeriesStore(reordered);
+    const res = await this.apiFetch('/api/admin/test-series/reorder', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ids })
+    });
+    this.clearCache();
+    return Boolean(res?.success);
   }
 
   public async deleteTestSeries(id: string): Promise<boolean> {

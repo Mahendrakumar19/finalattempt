@@ -2043,7 +2043,7 @@ class BackendDB {
           FROM TestSeries ts
         `;
         if (!includeUnpublished) seriesQuery += ` WHERE ts.isPublished = 1`;
-        seriesQuery += ` ORDER BY ts.displayOrder ASC`;
+        seriesQuery += ` ORDER BY ts.displayOrder ASC, ts.createdAt ASC, ts.id ASC`;
 
         // Execute batch queries in parallel for instant response
         const [[examRows], [stageRows], [seriesRows]]: [any[], any[], any[]] = await Promise.all([
@@ -2162,6 +2162,10 @@ class BackendDB {
     
     if (mysqlPool) {
       try {
+        // A new series goes to the end of the list (oldest first); an existing one keeps
+        // its place — positions only change through reorderTestSeries.
+        const [[maxRow]]: any = await mysqlPool.query('SELECT COALESCE(MAX(displayOrder), 0) AS maxOrder FROM TestSeries');
+        const nextOrder = (Number(maxRow?.maxOrder) || 0) + 1;
         await mysqlPool.query(
           `INSERT INTO TestSeries (
             id, examId, exam, stageId, title, slug, category, language, status, thumbnailUrl, bannerUrl,
@@ -2193,7 +2197,7 @@ class BackendDB {
             enrolledCount = IF(VALUES(enrolledCount) > 0, VALUES(enrolledCount), TestSeries.enrolledCount),
             validityDays = VALUES(validityDays),
             isPublished = VALUES(isPublished),
-            displayOrder = VALUES(displayOrder),
+            displayOrder = TestSeries.displayOrder,
             schedulePdfUrl = VALUES(schedulePdfUrl),
             moduleCode = VALUES(moduleCode),
             medium = VALUES(medium),
@@ -2205,7 +2209,7 @@ class BackendDB {
             item.discountedPrice ? Number(item.discountedPrice) : null, Number(item.totalTests) || 0, Number(item.totalQuestions) || 0,
             item.duration || '6 Months Validity', item.description || null, JSON.stringify(item.highlights || []),
             JSON.stringify(item.syllabus || []), JSON.stringify(item.faq || []), item.batchStartDate || null, item.scheduledReleaseAt || null,
-            Number(item.enrolledCount) || 0, Number(item.validityDays) || 180, item.isPublished !== false ? 1 : 0, Number(item.displayOrder) || 1,
+            Number(item.enrolledCount) || 0, Number(item.validityDays) || 180, item.isPublished !== false ? 1 : 0, nextOrder,
             item.schedulePdfUrl || null, item.moduleCode || null, item.medium || null, item.programDetails || null
           ]
         );
@@ -2244,6 +2248,35 @@ class BackendDB {
     // Local fallback
     if (!this.localStore.exams) this.seedInitialExamsStore();
     return { ...item, id, slug };
+  }
+
+  /** Saves the admin's chosen order: ids[0] becomes position 1, and so on. */
+  public async reorderTestSeries(ids: string[]): Promise<boolean> {
+    const clean = ids.map(String).filter(Boolean);
+    if (this.localStore && Array.isArray(this.localStore.exams)) {
+      this.localStore.exams.forEach((ex: any) => {
+        (ex.testSeries || []).forEach((s: any) => {
+          const pos = clean.indexOf(String(s.id));
+          if (pos >= 0) s.displayOrder = pos + 1;
+        });
+      });
+    }
+    if (mysqlPool && clean.length) {
+      try {
+        const cases = clean.map(() => 'WHEN ? THEN ?').join(' ');
+        const params: any[] = [];
+        clean.forEach((id, i) => params.push(id, i + 1));
+        await mysqlPool.query(
+          `UPDATE TestSeries SET displayOrder = CASE id ${cases} ELSE displayOrder END WHERE id IN (${clean.map(() => '?').join(',')})`,
+          [...params, ...clean]
+        );
+        return true;
+      } catch (err) {
+        console.error('[BackendDB] reorderTestSeries MySQL error:', err);
+        return false;
+      }
+    }
+    return true;
   }
 
   public async deleteTestSeriesRecord(id: string): Promise<boolean> {

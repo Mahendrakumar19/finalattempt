@@ -605,7 +605,7 @@ export default function TestSeriesAdmin({
           next[idx] = payload;
           return next;
         }
-        return [payload, ...prev];
+        return [...prev, payload];
       });
 
       await db.saveTestSeries(payload);
@@ -637,6 +637,21 @@ export default function TestSeriesAdmin({
     } catch (err) {
       console.error('Failed toggling published state:', err);
     }
+  };
+
+  // Move a program to a position (0-based) and save the whole order
+  const handleMoveSeries = async (id: string, toIndex: number) => {
+    const from = seriesList.findIndex(s => s.id === id);
+    if (from < 0) return;
+    const target = Math.max(0, Math.min(seriesList.length - 1, toIndex));
+    if (target === from) return;
+    const next = [...seriesList];
+    const [moved] = next.splice(from, 1);
+    next.splice(target, 0, moved);
+    const renumbered = next.map((s, i) => ({ ...s, displayOrder: i + 1 }));
+    setSeriesList(renumbered);
+    const ok = await db.reorderTestSeries(renumbered.map(s => s.id));
+    if (!ok) alert('Order save nahi hua — page refresh karke dobara try kijiye.');
   };
 
   // Delete Test Series Program
@@ -1837,11 +1852,55 @@ export default function TestSeriesAdmin({
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {seriesList.map((series) => (
+              {seriesList.map((series, seriesIdx) => (
                 <div
                   key={series.id}
-                  className="bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl overflow-hidden flex flex-col justify-between space-y-6 shadow-xs hover:shadow-md transition-all relative"
+                  className="relative bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl overflow-hidden flex flex-col justify-between space-y-6 shadow-xs hover:shadow-md transition-all relative"
                 >
+                  {/* Position controls: order here = order on the website */}
+                  <div className="flex items-center justify-between gap-2 px-4 pt-3 -mb-3">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-slate-500">Position</span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        title="Move to first"
+                        disabled={seriesIdx === 0}
+                        onClick={() => handleMoveSeries(series.id, 0)}
+                        className="px-2 py-1 rounded-lg border border-[var(--card-border)] text-[10px] font-bold text-slate-600 dark:text-slate-300 hover:border-amber-500 hover:text-amber-600 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                      >
+                        First
+                      </button>
+                      <button
+                        type="button"
+                        title="Move up"
+                        disabled={seriesIdx === 0}
+                        onClick={() => handleMoveSeries(series.id, seriesIdx - 1)}
+                        className="p-1 rounded-lg border border-[var(--card-border)] text-slate-600 dark:text-slate-300 hover:border-amber-500 hover:text-amber-600 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                      >
+                        <ArrowUp className="w-3.5 h-3.5" />
+                      </button>
+                      <select
+                        aria-label="Position"
+                        value={seriesIdx + 1}
+                        onChange={(e) => handleMoveSeries(series.id, Number(e.target.value) - 1)}
+                        className="px-1.5 py-1 rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] text-[11px] font-black text-[var(--text-color)] cursor-pointer"
+                      >
+                        {seriesList.map((_, i) => (
+                          <option key={i} value={i + 1}>#{i + 1}</option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        title="Move down"
+                        disabled={seriesIdx === seriesList.length - 1}
+                        onClick={() => handleMoveSeries(series.id, seriesIdx + 1)}
+                        className="p-1 rounded-lg border border-[var(--card-border)] text-slate-600 dark:text-slate-300 hover:border-amber-500 hover:text-amber-600 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                      >
+                        <ArrowDown className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
                   {/* Thumbnail Cover Image Header */}
                   {series.thumbnailUrl && (
                     <div className="w-full h-36 relative bg-slate-900 overflow-hidden">

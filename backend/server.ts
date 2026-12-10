@@ -571,6 +571,11 @@ app.get('/api/test-series', async (req, res) => {
         allSeries.push(...ex.testSeries);
       }
     });
+    // One order across all exams: admin position first, then oldest created first
+    const createdTime = (s: any) => new Date(s.createdAt || 0).getTime() || 0;
+    allSeries.sort((a, b) =>
+      (Number(a.displayOrder) || 0) - (Number(b.displayOrder) || 0) || createdTime(a) - createdTime(b)
+    );
 
     // Dynamically localize test series titles, descriptions, and program details if targetLang === 'hi'
     const localized = await ContentLocalizer.localizeEntityList(
@@ -619,6 +624,18 @@ app.post('/api/admin/test-series', async (req, res) => {
     const saved = await db.saveTestSeriesRecord(body);
     ContentLocalizer.clearCache('test_series');
     res.json({ success: true, data: saved });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/admin/test-series/reorder', authenticate, requireAdmin, async (req, res) => {
+  try {
+    const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(String) : [];
+    if (!ids.length) return res.status(400).json({ success: false, error: 'ids array is required' });
+    const ok = await db.reorderTestSeries(ids);
+    ContentLocalizer.clearCache('test_series');
+    res.json({ success: ok });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
   }
