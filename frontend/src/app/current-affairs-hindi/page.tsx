@@ -30,6 +30,14 @@ function resolveMediaUrl(url?: string): string {
   return `${BACKEND_URL}/${url.replace(/^\//, '')}`;
 }
 
+function extractArticleImage(art: { media?: Array<{ url?: string }>; content?: string; content_hi?: string; imageUrl?: string; coverImage?: string; thumbnail?: string }): string {
+  const direct = art.media?.[0]?.url || art.imageUrl || art.coverImage || art.thumbnail || '';
+  if (direct) return resolveMediaUrl(direct);
+  const html = art.content_hi || art.content || '';
+  const match = html.match(/<img[^>]+src=["']([^"']+)["']/i);
+  return match?.[1] ? resolveMediaUrl(match[1]) : '';
+}
+
 function formatDisplayDateHindi(dateStr: string): string {
   const d = new Date(dateStr + 'T00:00:00');
   if (isNaN(d.getTime())) return dateStr;
@@ -64,7 +72,6 @@ export default function CurrentAffairsHindiLanding() {
   const [quizPick, setQuizPick] = useState<number | null>(null);
   type TopicKey = 'all' | 'editorials' | 'national' | 'international' | 'bihar' | 'arunachal';
   const [activeTopic, setActiveTopic] = useState<TopicKey>('all');
-  const [activeSubjectKey, setActiveSubjectKey] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedDate, setSelectedDate] = useState<string>('');
   const [openMenu, setOpenMenu] = useState<number | null>(null);
@@ -147,7 +154,6 @@ export default function CurrentAffairsHindiLanding() {
           if (!titleHi) return;
 
           const summaryHi = (art.summary_hi || '').trim() || (art.summary || '').trim();
-          const rawImg = art.media?.[0]?.url || (art as { imageUrl?: string }).imageUrl || '';
           all.push({
             title: titleHi,
             summary: summaryHi,
@@ -156,7 +162,7 @@ export default function CurrentAffairsHindiLanding() {
             slug: art.slug || '',
             tags: art.tags || [],
             subjects: art.subjects || [],
-            imageUrl: resolveMediaUrl(rawImg),
+            imageUrl: extractArticleImage(art),
           });
         });
       });
@@ -200,78 +206,6 @@ export default function CurrentAffairsHindiLanding() {
     });
     return (eds.length > 0 ? eds : allArticles).slice(0, 4);
   }, [allArticles]);
-
-  const subjectGroups = useMemo(() => {
-    const SUBJECT_CATALOG: Array<{ key: string; title: string; topicSlug: string; keywords: string[] }> = [
-      { key: 'polity', title: 'राजव्यवस्था एवं शासन', topicSlug: 'polity', keywords: ['polity', 'governance', 'constitution', 'parliament', 'राजव्यवस्था', 'शासन', 'संविधान', 'संसद', 'चुनाव'] },
-      { key: 'economy', title: 'अर्थव्यवस्था', topicSlug: 'economy', keywords: ['economy', 'economic', 'finance', 'rbi', 'budget', 'अर्थव्यवस्था', 'आर्थिक', 'बजट', 'वित्त', 'बैंक'] },
-      { key: 'ir', title: 'अंतर्राष्ट्रीय संबंध', topicSlug: 'international', keywords: ['international', 'diplomacy', 'summit', 'अंतर्राष्ट्रीय', 'कूटनीति', 'शिखर', 'विदेश'] },
-      { key: 'environment', title: 'पर्यावरण एवं पारिस्थितिकी', topicSlug: 'environment', keywords: ['environment', 'ecology', 'climate', 'पर्यावरण', 'पारिस्थितिकी', 'जलवायु', 'वन'] },
-      { key: 'science', title: 'विज्ञान एवं प्रौद्योगिकी', topicSlug: 'science', keywords: ['science', 'tech', 'space', 'isro', 'विज्ञान', 'प्रौद्योगिकी', 'अंतरिक्ष', 'एआई'] },
-      { key: 'security', title: 'सुरक्षा एवं रक्षा', topicSlug: 'security', keywords: ['security', 'defence', 'defense', 'military', 'सुरक्षा', 'रक्षा', 'सैन्य'] },
-      { key: 'geography', title: 'भूगोल', topicSlug: 'geography', keywords: ['geography', 'river', 'monsoon', 'भूगोल', 'नदी', 'मानसून'] },
-      { key: 'culture', title: 'कला, संस्कृति एवं इतिहास', topicSlug: 'history', keywords: ['art', 'culture', 'history', 'heritage', 'कला', 'संस्कृति', 'इतिहास', 'विरासत'] },
-      { key: 'bihar', title: 'बिहार विशेष', topicSlug: 'bihar', keywords: ['bihar', 'patna', 'bpsc', 'बिहार', 'पटना'] },
-      { key: 'up', title: 'उत्तर प्रदेश विशेष', topicSlug: 'uttar-pradesh', keywords: ['uttar pradesh', 'uppcs', 'उत्तर प्रदेश', 'लखनऊ'] },
-      { key: 'arunachal', title: 'अरुणाचल विशेष', topicSlug: 'arunachal', keywords: ['arunachal', 'itanagar', 'appsc', 'अरुणाचल'] },
-      { key: 'social', title: 'सामाजिक मुद्दे', topicSlug: 'social', keywords: ['social', 'education', 'health', 'women', 'सामाजिक', 'शिक्षा', 'स्वास्थ्य', 'महिला', 'योजना'] },
-    ];
-
-    const buckets = new Map<string, { title: string; topicSlug: string; items: typeof filteredArticles }>();
-    SUBJECT_CATALOG.forEach((s) => {
-      buckets.set(s.title, { title: s.title, topicSlug: s.topicSlug, items: [] });
-    });
-
-    filteredArticles.forEach((art) => {
-      const catLower = art.category.toLowerCase();
-      const haystack = `${art.title} ${art.tags.join(' ')} ${art.subjects.join(' ')} ${catLower}`.toLowerCase();
-      let matched = false;
-
-      art.subjects.forEach((subName) => {
-        const subTrim = subName.trim();
-        if (!subTrim) return;
-        const catalogHit = SUBJECT_CATALOG.find(
-          (s) => s.title.toLowerCase() === subTrim.toLowerCase() || s.keywords.some((kw) => subTrim.toLowerCase().includes(kw.trim()))
-        );
-        if (catalogHit) {
-          const b = buckets.get(catalogHit.title)!;
-          if (!b.items.includes(art)) b.items.push(art);
-          matched = true;
-        } else {
-          if (!buckets.has(subTrim)) {
-            buckets.set(subTrim, { title: subTrim, topicSlug: subTrim.toLowerCase().replace(/\s+/g, '-'), items: [] });
-          }
-          const b = buckets.get(subTrim)!;
-          if (!b.items.includes(art)) b.items.push(art);
-          matched = true;
-        }
-      });
-
-      if (!matched) {
-        SUBJECT_CATALOG.forEach((s) => {
-          if (s.keywords.some((kw) => haystack.includes(kw))) {
-            const b = buckets.get(s.title)!;
-            if (!b.items.includes(art)) b.items.push(art);
-            matched = true;
-          }
-        });
-      }
-
-      if (!matched) {
-        if (catLower === 'international') {
-          buckets.get('अंतर्राष्ट्रीय संबंध')!.items.push(art);
-        } else if (catLower === 'bihar') {
-          buckets.get('बिहार विशेष')!.items.push(art);
-        } else if (catLower === 'arunachal') {
-          buckets.get('अरुणाचल विशेष')!.items.push(art);
-        } else {
-          buckets.get('राजव्यवस्था एवं शासन')!.items.push(art);
-        }
-      }
-    });
-
-    return Array.from(buckets.values());
-  }, [filteredArticles]);
 
   const trendingTags = useMemo(() => {
     const set = new Set<string>();
@@ -689,13 +623,25 @@ export default function CurrentAffairsHindiLanding() {
                       <img
                         src={art.imageUrl}
                         alt={art.title}
-                        className="absolute inset-0 w-full h-full object-cover opacity-55 group-hover:scale-105 transition-transform duration-500"
+                        className="absolute inset-0 w-full h-full object-cover opacity-65 group-hover:scale-105 transition-transform duration-500"
                       />
                     ) : (
-                      <div
+                      <svg
+                        viewBox="0 0 240 260"
                         aria-hidden="true"
-                        className="absolute inset-0 opacity-25 bg-[radial-gradient(#F28C00_1px,transparent_1px)] [background-size:14px_14px]"
-                      />
+                        className="absolute inset-0 w-full h-full object-cover opacity-40 pointer-events-none"
+                      >
+                        <defs>
+                          <linearGradient id={`hl-hi-g-${i}`} x1="0" y1="0" x2="1" y2="1">
+                            <stop offset="0%" stopColor="#F28C00" stopOpacity="0.65" />
+                            <stop offset="100%" stopColor="#8B1A2B" stopOpacity="0.25" />
+                          </linearGradient>
+                        </defs>
+                        <polygon points="120,24 205,72 120,120 35,72" fill={`url(#hl-hi-g-${i})`} stroke="#F28C00" strokeOpacity="0.45" />
+                        <polygon points="35,72 120,120 120,198 35,150" fill="#111827" fillOpacity="0.55" stroke="#F28C00" strokeOpacity="0.25" />
+                        <polygon points="205,72 120,120 120,198 205,150" fill="#0F172A" fillOpacity="0.7" stroke="#F28C00" strokeOpacity="0.35" />
+                        <circle cx="120" cy="72" r="22" fill="#F28C00" fillOpacity="0.25" />
+                      </svg>
                     )}
                     <div className="p-3 flex items-center justify-between gap-2 relative z-10">
                       <ShareButton
@@ -796,109 +742,6 @@ export default function CurrentAffairsHindiLanding() {
         </div>
       </section>
 
-      {/* ── 5. Subject-wise Articles (4-Column Grid) ── */}
-      <section className="py-9 bg-[#FAFAF8] dark:bg-slate-900/40 border-y border-[#eee] dark:border-white/10">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-5">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-            <div>
-              <h2 className="text-2xl sm:text-3xl font-heading font-black">विषय-वार लेख</h2>
-              <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-                हर विषय को अलग-अलग सेक्शन में व्यवस्थित किया गया है ताकि विद्यार्थी विषय-वार दोहराव कर सकें।
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              <button
-                type="button"
-                onClick={() => setActiveSubjectKey('ALL')}
-                className={`px-3 py-1 rounded-full text-xs font-bold border transition-colors cursor-pointer ${
-                  activeSubjectKey === 'ALL'
-                    ? 'bg-[#111] text-white border-[#111] dark:bg-[#F28C00] dark:text-[#111] dark:border-[#F28C00]'
-                    : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-white/15 hover:border-[#F28C00]'
-                }`}
-              >
-                सभी विषय
-              </button>
-              {subjectGroups.slice(0, 6).map((g) => (
-                <button
-                  key={g.title}
-                  type="button"
-                  onClick={() => setActiveSubjectKey(activeSubjectKey === g.title ? 'ALL' : g.title)}
-                  className={`px-3 py-1 rounded-full text-xs font-bold border transition-colors cursor-pointer ${
-                    activeSubjectKey === g.title
-                      ? 'bg-[#111] text-white border-[#111] dark:bg-[#F28C00] dark:text-[#111] dark:border-[#F28C00]'
-                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-white/15 hover:border-[#F28C00]'
-                  }`}
-                >
-                  {g.title}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {subjectGroups
-              .filter((g) => activeSubjectKey === 'ALL' || g.title === activeSubjectKey)
-              .map((group) => (
-              <div
-                key={group.title}
-                className="bg-white dark:bg-slate-900 border border-[#e6e6e6] dark:border-white/10 rounded-2xl overflow-hidden flex flex-col justify-between"
-              >
-                <div>
-                  <div className="px-4 py-3 border-b border-[#f0f0f0] dark:border-white/10 flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="w-10 h-8 rounded-lg bg-[#FFF6E8] dark:bg-amber-500/15 text-[#8B1A2B] dark:text-amber-400 flex items-center justify-center shrink-0">
-                        <Newspaper className="w-4 h-4" />
-                      </div>
-                      <div className="min-w-0">
-                        <h3 className="text-sm font-heading font-black truncate">{group.title}</h3>
-                        <span className="text-[11px] text-slate-500 dark:text-slate-400">{group.items.length} लेख</span>
-                      </div>
-                    </div>
-                    <ShareButton
-                      title={`${group.title} | Final Attempt`}
-                      url={`/current-affairs/daily?topic=${group.topicSlug}&lang=hi`}
-                      variant="icon"
-                    />
-                  </div>
-
-                  <div className="px-4 py-3 space-y-2.5">
-                    {group.items.length > 0 ? (
-                      group.items.slice(0, 3).map((art, idx) => (
-                        <div key={idx} className="flex items-center gap-2">
-                          <Link
-                            href={`/current-affairs/daily/${art.date}/${art.category.toLowerCase()}/${art.slug}?lang=hi`}
-                            className="flex-1 min-w-0 pl-3 py-1 border-l-2 border-[#F28C00] text-xs font-medium leading-snug hover:text-[#F28C00] line-clamp-2"
-                          >
-                            {art.title}
-                          </Link>
-                          <ShareButton
-                            title={art.title}
-                            url={`/current-affairs/daily/${art.date}/${art.category.toLowerCase()}/${art.slug}?lang=hi`}
-                            variant="icon"
-                          />
-                        </div>
-                      ))
-                    ) : (
-                      <p className="text-xs text-slate-400 dark:text-slate-500 py-2">
-                        इस फ़िल्टर में अभी कोई लेख नहीं है।
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                <div className="p-3.5 pt-1">
-                  <Link
-                    href={`/current-affairs/daily?topic=${group.topicSlug}&lang=hi`}
-                    className="block w-full text-center py-2 rounded-xl border border-[#111] dark:border-white/25 hover:bg-[#111] hover:text-white dark:hover:bg-[#F28C00] dark:hover:text-[#111] text-xs font-bold transition-colors"
-                  >
-                    सभी लेख देखें →
-                  </Link>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
 
       {/* ── 6. Editorial Analysis + Smart Practice ── */}
       <section className="py-9">
