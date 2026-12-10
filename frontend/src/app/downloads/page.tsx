@@ -421,7 +421,7 @@ export default function DedicatedDownloadsPage() {
           <div className="space-y-8 pt-4 border-t border-[var(--card-border)]">
 
             {/* ── Separate Section: Free Mock Tests ── */}
-            <section className="rounded-3xl bg-[#FFF6E8] dark:bg-slate-900/70 border border-[#f0e2c8] dark:border-white/10 p-5 sm:p-6 space-y-4">
+            {/* <section className="rounded-3xl bg-[#FFF6E8] dark:bg-slate-900/70 border border-[#f0e2c8] dark:border-white/10 p-5 sm:p-6 space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#111] text-[#F28C00] text-[10px] font-black uppercase tracking-wider mb-1">
@@ -483,7 +483,7 @@ export default function DedicatedDownloadsPage() {
                   </div>
                 ))}
               </div>
-            </section>
+            </section> */}
 
             {/* ── Reorganized Resources Header & Category/Exam Filters ── */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
