@@ -255,6 +255,14 @@ export interface CurrentAffairCompilation {
   updatedAt: string;
 }
 
+/** Paper order: admin position first (unplaced last), then oldest created first. */
+function compareAssignmentOrder(a: any, b: any): number {
+  const sa = a?.sortOrder == null ? Infinity : Number(a.sortOrder);
+  const sb = b?.sortOrder == null ? Infinity : Number(b.sortOrder);
+  if (sa !== sb) return sa < sb ? -1 : 1;
+  return (new Date(a?.createdAt || 0).getTime() || 0) - (new Date(b?.createdAt || 0).getTime() || 0);
+}
+
 export interface BlogItem {
   id: string;
   title: string;
@@ -1048,6 +1056,8 @@ async function initializeMySQLTables(pool: mysql.Pool) {
     try { await pool.query("ALTER TABLE lms_assignments ADD COLUMN syllabus TEXT NULL"); } catch (e) {}
     try { await pool.query("ALTER TABLE lms_assignments ADD COLUMN syllabusHi TEXT NULL"); } catch (e) {}
     try { await pool.query("ALTER TABLE lms_assignments ADD COLUMN titleHi VARCHAR(255) NULL"); } catch (e) {}
+    // Admin-chosen paper order inside a series (NULL = not placed yet → after placed ones, oldest first)
+    try { await pool.query("ALTER TABLE lms_assignments ADD COLUMN sortOrder INT NULL"); } catch (e) {}
     try { await pool.query("ALTER TABLE lms_assignments ADD COLUMN descriptionHi TEXT NULL"); } catch (e) {}
     try { await pool.query("ALTER TABLE lms_assignments ADD COLUMN medium VARCHAR(50) DEFAULT 'Bilingual'"); } catch (e) {}
     try { await pool.query("ALTER TABLE lms_assignments ADD COLUMN isFree TINYINT(1) DEFAULT 0"); } catch (e) {}
@@ -7485,7 +7495,7 @@ class LmsDB {
   async getAssignmentsByCourseId(courseId: string): Promise<any[]> {
     if (mysqlPool) {
       try {
-        const [rows]: any = await mysqlPool.query('SELECT * FROM lms_assignments WHERE courseId = ? ORDER BY createdAt DESC', [courseId]);
+        const [rows]: any = await mysqlPool.query('SELECT * FROM lms_assignments WHERE courseId = ? ORDER BY (sortOrder IS NULL), sortOrder ASC, createdAt ASC', [courseId]);
         return rows;
       } catch (err) { console.error('[LmsDB] getAssignmentsByCourseId MySQL error:', err); }
     }
@@ -7496,8 +7506,8 @@ class LmsDB {
     if (mysqlPool) {
       try {
         const query = includeUnpublished
-          ? 'SELECT * FROM lms_assignments WHERE (testSeriesId = ? OR courseId = ?) ORDER BY createdAt DESC'
-          : 'SELECT * FROM lms_assignments WHERE (testSeriesId = ? OR courseId = ?) AND isPublished = 1 ORDER BY createdAt DESC';
+          ? 'SELECT * FROM lms_assignments WHERE (testSeriesId = ? OR courseId = ?) ORDER BY (sortOrder IS NULL), sortOrder ASC, createdAt ASC'
+          : 'SELECT * FROM lms_assignments WHERE (testSeriesId = ? OR courseId = ?) AND isPublished = 1 ORDER BY (sortOrder IS NULL), sortOrder ASC, createdAt ASC';
         const [rows]: any = await mysqlPool.query(query, [testSeriesId, testSeriesId]);
         if (rows && rows.length > 0) return rows;
       } catch (err) { console.error('[LmsDB] getAssignmentsByTestSeriesId MySQL error:', err); }
@@ -7506,7 +7516,34 @@ class LmsDB {
     return store.filter((a: any) => {
       const match = a.testSeriesId === testSeriesId || a.courseId === testSeriesId;
       return includeUnpublished ? match : (match && a.isPublished !== 0);
-    });
+    }).sort(compareAssignmentOrder);
+  }
+
+  /** Saves the admin's paper order for one series: ids[0] is the first test. */
+  async reorderAssignments(ids: string[]): Promise<boolean> {
+    const clean = ids.map(String).filter(Boolean);
+    if (!clean.length) return false;
+    const store = (getLocalStore() as any)?.lmsAssignments;
+    if (Array.isArray(store)) {
+      store.forEach((a: any) => {
+        const pos = clean.indexOf(String(a.id));
+        if (pos >= 0) a.sortOrder = pos + 1;
+      });
+    }
+    if (mysqlPool) {
+      try {
+        const params: any[] = [];
+        clean.forEach((id, i) => params.push(id, i + 1));
+        await mysqlPool.query(
+          `UPDATE lms_assignments SET sortOrder = CASE id ${clean.map(() => 'WHEN ? THEN ?').join(' ')} ELSE sortOrder END WHERE id IN (${clean.map(() => '?').join(',')})`,
+          [...params, ...clean]
+        );
+      } catch (err) {
+        console.error('[LmsDB] reorderAssignments MySQL error:', err);
+        return false;
+      }
+    }
+    return true;
   }
 
   async getAllMainsAssignments(includeUnpublished = false): Promise<any[]> {
@@ -7519,7 +7556,7 @@ class LmsDB {
            LEFT JOIN TestSeries ts ON ts.id = a.testSeriesId
            LEFT JOIN Exam ex ON ex.id = ts.examId
            ${whereClause}
-           ORDER BY a.createdAt DESC`
+           ORDER BY (a.sortOrder IS NULL), a.sortOrder ASC, a.createdAt ASC`
         );
         if (rows && rows.length > 0) return rows;
       } catch (err) { console.error('[LmsDB] getAllMainsAssignments MySQL error:', err); }

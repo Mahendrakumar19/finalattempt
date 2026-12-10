@@ -10,6 +10,7 @@ import {
   getAdminMainsTests,
   createAdminMainsTest,
   updateAdminMainsTest,
+  reorderAdminMainsTests,
   deleteAdminMainsTest
 } from '@/services/auth';
 import MediaPicker from '@/components/MediaPicker';
@@ -636,6 +637,29 @@ export default function TestSeriesAdmin({
       await db.saveTestSeries(updated);
     } catch (err) {
       console.error('Failed toggling published state:', err);
+    }
+  };
+
+  // Move a mains paper to a position (0-based) inside this series and save the order
+  const handleMoveMainsTest = async (id: string, toIndex: number) => {
+    const from = mainsTests.findIndex(t => t.id === id);
+    if (from < 0) return;
+    const target = Math.max(0, Math.min(mainsTests.length - 1, toIndex));
+    if (target === from) return;
+    const next = [...mainsTests];
+    const [moved] = next.splice(from, 1);
+    next.splice(target, 0, moved);
+    const renumbered = next.map((t, i) => ({ ...t, sortOrder: i + 1 }));
+    setMainsTests(renumbered);
+    const token = typeof window !== 'undefined'
+      ? (localStorage.getItem('admin_token') || localStorage.getItem('finalattempt_admin_token') || localStorage.getItem('access_token') || '')
+      : '';
+    try {
+      const res = await reorderAdminMainsTests(renumbered.map(t => t.id), token);
+      if (!res?.success) alert('Paper order save nahi hua — page refresh karke dobara try kijiye.');
+    } catch (err) {
+      console.error('Failed to reorder mains papers:', err);
+      alert('Paper order save nahi hua — page refresh karke dobara try kijiye.');
     }
   };
 
@@ -2146,11 +2170,39 @@ export default function TestSeriesAdmin({
                 </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                  {mainsTests.map((t) => (
+                  {mainsTests.map((t, tIdx) => (
                     <div
                       key={t.id}
                       className="bg-[var(--card-bg)] border border-[var(--card-border)] hover:border-blue-500/40 rounded-3xl p-6 transition-all shadow-xs flex flex-col justify-between space-y-4"
                     >
+                      {/* Test order: Test #1 is the first test students see */}
+                      <div className="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-[var(--card-border)]">
+                        <span className="text-[11px] font-black uppercase tracking-wider text-blue-500">Test #{tIdx + 1}</span>
+                        <div className="flex items-center gap-1">
+                          <button type="button" title="Make this the first test" disabled={tIdx === 0} onClick={() => handleMoveMainsTest(t.id, 0)} className="px-2 py-1 rounded-lg border border-[var(--card-border)] text-[10px] font-bold text-slate-600 dark:text-slate-300 hover:border-blue-500 hover:text-blue-500 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer">
+                            First
+                          </button>
+                          <button type="button" title="Move up" disabled={tIdx === 0} onClick={() => handleMoveMainsTest(t.id, tIdx - 1)} className="px-2 py-1 rounded-lg border border-[var(--card-border)] text-[10px] font-bold text-slate-600 dark:text-slate-300 hover:border-blue-500 hover:text-blue-500 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer">
+                            <ArrowUp className="w-3.5 h-3.5" />
+                          </button>
+                          <select
+                            aria-label="Test position"
+                            value={tIdx + 1}
+                            onChange={(e) => handleMoveMainsTest(t.id, Number(e.target.value) - 1)}
+                            className="px-1.5 py-1 rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] text-[11px] font-black text-[var(--text-color)] cursor-pointer"
+                          >
+                            {mainsTests.map((_, i) => (
+                              <option key={i} value={i + 1}>#{i + 1}</option>
+                            ))}
+                          </select>
+                          <button type="button" title="Move down" disabled={tIdx === mainsTests.length - 1} onClick={() => handleMoveMainsTest(t.id, tIdx + 1)} className="px-2 py-1 rounded-lg border border-[var(--card-border)] text-[10px] font-bold text-slate-600 dark:text-slate-300 hover:border-blue-500 hover:text-blue-500 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer">
+                            <ArrowDown className="w-3.5 h-3.5" />
+                          </button>
+                          <button type="button" title="Make this the last test" disabled={tIdx === mainsTests.length - 1} onClick={() => handleMoveMainsTest(t.id, mainsTests.length - 1)} className="px-2 py-1 rounded-lg border border-[var(--card-border)] text-[10px] font-bold text-slate-600 dark:text-slate-300 hover:border-blue-500 hover:text-blue-500 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer">
+                            Last
+                          </button>
+                        </div>
+                      </div>
                       <div className="space-y-3">
                         <div className="flex items-start justify-between gap-3">
                           <div className="space-y-1">

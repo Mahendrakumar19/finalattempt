@@ -184,7 +184,49 @@ export default function Header() {
 
   /* ── nav entries ────────────────────────── */
   const navEntries: NavEntry[] = [
-    { id: 'home', label: t('nav.home'), href: '/', icon: IC.home },
+    /* All Exams — first item, as in the approved design (logo links Home) */
+    {
+      id: 'exams', label: t('nav.allExams'), href: '/test-series', icon: IC.test,
+      mega: {
+        tagline: t('nav.allExamsTagline'),
+        description: t('nav.allExamsDesc'),
+        groups: [
+          {
+            heading: 'BPSC',
+            items: [
+              { label: 'Prelims Test Series', href: '/test-series/bpsc/prelims', desc: 'PYQ-based topic-wise tests', icon: IC.prelims },
+              { label: 'Mains MDP', href: '/test-series/bpsc/mains', desc: 'Mains Decisive Program — answer writing', icon: IC.mains, isNew: true },
+              { label: 'Mains Mentorship', href: '/courses?exam=BPSC&category=Mains', desc: 'Evaluation & 1:1 guidance', icon: IC.faculty },
+              { label: 'PYQ & Syllabus', href: '/downloads/pyq', desc: 'Previous papers, year & subject-wise', icon: IC.pyq },
+            ],
+          },
+          {
+            heading: 'UPPCS',
+            items: [
+              { label: 'Free Prelims Mock — GS-1', href: '/blog/uppcs-prelims-2026-gs-1-paper', desc: 'Attempt online with answer key', icon: IC.prelims, badge: 'FREE' },
+              { label: 'Free Prelims Mock — CSAT', href: '/blog/uppcs-prelims-2026-csat-paper', desc: 'Qualifying paper practice', icon: IC.test, badge: 'FREE' },
+              { label: 'Syllabus & Strategy', href: '/syllabus-strategy', desc: 'Exam pattern & study plan', icon: IC.syllabus },
+            ],
+          },
+          {
+            heading: 'UPSC CSE',
+            items: [
+              { label: 'Courses & Mentorship', href: '/courses', desc: 'Prelims, Mains & interview guidance', icon: IC.courses },
+              { label: 'PYQ', href: '/downloads/pyq', desc: 'Previous year question papers', icon: IC.pyq },
+              { label: 'Syllabus & Strategy', href: '/syllabus-strategy', desc: 'Syllabus PDF & roadmap', icon: IC.syllabus },
+            ],
+          },
+          {
+            heading: 'State PCS',
+            items: [
+              { label: 'Arunachal PCS (APPSC)', href: '/test-series/appsc', desc: 'Prelims & Mains test series', icon: IC.prelims },
+              { label: 'APSSB', href: '/test-series/apssb', desc: 'Combined practice series', icon: IC.test },
+            ],
+          },
+        ],
+        cta: { label: t('nav.allExamsCta'), href: '/test-series' },
+      },
+    },
 
     {
       id: 'courses', label: t('nav.courses'), href: '/courses', icon: IC.courses,
@@ -341,6 +383,8 @@ export default function Header() {
         cta: { label: t('nav.readLatestBlogs'), href: '/blog' },
       },
     },
+
+    { id: 'publications', label: t('nav.publications'), href: '/downloads/fa-publication', icon: IC.fa },
 
     {
       id: 'about', label: t('nav.aboutUs'), href: '/about', icon: IC.about,

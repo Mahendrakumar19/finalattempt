@@ -426,6 +426,14 @@ export async function updateAdminMainsTest(id: string, payload: any, accessToken
   }, accessToken);
 }
 
+// ─── Mains Admin: Set paper order (ids[0] = first test) ─────────────────────
+export async function reorderAdminMainsTests(ids: string[], accessToken: string) {
+  return apiFetch<any>('/api/lms/admin/mains-tests/reorder', {
+    method: 'POST',
+    body: JSON.stringify({ ids })
+  }, accessToken);
+}
+
 // ─── Mains Admin: Delete Mains Paper / Test ─────────────────────────────────
 export async function deleteAdminMainsTest(id: string, accessToken: string) {
   return apiFetch<any>(`/api/lms/admin/mains-tests/${id}`, {

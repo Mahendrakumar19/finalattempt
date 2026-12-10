@@ -1516,6 +1516,21 @@ router.post('/admin/mains-tests', authenticateAdminLms, async (req: Request, res
   }
 });
 
+// Admin: Set which mains paper comes first (ids in the wanted order)
+router.post('/admin/mains-tests/reorder', authenticateAdminLms, async (req: Request, res: Response) => {
+  try {
+    const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(String) : [];
+    if (!ids.length) {
+      res.status(400).json({ success: false, error: 'ids array is required.' });
+      return;
+    }
+    const ok = await lmsDB.reorderAssignments(ids);
+    res.json({ success: ok });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 // Admin: Update Mains Paper / Test
 router.put('/admin/mains-tests/:id', authenticateAdminLms, async (req: Request, res: Response) => {
   try {
