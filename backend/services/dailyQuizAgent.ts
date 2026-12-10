@@ -88,6 +88,49 @@ function validateQuestions(raw: any): GeneratedQuestion[] {
   return out.slice(0, QUESTION_TARGET);
 }
 
+/**
+ * Pull question objects out of a model response. Tries a normal JSON parse first; if the
+ * response is cut off or has a broken item, parses each complete {...} object on its own
+ * so the good questions survive.
+ */
+export function extractQuestionObjects(text: string): any[] {
+  try {
+    const parsed = autoNewsAgent.parseJsonObject(text);
+    const list = Array.isArray(parsed?.questions) ? parsed.questions : Array.isArray(parsed) ? parsed : null;
+    if (list) return list;
+  } catch {
+    // fall through to per-object salvage
+  }
+  const found: any[] = [];
+  const starts: number[] = [];
+  let inString = false;
+  let escaped = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') inString = true;
+    else if (ch === '{') starts.push(i);
+    else if (ch === '}' && starts.length > 0) {
+      const start = starts.pop() as number;
+      const chunk = text.slice(start, i + 1);
+      if (chunk.includes('"questionText"')) {
+        try {
+          const obj = JSON.parse(chunk);
+          if (obj && typeof obj.questionText === 'string') found.push(obj);
+        } catch {
+          // a broken item: skip it, keep the rest
+        }
+      }
+    }
+  }
+  return found;
+}
+
 class DailyQuizAgent {
   private inFlight = new Map<string, Promise<DailyQuizAutoResult>>();
   private lastFailureAt = new Map<string, number>();
@@ -141,27 +184,53 @@ class DailyQuizAgent {
       .sort((a, b) => ({ HIGH: 0, MEDIUM: 1, LOW: 2 }[a.importance] ?? 1) - ({ HIGH: 0, MEDIUM: 1, LOW: 2 }[b.importance] ?? 1))
       .slice(0, 8);
 
-    const prompt = `You are a senior question setter for BPSC / UPSC prelims at "Final Attempt" coaching.
-Write exactly ${QUESTION_TARGET} single-correct multiple-choice questions, bilingual (English + Hindi), based ONLY on the facts in the current-affairs articles below.
+    const buildPrompt = (count: number, arts: DynamicCurrentAffairArticle[]) => `You are a senior question setter for BPSC / UPSC prelims at "Final Attempt" coaching.
+Write exactly ${count} single-correct multiple-choice questions, bilingual (English + Hindi), based ONLY on the facts in the current-affairs articles below.
 Rules:
 - Every fact in a question, its options and its explanation must come from the articles. Do not invent numbers, names or dates.
 - Spread the questions across the articles. Mix direct factual and statement-based ("Consider the following statements") styles.
 - Exactly four distinct options A-D, exactly one correct. Avoid "All of the above" / "None of the above".
-- Explanation: 1-3 sentences saying why the answer is correct.
+- Explanation: 1-2 short sentences saying why the answer is correct.
 - Hindi fields must be natural Hindi translations of the English fields.
+- Inside text values never use the double-quote character; use single quotes instead. No line breaks inside values.
 Output ONLY valid JSON of this shape, no markdown:
 {"questions":[{"questionText":"...","questionTextHi":"...","optionA":"...","optionB":"...","optionC":"...","optionD":"...","optionAHi":"...","optionBHi":"...","optionCHi":"...","optionDHi":"...","correctAnswer":"A","explanation":"...","explanationHi":"..."}]}
 
 Articles (${sourceDate}):
-${picked.map(articleDigest).join('\n\n')}`;
+${arts.map(articleDigest).join('\n\n')}`;
 
-    let questions: GeneratedQuestion[] = [];
-    try {
-      const text = await autoNewsAgent.generateGeminiText(prompt, 8000, 60000);
-      questions = validateQuestions(autoNewsAgent.parseJsonObject(text));
-    } catch (err: any) {
+    // Smaller requests keep each bilingual response well inside the model's output limit.
+    const half = Math.ceil(picked.length / 2);
+    const batches: { count: number; arts: DynamicCurrentAffairArticle[] }[] = picked.length >= 2
+      ? [
+          { count: Math.ceil(QUESTION_TARGET / 2), arts: picked.slice(0, half) },
+          { count: Math.floor(QUESTION_TARGET / 2), arts: picked.slice(half) }
+        ]
+      : [{ count: QUESTION_TARGET, arts: picked }];
+
+    const rawQuestions: any[] = [];
+    const errors: string[] = [];
+    const runBatch = async (count: number, arts: DynamicCurrentAffairArticle[]) => {
+      try {
+        const text = await autoNewsAgent.generateGeminiText(buildPrompt(count, arts), 8000, 60000);
+        const objs = extractQuestionObjects(text);
+        if (objs.length === 0) errors.push('response had no readable questions');
+        rawQuestions.push(...objs);
+      } catch (err: any) {
+        errors.push(err?.message || String(err));
+      }
+    };
+    for (const batch of batches) await runBatch(batch.count, batch.arts);
+
+    let questions: GeneratedQuestion[] = validateQuestions({ questions: rawQuestions });
+    // One top-up attempt if too few usable questions came back.
+    if (questions.length < QUESTION_TARGET) {
+      await runBatch(Math.min(QUESTION_TARGET - questions.length + 1, QUESTION_TARGET), picked);
+      questions = validateQuestions({ questions: rawQuestions });
+    }
+    if (questions.length < MIN_VALID_QUESTIONS && errors.length > 0) {
       this.lastFailureAt.set(date, Date.now());
-      return { status: 'skipped', date, reason: `Question generation failed: ${err?.message || err}` };
+      return { status: 'skipped', date, reason: `Question generation failed: ${errors.join(' | ').slice(0, 500)}` };
     }
     if (questions.length < MIN_VALID_QUESTIONS) {
       this.lastFailureAt.set(date, Date.now());

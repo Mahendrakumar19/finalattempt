@@ -303,12 +303,15 @@ ${digest}`;
 Use ONLY facts from the source material below; do not invent numbers, dates or names. Exam angle: ${story.angle || 'general studies'}.
 
 Rules:
-- Bullet points only, each 1–2 sentences, factual and crisp. You may wrap a key term in **double asterisks** for bold.
+- LENGTH: the English note ("en": all bullet points together) must be ${ARTICLE_MIN_WORDS}–${ARTICLE_MAX_WORDS} words. This is a full study note, not a brief. The Hindi note must cover the same content at similar length.
+- Bullet points only, each ONE full sentence of 15–22 words, factual and explanatory. Aim for about 20 bullet points in total. You may wrap a key term in **double asterisks** for bold.
+- If the source text is thin, add well-known static background (the scheme/institution/law, its history, constitutional or legal basis, related ministries, earlier editions) — but never invent numbers, dates or names about the news itself.
 - "en" and "hi" must have the same structure. The Hindi must be natural, fully in Hindi (Devanagari), using standard exam terminology (keep scheme/act names and abbreviations as commonly written).
-- sections: 2–4 sections with exam-useful headings (e.g. "About the Scheme", "Key Provisions", "Significance", "Challenges", "Background"), 3–5 points each.
-- prelimsFacts: 3–5 one-line static facts linked to the news (articles, ministries, places, years, reports).
-- mains: 2–4 points of analysis or way forward.
-- conclusion: 1–2 points.
+- whyInNews: 2 points.
+- sections: 3 sections with exam-useful headings (e.g. "About the Scheme", "Key Provisions", "Background", "Significance", "Challenges"), 3–4 points each.
+- prelimsFacts: 3–4 static facts linked to the news (articles, ministries, places, years, reports).
+- mains: 3 points of analysis, challenges or way forward.
+- conclusion: 1 point.
 
 Return ONLY JSON:
 {
@@ -324,7 +327,19 @@ Return ONLY JSON:
 Source material:
 ${material}`;
 
-      const note = this.parseJsonObject(await this.generateGeminiText(writerPrompt, 7000, 60000));
+      let note = this.parseJsonObject(await this.generateGeminiText(writerPrompt, 12000, 90000));
+      // One retry when the model writes a short brief instead of a full note
+      const firstWords = noteWordCount(asNoteBlock(note?.en));
+      if (firstWords < ARTICLE_MIN_WORDS - 50) {
+        console.log(`[AutoNewsAgent] Story ${idx + 1} came out at ${firstWords} words, asking for a longer version.`);
+        const longer = await this.generateGeminiText(
+          `${writerPrompt}
+
+IMPORTANT: your previous attempt was only ${firstWords} words. Write the FULL ${ARTICLE_MIN_WORDS}–${ARTICLE_MAX_WORDS} word note this time, with every section complete.`,
+          12000, 90000
+        ).then(t => this.parseJsonObject(t)).catch(() => null);
+        if (longer && noteWordCount(asNoteBlock(longer?.en)) > firstWords) note = longer;
+      }
       return { story, items, note, idx };
     }));
 
@@ -356,7 +371,7 @@ ${material}`;
       const summary = cleanText(String(note?.summary || items[0]?.description || ''));
       const summaryHi = cleanText(String(note?.summary_hi || '')) || summary;
       const tags = Array.isArray(note?.tags) ? note.tags.map((t: any) => cleanText(String(t))).filter(Boolean).slice(0, 8) : [];
-      const words = [...en.whyInNews, ...en.sections.flatMap(s => s.points), ...en.prelimsFacts, ...en.mains, ...en.conclusion].join(' ').split(/\s+/).length;
+      const words = noteWordCount(en);
 
       newArticles.push({
         id: `auto-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
@@ -426,6 +441,8 @@ interface FeedDef {
 }
 
 const STORIES_PER_EDITION = 6;
+const ARTICLE_MIN_WORDS = 350;
+const ARTICLE_MAX_WORDS = 400;
 
 const NEWS_FEEDS: FeedDef[] = [
   { source: 'PIB', group: 'PIB', url: 'https://pib.gov.in/RssMain.aspx?ModId=6&Lang=1&Regid=3', limit: 20 },
@@ -549,6 +566,11 @@ function asNoteBlock(v: any): NoteBlock {
     mains: toLines(v?.mains),
     conclusion: toLines(v?.conclusion),
   };
+}
+
+function noteWordCount(n: NoteBlock): number {
+  const text = [...n.whyInNews, ...n.sections.flatMap(s => [s.heading, ...s.points]), ...n.prelimsFacts, ...n.mains, ...n.conclusion].join(' ').trim();
+  return text ? text.split(/\s+/).length : 0;
 }
 
 function escapeHtml(s: string): string {
