@@ -109,6 +109,10 @@ export interface BlogItem {
   title_hi?: string;
   content_hi?: string;
   blurb_hi?: string;
+  /** English originals, sent by the API when the site locale is Hindi */
+  title_en?: string;
+  content_en?: string;
+  blurb_en?: string;
   seoTitle?: string;
   seoKeywords?: string;
   seoDescription?: string;

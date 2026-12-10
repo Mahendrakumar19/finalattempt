@@ -141,7 +141,16 @@ export default function BlogDetailClient({ idOrSlug, initialBlog }: BlogDetailCl
     .slice(0, 3);
 
   const target = (blog as { publish_target?: string; publishTarget?: string })?.publish_target || (blog as { publish_target?: string; publishTarget?: string })?.publishTarget || 'both';
-  const isHindiArticle = searchParams?.get('lang') === 'hi' || target === 'hindi' || locale === 'hi';
+  // Same rules as current affairs: ?lang= wins, a missing version is never offered
+  const hasHindiVersion = Boolean((blog.title_hi || '').trim() || (blog.content_hi || '').trim());
+  const englishTitle = blog.title_en ?? blog.title;
+  const englishContent = blog.content_en ?? blog.content;
+  const englishBlurb = blog.blurb_en ?? blog.blurb;
+  const hasEnglishVersion = target !== 'hindi' && Boolean((englishTitle || '').trim() && (englishContent || '').trim());
+  const canSwitchLanguage = hasHindiVersion && hasEnglishVersion;
+  const langParam = searchParams?.get('lang');
+  const wantsHindi = langParam === 'hi' ? true : langParam === 'en' ? false : (target === 'hindi' || locale === 'hi');
+  const isHindiArticle = wantsHindi ? (hasHindiVersion || !hasEnglishVersion) : !hasEnglishVersion;
 
   const authorName = (blog.author_name || blog.author || '').trim() || (isHindiArticle ? 'फ़ाइनल अटेम्प्ट टीम' : 'Final Attempt Team');
   const authorImage = (blog.author_image || (blog as { authorImage?: string }).authorImage || '').trim();
@@ -151,9 +160,9 @@ export default function BlogDetailClient({ idOrSlug, initialBlog }: BlogDetailCl
                         ? (isHindiArticle ? 'सिविल सेवा मार्गदर्शक' : 'Senior Faculty & UPSC Mentor')
                         : (isHindiArticle ? 'विशेषज्ञ लेखक' : 'Subject Matter Expert & Mentor'));
 
-  const displayTitle = isHindiArticle ? (blog.title_hi || blog.title) : blog.title;
-  const displayBlurb = isHindiArticle ? (blog.blurb_hi || blog.blurb) : (blog.blurb || blog.blurb_hi);
-  const displayContent = isHindiArticle ? (blog.content_hi || blog.content) : (blog.content || blog.content_hi);
+  const displayTitle = isHindiArticle ? (blog.title_hi || blog.title) : englishTitle;
+  const displayBlurb = isHindiArticle ? (blog.blurb_hi || blog.blurb) : (englishBlurb || blog.blurb_hi);
+  const displayContent = isHindiArticle ? (blog.content_hi || blog.content) : (englishContent || blog.content_hi);
 
   if (blog.customHtml && blog.customHtml.trim()) {
     const patchedCustomHtml = blog.customHtml.replace(
@@ -262,9 +271,10 @@ export default function BlogDetailClient({ idOrSlug, initialBlog }: BlogDetailCl
             <span>/</span>
             <span className="text-slate-700 dark:text-slate-200 truncate max-w-[260px]">{displayTitle}</span>
           </div>
+          {canSwitchLanguage && (
           <div className="inline-flex items-center rounded-xl border border-slate-200 dark:border-white/15 p-0.5 bg-slate-50 dark:bg-slate-900">
             <Link
-              href={`/blog/${blog.slug || blog.id}`}
+              href={`/blog/${blog.slug || blog.id}?lang=en`}
               className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors ${
                 !isHindiArticle ? 'bg-[#F28C00] text-[#111]' : 'text-slate-600 dark:text-slate-300 hover:text-amber-500'
               }`}
@@ -280,6 +290,7 @@ export default function BlogDetailClient({ idOrSlug, initialBlog }: BlogDetailCl
               हिंदी
             </Link>
           </div>
+          )}
         </div>
 
         {/* 2-Column Responsive Layout */}
@@ -304,7 +315,7 @@ export default function BlogDetailClient({ idOrSlug, initialBlog }: BlogDetailCl
                   return (
                     <li key={item.id}>
                       <Link
-                        href={`/blog/${item.slug || item.id}${isHindiArticle ? '?lang=hi' : ''}`}
+                        href={`/blog/${item.slug || item.id}?lang=${isHindiArticle ? 'hi' : 'en'}`}
                         className={`group flex items-start gap-2.5 p-2.5 rounded-2xl transition-all duration-200 ${
                           isCurrent
                             ? 'bg-amber-500/10 border border-amber-500/30 text-amber-600 dark:text-amber-400 font-black'
@@ -316,7 +327,7 @@ export default function BlogDetailClient({ idOrSlug, initialBlog }: BlogDetailCl
                         </span>
                         <div className="space-y-1 min-w-0">
                           <p className="text-xs font-bold leading-snug line-clamp-2 group-hover:text-amber-500 transition-colors">
-                            {isHindiArticle ? (item.title_hi || item.title) : item.title}
+                            {isHindiArticle ? (item.title_hi || item.title) : (item.title_en ?? item.title)}
                           </p>
                           <p className="text-[10px] text-slate-400 flex items-center gap-2 font-medium">
                             <span className="text-amber-500 font-bold">{item.category || 'Strategy'}</span>
@@ -498,7 +509,7 @@ export default function BlogDetailClient({ idOrSlug, initialBlog }: BlogDetailCl
               {displayRelated.map((post: BlogItem) => (
                 <Link
                   key={post.id}
-                  href={`/blog/${post.slug || post.id}`}
+                  href={`/blog/${post.slug || post.id}?lang=${isHindiArticle ? 'hi' : 'en'}`}
                   className="group bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/10 rounded-3xl overflow-hidden shadow-sm hover:shadow-xl hover:border-amber-500/50 transition-all duration-300 flex flex-col justify-between"
                 >
                   <div className="space-y-4">
@@ -506,7 +517,7 @@ export default function BlogDetailClient({ idOrSlug, initialBlog }: BlogDetailCl
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src={resolveUrl(post.imageUrl || post.cover_image_url) || 'https://images.unsplash.com/photo-1434030216411-0b793f4b4173?auto=format&fit=crop&q=80&w=800'}
-                        alt={post.title}
+                        alt={isHindiArticle ? (post.title_hi || post.title) : (post.title_en ?? post.title)}
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                       />
                       <div className="absolute top-3 left-3">
@@ -518,10 +529,14 @@ export default function BlogDetailClient({ idOrSlug, initialBlog }: BlogDetailCl
 
                     <div className="p-6 space-y-2">
                       <h3 className="font-heading font-extrabold text-sm text-slate-900 dark:text-white group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors line-clamp-2 leading-snug">
-                        {post.title}
+                        {isHindiArticle ? (post.title_hi || post.title) : (post.title_en ?? post.title)}
                       </h3>
                       <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2 leading-relaxed">
-                        {post.blurb || (post.content ? post.content.replace(/<[^>]*>?/gm, '').slice(0, 100) + '...' : '')}
+                        {(() => {
+                          const blurb = isHindiArticle ? (post.blurb_hi || post.blurb) : (post.blurb_en ?? post.blurb);
+                          const body = isHindiArticle ? (post.content_hi || post.content) : (post.content_en ?? post.content);
+                          return blurb || (body ? body.replace(/<[^>]*>?/gm, '').slice(0, 100) + '...' : '');
+                        })()}
                       </p>
                     </div>
                   </div>

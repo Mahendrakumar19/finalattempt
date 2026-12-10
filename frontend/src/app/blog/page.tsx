@@ -200,7 +200,7 @@ export default function Blog() {
           {examPaperBlogs.map((paper) => (
             <Link
               key={paper.id}
-              href={`/blog/${paper.slug || paper.id}`}
+              href={`/blog/${paper.slug || paper.id}?lang=en`}
               className="flex flex-col justify-between group rounded-3xl bg-gradient-to-r from-[#0F172A] via-[#312E81] to-[#0F172A] border border-indigo-400/40 p-6 sm:p-7 shadow-lg hover:shadow-xl hover:border-indigo-300 transition-all"
             >
               <div className="space-y-2.5">
@@ -258,7 +258,7 @@ export default function Blog() {
             {regularBlogs.map((post: BlogItem & { cover_image_url?: string; authorImage?: string; author?: string }) => (
               <Link 
                 key={post.id} 
-                href={`/blog/${post.slug || post.id}`}
+                href={`/blog/${post.slug || post.id}?lang=en`}
                 className="bg-white dark:bg-slate-900/60 rounded-3xl border border-slate-200/80 dark:border-white/10 p-6 flex flex-col justify-between hover:shadow-xl hover:border-amber-500/50 transition-all duration-300 group"
               >
                 <div className="space-y-4">

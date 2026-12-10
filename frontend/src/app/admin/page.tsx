@@ -417,6 +417,7 @@ export default function AdminPortal() {
 
   // Form states for CRUD operations
   const [caForm, setCaForm] = useState<CurrentAffairArticle>({ id: '', title: '', category: 'GS Paper II', publishDate: '', summary: '', content: '', relevance: '', context: '', analysis: '', wayForward: '', practiceQuestion: '' });
+  const [blogLangTab, setBlogLangTab] = useState<'en' | 'hi'>('en');
   const [blogForm, setBlogForm] = useState<BlogItem>({ id: '', title: '', publishDate: '', readTime: '', category: '', content: '', imageUrl: '', seoTitle: '', seoKeywords: '', seoDescription: '', blurb: '', title_hi: '', blurb_hi: '', content_hi: '', publish_target: 'both', language: 'en', customHtml: '' });
   const [blogTargetFilter, setBlogTargetFilter] = useState<'all' | 'english' | 'hindi' | 'both' | 'exam-html'>('all');
   const [caEditionTargetFilter, setCaEditionTargetFilter] = useState<'all' | 'english' | 'hindi' | 'both'>('all');
@@ -1301,8 +1302,28 @@ export default function AdminPortal() {
     const autoSeoDesc = (blogForm.seoDescription || '').trim() || (blogForm.blurb || blogForm.blurb_hi || stripHtml(blogForm.content || blogForm.content_hi || '')).slice(0, 155);
     const autoSeoKeywords = (blogForm.seoKeywords || '').trim() || Array.from(new Set([blogTitle, blogForm.category || 'Strategy', ...blogTags, 'BPSC Prelims', 'BPSC Mains', 'Final Attempt'])).join(', ');
 
+    const target = blogForm.publish_target || blogForm.publishTarget || 'both';
+    const hasText = (v?: string) => Boolean(stripHtml(v || ''));
+    const enReady = hasText(blogForm.title) && hasText(blogForm.content);
+    const hiReady = hasText(blogForm.title_hi) && hasText(blogForm.content_hi);
+    if (target !== 'hindi' && !enReady) {
+      setBlogLangTab('en');
+      alert('English title aur content bhariye (ya "Show On" ko Hindi only kijiye).');
+      return;
+    }
+    if (target !== 'english' && !hiReady) {
+      setBlogLangTab('hi');
+      alert('Hindi (हिंदी) title aur content bhariye (ya "Show On" ko English only kijiye).');
+      return;
+    }
+
     const preparedBlog = {
       ...blogForm,
+      // DB needs a title; a Hindi-only post keeps its Hindi title there too
+      title: (blogForm.title || '').trim() || (blogForm.title_hi || '').trim(),
+      content: target === 'hindi' && !hasText(blogForm.content) ? (blogForm.content_hi || '') : blogForm.content,
+      publish_target: target,
+      language: enReady && hiReady ? 'bilingual' : (hiReady ? 'hi' : 'en'),
       slug: finalSlug,
       tags: blogTags,
       author_name: (blogForm.author_name || blogForm.author || 'Final Attempt Team').trim(),
@@ -4127,6 +4148,7 @@ export default function AdminPortal() {
                                 type="button"
                                 onClick={() => {
                                   setBlogForm({ ...blog });
+                                  setBlogLangTab((blog.publish_target || blog.publishTarget) === 'hindi' ? 'hi' : 'en');
                                   setActiveModal({ type: 'edit', index: idx });
                                 }}
                                 className="p-2 bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 rounded-xl font-bold transition-all cursor-pointer border border-amber-500/20"
@@ -6252,7 +6274,8 @@ export default function AdminPortal() {
               <h3 className="font-extrabold text-sm text-slate-900">Blog Strategy Posts</h3>
               <button
                 onClick={() => {
-                  setBlogForm({ id: '', title: '', publishDate: '', readTime: '5 min read', category: 'Strategy', content: '', seoTitle: '', seoKeywords: '', seoDescription: '', blurb: '' });
+                  setBlogForm({ id: '', title: '', publishDate: '', readTime: '5 min read', category: 'Strategy', content: '', seoTitle: '', seoKeywords: '', seoDescription: '', blurb: '', title_hi: '', blurb_hi: '', content_hi: '', publish_target: 'both', language: 'en' });
+                  setBlogLangTab('en');
                   setActiveModal({ type: 'add' });
                 }}
                 className="flex items-center gap-1.5 px-4 py-2 bg-slate-900 hover:bg-slate-855 text-white font-bold rounded-2xl text-xs shadow-sm"
@@ -6278,6 +6301,7 @@ export default function AdminPortal() {
                     <button
                       onClick={() => {
                         setBlogForm(post);
+                        setBlogLangTab((post.publish_target || post.publishTarget) === 'hindi' ? 'hi' : 'en');
                         setActiveModal({ type: 'edit', index: idx });
                       }}
                       className="p-2 border border-slate-200 rounded-xl hover:bg-slate-50 text-slate-655"
@@ -6313,12 +6337,64 @@ export default function AdminPortal() {
                   </div>
 
                   <div className="max-h-[75vh] overflow-y-auto space-y-6 pr-2">
+                    {/* Language & destination — same flow as current affairs */}
+                    <div className="p-4 rounded-2xl border border-amber-500/30 bg-amber-50/60 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="space-y-1">
+                          <label className="text-[10px] text-slate-500 font-bold uppercase">Show On</label>
+                          <select
+                            value={blogForm.publish_target || 'both'}
+                            onChange={(e) => {
+                              const t = e.target.value as 'both' | 'english' | 'hindi';
+                              setBlogForm({ ...blogForm, publish_target: t });
+                              if (t === 'hindi') setBlogLangTab('hi');
+                              if (t === 'english') setBlogLangTab('en');
+                            }}
+                            className="px-3 py-2 border border-amber-500/40 rounded-xl text-slate-900 text-xs font-bold bg-white outline-none"
+                          >
+                            <option value="both">Both — /blog (English) &amp; /blog-hindi (हिंदी)</option>
+                            <option value="english">English only — /blog</option>
+                            <option value="hindi">Hindi only — /blog-hindi</option>
+                          </select>
+                        </div>
+                        <div className="inline-flex rounded-xl border border-slate-200 bg-white p-0.5">
+                          {(['en', 'hi'] as const)
+                            .filter((l) => (blogForm.publish_target || 'both') === 'both' || (l === 'hi') === (blogForm.publish_target === 'hindi'))
+                            .map((l) => {
+                              const filled = l === 'en'
+                                ? Boolean((blogForm.title || '').trim() && (blogForm.content || '').replace(/<[^>]*>/g, '').trim())
+                                : Boolean((blogForm.title_hi || '').trim() && (blogForm.content_hi || '').replace(/<[^>]*>/g, '').trim());
+                              return (
+                                <button
+                                  key={l}
+                                  type="button"
+                                  onClick={() => setBlogLangTab(l)}
+                                  className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 ${blogLangTab === l ? 'bg-[#F28C00] text-[#111]' : 'text-slate-600 hover:text-amber-600'}`}
+                                >
+                                  {l === 'en' ? 'English' : 'हिंदी'}
+                                  <span className={`w-1.5 h-1.5 rounded-full ${filled ? 'bg-emerald-500' : 'bg-slate-300'}`} />
+                                </button>
+                              );
+                            })}
+                        </div>
+                      </div>
+                      <p className="text-[11px] text-slate-500">
+                        {(blogForm.publish_target || 'both') === 'both'
+                          ? 'Dono tab bhariye: English version /blog par, Hindi version /blog-hindi par dikhega, aur article page par English ⇄ हिंदी switch aayega.'
+                          : blogForm.publish_target === 'hindi'
+                            ? 'Sirf Hindi version bhariye — ye sirf /blog-hindi par dikhega.'
+                            : 'Sirf English version bhariye — ye sirf /blog par dikhega.'}
+                      </p>
+                    </div>
+
                     <div className="grid grid-cols-2 gap-4">
                       <div className="space-y-1.5">
-                        <label className="text-[10px] text-slate-400 font-bold uppercase">Post Title</label>
+                        <label className="text-[10px] text-slate-400 font-bold uppercase">{blogLangTab === 'hi' ? 'Hindi Title (हिंदी शीर्षक)' : 'English Title'}</label>
                         <input
-                          type="text" required value={blogForm.title}
-                          onChange={(e) => setBlogForm({ ...blogForm, title: e.target.value })}
+                          type="text"
+                          required={blogLangTab === 'hi' ? blogForm.publish_target === 'hindi' : blogForm.publish_target !== 'hindi'}
+                          value={blogLangTab === 'hi' ? (blogForm.title_hi || '') : (blogForm.title || '')}
+                          onChange={(e) => setBlogForm(blogLangTab === 'hi' ? { ...blogForm, title_hi: e.target.value } : { ...blogForm, title: e.target.value })}
                           className="w-full px-4 py-2 border border-slate-200 rounded-2xl text-slate-900 text-xs focus:border-slate-400 outline-none"
                         />
                       </div>
@@ -6439,10 +6515,10 @@ export default function AdminPortal() {
                     </div>
 
                     <div className="space-y-1.5">
-                      <label className="text-[10px] text-slate-400 font-bold uppercase">Blurb (Short Intro Summary)</label>
+                      <label className="text-[10px] text-slate-400 font-bold uppercase">{blogLangTab === 'hi' ? 'Hindi Blurb (हिंदी सारांश)' : 'English Blurb (Short Intro Summary)'}</label>
                       <textarea
-                        rows={2} value={blogForm.blurb || ''}
-                        onChange={(e) => setBlogForm({ ...blogForm, blurb: e.target.value })}
+                        rows={2} value={blogLangTab === 'hi' ? (blogForm.blurb_hi || '') : (blogForm.blurb || '')}
+                        onChange={(e) => setBlogForm(blogLangTab === 'hi' ? { ...blogForm, blurb_hi: e.target.value } : { ...blogForm, blurb: e.target.value })}
                         placeholder="Short introductory summary snippet..."
                         className="w-full px-4 py-2 border border-slate-200 rounded-2xl text-slate-900 text-xs focus:border-slate-400 outline-none"
                       />
@@ -6469,11 +6545,20 @@ export default function AdminPortal() {
                     </div>
 
                     <div className="space-y-1.5">
-                      <label className="text-[10px] text-slate-400 font-bold uppercase">Content</label>
-                      <RichTextEditor
-                        value={blogForm.content || ''}
-                        onChange={(html) => setBlogForm({ ...blogForm, content: html })}
-                      />
+                      <label className="text-[10px] text-slate-400 font-bold uppercase">{blogLangTab === 'hi' ? 'Hindi Content (हिंदी लेख)' : 'English Content'}</label>
+                      {blogLangTab === 'hi' ? (
+                        <RichTextEditor
+                          key="blog-content-hi"
+                          value={blogForm.content_hi || ''}
+                          onChange={(html) => setBlogForm(prev => ({ ...prev, content_hi: html }))}
+                        />
+                      ) : (
+                        <RichTextEditor
+                          key="blog-content-en"
+                          value={blogForm.content || ''}
+                          onChange={(html) => setBlogForm(prev => ({ ...prev, content: html }))}
+                        />
+                      )}
                     </div>
                   </div>
 

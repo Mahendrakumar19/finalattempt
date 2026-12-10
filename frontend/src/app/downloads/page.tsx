@@ -1929,27 +1929,6 @@ export default function DedicatedDownloadsPage() {
                         </p>
                       </div>
 
-                      <div className="divide-y divide-[var(--card-border)] border-t border-[var(--card-border)]">
-                        {card.links.map((sub) => (
-                          <div
-                            key={sub.label}
-                            className="py-1.5 flex items-center justify-between gap-2"
-                          >
-                            <Link
-                              href={sub.href}
-                              className="text-xs font-medium text-[var(--text-color)] hover:text-[#F28C00] truncate flex-1"
-                            >
-                              {sub.label} →
-                            </Link>
-                            <ShareButton
-                              title={sub.label}
-                              url={sub.href}
-                              variant="icon"
-                            />
-                          </div>
-                        ))}
-                      </div>
-
                       <Link
                         href={card.href}
                         className="block w-full text-center py-2 rounded-xl border border-[#111] dark:border-white/25 hover:bg-[#111] hover:text-white dark:hover:bg-[#F28C00] dark:hover:text-[#111] text-xs font-extrabold text-[var(--text-color)] transition-colors"
