@@ -248,15 +248,29 @@ export default function NewsTodayLayout({
     setCalendarDate(new Date(calendarDate.getFullYear(), calendarDate.getMonth() + 1, 1));
   };
 
-  // Check if article should render in Hindi
+  // Which language versions this article actually has
+  const hasHindiVersion = !!(activeArticle?.content_hi || activeArticle?.title_hi) && activeArticle?.publish_target !== 'english';
+  const hasEnglishVersion = !!activeArticle?.content && activeArticle?.publish_target !== 'hindi' && currentEdition?.publish_target !== 'hindi';
+  const canSwitchLanguage = hasHindiVersion && hasEnglishVersion;
+
+  // Check if article should render in Hindi (explicit ?lang= wins over site locale)
   const isHindiArticle = useMemo(() => {
-    return (
-      searchParams?.get('lang') === 'hi' ||
-      activeArticle?.publish_target === 'hindi' ||
-      currentEdition?.publish_target === 'hindi' ||
-      locale === 'hi'
-    );
+    const langParam = searchParams?.get('lang');
+    if (activeArticle?.publish_target === 'hindi' || currentEdition?.publish_target === 'hindi') return true;
+    if (langParam === 'hi') return true;
+    if (langParam === 'en') return false;
+    return locale === 'hi';
   }, [searchParams, activeArticle, currentEdition, locale]);
+
+  const switchArticleLanguage = (lang: 'en' | 'hi') => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    // English is the default unless the site locale is Hindi, so only keep ?lang=en when it is needed
+    if (lang === 'en' && locale !== 'hi') params.delete('lang');
+    else params.set('lang', lang);
+    const qs = params.toString();
+    router.replace(`${window.location.pathname}${qs ? `?${qs}` : ''}`, { scroll: false });
+  };
 
   const rawArticleContent = useMemo(() => {
     if (!activeArticle) return '';
@@ -497,7 +511,7 @@ export default function NewsTodayLayout({
                     }
                     if (art.slug && currentDateStr) {
                       const cat = art.category ? art.category.toLowerCase().replace(/\s+/g, '-') : 'general';
-                      const langParam = isHindiArticle ? '?lang=hi' : '';
+                      const langParam = isHindiArticle ? '?lang=hi' : (locale === 'hi' ? '?lang=en' : '');
                       router.push(`/current-affairs/daily/${currentDateStr}/${cat}/${art.slug}${langParam}`);
                     }
                     if (mobileDrawerOpen) setMobileDrawerOpen(false);
@@ -678,8 +692,38 @@ export default function NewsTodayLayout({
                       )}
                     </div>
 
-                    {/* Share and Download PDF Buttons */}
-                    <div className="flex items-center gap-2 no-print">
+                    {/* Language switch, Share and Download PDF Buttons */}
+                    <div className="flex flex-wrap items-center gap-2 no-print">
+                      {canSwitchLanguage && (
+                        <div
+                          role="group"
+                          aria-label="Article language"
+                          className="inline-flex p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-white/10"
+                        >
+                          {([
+                            { key: 'en', label: 'EN' },
+                            { key: 'hi', label: 'हिंदी' },
+                          ] as const).map(({ key, label }) => {
+                            const active = (key === 'hi') === isHindiArticle;
+                            return (
+                              <button
+                                key={key}
+                                type="button"
+                                aria-pressed={active}
+                                lang={key}
+                                onClick={() => { if (!active) switchArticleLanguage(key); }}
+                                className={`px-3 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                                  active
+                                    ? 'bg-[#1E3A8A] text-white shadow-xs'
+                                    : 'text-slate-600 dark:text-slate-300 hover:text-[#1E3A8A] dark:hover:text-amber-400'
+                                }`}
+                              >
+                                {label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
                       <button
                         type="button"
                         onClick={handleShare}

@@ -406,11 +406,11 @@ export default function CurrentAffairsHindiLanding() {
                   <span className="bg-white/60 rounded-full px-2.5 py-0.5 text-[11px] font-extrabold">
                     आज · {publishedDatesList[0] ? formatDisplayDateHindi(publishedDatesList[0]) : todayStrHi}
                   </span>
-                  {filteredArticles.length > 0 && (
+                  {/* {filteredArticles.length > 0 && (
                     <span className="bg-[#E0242C] text-white rounded-md px-2 py-0.5 text-[10px] font-black">
                       {filteredArticles.length} नई
                     </span>
-                  )}
+                  )} */}
                 </div>
 
                 <div className="flex items-center gap-3.5">
