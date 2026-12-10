@@ -173,7 +173,7 @@ export default function CurrentAffairsLanding() {
   const highlights = useMemo(() => {
     if (filteredArticles.length === 0) return [];
     const safeOffset = hlOffset >= filteredArticles.length ? 0 : hlOffset;
-    return filteredArticles.slice(safeOffset, safeOffset + 4);
+    return filteredArticles.slice(safeOffset, safeOffset + 2);
   }, [filteredArticles, hlOffset]);
 
   const newsUpdates = useMemo(
@@ -224,7 +224,7 @@ export default function CurrentAffairsLanding() {
       title: 'Smart Practice',
       cap: 'Quiz, answer writing',
       cols: [
-        { h: 'Test Your Knowledge', items: [{ t: 'Daily Quiz', href: '/daily-quiz' }, { t: 'UPPCS 2026 GS-1 Paper', href: '/blog/uppcs-prelims-2026-gs-1-paper' }, { t: 'UPPCS 2026 CSAT Paper', href: '/blog/uppcs-prelims-2026-csat-paper' }, { t: 'PYQ Question Bank', href: '/pyq' }] },
+        { h: 'Test Your Knowledge', items: [{ t: 'Daily Quiz', href: '/daily-quiz' }] },
       ],
     },
     {
@@ -572,7 +572,7 @@ export default function CurrentAffairsLanding() {
         </div>
       </section>
 
-      {/* ── 4. Highlights (4 Tall Dark Cards) + Trending + Right Aside ── */}
+      {/* ── 4. Highlights (2 image cards) + Trending + Right Aside ── */}
       <section className="py-7">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
           <div className="lg:col-span-8 space-y-4">
@@ -582,7 +582,7 @@ export default function CurrentAffairsLanding() {
                 <button
                   type="button"
                   aria-label="Previous"
-                  onClick={() => setHlOffset((prev) => Math.max(0, prev - 4))}
+                  onClick={() => setHlOffset((prev) => Math.max(0, prev - 2))}
                   className="w-9 h-9 rounded-xl bg-[#111] dark:bg-slate-800 text-white flex items-center justify-center cursor-pointer hover:bg-[#F28C00] hover:text-[#111] transition-colors"
                 >
                   <ChevronLeft className="w-4 h-4" />
@@ -590,7 +590,7 @@ export default function CurrentAffairsLanding() {
                 <button
                   type="button"
                   aria-label="Next"
-                  onClick={() => setHlOffset((prev) => (prev + 4 < filteredArticles.length ? prev + 4 : 0))}
+                  onClick={() => setHlOffset((prev) => (prev + 2 < filteredArticles.length ? prev + 2 : 0))}
                   className="w-9 h-9 rounded-xl bg-[#111] dark:bg-slate-800 text-white flex items-center justify-center cursor-pointer hover:bg-[#F28C00] hover:text-[#111] transition-colors"
                 >
                   <ChevronRight className="w-4 h-4" />
@@ -599,62 +599,53 @@ export default function CurrentAffairsLanding() {
             </div>
 
             {highlights.length > 0 ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {highlights.map((art, i) => (
                   <div
                     key={i}
-                    className={`relative rounded-2xl overflow-hidden min-h-[265px] flex flex-col justify-between bg-gradient-to-br ${highlightGradients[i % highlightGradients.length]} text-white shadow-md hover:shadow-2xl hover:-translate-y-1.5 transition-all duration-300 border border-white/10 group`}
+                    className="relative rounded-2xl overflow-hidden flex flex-col bg-[#111] text-white shadow-md hover:shadow-2xl hover:-translate-y-1 transition-all duration-300 border border-white/10 group"
                   >
-                    {art.imageUrl ? (
-                      <img
-                        src={art.imageUrl}
-                        alt={art.title}
-                        className="absolute inset-0 w-full h-full object-cover opacity-65 group-hover:scale-105 transition-transform duration-500"
-                      />
-                    ) : (
-                      <svg
-                        viewBox="0 0 240 260"
-                        aria-hidden="true"
-                        className="absolute inset-0 w-full h-full object-cover opacity-40 pointer-events-none"
-                      >
-                        <defs>
-                          <linearGradient id={`hl-g-${i}`} x1="0" y1="0" x2="1" y2="1">
-                            <stop offset="0%" stopColor="#F28C00" stopOpacity="0.65" />
-                            <stop offset="100%" stopColor="#8B1A2B" stopOpacity="0.25" />
-                          </linearGradient>
-                        </defs>
-                        <polygon points="120,24 205,72 120,120 35,72" fill={`url(#hl-g-${i})`} stroke="#F28C00" strokeOpacity="0.45" />
-                        <polygon points="35,72 120,120 120,198 35,150" fill="#111827" fillOpacity="0.55" stroke="#F28C00" strokeOpacity="0.25" />
-                        <polygon points="205,72 120,120 120,198 205,150" fill="#0F172A" fillOpacity="0.7" stroke="#F28C00" strokeOpacity="0.35" />
-                        <circle cx="120" cy="72" r="22" fill="#F28C00" fillOpacity="0.25" />
-                      </svg>
-                    )}
-                    <div className="p-3 flex items-center justify-between gap-2 relative z-10">
+                    <Link href={`/current-affairs/daily/${art.date}/${art.category.toLowerCase()}/${art.slug}`} className="flex flex-col flex-1">
+                      <div className={`relative aspect-video overflow-hidden bg-gradient-to-br ${highlightGradients[i % highlightGradients.length]}`}>
+                        {art.imageUrl ? (
+                          <img
+                            src={art.imageUrl}
+                            alt={art.title}
+                            loading="lazy"
+                            className="absolute inset-0 w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500"
+                          />
+                        ) : (
+                          <svg
+                            viewBox="0 0 240 135"
+                            aria-hidden="true"
+                            className="absolute inset-0 w-full h-full opacity-40 pointer-events-none"
+                          >
+                            <defs>
+                              <linearGradient id={`hl-g-${i}`} x1="0" y1="0" x2="1" y2="1">
+                                <stop offset="0%" stopColor="#F28C00" stopOpacity="0.65" />
+                                <stop offset="100%" stopColor="#8B1A2B" stopOpacity="0.25" />
+                              </linearGradient>
+                            </defs>
+                            <polygon points="120,10 175,38 120,66 65,38" fill={`url(#hl-g-${i})`} stroke="#F28C00" strokeOpacity="0.45" />
+                            <polygon points="65,38 120,66 120,120 65,92" fill="#111827" fillOpacity="0.55" stroke="#F28C00" strokeOpacity="0.25" />
+                            <polygon points="175,38 120,66 120,120 175,92" fill="#0F172A" fillOpacity="0.7" stroke="#F28C00" strokeOpacity="0.35" />
+                          </svg>
+                        )}
+                      </div>
+                      <div className="p-4 pr-14 flex flex-col gap-1.5">
+                        <span className="text-[11px] font-semibold text-slate-300">{formatDisplayDate(art.date)}</span>
+                        <h3 className="text-base font-heading font-bold leading-snug line-clamp-2 group-hover:text-[#F28C00] transition-colors">
+                          {art.title}
+                        </h3>
+                      </div>
+                    </Link>
+                    <div className="absolute bottom-3 right-3 z-10">
                       <ShareButton
                         title={art.title}
                         url={`/current-affairs/daily/${art.date}/${art.category.toLowerCase()}/${art.slug}`}
                         variant="icon"
                       />
-                      <div className="flex items-center gap-1.5">
-                        <span className="bg-[#F28C00] text-[#111] rounded-full px-2 py-0.5 text-[9px] font-black uppercase">
-                          {art.imageUrl ? 'Photo' : '3D'}
-                        </span>
-                        <span className="bg-black/65 rounded-full px-2.5 py-0.5 text-[11px] font-semibold">
-                          {formatDisplayDate(art.date)}
-                        </span>
-                      </div>
                     </div>
-
-                    <Link
-                      href={`/current-affairs/daily/${art.date}/${art.category.toLowerCase()}/${art.slug}`}
-                      className="relative z-10 p-4 pt-10 bg-gradient-to-t from-black/95 via-black/65 to-transparent flex flex-col gap-1.5"
-                    >
-                      <span className="text-[11px] font-extrabold text-[#F28C00]">{art.category}</span>
-                      <h3 className="text-sm font-heading font-bold leading-snug line-clamp-3 group-hover:text-[#F28C00] transition-colors">
-                        {art.title}
-                      </h3>
-                      <span className="text-xs font-extrabold pt-1">Read article →</span>
-                    </Link>
                   </div>
                 ))}
               </div>
@@ -735,7 +726,7 @@ export default function CurrentAffairsLanding() {
 
 
       {/* ── 6. Editorial Analysis + Smart Practice ── */}
-      <section className="py-9">
+      {/* <section className="py-9">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-2 gap-6">
           <div className="border border-[#eee] dark:border-white/10 rounded-2xl p-5 bg-white dark:bg-slate-900">
             <div className="flex items-center justify-between mb-3">
@@ -855,7 +846,7 @@ export default function CurrentAffairsLanding() {
             )}
           </div>
         </div>
-      </section>
+      </section> */}
 
       {/* ── 7. Our Current Affairs Products (#FFF6E8 / Dark) ── */}
       <section className="py-9 bg-[#FFF6E8] dark:bg-slate-900/60 border-y border-[#f0e2c8] dark:border-white/10">
