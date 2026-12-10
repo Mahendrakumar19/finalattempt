@@ -3171,9 +3171,27 @@ class BackendDB {
           const edSummaryHi = edition.summary_hi || edition.summary || null;
           const edPublishTarget = edition.publish_target || 'both';
 
-          const [existingEd]: any = await conn.query('SELECT id FROM current_affair_editions WHERE publishDate = ? OR id = ?', [edDate, edId || '']);
-          if (existingEd && existingEd.length > 0) {
-            edId = existingEd[0].id;
+          // An edition being edited (known id) may have had its date changed in the admin.
+          const [ownRows]: any = edId ? await conn.query('SELECT id, publishDate FROM current_affair_editions WHERE id = ?', [edId]) : [[]];
+          const own = ownRows && ownRows.length > 0 ? ownRows[0] : null;
+          const [dateRows]: any = await conn.query('SELECT id FROM current_affair_editions WHERE publishDate = ? AND id <> ?', [edDate, edId || '']);
+          const otherAtDate = dateRows && dateRows.length > 0 ? dateRows[0] : null;
+
+          if (own && String(own.publishDate).slice(0, 10) !== edDate) {
+            if (otherAtDate) {
+              // That date already has an edition: move this edition's articles into it
+              await conn.query('UPDATE current_affair_articles SET editionId = ?, publishedDate = ? WHERE editionId = ?', [otherAtDate.id, edDate, own.id]);
+              await conn.query('DELETE FROM current_affair_editions WHERE id = ?', [own.id]);
+              edId = otherAtDate.id;
+            } else {
+              await conn.query('UPDATE current_affair_editions SET publishDate = ? WHERE id = ?', [edDate, own.id]);
+              await conn.query('UPDATE current_affair_articles SET publishedDate = ? WHERE editionId = ?', [edDate, own.id]);
+            }
+          }
+
+          const existingId = own && !(otherAtDate && String(own.publishDate).slice(0, 10) !== edDate) ? own.id : otherAtDate?.id;
+          if (existingId) {
+            edId = existingId;
             await conn.query(
               'UPDATE current_affair_editions SET summary = ?, title_hi = ?, summary_hi = ?, publish_target = ?, updatedAt = ? WHERE id = ?',
               [edSummary, edTitleHi, edSummaryHi, edPublishTarget, timestamp, edId]
@@ -3231,14 +3249,14 @@ class BackendDB {
                 ON DUPLICATE KEY UPDATE
                   slug = ?, title = ?, summary = ?, category = ?, publishStatus = ?, publishedDate = ?, readingTime = ?, importance = ?,
                   whyInNews = ?, context = ?, background = ?, keyHighlights = ?, importantFacts = ?, examRelevance = ?, previousContext = ?, wayForward = ?, keyTakeaways = ?,
-                  seoId = ?, content = ?, title_hi = ?, summary_hi = ?, content_hi = ?, publish_target = ?, language = ?, updatedAt = ?`,
+                  editionId = ?, seoId = ?, content = ?, title_hi = ?, summary_hi = ?, content_hi = ?, publish_target = ?, language = ?, updatedAt = ?`,
                 [
-                  artId, artSlug, finalTitle, finalSummary, art.category, art.publishStatus, art.publishedDate || edDate, art.readingTime, art.importance,
+                  artId, artSlug, finalTitle, finalSummary, art.category, art.publishStatus, edDate, art.readingTime, art.importance,
                   art.whyInNews ?? null, art.context ?? null, art.background ?? null, art.keyHighlights ?? null, art.importantFacts ?? null, art.examRelevance ?? null, art.previousContext ?? null, art.wayForward ?? null, art.keyTakeaways ?? null,
                   edId, seoId, finalContent, finalTitleHi, finalSummaryHi, finalContentHi, finalPublishTarget, finalLanguage, timestamp, timestamp,
-                  artSlug, finalTitle, finalSummary, art.category, art.publishStatus, art.publishedDate || edDate, art.readingTime, art.importance,
+                  artSlug, finalTitle, finalSummary, art.category, art.publishStatus, edDate, art.readingTime, art.importance,
                   art.whyInNews ?? null, art.context ?? null, art.background ?? null, art.keyHighlights ?? null, art.importantFacts ?? null, art.examRelevance ?? null, art.previousContext ?? null, art.wayForward ?? null, art.keyTakeaways ?? null,
-                  seoId, finalContent, finalTitleHi, finalSummaryHi, finalContentHi, finalPublishTarget, finalLanguage, timestamp
+                  edId, seoId, finalContent, finalTitleHi, finalSummaryHi, finalContentHi, finalPublishTarget, finalLanguage, timestamp
                 ]
               );
               
@@ -3310,6 +3328,20 @@ class BackendDB {
     if (!this.localStore.dynamicCurrentAffairEditions) this.localStore.dynamicCurrentAffairEditions = [];
     const editions = this.localStore.dynamicCurrentAffairEditions;
     
+    // Date changed on an existing edition: move it, or merge its articles into that date's edition
+    const ownIdx = edId ? editions.findIndex(e => e.id === edId) : -1;
+    if (ownIdx >= 0 && editions[ownIdx].publishDate !== edDate) {
+      const otherIdx = editions.findIndex(e => e.publishDate === edDate && e.id !== edId);
+      if (otherIdx >= 0) {
+        const moved = (editions[ownIdx].articles || []).map(a => ({ ...a, editionId: editions[otherIdx].id, publishedDate: edDate }));
+        editions[otherIdx].articles = [...(editions[otherIdx].articles || []), ...moved];
+        edId = editions[otherIdx].id;
+        editions.splice(ownIdx, 1);
+      } else {
+        editions[ownIdx].publishDate = edDate;
+        editions[ownIdx].articles = (editions[ownIdx].articles || []).map(a => ({ ...a, publishedDate: edDate }));
+      }
+    }
     const existingEdIdx = editions.findIndex(e => e.id === edId || e.publishDate === edDate);
     
     const newArticles = (edition.articles || []).map(art => {
@@ -3344,6 +3376,7 @@ class BackendDB {
         publish_target: finalPublishTarget,
         language: finalLanguage,
         editionId: edId,
+        publishedDate: edDate,
         createdAt: art.createdAt || timestamp,
         updatedAt: timestamp
       };
@@ -3362,6 +3395,12 @@ class BackendDB {
       updatedAt: timestamp
     };
     
+    // An article saved here belongs to this edition only (it may have been moved from another date)
+    const movedIds = new Set(newArticles.map(a => a.id));
+    for (const ed of editions) {
+      if (ed.id !== edId && ed.publishDate !== edDate && ed.articles) ed.articles = ed.articles.filter(a => !movedIds.has(a.id));
+    }
+
     if (existingEdIdx >= 0) {
       // Keep articles that were not part of this save (same upsert rule as the MySQL path)
       const incomingIds = new Set(newArticles.map(a => a.id));

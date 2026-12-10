@@ -257,6 +257,9 @@ export default function AdminPortal() {
   const [isArticleModalOpen, setIsArticleModalOpen] = useState(false);
   const [isClaudeImportOpen, setIsClaudeImportOpen] = useState(false);
   const [isAutoGeneratingNews, setIsAutoGeneratingNews] = useState(false);
+  const [isGeneratingCover, setIsGeneratingCover] = useState(false);
+  const [coverIdea, setCoverIdea] = useState('');
+  const [autoDraftDate, setAutoDraftDate] = useState(() => new Date().toLocaleDateString('en-CA'));
   const [caSubTab, setCaSubTab] = useState<'daily' | 'mains' | 'aggregation'>('daily');
   const [booksSubTab, setBooksSubTab] = useState<'orders' | 'publications'>('orders');
 
@@ -901,6 +904,64 @@ export default function AdminPortal() {
       setDynamicEditionsList(list);
     } else {
       alert('Failed to save edition.');
+    }
+  };
+
+  const handleMoveArticleToDate = async (art: DynamicCurrentAffairArticle, toDate: string) => {
+    if (!editingEdition || !toDate || toDate === editingEdition.publishDate) return;
+    if (!window.confirm(`Move "${art.title || art.title_hi}" from ${editingEdition.publishDate} to ${toDate}?\n\nIf ${toDate} has no edition yet, one is created.`)) return;
+    const ok = await db.saveDynamicCurrentAffairsEdition({
+      id: '',
+      publishDate: toDate,
+      summary: 'Daily Edition',
+      publish_target: editingEdition.publish_target || 'both',
+      articles: [{ ...art, publishedDate: toDate }],
+    });
+    if (!ok) {
+      alert('Could not move the article (login may have expired). Nothing was changed.');
+      return;
+    }
+    setEditingEdition({ ...editingEdition, articles: (editingEdition.articles || []).filter(a => a.id !== art.id) });
+    const list = await db.getDynamicCurrentAffairsEditions(true);
+    if (Array.isArray(list)) setDynamicEditionsList(list);
+    alert(`Moved to ${toDate}.`);
+  };
+
+  const handleGenerateArticleCover = async () => {
+    if (!editingArticle) return;
+    const title = (editingArticle.title || '').trim() || (editingArticle.title_hi || '').trim();
+    if (!title) {
+      alert('Write the article title first; the cover is designed around it.');
+      return;
+    }
+    setIsGeneratingCover(true);
+    try {
+      const res = await db.generateArticleCover({
+        title,
+        title_hi: (editingArticle.title_hi || '').trim() || undefined,
+        category: editingArticle.category,
+        date: editingEdition?.publishDate,
+        slug: editingArticle.slug,
+        imagePrompt: coverIdea.trim() || undefined,
+      });
+      if (!res.success || !res.html || !res.url) {
+        alert(`Cover could not be generated: ${res.error || 'server error'}`);
+        return;
+      }
+      // Replace an earlier generated cover instead of stacking a second one
+      const stripOldCover = (html: string) =>
+        html.replace(/<div class="image-wrap-container"[^>]*>\s*<img[^>]*ca-cover-[^>]*>(?:\s*<p[^>]*>[\s\S]*?<\/p>)?\s*<\/div>/g, '');
+      setEditingArticle({
+        ...editingArticle,
+        content: res.html + stripOldCover(editingArticle.content || ''),
+        content_hi: (res.html_hi || res.html) + stripOldCover(editingArticle.content_hi || ''),
+        media: [{ type: 'COVER', url: res.url }],
+      });
+      if (res.backgroundSource === 'gradient') {
+        alert('Cover added with a plain background (no matching photo was found). You can click again to retry.');
+      }
+    } finally {
+      setIsGeneratingCover(false);
     }
   };
 
@@ -4598,15 +4659,26 @@ export default function AdminPortal() {
                     ))}
                   </div>
 
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex flex-wrap gap-2 items-center">
+                    <input
+                      type="date"
+                      value={autoDraftDate}
+                      max={new Date().toLocaleDateString('en-CA')}
+                      onChange={(e) => setAutoDraftDate(e.target.value)}
+                      disabled={isAutoGeneratingNews}
+                      title="Date to auto-draft news for (pick an earlier date to fill a missed day)"
+                      className="px-3 py-2 bg-white dark:bg-slate-800 border border-emerald-500/40 rounded-xl text-slate-900 dark:text-white text-xs font-bold outline-none focus:border-emerald-500"
+                    />
                     <button
                       type="button"
-                      disabled={isAutoGeneratingNews}
+                      disabled={isAutoGeneratingNews || !autoDraftDate}
                       onClick={async () => {
-                        if (!confirm("Fetch today's news from PIB, All India Radio, The Hindu & Indian Express and add AI-drafted articles to today's edition?\n\nExisting articles of today are kept. New articles are saved as DRAFT for your review.")) return;
+                        const today = new Date().toLocaleDateString('en-CA');
+                        const isPast = autoDraftDate < today;
+                        if (!confirm(`Fetch ${isPast ? `the ${autoDraftDate}` : "today's"} news from PIB, All India Radio, The Hindu & Indian Express and add AI-drafted articles to the ${autoDraftDate} edition?\n\nExisting articles of that date are kept. New articles are saved as DRAFT for your review.${isPast ? '\n\nFor past dates only headlines are available, so check the facts before publishing.' : ''}`)) return;
                         setIsAutoGeneratingNews(true);
                         try {
-                          const res = await db.autoGenerateDailyCurrentAffairs();
+                          const res = await db.autoGenerateDailyCurrentAffairs(autoDraftDate);
                           if (res.success && res.data) {
                             const draftCount = (res.data.articles || []).filter(a => a.publishStatus === 'DRAFT').length;
                             alert(`🎉 ${draftCount} draft article(s) ready in the ${res.data.publishDate} edition.\n\nReview or edit them, then click 'Approve & Publish Live' to make them visible to students.`);
@@ -4629,12 +4701,12 @@ export default function AdminPortal() {
                       {isAutoGeneratingNews ? (
                         <>
                           <Loader2 className="w-4 h-4 animate-spin" />
-                          <span>Curating The Hindu &amp; PIB...</span>
+                          <span>Drafting {autoDraftDate} news (1–3 min)...</span>
                         </>
                       ) : (
                         <>
                           <Flame className="w-4 h-4" />
-                          <span>⚡ Auto-Draft News (Hindu + PIB)</span>
+                          <span>⚡ Auto-Draft News (PIB + AIR + Hindu + IE)</span>
                         </>
                       )}
                     </button>
@@ -5629,7 +5701,19 @@ export default function AdminPortal() {
                                   <h5 className="text-xs font-bold text-slate-900 dark:text-slate-100">{art.title}</h5>
                                   {art.title_hi && <p className="text-[10px] text-amber-600 font-semibold">{art.title_hi}</p>}
                                 </div>
-                                <div className="flex gap-2">
+                                <div className="flex gap-2 items-center">
+                                  {editingEdition.id && art.id && (
+                                    <label className="flex items-center gap-1 text-[9px] font-bold uppercase text-slate-400" title="Move this article to another date's edition">
+                                      Move
+                                      <input
+                                        type="date"
+                                        value={editingEdition.publishDate}
+                                        max={new Date().toLocaleDateString('en-CA')}
+                                        onChange={(e) => handleMoveArticleToDate(art, e.target.value)}
+                                        className="px-2 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-white/10 rounded-xl text-slate-900 dark:text-white text-[11px] font-bold outline-none focus:border-amber-500"
+                                      />
+                                    </label>
+                                  )}
                                   {art.slug && (
                                     <a
                                       href={art.publish_target === 'hindi' ? '/current-affairs-hindi' : `/current-affairs/daily/${editingEdition.publishDate}/${(art.category || 'national').toLowerCase()}/${art.slug}`}
@@ -5702,6 +5786,23 @@ export default function AdminPortal() {
                     <h3 className="font-heading font-black text-base text-slate-900 dark:text-white">
                       Add / Edit Article ({activeArticleCategory})
                     </h3>
+                    <input
+                      type="text"
+                      value={coverIdea}
+                      onChange={(e) => setCoverIdea(e.target.value)}
+                      placeholder="Cover background idea (optional), e.g. cargo ships at a port"
+                      className="ml-auto mr-2 w-72 px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-white/10 rounded-xl text-slate-900 dark:text-white text-xs outline-none focus:border-amber-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleGenerateArticleCover}
+                      disabled={isGeneratingCover}
+                      title="Design a 16:9 cover with the Final Attempt logo, the title and a matching background, and put it at the top of the article"
+                      className="mr-4 flex items-center gap-1.5 px-3 py-1.5 bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-bold rounded-xl cursor-pointer disabled:opacity-50"
+                    >
+                      {isGeneratingCover ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ImageIcon className="w-3.5 h-3.5" />}
+                      <span>{isGeneratingCover ? 'Designing cover…' : 'Generate Cover (16:9)'}</span>
+                    </button>
                     <button
                       type="button" onClick={() => setIsArticleModalOpen(false)}
                       className="text-slate-400 hover:text-slate-600 dark:hover:text-white cursor-pointer font-bold text-xs"

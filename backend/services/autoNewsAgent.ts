@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { db, DynamicCurrentAffairEdition, DynamicCurrentAffairArticle } from '../db';
+import { ArticleCoverService, coverImageHtml } from './articleCoverService';
 
 interface RawNewsItem {
   source: string;
@@ -75,11 +76,13 @@ export class AutoNewsAgent {
 
     console.log(`[AutoNewsAgent] Active key pool size: ${apiKeys.length} Gemini API keys.`);
 
+    // Free-tier quotas are per model, so several models give more requests per day/minute
     const modelsToTry = [
       { ver: 'v1beta', name: 'gemini-3.5-flash-lite' },
+      { ver: 'v1beta', name: 'gemini-3.1-flash-lite' },
       { ver: 'v1beta', name: 'gemini-3.8-flash' },
-      { ver: 'v1', name: 'gemini-3.5-flash-lite' },
-      { ver: 'v1', name: 'gemini-3.8-flash' },
+      { ver: 'v1beta', name: 'gemini-3.5-flash' },
+      { ver: 'v1beta', name: 'gemini-3.7-flash' },
       { ver: 'v1beta', name: 'gemini-3.1-pro-preview' }
     ];
     let geminiResponseText = '';
@@ -134,8 +137,7 @@ export class AutoNewsAgent {
 
             if (resp.status === 429) {
               errorsList.push(`Key #${keyIdx + 1} (${keyMask}) Quota Exceeded (429)`);
-              console.log(`[AutoNewsAgent] Key #${keyIdx + 1} (${keyMask}) exhausted. Rotating to next key in pool...`);
-              continue keyLoop;
+              // Quota is per model: try this key's next model before moving to the next key
             } else {
               errorsList.push(`Key #${keyIdx + 1} ${m.ver}/${m.name} HTTP ${resp.status}: ${msg}`);
             }
@@ -171,6 +173,47 @@ export class AutoNewsAgent {
    * Fetch recent items from PIB, All India Radio (News On AIR), The Hindu and Indian Express.
    * Items older than `maxAgeHours` (when the feed gives a date) are dropped, titles are de-duplicated.
    */
+  /**
+   * Headlines from PIB, AIR, The Hindu and Indian Express published on a past date (IST),
+   * via Google News search with a date window. Only headlines are available for these.
+   */
+  public async fetchFeedsForDate(date: string): Promise<RawNewsItem[]> {
+    const day = new Date(`${date}T00:00:00+05:30`).getTime();
+    const ymd = (t: number) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+    const after = ymd(day - 24 * 3600 * 1000);
+    const before = ymd(day + 24 * 3600 * 1000);
+    const sites: { site: string; group: SourceGroup }[] = [
+      { site: 'pib.gov.in', group: 'PIB' },
+      { site: 'newsonair.gov.in', group: 'All India Radio' },
+      { site: 'thehindu.com', group: 'The Hindu' },
+      { site: 'indianexpress.com', group: 'Indian Express' },
+    ];
+    const items: RawNewsItem[] = [];
+    await Promise.allSettled(sites.map(async ({ site, group }) => {
+      const url = `https://news.google.com/rss/search?q=${encodeURIComponent(`site:${site} after:${after} before:${before}`)}&hl=en-IN&gl=IN&ceid=IN:en`;
+      const xml = await fetchText(url, 12000).catch(() => '');
+      const found = Array.from(xml.matchAll(/<item>[\s\S]*?<\/item>/gi)).map(m => m[0]);
+      let count = 0;
+      for (const it of found) {
+        if (count >= 35) break;
+        const pub = Date.parse(cleanText(readTag(it, 'pubDate')));
+        if (Number.isNaN(pub) || ymd(pub) !== date) continue;
+        const title = cleanText(readTag(it, 'title')).replace(/\s+-\s+[^-]+$/, '').trim();
+        if (title.length < 12 || /live|live updates|photos|video|quiz|horoscope/i.test(title)) continue;
+        items.push({ source: group, sourceGroup: group, title, description: '', link: cleanText(readTag(it, 'link')), pubDate: pub });
+        count++;
+      }
+    }));
+    console.log(`[AutoNewsAgent] Archive search for ${date}: ${items.length} headlines.`);
+    const seen = new Set<string>();
+    return items.filter(i => {
+      const k = normaliseTitle(i.title).slice(0, 60);
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+  }
+
   public async fetchRawFeeds(maxAgeHours: number = 36): Promise<RawNewsItem[]> {
     const rawItems: RawNewsItem[] = [];
     const cutoff = Date.now() - maxAgeHours * 3600 * 1000;
@@ -231,7 +274,12 @@ export class AutoNewsAgent {
   public async generateDailyEdition(targetDate?: string, asDraft: boolean = true): Promise<DynamicCurrentAffairEdition> {
     const pubDate = targetDate || new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 
-    const rawFeeds = await this.fetchRawFeeds();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(pubDate)) throw new Error('Date must be in YYYY-MM-DD format.');
+    const todayIst = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+    if (pubDate > todayIst) throw new Error('Cannot auto-draft news for a future date.');
+    // Live RSS feeds only hold the last day or two; older dates come from a date-bounded news search
+    const isPastDate = pubDate < new Date(Date.now() - 24 * 3600 * 1000).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+    const rawFeeds = isPastDate ? await this.fetchFeedsForDate(pubDate) : await this.fetchRawFeeds();
     if (rawFeeds.length === 0) {
       throw new Error('Could not read any news feed (PIB, AIR, The Hindu, Indian Express). Check the server internet connection and try again.');
     }
@@ -253,7 +301,7 @@ export class AutoNewsAgent {
     ).join('\n');
 
     const selectionPrompt = `You are the chief current-affairs editor of "Final Attempt", a coaching institute for UPSC CSE, BPSC, UPPSC and other State PCS exams.
-Below are today's headlines (${pubDate}) from PIB, All India Radio, The Hindu and Indian Express.
+Below are the headlines for ${pubDate} from PIB, All India Radio, The Hindu and Indian Express.
 
 Pick the ${STORIES_PER_EDITION} stories that are MOST useful for these exams (Prelims facts or Mains GS-1/2/3/4 analysis):
 - Prefer: government schemes and policies, PIB releases, constitutional/legal developments, Supreme Court rulings, economy and RBI, international relations and summits, environment and biodiversity, science and technology, defence, reports and indices, Bihar / Uttar Pradesh / Arunachal state developments.
@@ -292,9 +340,10 @@ ${digest}`;
     }
 
     // ── Stage 2: write each story (parallel, best effort) ──
-    const written = await Promise.allSettled(stories.map(async (story, idx) => {
+    // Two at a time (free-tier keys allow only a few requests per minute), one retry per story
+    const written = await mapSettledLimit(stories, 2, async (story, idx) => {
       const items = story.items.map(n => rawFeeds[n - 1]);
-      const sourceTexts = await Promise.all(items.slice(0, 2).map(it => fetchArticleText(it.link)));
+      const sourceTexts = await Promise.all(items.slice(0, 2).map(it => /news\.google\.com/.test(it.link) ? Promise.resolve('') : fetchArticleText(it.link)));
       const material = items.map((it, i) =>
         `SOURCE ${i + 1}: ${it.source}\nHeadline: ${it.title}\nBlurb: ${it.description}\nLink: ${it.link}\nText: ${(sourceTexts[i] || '(not available)').slice(0, 5000)}`
       ).join('\n\n');
@@ -304,14 +353,17 @@ Use ONLY facts from the source material below; do not invent numbers, dates or n
 
 Rules:
 - LENGTH: the English note ("en": all bullet points together) must be ${ARTICLE_MIN_WORDS}–${ARTICLE_MAX_WORDS} words. This is a full study note, not a brief. The Hindi note must cover the same content at similar length.
-- Bullet points only, each ONE full sentence of 15–22 words, factual and explanatory. Aim for about 20 bullet points in total. You may wrap a key term in **double asterisks** for bold.
+- Write like a good teacher explaining the topic to an aspirant who is reading about it for the first time: what happened, why it happened, how it works, and what it means for India. The reader must understand the issue, not just memorise facts.
+- Explain every technical term the first time it appears (e.g. what "cabotage" or "repo rate" means) in simple words.
+- Connect the news to the static syllabus inside the explanation (constitutional provision, law, earlier scheme, related policy such as Act East, the geography involved) instead of listing trivia.
+- Do NOT write trivia lines such as the minister's name, the date of a cabinet meeting or a bare list of numbers. Use a number only when it helps understanding, and say what it means.
+- Bullet points only, each 1–2 clear sentences (15–30 words). Aim for about 25 bullet points in total. You may wrap a key term in **double asterisks** for bold.
 - If the source text is thin, add well-known static background (the scheme/institution/law, its history, constitutional or legal basis, related ministries, earlier editions) — but never invent numbers, dates or names about the news itself.
 - "en" and "hi" must have the same structure. The Hindi must be natural, fully in Hindi (Devanagari), using standard exam terminology (keep scheme/act names and abbreviations as commonly written).
-- whyInNews: 2 points.
-- sections: 3 sections with exam-useful headings (e.g. "About the Scheme", "Key Provisions", "Background", "Significance", "Challenges"), 3–4 points each.
-- prelimsFacts: 3–4 static facts linked to the news (articles, ministries, places, years, reports).
-- mains: 3 points of analysis, challenges or way forward.
-- conclusion: 1 point.
+- whyInNews: 2–3 points.
+- sections: 4–5 sections in a logical teaching order with headings that fit this topic, for example "Background", "What is the Agreement?", "Key Features", "Why it Matters for India", "Challenges", "Way Forward". 4–5 points each.
+- conclusion: 1–2 points that sum up the significance.
+- Headings describe the subject itself. Never use headings about exams (e.g. "Significance for UPSC", "Exam Relevance", "Prelims Facts", "Mains Perspective").
 
 Return ONLY JSON:
 {
@@ -320,8 +372,10 @@ Return ONLY JSON:
   "summary": "2-sentence English summary",
   "summary_hi": "2 वाक्यों का हिंदी सारांश",
   "tags": ["GS2", "Polity", "Prelims"],
-  "en": { "whyInNews": ["..."], "sections": [{ "heading": "...", "points": ["..."] }], "prelimsFacts": ["..."], "mains": ["..."], "conclusion": ["..."] },
-  "hi": { "whyInNews": ["..."], "sections": [{ "heading": "...", "points": ["..."] }], "prelimsFacts": ["..."], "mains": ["..."], "conclusion": ["..."] }
+  "imageSearch": "2-4 plain English words to find a real photo of the subject (e.g. 'container port India', 'Supreme Court of India', 'Ganges river')",
+  "imagePrompt": "one sentence describing a realistic background photo for this news, with no text in it",
+  "en": { "whyInNews": ["..."], "sections": [{ "heading": "...", "points": ["..."] }], "conclusion": ["..."] },
+  "hi": { "whyInNews": ["..."], "sections": [{ "heading": "...", "points": ["..."] }], "conclusion": ["..."] }
 }
 
 Source material:
@@ -341,7 +395,7 @@ IMPORTANT: your previous attempt was only ${firstWords} words. Write the FULL ${
         if (longer && noteWordCount(asNoteBlock(longer?.en)) > firstWords) note = longer;
       }
       return { story, items, note, idx };
-    }));
+    });
 
     const failures = written.filter(w => w.status === 'rejected').map(w => (w as PromiseRejectedResult).reason?.message || 'unknown error');
     if (failures.length) console.warn(`[AutoNewsAgent] ${failures.length} story write-up(s) failed:`, failures.join(' | '));
@@ -392,8 +446,8 @@ IMPORTANT: your previous attempt was only ${firstWords} words. Write the FULL ${
         language: 'bilingual',
         whyInNews: en.whyInNews.join('\n'),
         keyHighlights: en.sections.map(s => `${s.heading}: ${s.points.join(' ')}`).join('\n'),
-        importantFacts: en.prelimsFacts.join('\n'),
-        examRelevance: en.mains.join('\n'),
+        importantFacts: '',
+        examRelevance: '',
         tags: Array.from(new Set([...tags, ...sourceNames])),
         subjects: [],
         exams: ['UPSC CSE', 'BPSC', 'UPPSC', 'State PCS'],
@@ -401,6 +455,31 @@ IMPORTANT: your previous attempt was only ${firstWords} words. Write the FULL ${
         sources: sourceNames,
       } as unknown as DynamicCurrentAffairArticle);
     }
+
+    // 16:9 Final Attempt cover for each article (best effort: an article without a cover is still saved)
+    const coverService = new ArticleCoverService(() => this.getApiKeys());
+    const noteById = new Map<string, any>();
+    for (const w of written) if (w.status === 'fulfilled') noteById.set(String(w.value.idx), w.value.note);
+    await Promise.allSettled(newArticles.map(async (art) => {
+      const idx = String(art.id).split('-')[2];
+      const note = noteById.get(idx) || {};
+      try {
+        const cover = await coverService.createCover({
+          title: art.title,
+          title_hi: art.title_hi,
+          category: art.category,
+          date: pubDate,
+          slug: art.slug,
+          imageSearch: cleanText(String(note.imageSearch || '')),
+          imagePrompt: cleanText(String(note.imagePrompt || '')),
+        });
+        art.content = coverImageHtml(cover.url, art.title, cover.credit) + (art.content || '');
+        art.content_hi = coverImageHtml(cover.url_hi || cover.url, art.title_hi || art.title, cover.credit) + (art.content_hi || '');
+        art.media = [{ type: 'COVER', url: cover.url }];
+      } catch (err: any) {
+        console.warn(`[AutoNewsAgent] Cover image failed for "${art.title}":`, err.message);
+      }
+    }));
 
     if (newArticles.length === 0) {
       throw new Error(failures.length
@@ -428,6 +507,29 @@ IMPORTANT: your previous attempt was only ${firstWords} words. Write the FULL ${
   }
 }
 
+/** Run `fn` over items with at most `limit` in flight; a failed item is retried once after a pause. */
+async function mapSettledLimit<T, R>(items: T[], limit: number, fn: (item: T, idx: number) => Promise<R>): Promise<PromiseSettledResult<R>[]> {
+  const results: PromiseSettledResult<R>[] = new Array(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      try {
+        results[i] = { status: 'fulfilled', value: await fn(items[i], i) };
+      } catch (first) {
+        await new Promise(r => setTimeout(r, 15000));
+        try {
+          results[i] = { status: 'fulfilled', value: await fn(items[i], i) };
+        } catch (err) {
+          results[i] = { status: 'rejected', reason: err ?? first };
+        }
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return results;
+}
+
 // ─── Feeds ──────────────────────────────────────────────────────────────────
 
 type SourceGroup = 'PIB' | 'All India Radio' | 'The Hindu' | 'Indian Express';
@@ -441,8 +543,8 @@ interface FeedDef {
 }
 
 const STORIES_PER_EDITION = 6;
-const ARTICLE_MIN_WORDS = 350;
-const ARTICLE_MAX_WORDS = 400;
+const ARTICLE_MIN_WORDS = 400;
+const ARTICLE_MAX_WORDS = 500;
 
 const NEWS_FEEDS: FeedDef[] = [
   { source: 'PIB', group: 'PIB', url: 'https://pib.gov.in/RssMain.aspx?ModId=6&Lang=1&Regid=3', limit: 20 },
@@ -598,8 +700,6 @@ function renderNoteHtml(note: NoteBlock, lang: 'en' | 'hi', sources: { name: str
     parts.push(`<blockquote><b><font color="#3b82f6">${h.why}</font></b><br>${list(note.whyInNews)}</blockquote>`);
   }
   for (const s of note.sections) parts.push(section(s.heading, s.points));
-  parts.push(section(h.prelims, note.prelimsFacts));
-  parts.push(section(h.mains, note.mains));
   parts.push(section(h.conclusion, note.conclusion));
   if (sources.length) {
     const links = sources

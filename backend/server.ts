@@ -34,6 +34,7 @@ import { memoryCache } from './services/cacheService';
 import { authenticate } from './middleware/auth';
 import { requireAdmin } from './middleware/role';
 import { autoNewsAgent } from './services/autoNewsAgent';
+import { ArticleCoverService, coverImageHtml } from './services/articleCoverService';
 import { dailyQuizAgent } from './services/dailyQuizAgent';
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -987,25 +988,82 @@ app.delete('/api/admin/dynamic-current-affairs/article/:id', authenticate, requi
 });
 
 // ── AI AUTO-NEWS GENERATION & HUMAN APPROVAL ──────────────────────────────────
-let autoNewsRunning = false;
+// 16:9 Final Attempt cover image for one article (admin "Generate Cover" button)
+app.post('/api/admin/dynamic-current-affairs/cover', authenticate, requireAdmin, async (req, res) => {
+  try {
+    const title = String(req.body?.title || '').trim();
+    if (!title) return res.status(400).json({ success: false, error: 'Article title is required to design a cover.' });
+    const title_hi = req.body?.title_hi ? String(req.body.title_hi).trim() : undefined;
+
+    // Ask Gemini (text) what the background should show; fall back to the title itself
+    let imageSearch = '';
+    // An admin-written background idea wins over the AI suggestion
+    const customIdea = String(req.body?.imagePrompt || '').trim().slice(0, 400);
+    let imagePrompt = '';
+    try {
+      const hint = autoNewsAgent.parseJsonObject(await autoNewsAgent.generateGeminiText(
+        `For a news cover image about "${title}"${customIdea ? ` (the editor wants the background to show: ${customIdea})` : ''}, return ONLY JSON: {"imageSearch": "2-4 plain English words to find a real photo of the subject", "imagePrompt": "one sentence describing a realistic background photo with no text"}`,
+        300, 20000
+      ));
+      imageSearch = String(hint?.imageSearch || '');
+      imagePrompt = String(hint?.imagePrompt || '');
+    } catch (_) {}
+
+    const cover = await new ArticleCoverService(() => autoNewsAgent.getApiKeys()).createCover({
+      title,
+      title_hi,
+      category: req.body?.category,
+      date: req.body?.date,
+      slug: req.body?.slug,
+      imageSearch: customIdea && !imageSearch ? customIdea : imageSearch,
+      imagePrompt: customIdea || imagePrompt,
+    });
+    res.json({
+      success: true,
+      ...cover,
+      html: coverImageHtml(cover.url, title, cover.credit),
+      html_hi: coverImageHtml(cover.url_hi || cover.url, title_hi || title, cover.credit),
+    });
+  } catch (err: any) {
+    console.error('[ArticleCover] Error:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// A run takes 1–3 minutes (rate-limited Gemini calls + cover images), longer than a typical
+// proxy timeout, so it runs as a background job and the admin page polls its status.
+let autoNewsJob: { id: string; status: 'running' | 'done' | 'error'; date?: string; startedAt: string; finishedAt?: string; data?: any; error?: string } | null = null;
+
 app.post('/api/admin/dynamic-current-affairs/auto-generate', authenticate, requireAdmin, async (req, res) => {
   // One run at a time: a double click used to create two sets of drafts
-  if (autoNewsRunning) {
-    return res.status(409).json({ success: false, error: 'An auto-draft is already running. Please wait for it to finish.' });
+  if (autoNewsJob?.status === 'running') {
+    return res.status(409).json({ success: false, error: 'An auto-draft is already running. Please wait for it to finish.', job: autoNewsJob });
   }
-  autoNewsRunning = true;
+  const targetDate = req.body?.targetDate;
+  const asDraft = req.body?.asDraft !== false; // default true for human review
+  const job: NonNullable<typeof autoNewsJob> = { id: `job-${Date.now()}`, status: 'running', date: targetDate, startedAt: new Date().toISOString() };
+  autoNewsJob = job;
+  res.status(202).json({ success: true, jobId: job.id, status: 'running' });
+
   try {
-    const targetDate = req.body?.targetDate;
-    const asDraft = req.body?.asDraft !== false; // default true for human review
-    const edition = await autoNewsAgent.generateDailyEdition(targetDate, asDraft);
+    job.data = await autoNewsAgent.generateDailyEdition(targetDate, asDraft);
+    job.status = 'done';
     memoryCache.invalidateTag('current_affairs');
-    res.json({ success: true, data: edition });
   } catch (err: any) {
     console.error('[AutoNews] Generation error:', err);
-    res.status(500).json({ success: false, error: err.message });
+    job.status = 'error';
+    job.error = err.message;
   } finally {
-    autoNewsRunning = false;
+    job.finishedAt = new Date().toISOString();
   }
+});
+
+app.get('/api/admin/dynamic-current-affairs/auto-generate/status', authenticate, requireAdmin, (req, res) => {
+  const jobId = String(req.query.jobId || '');
+  if (!autoNewsJob || (jobId && autoNewsJob.id !== jobId)) {
+    return res.status(404).json({ success: false, error: 'No such auto-draft job (the server may have restarted).' });
+  }
+  res.json({ success: true, job: autoNewsJob });
 });
 
 app.put('/api/admin/dynamic-current-affairs/edition/:id/publish', authenticate, requireAdmin, async (req, res) => {
