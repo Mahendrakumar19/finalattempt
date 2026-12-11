@@ -477,6 +477,20 @@ export default function Header() {
             )}
             <span className="text-slate-700">|</span>
             <button
+              type="button"
+              onClick={handleToggleLanguage}
+              className="inline-flex items-center rounded-md border border-slate-700 overflow-hidden text-[11px] font-extrabold cursor-pointer shrink-0"
+              aria-label="Toggle language"
+            >
+              <span className={`px-2 py-0.5 transition-colors ${locale === 'en' ? 'bg-amber-500 text-slate-950' : 'text-slate-300 hover:text-white'}`}>
+                EN
+              </span>
+              <span className={`px-2 py-0.5 transition-colors ${locale === 'hi' ? 'bg-amber-500 text-slate-950' : 'text-slate-300 hover:text-white'}`}>
+                हिंदी
+              </span>
+            </button>
+            <span className="text-slate-700">|</span>
+            <button
               onClick={toggleTheme}
               className="hover:text-white transition-colors flex items-center gap-1.5 text-sm font-bold cursor-pointer shrink-0"
               aria-label="Toggle theme"
