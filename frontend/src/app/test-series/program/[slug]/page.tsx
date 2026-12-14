@@ -1644,7 +1644,11 @@ export default function TestSeriesDetailPage() {
                   </>
                 ) : (
                   <>
-                    <span>Proceed to Pay {cartPreview ? `₹${cartPreview.netAmount}` : ''}</span>
+                    <span>
+                      {cartPreview && cartPreview.netAmount <= 0
+                        ? 'Enroll Free & Access Now'
+                        : `Proceed to Pay ${cartPreview ? `₹${cartPreview.netAmount}` : ''}`}
+                    </span>
                     <ArrowRight className="w-4 h-4" />
                   </>
                 )}

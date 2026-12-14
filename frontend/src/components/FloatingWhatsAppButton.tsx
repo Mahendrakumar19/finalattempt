@@ -36,11 +36,15 @@ export default function FloatingWhatsAppButton() {
   // Avoid rendering on portal / student dashboard or admin pages if desired, but user said right bottom side of website
   if (!mounted) return null;
   if (pathname?.startsWith('/admin')) return null;
+  // The program page has its own pay bar at the bottom; the bubble sat on top of "Proceed to Pay"
+  if (pathname?.startsWith('/test-series/program/')) return null;
+
+  const hasStickyCheckoutBar = pathname?.startsWith('/test-series') || pathname?.startsWith('/courses');
 
   return (
     <aside
       aria-label="WhatsApp Support"
-      className="fixed bottom-6 right-6 z-50 flex items-center justify-end group pointer-events-auto"
+      className={`fixed ${hasStickyCheckoutBar ? 'bottom-28 sm:bottom-24 right-4 sm:right-6' : 'bottom-6 right-6'} z-50 flex items-center justify-end group pointer-events-auto`}
     >
       {/* Tooltip on Hover */}
       <span className="hidden sm:inline-flex items-center mr-3 px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-900/90 dark:bg-slate-800/95 text-white shadow-lg backdrop-blur-md opacity-0 group-hover:opacity-100 transition-all duration-300 transform translate-x-2 group-hover:translate-x-0 pointer-events-none select-none border border-slate-700/50">
