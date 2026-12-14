@@ -252,7 +252,7 @@ export default function AdminPortal() {
   const [dynamicEditionsList, setDynamicEditionsList] = useState<DynamicCurrentAffairEdition[]>([]);
   const [editingEdition, setEditingEdition] = useState<DynamicCurrentAffairEdition | null>(null);
   const [editingArticle, setEditingArticle] = useState<Partial<DynamicCurrentAffairArticle> | null>(null);
-  const [activeArticleCategory, setActiveArticleCategory] = useState<'NATIONAL' | 'INTERNATIONAL' | 'BIHAR' | 'ARUNACHAL' | 'UP'>('NATIONAL');
+  const [activeArticleCategory, setActiveArticleCategory] = useState<'NATIONAL' | 'INTERNATIONAL' | 'BIHAR' | 'ARUNACHAL' | 'UP' | 'EDITORIAL'>('NATIONAL');
   const [isEditionModalOpen, setIsEditionModalOpen] = useState(false);
   const [isArticleModalOpen, setIsArticleModalOpen] = useState(false);
   const [isClaudeImportOpen, setIsClaudeImportOpen] = useState(false);
@@ -976,7 +976,7 @@ export default function AdminPortal() {
     }
   };
 
-  const handleAddArticleToEdition = (category: 'NATIONAL' | 'INTERNATIONAL' | 'BIHAR' | 'ARUNACHAL' | 'UP') => {
+  const handleAddArticleToEdition = (category: 'NATIONAL' | 'INTERNATIONAL' | 'BIHAR' | 'ARUNACHAL' | 'UP' | 'EDITORIAL') => {
     if (!editingEdition) return;
     setActiveArticleCategory(category);
     setEditingArticle({
@@ -1068,6 +1068,7 @@ export default function AdminPortal() {
       else if (category === 'BIHAR') subjects = ['Bihar State Current Affairs', 'Bihar Economy & Governance', 'BPSC General Studies'];
       else if (category === 'ARUNACHAL') subjects = ['Arunachal Pradesh State Affairs', 'Northeast Development', 'State PCS'];
       else if (category === 'UP') subjects = ['Uttar Pradesh State Affairs', 'UP Economy & Governance', 'UPPSC General Studies'];
+      else if (category === 'EDITORIAL') subjects = ['Editorial Analysis', 'Mains Answer Writing', 'General Studies'];
       else subjects = ['General Studies', 'Polity & Economy'];
     }
 
@@ -5689,15 +5690,24 @@ export default function AdminPortal() {
 
                       {/* ARTICLE LIST CONTAINER */}
                       <div className="space-y-4 border-t border-slate-100 dark:border-white/10 pt-4">
-                        <div className="flex justify-between items-center">
+                        <div className="flex flex-wrap justify-between items-center gap-2">
                           <h4 className="text-xs font-black uppercase text-slate-600 dark:text-slate-350 tracking-wider">Edition Articles List ({(editingEdition.articles || []).length})</h4>
-                          <button
-                            type="button" onClick={() => handleAddArticleToEdition('NATIONAL')}
-                            className="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold rounded-xl cursor-pointer flex items-center gap-1.5 shadow-sm"
-                          >
-                            <Plus className="w-4 h-4" />
-                            <span>+ Add Article to Edition</span>
-                          </button>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button" onClick={() => handleAddArticleToEdition('EDITORIAL')}
+                              className="px-4 py-2 bg-[#8B1A2B] hover:bg-[#701422] text-white text-xs font-bold rounded-xl cursor-pointer flex items-center gap-1.5 shadow-sm"
+                            >
+                              <Plus className="w-4 h-4" />
+                              <span>+ Add Editorial</span>
+                            </button>
+                            <button
+                              type="button" onClick={() => handleAddArticleToEdition('NATIONAL')}
+                              className="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold rounded-xl cursor-pointer flex items-center gap-1.5 shadow-sm"
+                            >
+                              <Plus className="w-4 h-4" />
+                              <span>+ Add Article to Edition</span>
+                            </button>
+                          </div>
                         </div>
 
                         <div className="space-y-2">
