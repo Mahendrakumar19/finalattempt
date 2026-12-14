@@ -252,7 +252,7 @@ export default function AdminPortal() {
   const [dynamicEditionsList, setDynamicEditionsList] = useState<DynamicCurrentAffairEdition[]>([]);
   const [editingEdition, setEditingEdition] = useState<DynamicCurrentAffairEdition | null>(null);
   const [editingArticle, setEditingArticle] = useState<Partial<DynamicCurrentAffairArticle> | null>(null);
-  const [activeArticleCategory, setActiveArticleCategory] = useState<'NATIONAL' | 'INTERNATIONAL' | 'BIHAR' | 'ARUNACHAL' | 'UP' | 'EDITORIAL'>('NATIONAL');
+  const [activeArticleCategory, setActiveArticleCategory] = useState<'NATIONAL' | 'INTERNATIONAL' | 'BIHAR' | 'ARUNACHAL' | 'UP' | 'EDITORIAL' | 'PLACES_IN_NEWS'>('NATIONAL');
   const [isEditionModalOpen, setIsEditionModalOpen] = useState(false);
   const [isArticleModalOpen, setIsArticleModalOpen] = useState(false);
   const [isClaudeImportOpen, setIsClaudeImportOpen] = useState(false);
@@ -976,7 +976,7 @@ export default function AdminPortal() {
     }
   };
 
-  const handleAddArticleToEdition = (category: 'NATIONAL' | 'INTERNATIONAL' | 'BIHAR' | 'ARUNACHAL' | 'UP' | 'EDITORIAL') => {
+  const handleAddArticleToEdition = (category: 'NATIONAL' | 'INTERNATIONAL' | 'BIHAR' | 'ARUNACHAL' | 'UP' | 'EDITORIAL' | 'PLACES_IN_NEWS') => {
     if (!editingEdition) return;
     setActiveArticleCategory(category);
     setEditingArticle({
@@ -1069,6 +1069,7 @@ export default function AdminPortal() {
       else if (category === 'ARUNACHAL') subjects = ['Arunachal Pradesh State Affairs', 'Northeast Development', 'State PCS'];
       else if (category === 'UP') subjects = ['Uttar Pradesh State Affairs', 'UP Economy & Governance', 'UPPSC General Studies'];
       else if (category === 'EDITORIAL') subjects = ['Editorial Analysis', 'Mains Answer Writing', 'General Studies'];
+      else if (category === 'PLACES_IN_NEWS') subjects = ['Places in News', 'Geography & Mapping', 'International Relations'];
       else subjects = ['General Studies', 'Polity & Economy'];
     }
 
@@ -5693,6 +5694,13 @@ export default function AdminPortal() {
                         <div className="flex flex-wrap justify-between items-center gap-2">
                           <h4 className="text-xs font-black uppercase text-slate-600 dark:text-slate-350 tracking-wider">Edition Articles List ({(editingEdition.articles || []).length})</h4>
                           <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button" onClick={() => handleAddArticleToEdition('PLACES_IN_NEWS')}
+                              className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl cursor-pointer flex items-center gap-1.5 shadow-sm"
+                            >
+                              <Plus className="w-4 h-4" />
+                              <span>+ Add Places in News</span>
+                            </button>
                             <button
                               type="button" onClick={() => handleAddArticleToEdition('EDITORIAL')}
                               className="px-4 py-2 bg-[#8B1A2B] hover:bg-[#701422] text-white text-xs font-bold rounded-xl cursor-pointer flex items-center gap-1.5 shadow-sm"
