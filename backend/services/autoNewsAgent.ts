@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { db, DynamicCurrentAffairEdition, DynamicCurrentAffairArticle } from '../db';
 import { ArticleCoverService, coverImageHtml } from './articleCoverService';
-import { VISUAL_PROMPT_JSON, VISUAL_PROMPT_RULES, renderVisualHtml, visualSectionIndex } from './articleVisuals';
+import { VISUAL_PROMPT_JSON, VISUAL_PROMPT_RULES, renderVisualHtml, visualSectionIndex, yearsAreInNote } from './articleVisuals';
 import { readEnvList } from './envConfig';
 
 interface RawNewsItem {
@@ -763,7 +763,9 @@ function renderNoteHtml(note: NoteBlock, lang: 'en' | 'hi', sources: { name: str
   if (note.whyInNews.length) {
     parts.push(`<blockquote><b><font color="#3b82f6">${h.why}</font></b><br>${list(note.whyInNews)}</blockquote>`);
   }
-  const figure = renderVisualHtml(visual, lang);
+  const noteText = [...note.whyInNews, ...note.sections.flatMap(s => [s.heading, ...s.points]), ...note.conclusion].join(' ');
+  const rendered = renderVisualHtml(visual, lang);
+  const figure = yearsAreInNote(rendered, noteText) ? rendered : '';
   // Narrow figures float beside a section, so they go before its bullets; wide ones go after it
   const floats = figure.includes('fa-fig-side');
   const figureAt = visualSectionIndex(visual, note.sections.length);
