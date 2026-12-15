@@ -4,6 +4,7 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
+import TextType from '@/components/TextType';
 import {
   Users,
   BookOpen,
@@ -449,9 +450,21 @@ export default function Home() {
         <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-white/10 p-6 sm:p-10 shadow-md text-center hover-lift relative overflow-hidden group">
           <div className="absolute inset-0 bg-gradient-to-r from-amber-500/5 via-transparent to-amber-500/5 pointer-events-none" />
           <h1 className="font-inlander text-2xl sm:text-4xl lg:text-6xl font-black uppercase tracking-normal sm:tracking-widest leading-snug overflow-hidden">
-            <span className="typewriter-text inline-block">
-              <span className="text-wave-gradient font-black block">{t('home.welcome')}</span>
-            </span>
+            <TextType
+              as="span"
+              text={[t('home.welcome') || 'Welcome to FINAL ATTEMPT']}
+              typingSpeed={75}
+              pauseDuration={1500}
+              deletingSpeed={50}
+              deleteMode="backspace"
+              typeEffect="fade"
+              mistakes={0.2}
+              cursorStyle="bar"
+              cursorColor="#F59E0B"
+              cursorGlide
+              showCursor
+              className="text-wave-gradient font-black inline-block"
+            />
           </h1>
           <p className="font-bold text-base sm:text-3xl mt-3 text-[#1E3A8A] dark:text-amber-400">
             {t('home.welcomeDesc')}
