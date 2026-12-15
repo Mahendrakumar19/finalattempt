@@ -712,12 +712,12 @@ export default function Header() {
 
       {/* Drawer panel */}
       <div
-        className={`lg:hidden fixed top-0 left-0 bottom-0 z-50 w-[85vw] max-w-sm flex flex-col transition-transform duration-300 ease-in-out ${mobileOpen ? 'translate-x-0' : '-translate-x-full'}`}
+        className={`lg:hidden fixed top-0 left-0 bottom-0 z-50 w-[55vw] min-w-[200px] max-w-[280px] flex flex-col transition-transform duration-300 ease-in-out ${mobileOpen ? 'translate-x-0' : '-translate-x-full'}`}
         style={{ backgroundColor: 'var(--bg-color)' }}
       >
         {/* Drawer header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b" style={{ borderColor: 'var(--card-border)' }}>
-          <div className="relative w-36 h-9">
+        <div className="flex items-center justify-between gap-2 px-3 py-3 border-b" style={{ borderColor: 'var(--card-border)' }}>
+          <div className="relative flex-1 max-w-36 h-9">
             <Image src="/darklogofull.png"  alt="Final Attempt" fill sizes="144px" className="object-contain logo-light" />
             <Image src="/lightlogofull.png" alt="Final Attempt" fill sizes="144px" className="object-contain logo-dark"  />
           </div>
@@ -727,7 +727,7 @@ export default function Header() {
         </div>
 
         {/* Drawer nav */}
-        <div className="flex-1 overflow-y-auto py-3 px-3 space-y-0.5">
+        <div className="flex-1 overflow-y-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden py-2 px-2 space-y-0.5">
           {navEntries.map((entry) => {
             const isExpanded = mobileExpanded === entry.id;
             const isActive   = mounted && (
@@ -738,7 +738,7 @@ export default function Header() {
                 {entry.mega ? (
                   <>
                     <div
-                      className={`w-full flex items-center justify-between px-4 py-3 rounded-xl text-sm font-semibold transition-all ${
+                      className={`w-full flex items-center justify-between px-2 py-2.5 rounded-xl text-sm font-semibold transition-all ${
                         isActive
                           ? 'bg-amber-50 dark:bg-amber-500/10 text-amber-600 dark:text-amber-400'
                           : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/50'
@@ -747,9 +747,9 @@ export default function Header() {
                       <Link
                         href={entry.href}
                         onClick={() => setMobileOpen(false)}
-                        className="flex items-center gap-3 flex-1 min-w-0"
+                        className="flex items-center gap-2 flex-1 min-w-0"
                       >
-                        <span className="w-7 h-7 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500 dark:text-slate-400">
+                        <span className="w-7 h-7 shrink-0 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500 dark:text-slate-400">
                           {entry.icon}
                         </span>
                         <span className="truncate">{entry.label}</span>
@@ -768,7 +768,7 @@ export default function Header() {
                     </div>
 
                     {isExpanded && (
-                      <div className="ml-4 mt-1 mb-2 space-y-3 border-l-2 border-amber-200 dark:border-amber-500/30 pl-3">
+                      <div className="ml-2 mt-1 mb-2 space-y-3 border-l-2 border-amber-200 dark:border-amber-500/30 pl-1">
                         {entry.mega.groups.map((group) => (
                           <div key={group.heading} className="space-y-1">
                             <p className="text-[11px] text-amber-600 dark:text-amber-400 uppercase tracking-wider pt-1.5 pb-0.5 px-2 font-bold">
@@ -779,10 +779,10 @@ export default function Header() {
                                 key={item.href + item.label}
                                 href={item.href}
                                 onClick={() => setMobileOpen(false)}
-                                className="flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:text-amber-600 dark:hover:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-500/10 rounded-xl transition-colors"
+                                className="flex items-center gap-2 px-2 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:text-amber-600 dark:hover:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-500/10 rounded-xl transition-colors"
                               >
                                 <span className="shrink-0 flex items-center justify-center">{item.icon}</span>
-                                <span>{item.label}</span>
+                                <span className="min-w-0 break-words">{item.label}</span>
                                 {item.isNew && <span className="px-1.5 py-0.5 bg-emerald-500 text-white text-[9px] font-extrabold rounded uppercase">New</span>}
                               </Link>
                             ))}
@@ -792,7 +792,7 @@ export default function Header() {
                           <Link
                             href={entry.mega.cta.href}
                             onClick={() => setMobileOpen(false)}
-                            className="flex items-center gap-2 px-3 py-2.5 text-xs font-extrabold text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-500/10 rounded-xl transition-colors border-t border-slate-100 dark:border-white/5 mt-2 pt-2"
+                            className="flex items-center gap-2 px-2 py-2.5 text-xs font-extrabold text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-500/10 rounded-xl transition-colors border-t border-slate-100 dark:border-white/5 mt-2 pt-2"
                           >
                             <ArrowRight className="w-3.5 h-3.5" />
                             <span>{entry.mega.cta.label}</span>
@@ -805,13 +805,13 @@ export default function Header() {
                   <Link
                     href={entry.href}
                     onClick={() => setMobileOpen(false)}
-                    className={`flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all ${
+                    className={`flex items-center gap-2 px-2 py-2.5 rounded-xl text-sm font-semibold transition-all ${
                       isActive
                         ? 'bg-amber-50 dark:bg-amber-500/10 text-amber-600 dark:text-amber-400'
                         : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/50'
                     }`}
                   >
-                    <span className="w-7 h-7 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500 dark:text-slate-400">
+                    <span className="w-7 h-7 shrink-0 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500 dark:text-slate-400">
                       {entry.icon}
                     </span>
                     <span>{entry.label}</span>
@@ -823,7 +823,7 @@ export default function Header() {
         </div>
 
         {/* Drawer footer */}
-        <div className="p-4 border-t space-y-2" style={{ borderColor: 'var(--card-border)' }}>
+        <div className="p-3 border-t space-y-2" style={{ borderColor: 'var(--card-border)' }}>
           {mounted && isAuthenticated ? (
             <>
               <Link
