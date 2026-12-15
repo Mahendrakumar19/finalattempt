@@ -12,12 +12,12 @@ export const VISUAL_TYPES = ['flowchart', 'timeline', 'classification', 'compari
 export type VisualType = (typeof VISUAL_TYPES)[number];
 
 /** Part of the writer prompt that describes when to add a visual and its JSON shape. */
-export const VISUAL_PROMPT_RULES = `- visual: add ONE diagram only when it makes the topic easier to understand, otherwise null. Never repeat the bullet points in boxes.
+export const VISUAL_PROMPT_RULES = `- visual: at most ONE diagram. Roughly half of all notes suit one; use null for the rest. First look for structured material you can explain in the note: how a process or mechanism works step by step, dated milestones, officially named types or components, or two things being compared. If there is none, use null. Never put objectives, benefits, significance, challenges or general statements in a diagram. Choose the type that fits the material; do not default to classification.
   - "flowchart": a process, procedure or cause-and-effect chain (3–6 items, in order).
   - "timeline": how a law, institution or dispute developed (3–7 items, label = year).
-  - "classification": types, components or pillars (2–6 items, each with 1–4 short points).
+  - "classification": officially named types, components or initiatives (2–6 items; put concrete facts in points, not praise).
   - "comparison": two or three things side by side (2–4 columns, 2–7 rows).
-  - Keep the text short: label up to 6 words, text/points up to 12 words. Use only facts that are in the note. "en" and "hi" must match item by item.`;
+  - Keep the text short: label up to 6 words, text/points up to 12 words. Every fact and year must also appear in the note. "en" and "hi" must match item by item.`;
 
 export const VISUAL_PROMPT_JSON = `  "visual": null OR {
     "type": "flowchart | timeline | classification | comparison",
@@ -83,6 +83,12 @@ export function renderVisualHtml(visual: any, lang: Lang): string {
   return type === 'timeline'
     ? figure(`<ul class="fa-timeline">${steps}</ul>`, true)
     : figure(`<ol class="fa-flow">${steps}</ol>`, true);
+}
+
+/** True when every year shown in the figure is also in the note, so a diagram cannot introduce dates of its own. */
+export function yearsAreInNote(figureHtml: string, noteText: string): boolean {
+  const years = figureHtml.replace(/<[^>]+>/g, ' ').match(/(?<!\d)(?:1[6-9]|20)\d{2}(?!\d)/g) || [];
+  return years.every(y => noteText.includes(y));
 }
 
 /** Index of the section the visual follows (0-based), clamped to the sections that exist. */

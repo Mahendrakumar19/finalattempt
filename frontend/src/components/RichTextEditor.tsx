@@ -431,6 +431,28 @@ export default function RichTextEditor({ value, onChange, label = 'Rich Text Edi
     alert('Click inside a table cell first to resize that table.');
   };
 
+  // Not execCommand('insertHTML'): browsers merge a figure's caption into the paragraph at the cursor.
+  // Insert the whole figure after the block being edited, or at the end if the cursor is elsewhere.
+  const insertFigure = (kind: ArticleFigureKind) => {
+    const root = isFullscreen ? modalEditorRef.current : editorRef.current;
+    if (!root) return;
+    const anchor = window.getSelection()?.anchorNode || null;
+    let block: Node | null = anchor && anchor !== root && root.contains(anchor) ? anchor : null;
+    while (block && block.parentNode !== root) block = block.parentNode;
+
+    const holder = document.createElement('div');
+    holder.innerHTML = `${ARTICLE_FIGURES[kind].html}<p><br></p>`;
+    const nodes = Array.from(holder.childNodes);
+    const before = block ? block.nextSibling : null;
+    nodes.forEach(n => root.insertBefore(n, before));
+
+    // Select the caption so it can be typed over straight away
+    const caption = (nodes[0] as HTMLElement).querySelector('figcaption');
+    root.focus();
+    if (caption) window.getSelection()?.selectAllChildren(caption);
+    handleInput();
+  };
+
   const insertCalloutBox = (type: 'summary' | 'key_feature' | 'info') => {
     let boxHtml = '';
     if (type === 'summary') {
@@ -761,8 +783,8 @@ export default function RichTextEditor({ value, onChange, label = 'Rich Text Edi
         <select
           value=""
           onChange={(e) => {
-            const figure = ARTICLE_FIGURES[e.target.value as ArticleFigureKind];
-            if (figure) execCmd('insertHTML', `${figure.html}<p><br></p>`);
+            const kind = e.target.value as ArticleFigureKind;
+            if (kind) insertFigure(kind);
           }}
           className="px-2 py-1 bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 font-extrabold text-[10px] rounded cursor-pointer border border-blue-200 dark:border-blue-800 outline-none"
           title="Insert a diagram at the cursor, then type over the sample text"
