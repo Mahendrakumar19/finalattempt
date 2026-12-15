@@ -14,6 +14,7 @@ import {
   deleteAdminMainsTest
 } from '@/services/auth';
 import MediaPicker from '@/components/MediaPicker';
+import { adminHeaders } from '@/utils/adminAuth';
 import { sanitizeAndRepairQuestion, renderFormattedQuestionText, stripHtmlTags } from '@/utils/questionFormatter';
 import { formatDateFormatted } from '@/components/TestSeriesComparisonTable';
 
@@ -371,8 +372,8 @@ export default function TestSeriesAdmin({
     if (!isMainsSeries || !selectedSeriesId) return;
     let isSubscribed = true;
     const token = typeof window !== 'undefined'
-      ? (localStorage.getItem('admin_token') || localStorage.getItem('finalattempt_admin_token') || localStorage.getItem('access_token') || 'finalattempt-superadmin-master-access-key-999')
-      : 'finalattempt-superadmin-master-access-key-999';
+      ? (localStorage.getItem('admin_token') || localStorage.getItem('finalattempt_admin_token') || localStorage.getItem('access_token') || '')
+      : '';
     getAdminMainsTests(selectedSeriesId, token)
       .then(res => {
         if (!isSubscribed) return;
@@ -609,7 +610,7 @@ export default function TestSeriesAdmin({
         return [...prev, payload];
       });
 
-      await db.saveTestSeries(payload);
+      if (!await db.saveTestSeries(payload)) throw new Error('The server did not save it');
       setIsSeriesModalOpen(false);
       alert('Test Series Program saved successfully!');
     } catch (err) {
@@ -634,9 +635,10 @@ export default function TestSeriesAdmin({
 
     setSeriesList(prev => prev.map(s => s.id === seriesItem.id ? updated : s));
     try {
-      await db.saveTestSeries(updated);
+      if (!await db.saveTestSeries(updated)) throw new Error('The server did not save it');
     } catch (err) {
       console.error('Failed toggling published state:', err);
+      setSeriesList(prev => prev.map(s => s.id === seriesItem.id ? seriesItem : s));
     }
   };
 
@@ -681,8 +683,11 @@ export default function TestSeriesAdmin({
   // Delete Test Series Program
   const handleDeleteSeriesProgram = async (id: string) => {
     if (!confirm('Are you sure you want to delete this Test Series Program? This action cannot be undone.')) return;
+    if (!await db.deleteTestSeries(id)) {
+      alert('The program was not deleted.');
+      return;
+    }
     setSeriesList(prev => prev.filter(s => s.id !== id));
-    await db.deleteTestSeries(id);
   };
 
   // ── Quiz & Question Handlers ───────────────────────────────────────────────
@@ -959,8 +964,8 @@ export default function TestSeriesAdmin({
 
     try {
       const token = typeof window !== 'undefined'
-        ? (localStorage.getItem('admin_token') || localStorage.getItem('finalattempt_admin_token') || localStorage.getItem('access_token') || 'finalattempt-superadmin-master-access-key-999')
-        : 'finalattempt-superadmin-master-access-key-999';
+        ? (localStorage.getItem('admin_token') || localStorage.getItem('finalattempt_admin_token') || localStorage.getItem('access_token') || '')
+        : '';
 
       const res = await fetch(`${BACKEND_URL}/api/document-imports`, {
         method: 'POST',
@@ -1564,8 +1569,11 @@ export default function TestSeriesAdmin({
                       type="button"
                       onClick={async () => {
                         if (!confirm(`Are you sure you want to delete the exam folder "${ex.name}"?`)) return;
+                        if (!await db.deleteExam(ex.id)) {
+                          alert('The exam folder was not deleted.');
+                          return;
+                        }
                         setExamsList(prev => prev.filter(item => item.id !== ex.id));
-                        await db.deleteExam(ex.id);
                       }}
                       className="p-1.5 text-red-500 hover:bg-red-500/10 rounded-xl transition-colors cursor-pointer"
                       title="Delete Exam Folder"
@@ -2226,8 +2234,8 @@ export default function TestSeriesAdmin({
                                 setMainsTests(prev => prev.map(item => item.id === t.id ? { ...item, isFree: nextFree } : item));
                                 try {
                                   const token = typeof window !== 'undefined'
-                                    ? (localStorage.getItem('admin_token') || localStorage.getItem('finalattempt_admin_token') || localStorage.getItem('access_token') || 'finalattempt-superadmin-master-access-key-999')
-                                    : 'finalattempt-superadmin-master-access-key-999';
+                                    ? (localStorage.getItem('admin_token') || localStorage.getItem('finalattempt_admin_token') || localStorage.getItem('access_token') || '')
+                                    : '';
                                   await updateAdminMainsTest(t.id, { ...t, isFree: nextFree }, token);
                                 } catch (err) {
                                   console.error('Failed to toggle mains test free mode:', err);
@@ -2444,8 +2452,8 @@ export default function TestSeriesAdmin({
                             onClick={async () => {
                               if (!confirm(`Are you sure you want to delete "${t.title}"?`)) return;
                               const token = typeof window !== 'undefined'
-                                ? (localStorage.getItem('admin_token') || localStorage.getItem('finalattempt_admin_token') || localStorage.getItem('access_token') || 'finalattempt-superadmin-master-access-key-999')
-                                : 'finalattempt-superadmin-master-access-key-999';
+                                ? (localStorage.getItem('admin_token') || localStorage.getItem('finalattempt_admin_token') || localStorage.getItem('access_token') || '')
+                                : '';
                               const res = await deleteAdminMainsTest(t.id, token);
                               if (res && res.success) {
                                 alert('Mains paper deleted successfully!');
@@ -2869,8 +2877,8 @@ export default function TestSeriesAdmin({
               setSavingMainsTest(true);
               try {
                 const token = typeof window !== 'undefined'
-                  ? (localStorage.getItem('admin_token') || localStorage.getItem('finalattempt_admin_token') || localStorage.getItem('access_token') || 'finalattempt-superadmin-master-access-key-999')
-                  : 'finalattempt-superadmin-master-access-key-999';
+                  ? (localStorage.getItem('admin_token') || localStorage.getItem('finalattempt_admin_token') || localStorage.getItem('access_token') || '')
+                  : '';
                 const payload = {
                   ...mainsForm,
                   title: mainsForm.title.trim() || mainsForm.titleHi.trim(),
@@ -3114,6 +3122,7 @@ export default function TestSeriesAdmin({
                               formData.append('target', isHi ? 'mains_syllabus_hi' : 'mains_syllabus');
                               const res = await fetch(`${BACKEND_URL}/api/upload`, {
                                 method: 'POST',
+                                headers: adminHeaders(),
                                 body: formData
                               });
                               const data = await res.json();
@@ -3175,6 +3184,7 @@ export default function TestSeriesAdmin({
                               formData.append('target', isHi ? 'mains_question_hi' : 'mains_question');
                               const res = await fetch(`${BACKEND_URL}/api/upload`, {
                                 method: 'POST',
+                                headers: adminHeaders(),
                                 body: formData
                               });
                               const data = await res.json();
@@ -3236,6 +3246,7 @@ export default function TestSeriesAdmin({
                               formData.append('target', isHi ? 'mains_booklet_hi' : 'mains_booklet');
                               const res = await fetch(`${BACKEND_URL}/api/upload`, {
                                 method: 'POST',
+                                headers: adminHeaders(),
                                 body: formData
                               });
                               const data = await res.json();
@@ -3297,6 +3308,7 @@ export default function TestSeriesAdmin({
                               formData.append('target', isHi ? 'mains_model_hi' : 'mains_model');
                               const res = await fetch(`${BACKEND_URL}/api/upload`, {
                                 method: 'POST',
+                                headers: adminHeaders(),
                                 body: formData
                               });
                               const data = await res.json();
@@ -3760,8 +3772,9 @@ export default function TestSeriesAdmin({
                       const formData = new FormData();
                       formData.append('file', file);
                       try {
-                        const res = await fetch(`${BACKEND_URL}/api/uploads`, {
+                        const res = await fetch(`${BACKEND_URL}/api/upload`, {
                           method: 'POST',
+                          headers: adminHeaders(),
                           body: formData
                         });
                         const data = await res.json();
@@ -3837,8 +3850,9 @@ export default function TestSeriesAdmin({
                         const formData = new FormData();
                         formData.append('file', file);
                         try {
-                          const res = await fetch(`${BACKEND_URL}/api/uploads`, {
+                          const res = await fetch(`${BACKEND_URL}/api/upload`, {
                             method: 'POST',
+                            headers: adminHeaders(),
                             body: formData
                           });
                           const data = await res.json();
@@ -5415,7 +5429,10 @@ export default function TestSeriesAdmin({
                   stages,
                   displayOrder: Number(editingExam.displayOrder || 1)
                 };
-                await db.saveExam(payload);
+                if (!await db.saveExam(payload)) {
+                  alert('The exam was not saved.');
+                  return;
+                }
                 setExamsList(prev => {
                   const idx = prev.findIndex(ex => ex.id === payload.id);
                   let updated = [];

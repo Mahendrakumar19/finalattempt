@@ -44,8 +44,8 @@ export function QuestionBankImportModal({ isOpen, onClose, onSuccessCommit }: Qu
     formData.append('filename', file?.name || 'pasted_question_bank.txt');
 
     const token = typeof window !== 'undefined'
-      ? (localStorage.getItem('admin_token') || localStorage.getItem('finalattempt_admin_token') || localStorage.getItem('access_token') || 'finalattempt-superadmin-master-access-key-999')
-      : 'finalattempt-superadmin-master-access-key-999';
+      ? (localStorage.getItem('admin_token') || localStorage.getItem('finalattempt_admin_token') || localStorage.getItem('access_token') || '')
+      : '';
 
     try {
       const res = await fetch('/api/document-imports', {
@@ -81,8 +81,8 @@ export function QuestionBankImportModal({ isOpen, onClose, onSuccessCommit }: Qu
 
   const handleApproveQna = async (qnaId: string) => {
     const token = typeof window !== 'undefined'
-      ? (localStorage.getItem('admin_token') || localStorage.getItem('finalattempt_admin_token') || localStorage.getItem('access_token') || 'finalattempt-superadmin-master-access-key-999')
-      : 'finalattempt-superadmin-master-access-key-999';
+      ? (localStorage.getItem('admin_token') || localStorage.getItem('finalattempt_admin_token') || localStorage.getItem('access_token') || '')
+      : '';
     try {
       const res = await fetch(`/api/document-imports/${importRecord.id}/qnas/${qnaId}/approve`, {
         method: 'POST',
@@ -97,8 +97,8 @@ export function QuestionBankImportModal({ isOpen, onClose, onSuccessCommit }: Qu
 
   const handleRejectQna = async (qnaId: string) => {
     const token = typeof window !== 'undefined'
-      ? (localStorage.getItem('admin_token') || localStorage.getItem('finalattempt_admin_token') || localStorage.getItem('access_token') || 'finalattempt-superadmin-master-access-key-999')
-      : 'finalattempt-superadmin-master-access-key-999';
+      ? (localStorage.getItem('admin_token') || localStorage.getItem('finalattempt_admin_token') || localStorage.getItem('access_token') || '')
+      : '';
     try {
       const res = await fetch(`/api/document-imports/${importRecord.id}/qnas/${qnaId}/reject`, {
         method: 'POST',
@@ -123,8 +123,8 @@ export function QuestionBankImportModal({ isOpen, onClose, onSuccessCommit }: Qu
     }
 
     const token = typeof window !== 'undefined'
-      ? (localStorage.getItem('admin_token') || localStorage.getItem('finalattempt_admin_token') || localStorage.getItem('access_token') || 'finalattempt-superadmin-master-access-key-999')
-      : 'finalattempt-superadmin-master-access-key-999';
+      ? (localStorage.getItem('admin_token') || localStorage.getItem('finalattempt_admin_token') || localStorage.getItem('access_token') || '')
+      : '';
 
     setIsCommitting(true);
     try {

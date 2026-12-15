@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, ChevronRight, FileText } from 'lucide-react';
 import { db, DynamicCurrentAffairEdition } from '@/services/db';
+import CompilationList from '@/components/CompilationList';
 
 export default function YearlyEditionsLanding() {
   const [editions, setEditions] = useState<DynamicCurrentAffairEdition[]>([]);
@@ -84,6 +85,7 @@ export default function YearlyEditionsLanding() {
 
         {/* Right Main Accordions */}
         <main className="lg:col-span-3 space-y-8">
+          <CompilationList type="YEARLY" heading="Yearly compilations" />
           {loading ? (
             <div className="text-slate-500 text-xs font-semibold py-8">Loading year end reviews…</div>
           ) : (

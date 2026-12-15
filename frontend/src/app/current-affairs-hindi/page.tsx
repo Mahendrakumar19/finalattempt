@@ -13,14 +13,8 @@ import {
 import { db, DynamicCurrentAffairEdition, CurrentAffairCompilation } from '@/services/db';
 import { useLocale } from '@/context/LocaleContext';
 import ShareButton from '@/components/ShareButton';
-
-interface AutoQuizQuestion {
-  id: string;
-  question: string;
-  options: string[];
-  correctIndex: number;
-  explanation?: string;
-}
+import HeadlineTicker from '@/components/HeadlineTicker';
+import { loadTeaserQuiz, loadTeaserAnswers, type TeaserAnswers, type TeaserQuiz } from '@/utils/teaserQuiz';
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:5000';
 
@@ -47,6 +41,7 @@ function formatDisplayDateHindi(dateStr: string): string {
 interface YoutubeVideo {
   id?: string;
   videoId?: string;
+  youtubeVideoId?: string;
   title?: string;
   thumbnail?: string;
   publishedAt?: string;
@@ -57,9 +52,11 @@ export default function CurrentAffairsHindiLanding() {
   const [editions, setEditions] = useState<DynamicCurrentAffairEdition[]>([]);
   const [compilations, setCompilations] = useState<CurrentAffairCompilation[]>([]);
   const [videos, setVideos] = useState<YoutubeVideo[]>([]);
-  const [autoQuizQuestions, setAutoQuizQuestions] = useState<AutoQuizQuestion[]>([]);
+  const [teaserQuiz, setTeaserQuiz] = useState<TeaserQuiz | null>(null);
+  const [quizAnswers, setQuizAnswers] = useState<TeaserAnswers | null>(null);
+  const autoQuizQuestions = teaserQuiz?.questions || [];
   const [quizIdx, setQuizIdx] = useState<number>(0);
-  const [quizPick, setQuizPick] = useState<number | null>(null);
+  const [quizPick, setQuizPick] = useState<string | null>(null);
   type TopicKey = 'all' | 'editorials' | 'national' | 'international' | 'bihar' | 'up' | 'arunachal';
   const [activeTopic, setActiveTopic] = useState<TopicKey>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -80,27 +77,19 @@ export default function CurrentAffairsHindiLanding() {
     ]).then(([edList, compList, vidRes, todayQuiz, prevQuizzes]) => {
       setEditions(edList || []);
       setCompilations(compList || []);
-      setVideos((vidRes?.videos as YoutubeVideo[]) || []);
+      setVideos(((vidRes?.videos as YoutubeVideo[]) || []).map((v) => ({ ...v, videoId: v.videoId || v.youtubeVideoId })));
 
-      const quizSource = todayQuiz && Array.isArray(todayQuiz.questions) && todayQuiz.questions.length > 0
-        ? todayQuiz
-        : (Array.isArray(prevQuizzes) ? prevQuizzes.find((q) => Array.isArray(q?.questions) && q.questions.length > 0) : null);
-
-      if (quizSource && Array.isArray(quizSource.questions)) {
-        const mapped: AutoQuizQuestion[] = quizSource.questions
-          .slice(0, 5)
-          .map((q: { id?: string; question?: string; title?: string; options?: string[]; correctAnswer?: number; correctIndex?: number; answer?: number; explanation?: string }, i: number) => ({
-            id: q.id || `aq-hi-${i}`,
-            question: q.question || q.title || '',
-            options: Array.isArray(q.options) ? q.options : [],
-            correctIndex: typeof q.correctIndex === 'number' ? q.correctIndex : (typeof q.correctAnswer === 'number' ? q.correctAnswer : (typeof q.answer === 'number' ? q.answer : 0)),
-            explanation: q.explanation || '',
-          }))
-          .filter((q: AutoQuizQuestion) => q.question && q.options.length >= 2);
-        setAutoQuizQuestions(mapped);
-      }
+      loadTeaserQuiz(todayQuiz, Array.isArray(prevQuizzes) ? prevQuizzes : [])
+        .then(setTeaserQuiz)
+        .catch(() => {});
     });
   }, [locale, setLocale]);
+
+  const handleQuizPick = async (key: string) => {
+    if (!teaserQuiz || quizPick !== null) return;
+    setQuizPick(key);
+    if (!quizAnswers) setQuizAnswers(await loadTeaserAnswers(teaserQuiz.quizId, 'hi'));
+  };
 
   const publishedDatesList = useMemo(() => {
     const datesSet = new Set<string>();
@@ -194,7 +183,7 @@ export default function CurrentAffairsHindiLanding() {
       const c = a.category.toLowerCase();
       return c === 'editorial' || c === 'editorials' || c === 'mains';
     });
-    return (eds.length > 0 ? eds : allArticles).slice(0, 4);
+    return eds.slice(0, 4);
   }, [allArticles]);
 
   const trendingTags = useMemo(() => {
@@ -208,7 +197,7 @@ export default function CurrentAffairsHindiLanding() {
       return compilations.slice(0, 5).map((c) => ({
         title: c.title || c.periodKey || 'करेंट अफेयर्स संकलन',
         kind: (c.type || 'PDF').toUpperCase(),
-        href: c.type === 'MONTHLY' ? '/current-affairs/monthly?lang=hi' : c.type === 'WEEKLY' ? '/current-affairs/weekly?lang=hi' : '/current-affairs/yearly?lang=hi',
+        href: `/current-affairs/compilation/${encodeURIComponent(c.id)}?lang=hi`,
       }));
     }
     return editions.slice(0, 5).map((ed) => ({
@@ -442,16 +431,13 @@ export default function CurrentAffairsHindiLanding() {
                 </div>
               </div>
 
-              <div className="mt-4 -mx-5 bg-[#111]/90 text-white px-4 py-2 text-[11px] font-semibold flex items-center gap-5 overflow-x-auto whitespace-nowrap">
-                {filteredArticles.slice(0, 6).map((a, idx) => (
-                  <Link
-                    key={idx}
-                    href={`/current-affairs/daily/${a.date}/${a.category.toLowerCase()}/${a.slug}?lang=hi`}
-                    className="hover:text-[#F28C00] transition-colors"
-                  >
-                    ● {a.title}
-                  </Link>
-                ))}
+              <div className="mt-4 -mx-5">
+                <HeadlineTicker
+                  items={filteredArticles.slice(0, 6).map((a) => ({
+                    href: `/current-affairs/daily/${a.date}/${a.category.toLowerCase()}/${a.slug}?lang=hi`,
+                    title: a.title,
+                  }))}
+                />
               </div>
             </div>
 
@@ -725,7 +711,8 @@ export default function CurrentAffairsHindiLanding() {
 
       {/* ── 6. Editorial Analysis + Smart Practice ── */}
       <section className="py-9">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className={`max-w-7xl mx-auto px-4 sm:px-6 grid grid-cols-1 ${editorialArticles.length > 0 ? 'lg:grid-cols-2' : ''} gap-6`}>
+          {editorialArticles.length > 0 && (
           <div className="border border-[#eee] dark:border-white/10 rounded-2xl p-5 bg-white dark:bg-slate-900">
             <div className="flex items-center justify-between mb-3">
               <h2 className="text-xl font-heading font-black">संपादकीय विश्लेषण</h2>
@@ -754,12 +741,13 @@ export default function CurrentAffairsHindiLanding() {
               ))}
             </div>
           </div>
+          )}
 
           <div className="bg-[#111] text-white rounded-2xl p-5 space-y-4 flex flex-col justify-between">
             <div className="flex items-start justify-between gap-2">
               <div>
                 <h2 className="text-xl font-heading font-black">स्मार्ट अभ्यास</h2>
-                <p className="text-xs text-slate-400">ऑटोमैटिक करंट अफेयर्स क्विज़ — आज के संस्करण से लाइव प्रश्न।</p>
+                <p className="text-xs text-slate-400">नवीनतम दैनिक करंट अफेयर्स क्विज़ के प्रश्न।</p>
               </div>
               <Link
                 href="/daily-quiz"
@@ -772,6 +760,7 @@ export default function CurrentAffairsHindiLanding() {
             {autoQuizQuestions.length > 0 ? (
               (() => {
                 const currentQ = autoQuizQuestions[quizIdx % autoQuizQuestions.length];
+                const answer = quizAnswers?.[currentQ.id];
                 return (
                   <div className="bg-white/5 border border-white/10 rounded-xl p-4 space-y-3">
                     <div className="flex items-center justify-between text-[11px] font-bold text-[#F28C00]">
@@ -787,34 +776,34 @@ export default function CurrentAffairsHindiLanding() {
                         अगला प्रश्न →
                       </button>
                     </div>
-                    <p className="text-xs sm:text-sm font-semibold leading-snug">{currentQ.question}</p>
+                    <p className="text-xs sm:text-sm font-semibold leading-snug whitespace-pre-line">{currentQ.question}</p>
                     <div className="grid grid-cols-1 gap-2">
-                      {currentQ.options.map((opt, oIdx) => {
-                        const isPicked = quizPick === oIdx;
-                        const isCorrect = oIdx === currentQ.correctIndex;
+                      {currentQ.options.map((opt) => {
+                        const isPicked = quizPick === opt.key;
+                        const isCorrect = opt.key === answer?.correct;
                         const btnStyle =
                           quizPick === null
                             ? 'border-white/15 hover:border-[#F28C00] bg-transparent'
                             : isCorrect
                               ? 'border-emerald-500 bg-emerald-500/20 text-emerald-200'
                               : isPicked
-                                ? 'border-rose-500 bg-rose-500/20 text-rose-200'
+                                ? (answer ? 'border-rose-500 bg-rose-500/20 text-rose-200' : 'border-[#F28C00]')
                                 : 'border-white/10 opacity-60';
                         return (
                           <button
-                            key={oIdx}
+                            key={opt.key}
                             type="button"
-                            onClick={() => setQuizPick(oIdx)}
+                            onClick={() => handleQuizPick(opt.key)}
                             className={`text-left text-xs font-medium px-3 py-2 rounded-lg border transition-colors cursor-pointer ${btnStyle}`}
                           >
-                            {opt}
+                            {opt.text}
                           </button>
                         );
                       })}
                     </div>
-                    {quizPick !== null && currentQ.explanation && (
+                    {quizPick !== null && answer?.explanation && (
                       <p className="text-[11px] text-slate-300 bg-black/40 rounded-lg p-2.5">
-                        {currentQ.explanation}
+                        {answer.explanation}
                       </p>
                     )}
                   </div>

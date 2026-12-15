@@ -730,7 +730,7 @@ async function initializeMySQLTables(pool: mysql.Pool) {
         keyTakeaways TEXT,
         editionId VARCHAR(255) NOT NULL,
         seoId VARCHAR(255),
-        content TEXT,
+        content LONGTEXT,
         createdAt VARCHAR(255) NOT NULL,
         updatedAt VARCHAR(255) NOT NULL,
         FOREIGN KEY (editionId) REFERENCES current_affair_editions(id) ON DELETE CASCADE,
@@ -756,6 +756,17 @@ async function initializeMySQLTables(pool: mysql.Pool) {
     ];
     for (const sql of caArticleCols) {
       try { await pool.query(sql); } catch (_) {}
+    }
+    // Older databases created content as TEXT (64 KB), so a long English article could not be saved
+    try {
+      const [contentCol]: any = await pool.query(
+        "SELECT DATA_TYPE AS dataType FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'current_affair_articles' AND COLUMN_NAME = 'content'"
+      );
+      if (contentCol[0] && String(contentCol[0].dataType).toLowerCase() !== 'longtext') {
+        await pool.query('ALTER TABLE current_affair_articles MODIFY COLUMN content LONGTEXT');
+      }
+    } catch (err: any) {
+      console.error('[BackendDB] Could not widen current_affair_articles.content:', err.message || err);
     }
 
     await pool.query(`
@@ -1413,6 +1424,60 @@ export const lmsLocalProgress: Array<{ id: string; userId: string; courseId: str
 export const lmsLocalQuizzes: any[] = [];
 export const lmsLocalQuestions: any[] = [];
 export const lmsLocalAttempts: any[] = [];
+
+/** URL slug from an article title. \p{M} keeps Hindi vowel signs: without it "नीति" and "नेता" both became "नत". */
+function slugFromTitle(title: string): string {
+  return (title || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}\s-]/gu, '')
+    .replace(/[\s_]+/g, '-')
+    .replace(/-+/g, '-')
+    .slice(0, 200)
+    .replace(/^-+|-+$/g, '') || `article-${Date.now()}`;
+}
+
+/** Same headline in either language: a re-import of one story, not a different story that happens to share a slug. */
+function isSameHeadline(a: { title?: string | null; title_hi?: string | null }, b: { title?: string | null; title_hi?: string | null }): boolean {
+  const norm = (t?: string | null) => (t || '').trim().toLowerCase();
+  return (!!norm(a.title) && norm(a.title) === norm(b.title)) || (!!norm(a.title_hi) && norm(a.title_hi) === norm(b.title_hi));
+}
+
+type EditionDetails = { summary?: string | null; title_hi?: string | null; summary_hi?: string | null; publish_target?: string | null };
+
+/**
+ * Summary, Hindi title and language of an edition when a save lands on a date that already has one.
+ * A moved article or an import knows nothing about that day, so blanks keep what the day already had.
+ */
+function detailsForExistingDate(saved: EditionDetails, incoming: EditionDetails & { title?: string | null }, isMerge: boolean) {
+  const pick = (savedValue?: string | null, newValue?: string | null) => (isMerge ? savedValue || newValue : newValue || savedValue) || null;
+  const savedTarget = saved.publish_target || 'both';
+  const newTarget = incoming.publish_target || savedTarget;
+  return {
+    summary: pick(saved.summary, incoming.summary) || incoming.summary_hi || null,
+    title_hi: pick(saved.title_hi, incoming.title_hi) || incoming.title || null,
+    summary_hi: pick(saved.summary_hi, incoming.summary_hi) || incoming.summary || null,
+    // Hindi articles added to an English day (or the other way round) make it a day for both
+    publish_target: savedTarget === newTarget ? savedTarget : 'both'
+  };
+}
+
+/** A real calendar date written YYYY-MM-DD */
+export function isCalendarDate(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const d = new Date(`${value}T00:00:00Z`);
+  return !isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
+}
+
+/** Article slugs are unique across all dates: if one is taken, add the date, then a counter. */
+async function uniqueArticleSlug(base: string, date: string, isTaken: (slug: string) => boolean | Promise<boolean>): Promise<string> {
+  let candidate = base;
+  for (let n = 1; await isTaken(candidate); n++) {
+    const suffix = n === 1 ? `-${date}` : `-${date}-${n}`;
+    candidate = base.slice(0, 255 - suffix.length) + suffix;
+  }
+  return candidate;
+}
 
 class BackendDB {
   public localStore: LocalDBStore = {
@@ -3164,9 +3229,12 @@ class BackendDB {
         resultEditions = storeEditions.map(ed => ({
           ...ed,
           articles: (ed.articles || []).filter(a => a.publishStatus === 'PUBLISHED')
-        })).filter(ed => (ed.articles || []).length > 0);
+        }));
       }
     }
+
+    // A day with nothing published yet must not be announced (date, summary) or opened as the latest edition
+    if (!includeDrafts) resultEditions = resultEditions.filter(ed => (ed.articles || []).length > 0);
 
     this.editionsCache = { data: resultEditions, timestamp: Date.now(), includeDrafts };
     return resultEditions;
@@ -3217,7 +3285,7 @@ class BackendDB {
           // An edition being edited (known id) may have had its date changed in the admin.
           const [ownRows]: any = edId ? await conn.query('SELECT id, publishDate FROM current_affair_editions WHERE id = ?', [edId]) : [[]];
           const own = ownRows && ownRows.length > 0 ? ownRows[0] : null;
-          const [dateRows]: any = await conn.query('SELECT id FROM current_affair_editions WHERE publishDate = ? AND id <> ?', [edDate, edId || '']);
+          const [dateRows]: any = await conn.query('SELECT id, summary, title_hi, summary_hi, publish_target FROM current_affair_editions WHERE publishDate = ? AND id <> ?', [edDate, edId || '']);
           const otherAtDate = dateRows && dateRows.length > 0 ? dateRows[0] : null;
 
           if (own && String(own.publishDate).slice(0, 10) !== edDate) {
@@ -3235,9 +3303,12 @@ class BackendDB {
           const existingId = own && !(otherAtDate && String(own.publishDate).slice(0, 10) !== edDate) ? own.id : otherAtDate?.id;
           if (existingId) {
             edId = existingId;
+            const details = otherAtDate && existingId === otherAtDate.id
+              ? detailsForExistingDate(otherAtDate, edition, Boolean(own))
+              : { summary: edSummary, title_hi: edTitleHi, summary_hi: edSummaryHi, publish_target: edPublishTarget };
             await conn.query(
               'UPDATE current_affair_editions SET summary = ?, title_hi = ?, summary_hi = ?, publish_target = ?, updatedAt = ? WHERE id = ?',
-              [edSummary, edTitleHi, edSummaryHi, edPublishTarget, timestamp, edId]
+              [details.summary, details.title_hi, details.summary_hi, details.publish_target, timestamp, edId]
             );
           } else {
             edId = edId || `edition-${Date.now()}`;
@@ -3252,8 +3323,9 @@ class BackendDB {
             // a stale admin copy, a "new" edition for an existing date, or an AI auto-draft
             // used to wipe every other article of that day. Removing an article goes through
             // DELETE /api/admin/dynamic-current-affairs/article/:id instead.
+            const savedIds = new Set<string>();
             for (const art of edition.articles) {
-              const artId = art.id || `art-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
+              let artId = art.id || `art-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
               const finalTitle = (art.title || art.title_hi || 'Current Affairs Article').trim();
               const finalSummary = (art.summary || art.summary_hi || '').trim();
               const finalContent = art.content || art.content_hi || null;
@@ -3263,14 +3335,35 @@ class BackendDB {
               const finalPublishTarget = art.publish_target || edPublishTarget || 'both';
               const finalLanguage = art.language || (art.title_hi && !art.title ? 'hi' : 'en');
 
-              const cleanTitleSlug = (finalTitle || '')
-                .trim()
-                .toLowerCase()
-                .replace(/[^\p{L}\p{N}\s-]/gu, '')
-                .replace(/[\s_]+/g, '-')
-                .replace(/-+/g, '-')
-                .replace(/^-+|-+$/g, '') || `article-${Date.now()}`;
-              const artSlug = (art.slug && !art.slug.startsWith(`${edDate}-`)) ? art.slug : cleanTitleSlug;
+              // A slug with a slash, space, ?, # or % would not open as a link
+              const requestedSlug = (art.slug && !art.slug.startsWith(`${edDate}-`) && !/[/?#%\\\s]/.test(art.slug)) ? art.slug : slugFromTitle(finalTitle);
+
+              // Find the row this article should update: by id, or (re-import of the same day) the same
+              // headline already in this edition. A matching slug alone is never enough to overwrite a row.
+              const [idRows]: any = await conn.query('SELECT id, slug FROM current_affair_articles WHERE id = ?', [artId]);
+              let existingRow = idRows[0] || null;
+              let isReimport = false;
+              if (!existingRow) {
+                const [slugRows]: any = await conn.query(
+                  'SELECT id, slug, title, title_hi, publishStatus FROM current_affair_articles WHERE slug = ? AND editionId = ?',
+                  [requestedSlug, edId]
+                );
+                if (slugRows[0] && !savedIds.has(slugRows[0].id) && isSameHeadline(slugRows[0], { title: finalTitle, title_hi: finalTitleHi })) {
+                  existingRow = slugRows[0];
+                  isReimport = true;
+                  artId = existingRow.id;
+                }
+              }
+              savedIds.add(artId);
+              // Imports arrive as drafts; importing a story again must not take the live one offline
+              const publishStatus = isReimport && existingRow.publishStatus === 'PUBLISHED' ? 'PUBLISHED' : (art.publishStatus || 'DRAFT');
+
+              // A saved article keeps its slug (links stay valid) unless a new one was asked for
+              const keepSlug = existingRow && (!art.slug || isReimport || art.slug === existingRow.slug);
+              const artSlug: string = keepSlug ? existingRow.slug : await uniqueArticleSlug(requestedSlug, edDate, async (slug) => {
+                const [taken]: any = await conn.query('SELECT id FROM current_affair_articles WHERE slug = ? AND id <> ? LIMIT 1', [slug, artId]);
+                return taken.length > 0;
+              });
               
               // 2. SEO
               let seoId = null;
@@ -3282,32 +3375,34 @@ class BackendDB {
                 );
               }
               
-              // 3. Article
-              await conn.query(
-                `INSERT INTO current_affair_articles (
-                  id, slug, title, summary, category, publishStatus, publishedDate, readingTime, importance,
-                  whyInNews, context, background, keyHighlights, importantFacts, examRelevance, previousContext, wayForward, keyTakeaways,
-                  editionId, seoId, content, title_hi, summary_hi, content_hi, publish_target, language, createdAt, updatedAt
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                ON DUPLICATE KEY UPDATE
-                  slug = ?, title = ?, summary = ?, category = ?, publishStatus = ?, publishedDate = ?, readingTime = ?, importance = ?,
-                  whyInNews = ?, context = ?, background = ?, keyHighlights = ?, importantFacts = ?, examRelevance = ?, previousContext = ?, wayForward = ?, keyTakeaways = ?,
-                  editionId = ?, seoId = ?, content = ?, title_hi = ?, summary_hi = ?, content_hi = ?, publish_target = ?, language = ?, updatedAt = ?`,
-                [
-                  artId, artSlug, finalTitle, finalSummary, art.category, art.publishStatus, edDate, art.readingTime, art.importance,
-                  art.whyInNews ?? null, art.context ?? null, art.background ?? null, art.keyHighlights ?? null, art.importantFacts ?? null, art.examRelevance ?? null, art.previousContext ?? null, art.wayForward ?? null, art.keyTakeaways ?? null,
-                  edId, seoId, finalContent, finalTitleHi, finalSummaryHi, finalContentHi, finalPublishTarget, finalLanguage, timestamp, timestamp,
-                  artSlug, finalTitle, finalSummary, art.category, art.publishStatus, edDate, art.readingTime, art.importance,
-                  art.whyInNews ?? null, art.context ?? null, art.background ?? null, art.keyHighlights ?? null, art.importantFacts ?? null, art.examRelevance ?? null, art.previousContext ?? null, art.wayForward ?? null, art.keyTakeaways ?? null,
-                  edId, seoId, finalContent, finalTitleHi, finalSummaryHi, finalContentHi, finalPublishTarget, finalLanguage, timestamp
-                ]
-              );
+              // 3. Article. Plain UPDATE or INSERT: ON DUPLICATE KEY UPDATE also fires on the unique slug,
+              // which silently replaced a different, older article.
+              const articleFields: [string, any][] = [
+                ['slug', artSlug], ['title', finalTitle], ['summary', finalSummary], ['category', art.category || 'NATIONAL'],
+                ['publishStatus', publishStatus], ['publishedDate', edDate], ['readingTime', art.readingTime || '5 min read'], ['importance', art.importance || 'MEDIUM'],
+                ['whyInNews', art.whyInNews ?? null], ['context', art.context ?? null], ['background', art.background ?? null],
+                ['keyHighlights', art.keyHighlights ?? null], ['importantFacts', art.importantFacts ?? null], ['examRelevance', art.examRelevance ?? null],
+                ['previousContext', art.previousContext ?? null], ['wayForward', art.wayForward ?? null], ['keyTakeaways', art.keyTakeaways ?? null],
+                ['editionId', edId], ['seoId', seoId], ['content', finalContent], ['title_hi', finalTitleHi], ['summary_hi', finalSummaryHi],
+                ['content_hi', finalContentHi], ['publish_target', finalPublishTarget], ['language', finalLanguage], ['updatedAt', timestamp]
+              ];
+              if (existingRow) {
+                await conn.query(
+                  `UPDATE current_affair_articles SET ${articleFields.map(([col]) => `${col} = ?`).join(', ')} WHERE id = ?`,
+                  [...articleFields.map(([, value]) => value), artId]
+                );
+              } else {
+                await conn.query(
+                  `INSERT INTO current_affair_articles (id, createdAt, ${articleFields.map(([col]) => col).join(', ')}) VALUES (?, ?, ${articleFields.map(() => '?').join(', ')})`,
+                  [artId, timestamp, ...articleFields.map(([, value]) => value)]
+                );
+              }
               
-              // Clear joins
-              await conn.query('DELETE FROM current_affair_article_subjects WHERE articleId = ?', [artId]);
-              await conn.query('DELETE FROM current_affair_article_exams WHERE articleId = ?', [artId]);
-              await conn.query('DELETE FROM current_affair_article_tags WHERE articleId = ?', [artId]);
-              await conn.query('DELETE FROM current_affair_media WHERE articleId = ?', [artId]);
+              // Clear joins. A re-import without tags or a cover keeps the ones already saved.
+              if (!isReimport || art.subjects?.length) await conn.query('DELETE FROM current_affair_article_subjects WHERE articleId = ?', [artId]);
+              if (!isReimport || art.exams?.length) await conn.query('DELETE FROM current_affair_article_exams WHERE articleId = ?', [artId]);
+              if (!isReimport || art.tags?.length) await conn.query('DELETE FROM current_affair_article_tags WHERE articleId = ?', [artId]);
+              if (!isReimport || art.media?.length) await conn.query('DELETE FROM current_affair_media WHERE articleId = ?', [artId]);
               
               // Re-insert subjects
               if (art.subjects) {
@@ -3354,7 +3449,9 @@ class BackendDB {
           try { await conn.rollback(); } catch (_) {}
           try { conn.release(); } catch (_) {}
           const isLockWait = err.code === 'ER_LOCK_WAIT_TIMEOUT' || err.errno === 1205 || err.errno === 1213 || err.code === 'ER_LOCK_DEADLOCK';
-          if (attempt < maxAttempts && isLockWait) {
+          // Two saves picked the same free slug at once: run again so the second one gets its own
+          const isSlugRace = err.code === 'ER_DUP_ENTRY' && /slug/.test(err.sqlMessage || '');
+          if (attempt < maxAttempts && (isLockWait || isSlugRace)) {
             const backoff = Math.floor(attempt * 400 + Math.random() * 300);
             await new Promise(r => setTimeout(r, backoff));
             continue;
@@ -3373,6 +3470,7 @@ class BackendDB {
     
     // Date changed on an existing edition: move it, or merge its articles into that date's edition
     const ownIdx = edId ? editions.findIndex(e => e.id === edId) : -1;
+    let isMerge = false;
     if (ownIdx >= 0 && editions[ownIdx].publishDate !== edDate) {
       const otherIdx = editions.findIndex(e => e.publishDate === edDate && e.id !== edId);
       if (otherIdx >= 0) {
@@ -3380,15 +3478,22 @@ class BackendDB {
         editions[otherIdx].articles = [...(editions[otherIdx].articles || []), ...moved];
         edId = editions[otherIdx].id;
         editions.splice(ownIdx, 1);
+        isMerge = true;
       } else {
         editions[ownIdx].publishDate = edDate;
         editions[ownIdx].articles = (editions[ownIdx].articles || []).map(a => ({ ...a, publishedDate: edDate }));
       }
     }
-    const existingEdIdx = editions.findIndex(e => e.id === edId || e.publishDate === edDate);
+    const sameIdIdx = edId ? editions.findIndex(e => e.id === edId) : -1;
+    const existingEdIdx = sameIdIdx >= 0 ? sameIdIdx : editions.findIndex(e => e.publishDate === edDate);
+    const isOwnEdition = sameIdIdx >= 0 && !isMerge;
+    edId = (existingEdIdx >= 0 ? editions[existingEdIdx].id : '') || edId || `edition-${Date.now()}`;
     
-    const newArticles = (edition.articles || []).map(art => {
-      const artId = art.id || `art-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
+    const savedArticles = editions.flatMap(e => (e.articles || []).map(a => ({ article: a, date: e.publishDate })));
+    const newArticles: DynamicCurrentAffairArticle[] = [];
+    for (const incoming of edition.articles || []) {
+      let art = incoming;
+      let artId = art.id || `art-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
       const finalTitle = (art.title || art.title_hi || 'Current Affairs Article').trim();
       const finalSummary = (art.summary || art.summary_hi || '').trim();
       const finalContent = art.content || art.content_hi || null;
@@ -3398,15 +3503,32 @@ class BackendDB {
       const finalPublishTarget = art.publish_target || edition.publish_target || 'both';
       const finalLanguage = art.language || (art.title_hi && !art.title ? 'hi' : 'en');
 
-      const cleanTitleSlug = (finalTitle || '')
-        .trim()
-        .toLowerCase()
-        .replace(/[^\p{L}\p{N}\s-]/gu, '')
-        .replace(/[\s_]+/g, '-')
-        .replace(/-+/g, '-')
-        .replace(/^-+|-+$/g, '') || `article-${Date.now()}`;
-      const artSlug = (art.slug && !art.slug.startsWith(`${edDate}-`)) ? art.slug : cleanTitleSlug;
-      return {
+      // A slug with a slash, space, ?, # or % would not open as a link
+      const requestedSlug = (art.slug && !art.slug.startsWith(`${edDate}-`) && !/[/?#%\\\s]/.test(art.slug)) ? art.slug : slugFromTitle(finalTitle);
+
+      // Same rules as the MySQL path: match by id, or the same headline re-imported into the same day
+      let existingArticle = savedArticles.find(x => x.article.id === artId)?.article;
+      let isReimport = false;
+      if (!existingArticle) {
+        const match = savedArticles.find(x => x.date === edDate && x.article.slug === requestedSlug)?.article;
+        if (match && !newArticles.some(a => a.id === match.id) && isSameHeadline(match, { title: finalTitle, title_hi: finalTitleHi })) {
+          existingArticle = match;
+          isReimport = true;
+          artId = match.id;
+          art = {
+            ...art,
+            subjects: art.subjects?.length ? art.subjects : match.subjects,
+            exams: art.exams?.length ? art.exams : match.exams,
+            tags: art.tags?.length ? art.tags : match.tags,
+            media: art.media?.length ? art.media : match.media
+          };
+        }
+      }
+      const keepSlug = existingArticle && (!art.slug || isReimport || art.slug === existingArticle.slug);
+      const artSlug = keepSlug ? existingArticle!.slug : await uniqueArticleSlug(requestedSlug, edDate, (slug) =>
+        savedArticles.some(x => x.article.slug === slug && x.article.id !== artId) || newArticles.some(a => a.slug === slug && a.id !== artId)
+      );
+      newArticles.push({
         ...art,
         id: artId,
         slug: artSlug,
@@ -3416,25 +3538,33 @@ class BackendDB {
         title_hi: finalTitleHi,
         summary_hi: finalSummaryHi,
         content_hi: finalContentHi,
+        category: art.category || 'NATIONAL',
+        publishStatus: isReimport && existingArticle?.publishStatus === 'PUBLISHED' ? 'PUBLISHED' : (art.publishStatus || 'DRAFT'),
+        readingTime: art.readingTime || '5 min read',
+        importance: art.importance || 'MEDIUM',
         publish_target: finalPublishTarget,
         language: finalLanguage,
         editionId: edId,
         publishedDate: edDate,
         createdAt: art.createdAt || timestamp,
         updatedAt: timestamp
-      };
-    });
+      });
+    }
     
     const nextEd: DynamicCurrentAffairEdition = {
       ...edition,
       id: edId,
       publishDate: edDate,
-      summary: edition.summary || edition.summary_hi || null,
-      title_hi: edition.title_hi || edition.title || null,
-      summary_hi: edition.summary_hi || edition.summary || null,
-      publish_target: edition.publish_target || 'both',
+      ...((existingEdIdx >= 0 && !isOwnEdition
+        ? detailsForExistingDate(editions[existingEdIdx], edition, isMerge)
+        : {
+            summary: edition.summary || edition.summary_hi || null,
+            title_hi: edition.title_hi || edition.title || null,
+            summary_hi: edition.summary_hi || edition.summary || null,
+            publish_target: edition.publish_target || 'both'
+          }) as Partial<DynamicCurrentAffairEdition>),
       articles: newArticles,
-      createdAt: edition.createdAt || timestamp,
+      createdAt: (existingEdIdx >= 0 && editions[existingEdIdx].createdAt) || edition.createdAt || timestamp,
       updatedAt: timestamp
     };
     
@@ -3508,18 +3638,18 @@ class BackendDB {
     this.editionsCache = null;
     if (mysqlPool) {
       try {
-        await mysqlPool.query(
+        const [result]: any = await mysqlPool.query(
           "UPDATE current_affair_articles SET publishStatus = 'PUBLISHED' WHERE editionId = ? OR editionId IN (SELECT id FROM current_affair_editions WHERE id = ? OR publishDate = ?)",
           [editionIdOrDate, editionIdOrDate, editionIdOrDate]
         );
-        return true;
+        return result.affectedRows > 0;
       } catch (err) {
         console.error('[BackendDB] publishDynamicCurrentAffairEdition error:', err);
       }
     }
     const editions = this.localStore.dynamicCurrentAffairEditions || [];
     const ed = editions.find(e => e.id === editionIdOrDate || e.publishDate === editionIdOrDate);
-    if (ed && ed.articles) {
+    if (ed && ed.articles?.length) {
       ed.articles.forEach(a => a.publishStatus = 'PUBLISHED');
       this.saveLocalData();
       return true;
@@ -3527,7 +3657,7 @@ class BackendDB {
     return false;
   }
 
-  public async getDynamicCurrentAffairsSearch(params: {
+  public async getDynamicCurrentAffairsSearch(query: {
     keyword?: string;
     category?: string;
     subject?: string;
@@ -3537,6 +3667,16 @@ class BackendDB {
     date?: string;
     tag?: string;
   }): Promise<DynamicCurrentAffairArticle[]> {
+    // A repeated query parameter (?keyword=a&keyword=b) arrives as an array
+    const params: Record<string, string> = {};
+    for (const [key, raw] of Object.entries(query as Record<string, unknown>)) {
+      const value = Array.isArray(raw) ? raw[0] : raw;
+      if (typeof value === 'string' && value.trim()) params[key] = value.trim();
+    }
+    const kw = (params.keyword || '').toLowerCase();
+    // Tag names, class names and image URLs are not article text
+    const plain = (html?: string | null) => (html || '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&').replace(/\s+/g, ' ').toLowerCase();
+
     const editions = await this.getDynamicCurrentAffairsEditions(false);
     let allArticles: DynamicCurrentAffairArticle[] = [];
     for (const ed of editions) {
@@ -3546,18 +3686,13 @@ class BackendDB {
     }
     
     return allArticles.filter(art => {
-      if (params.keyword) {
-        const kw = params.keyword.toLowerCase();
-        const matchesTitle = art.title.toLowerCase().includes(kw);
-        const matchesSummary = art.summary.toLowerCase().includes(kw);
-        const matchesContent = (art.content || '').toLowerCase().includes(kw);
-        const matchesWhy = (art.whyInNews || '').toLowerCase().includes(kw);
-        const matchesHighlights = (art.keyHighlights || '').toLowerCase().includes(kw);
-        if (!matchesTitle && !matchesSummary && !matchesContent && !matchesWhy && !matchesHighlights) return false;
+      if (kw) {
+        const fields = [art.title, art.title_hi, art.summary, art.summary_hi, art.whyInNews, art.keyHighlights, (art.tags || []).join(' '), art.content, art.content_hi];
+        if (!fields.some(field => plain(field).includes(kw))) return false;
       }
       
       if (params.category && params.category !== 'All') {
-        if (art.category.toUpperCase() !== params.category.toUpperCase()) return false;
+        if ((art.category || '').toUpperCase() !== params.category.toUpperCase()) return false;
       }
       
       if (params.subject && params.subject !== 'All') {
@@ -3659,6 +3794,21 @@ class BackendDB {
     return list.find(c => c.id === key || c.periodKey === key) || null;
   }
 
+  /** A compilation with its articles. Anything deleted or unpublished since it was combined is left out. */
+  public async getCompilationWithArticles(key: string): Promise<(CurrentAffairCompilation & { articles: DynamicCurrentAffairArticle[] }) | null> {
+    const compilation = await this.getCompilationByKey(key);
+    if (!compilation) return null;
+    const editions = await this.getDynamicCurrentAffairsEditions(false);
+    const byId = new Map(editions.flatMap(ed => ed.articles || []).map(art => [art.id, art] as const));
+    const articles = (compilation.articleIds || []).map(id => byId.get(id)).filter((a): a is DynamicCurrentAffairArticle => Boolean(a));
+    const categoryStats: Record<string, number> = {};
+    for (const art of articles) {
+      const cat = (art.category || 'OTHER').toUpperCase();
+      categoryStats[cat] = (categoryStats[cat] || 0) + 1;
+    }
+    return { ...compilation, articles, articleCount: articles.length, categoryStats };
+  }
+
   private async getPublishedArticlesInRange(fromDate: string, toDate: string): Promise<DynamicCurrentAffairArticle[]> {
     const editions = await this.getDynamicCurrentAffairsEditions(false);
     const sortedEditions = editions
@@ -3735,6 +3885,7 @@ class BackendDB {
 
   public async previewCombineWeekly(fromDate: string, toDate: string) {
     if (!fromDate || !toDate) throw new Error('From Date and To Date are required.');
+    if (!isCalendarDate(fromDate) || !isCalendarDate(toDate)) throw new Error('Dates must be real calendar dates (YYYY-MM-DD).');
     if (fromDate > toDate) throw new Error('From Date cannot be later than To Date.');
 
     const articles = await this.getPublishedArticlesInRange(fromDate, toDate);
@@ -3794,7 +3945,7 @@ class BackendDB {
   public async previewCombineMonthly(year: string, month: string) {
     const mNum = String(month).padStart(2, '0');
     const yrNum = parseInt(year, 10);
-    if (isNaN(yrNum) || parseInt(mNum, 10) < 1 || parseInt(mNum, 10) > 12) {
+    if (!/^\d{4}$/.test(String(year)) || !/^\d{2}$/.test(mNum) || parseInt(mNum, 10) < 1 || parseInt(mNum, 10) > 12) {
       throw new Error('Invalid Year or Month parameters.');
     }
 
@@ -3863,8 +4014,7 @@ class BackendDB {
   }
 
   public async previewCombineYearly(year: string) {
-    const yrNum = parseInt(year, 10);
-    if (isNaN(yrNum)) throw new Error('Invalid Year parameter.');
+    if (!/^\d{4}$/.test(String(year))) throw new Error('Invalid Year parameter.');
 
     const fromDate = `${year}-01-01`;
     const toDate = `${year}-12-31`;
@@ -6524,11 +6674,23 @@ class LmsDB {
     return msg;
   }
 
+  async getChatMessageById(messageId: string): Promise<{ id: string; roomId: string; senderId: string } | null> {
+    if (mysqlPool) {
+      try {
+        const [rows]: any = await mysqlPool.query('SELECT id, roomId, senderId FROM lms_chat_messages WHERE id = ? LIMIT 1', [messageId]);
+        if (rows && rows.length > 0) return rows[0];
+      } catch (err) {
+        console.error('[LmsDB] getChatMessageById MySQL error:', err);
+      }
+    }
+    return (db.localStore.chatMessages || []).find(m => m.id === messageId) || null;
+  }
+
   async editChatMessage(messageId: string, newMessageText: string, userId?: string, isAdmin?: boolean): Promise<any> {
     if (!db.localStore.chatMessages) db.localStore.chatMessages = [];
     const localMsg = db.localStore.chatMessages.find(m => m.id === messageId);
     if (localMsg) {
-      if (!isAdmin && userId && localMsg.senderId !== userId) {
+      if (!isAdmin && localMsg.senderId !== userId) {
         throw new Error('Unauthorized to edit this message');
       }
       localMsg.messageText = newMessageText;
@@ -6538,10 +6700,10 @@ class LmsDB {
     }
     if (mysqlPool) {
       try {
-        if (!isAdmin && userId) {
+        if (!isAdmin) {
           await mysqlPool.query(
             'UPDATE lms_chat_messages SET messageText = ? WHERE id = ? AND senderId = ?',
-            [newMessageText, messageId, userId]
+            [newMessageText, messageId, userId || '']
           );
         } else {
           await mysqlPool.query(
@@ -6562,7 +6724,7 @@ class LmsDB {
     const idx = db.localStore.chatMessages.findIndex(m => m.id === messageId);
     if (idx >= 0) {
       const msg = db.localStore.chatMessages[idx];
-      if (!isAdmin && userId && msg.senderId !== userId) {
+      if (!isAdmin && msg.senderId !== userId) {
         throw new Error('Unauthorized to delete this message');
       }
       db.localStore.chatMessages.splice(idx, 1);
@@ -6571,8 +6733,8 @@ class LmsDB {
     }
     if (mysqlPool) {
       try {
-        if (!isAdmin && userId) {
-          const [res]: any = await mysqlPool.query('DELETE FROM lms_chat_messages WHERE id = ? AND senderId = ?', [messageId, userId]);
+        if (!isAdmin) {
+          const [res]: any = await mysqlPool.query('DELETE FROM lms_chat_messages WHERE id = ? AND senderId = ?', [messageId, userId || '']);
           if (res.affectedRows > 0) deleted = true;
         } else {
           const [res]: any = await mysqlPool.query('DELETE FROM lms_chat_messages WHERE id = ?', [messageId]);

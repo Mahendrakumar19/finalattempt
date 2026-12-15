@@ -1,5 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { prisma } from '../prisma';
+import { authenticate } from '../middleware/auth';
+import { requireContentManager } from '../middleware/role';
 
 const router = Router();
 
@@ -131,7 +133,7 @@ router.get('/tree', async (req: Request, res: Response) => {
  * POST /api/ncert/auto-upload
  * Auto creates folders (e.g. Subject -> Class -> Chapter) & attaches file
  */
-router.post('/auto-upload', async (req: Request, res: Response) => {
+router.post('/auto-upload', authenticate, requireContentManager, async (req: Request, res: Response) => {
   try {
     const { mediaId, rootName = 'NCERT Books', subject, className, chapterName } = req.body;
 

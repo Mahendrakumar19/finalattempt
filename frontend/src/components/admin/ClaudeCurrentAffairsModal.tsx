@@ -41,7 +41,8 @@ export const ClaudeCurrentAffairsModal: React.FC<ClaudeCurrentAffairsModalProps>
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [activeLangTab, setActiveLangTab] = useState<'both' | 'en' | 'hi'>('both');
 
-  const todayIso = new Date().toISOString().split('T')[0];
+  // The edition day is the Indian date; the UTC date is still yesterday until 5:30 am
+  const todayIso = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 
   const masterPrompt = `You are a senior UPSC/BPSC Current Affairs content creator for "Final Attempt" (a premier Civil Services mentorship portal). 
 Generate today's complete bilingual Current Affairs edition for ${todayIso} in the exact JSON format below.
@@ -125,7 +126,11 @@ JSON FORMAT:
         throw new Error('Parsed output is not a valid JSON object.');
       }
 
-      const publishDate = parsed.publishDate || todayIso;
+      const publishDate = String(parsed.publishDate || todayIso).trim();
+      const dateCheck = new Date(`${publishDate}T00:00:00Z`);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(publishDate) || isNaN(dateCheck.getTime()) || dateCheck.toISOString().slice(0, 10) !== publishDate) {
+        throw new Error(`"publishDate" is "${publishDate}". It must be a real date written like ${todayIso}.`);
+      }
       const publishTarget = (['both', 'english', 'hindi'].includes(parsed.publish_target) 
         ? parsed.publish_target 
         : 'both') as 'both' | 'english' | 'hindi';
@@ -176,11 +181,12 @@ JSON FORMAT:
           : (art.tags ? String(art.tags).split(',').map(t => t.trim()) : ['Current Affairs', 'BPSC']);
 
         const id = art.id || `claude-${Date.now()}-${idx}-${Math.random().toString(36).substring(2, 6)}`;
-        const slug = art.slug || artTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') || `article-${Date.now()}-${idx}`;
+        // Empty slug: the server builds it from the title, Hindi titles included
+        const slug = typeof art.slug === 'string' ? art.slug.trim() : '';
 
         return {
           id,
-          editionId: parsed.id || `edition-${publishDate}`,
+          editionId: '',
           slug,
           title: artTitle,
           title_hi: artTitleHi,
@@ -189,7 +195,7 @@ JSON FORMAT:
           content: contentEn,
           content_hi: contentHi,
           category: cat,
-          publishStatus: 'PUBLISHED',
+          publishStatus: 'DRAFT',
           publishedDate: publishDate,
           readingTime: art.readingTime || '4 mins',
           importance,
@@ -205,7 +211,7 @@ JSON FORMAT:
       });
 
       const edition: DynamicCurrentAffairEdition = {
-        id: parsed.id || `edition-${publishDate}`,
+        id: '', // the server matches the edition by its date
         publishDate,
         summary: parsed.summary || `${normalizedArticles.length} key civil services developments for ${publishDate}.`,
         title_hi: parsed.title_hi || parsed.summary_hi || `दैनिक समसामयिकी - ${publishDate}`,
@@ -236,15 +242,15 @@ JSON FORMAT:
 
     setIsSubmitting(true);
     try {
-      const ok = await db.saveDynamicCurrentAffairsEdition(parsedEdition);
-      if (ok) {
-        alert(`🎉 Success! Published ${parsedEdition.articles.length} Current Affairs articles for ${parsedEdition.publishDate}.`);
+      const saved = await db.saveDynamicCurrentAffairsEdition(parsedEdition);
+      if (saved.success) {
+        alert(`${parsedEdition.articles.length} article(s) added to the ${parsedEdition.publishDate} edition as drafts.\n\nCheck them, then click 'Approve & Publish Live' on that edition to show them to students.`);
         setJsonInput('');
         setParsedEdition(null);
         onSuccess();
         onClose();
       } else {
-        alert('Failed to save edition. Please check console for backend logs.');
+        alert(`The articles were not saved: ${saved.error}`);
       }
     } catch (err: any) {
       console.error('Claude CA import failed:', err);
@@ -276,7 +282,7 @@ JSON FORMAT:
                 </span>
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Copy the prompt, paste into Claude, and paste Claude&apos;s JSON response below for instant verification & publishing.
+                Copy the prompt, paste into Claude, and paste Claude&apos;s JSON response below to check it and save it as drafts.
               </p>
             </div>
           </div>
@@ -594,7 +600,7 @@ JSON FORMAT:
             }`}
           >
             <UploadCloud className="w-4 h-4" />
-            <span>{isSubmitting ? 'Publishing to Database...' : `Publish ${parsedEdition?.articles?.length || 0} Articles Now`}</span>
+            <span>{isSubmitting ? 'Saving drafts...' : `Save ${parsedEdition?.articles?.length || 0} Articles as Drafts`}</span>
           </button>
         </div>
       </div>

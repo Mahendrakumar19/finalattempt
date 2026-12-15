@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:socket_io_client/socket_io_client.dart' as io;
 import '../core/services/chat_service.dart';
+import '../core/services/storage_service.dart';
 import 'auth_provider.dart';
 
 class ChatState {
@@ -43,15 +44,16 @@ class ChatState {
 final chatProvider = StateNotifierProvider.autoDispose<ChatNotifier, ChatState>((ref) {
   final authState = ref.watch(authStateProvider);
   final chatService = ref.watch(chatServiceProvider);
-  return ChatNotifier(chatService, authState);
+  return ChatNotifier(chatService, ref.read(storageServiceProvider), authState);
 });
 
 class ChatNotifier extends StateNotifier<ChatState> {
   final ChatService _chatService;
+  final StorageService _storage;
   final AuthState _authState;
   io.Socket? _socket;
 
-  ChatNotifier(this._chatService, this._authState) : super(ChatState()) {
+  ChatNotifier(this._chatService, this._storage, this._authState) : super(ChatState()) {
     _initChat();
   }
 
@@ -83,7 +85,10 @@ class ChatNotifier extends StateNotifier<ChatState> {
         state = state.copyWith(messages: history, isLoading: false);
 
         // 3. Connect Socket.IO client
-        _connectSocket(room.id);
+        // The server accepts chat only with a login
+        final token = await _storage.getToken();
+        if (!mounted || token == null || token.isEmpty) return;
+        _connectSocket(room.id, token);
       } else {
         if (!mounted) return;
         state = state.copyWith(isLoading: false);
@@ -97,13 +102,14 @@ class ChatNotifier extends StateNotifier<ChatState> {
     }
   }
 
-  void _connectSocket(String roomId) {
+  void _connectSocket(String roomId, String token) {
     _socket?.dispose();
 
     _socket = io.io(
       kSocketBaseUrl,
       io.OptionBuilder()
           .setTransports(['websocket', 'polling'])
+          .setAuth({'token': token})
           .enableAutoConnect()
           .enableReconnection()
           .setReconnectionAttempts(10)

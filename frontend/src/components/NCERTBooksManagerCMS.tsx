@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { Edit2, Trash2, Save, Upload, FileCheck, FileX } from 'lucide-react';
 import MediaPicker from './MediaPicker';
 import RichTextEditor from './RichTextEditor';
+import { adminFetch } from '@/utils/adminAuth';
 
 interface NCERTBookItem {
   id: string;
@@ -93,7 +94,7 @@ export default function NCERTBooksManagerCMS() {
     const url = form.id ? `${BACKEND_URL}/api/ncert-books/${form.id}` : `${BACKEND_URL}/api/ncert-books`;
 
     try {
-      const res = await fetch(url, {
+      const res = await adminFetch(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(form)
@@ -122,7 +123,7 @@ export default function NCERTBooksManagerCMS() {
   const handleDelete = async (id: string) => {
     if (!confirm('Are you sure you want to delete this NCERT book?')) return;
     try {
-      const res = await fetch(`${BACKEND_URL}/api/ncert-books/${id}`, {
+      const res = await adminFetch(`${BACKEND_URL}/api/ncert-books/${id}`, {
         method: 'DELETE'
       });
       const data = await res.json();

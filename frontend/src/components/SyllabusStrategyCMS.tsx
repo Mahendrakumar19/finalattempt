@@ -5,6 +5,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { Edit2, Trash2, GraduationCap, FileText, Target } from 'lucide-react';
 import MediaPicker from './MediaPicker';
 import RichTextEditor from './RichTextEditor';
+import { adminFetch, adminHeaders } from '@/utils/adminAuth';
 
 interface Exam {
   id: string;
@@ -151,11 +152,11 @@ export default function SyllabusStrategyCMS({ defaultTab = 'exams' }: { defaultT
         setExams(sorted);
       }
 
-      const syRes = await fetch(`${BACKEND_URL}/api/syllabus-strategy/syllabus`);
+      const syRes = await fetch(`${BACKEND_URL}/api/syllabus-strategy/syllabus?includeDrafts=true`, { headers: adminHeaders() });
       const syData = await syRes.json();
       if (syData.success) setSyllabusList(syData.data);
 
-      const stRes = await fetch(`${BACKEND_URL}/api/syllabus-strategy/strategy`);
+      const stRes = await fetch(`${BACKEND_URL}/api/syllabus-strategy/strategy?includeDrafts=true`, { headers: adminHeaders() });
       const stData = await stRes.json();
       if (stData.success) setStrategyBlocks(stData.data);
 
@@ -180,11 +181,11 @@ export default function SyllabusStrategyCMS({ defaultTab = 'exams' }: { defaultT
           setExams(sorted);
         }
 
-        const syRes = await fetch(`${BACKEND_URL}/api/syllabus-strategy/syllabus`);
+        const syRes = await fetch(`${BACKEND_URL}/api/syllabus-strategy/syllabus?includeDrafts=true`, { headers: adminHeaders() });
         const syData = await syRes.json();
         if (!ignore && syData.success) setSyllabusList(syData.data);
 
-        const stRes = await fetch(`${BACKEND_URL}/api/syllabus-strategy/strategy`);
+        const stRes = await fetch(`${BACKEND_URL}/api/syllabus-strategy/strategy?includeDrafts=true`, { headers: adminHeaders() });
         const stData = await stRes.json();
         if (!ignore && stData.success) setStrategyBlocks(stData.data);
 
@@ -207,7 +208,7 @@ export default function SyllabusStrategyCMS({ defaultTab = 'exams' }: { defaultT
     const url = examForm.id ? `${BACKEND_URL}/api/syllabus-strategy/exams/${examForm.id}` : `${BACKEND_URL}/api/syllabus-strategy/exams`;
 
     try {
-      const res = await fetch(url, {
+      const res = await adminFetch(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(examForm)
@@ -233,7 +234,7 @@ export default function SyllabusStrategyCMS({ defaultTab = 'exams' }: { defaultT
     const url = syllabusForm.id ? `${BACKEND_URL}/api/syllabus-strategy/syllabus/${syllabusForm.id}` : `${BACKEND_URL}/api/syllabus-strategy/syllabus`;
 
     try {
-      const res = await fetch(url, {
+      const res = await adminFetch(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(syllabusForm)
@@ -255,7 +256,7 @@ export default function SyllabusStrategyCMS({ defaultTab = 'exams' }: { defaultT
     const url = strategyForm.id ? `${BACKEND_URL}/api/syllabus-strategy/strategy/${strategyForm.id}` : `${BACKEND_URL}/api/syllabus-strategy/strategy`;
 
     try {
-      const res = await fetch(url, {
+      const res = await adminFetch(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(strategyForm)
@@ -274,7 +275,7 @@ export default function SyllabusStrategyCMS({ defaultTab = 'exams' }: { defaultT
   const handleSaveValue = async () => {
     if (!editingValueType) return;
     try {
-      const res = await fetch(`${BACKEND_URL}/api/syllabus-strategy/company-values`, {
+      const res = await adminFetch(`${BACKEND_URL}/api/syllabus-strategy/company-values`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ type: editingValueType, title: valueTitle, content: valueContent })
@@ -293,7 +294,7 @@ export default function SyllabusStrategyCMS({ defaultTab = 'exams' }: { defaultT
   const handleDeleteItem = async (type: 'exam' | 'syllabus' | 'strategy', id: string) => {
     if (!confirm('Are you sure you want to delete this item?')) return;
     try {
-      const res = await fetch(`${BACKEND_URL}/api/syllabus-strategy/${type}/${id}`, {
+      const res = await adminFetch(`${BACKEND_URL}/api/syllabus-strategy/${type}/${id}`, {
         method: 'DELETE'
       });
       const data = await res.json();

@@ -262,8 +262,8 @@ export default function CourseEditorPage({ params }: { params: Promise<{ courseI
 
   const getAdminAuthHeaders = useCallback((): Record<string, string> => {
     const token = typeof window !== 'undefined'
-      ? (localStorage.getItem('admin_token') || localStorage.getItem('finalattempt_admin_token') || localStorage.getItem('access_token') || 'finalattempt-superadmin-master-access-key-999')
-      : 'finalattempt-superadmin-master-access-key-999';
+      ? (localStorage.getItem('admin_token') || localStorage.getItem('finalattempt_admin_token') || localStorage.getItem('access_token') || '')
+      : '';
     return token ? { 'Authorization': `Bearer ${token}` } : {};
   }, []);
 
@@ -490,8 +490,8 @@ export default function CourseEditorPage({ params }: { params: Promise<{ courseI
     if (!val.trim()) { setSearchResults([]); return; }
     try {
       const token = typeof window !== 'undefined'
-        ? (localStorage.getItem('admin_token') || localStorage.getItem('finalattempt_admin_token') || localStorage.getItem('access_token') || 'finalattempt-superadmin-master-access-key-999')
-        : 'finalattempt-superadmin-master-access-key-999';
+        ? (localStorage.getItem('admin_token') || localStorage.getItem('finalattempt_admin_token') || localStorage.getItem('access_token') || '')
+        : '';
       const res = await fetch(`${BACKEND_URL}/api/auth/users`, {
         headers: { 'Authorization': `Bearer ${token}` }
       });
@@ -1122,8 +1122,9 @@ export default function CourseEditorPage({ params }: { params: Promise<{ courseI
                           const formData = new FormData();
                           formData.append('file', file);
                           try {
-                            const res = await fetch(`${BACKEND_URL}/api/uploads`, {
+                            const res = await fetch(`${BACKEND_URL}/api/upload`, {
                               method: 'POST',
+                              headers: getAdminAuthHeaders(),
                               body: formData
                             });
                             const data = await res.json();

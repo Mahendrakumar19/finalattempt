@@ -17,15 +17,10 @@ import { useAuth } from '@/hooks/useAuth';
 import { useTheme } from '@/context/ThemeContext';
 import { useTranslation, useLocale } from '@/context/LocaleContext';
 import { db, CustomPage, SiteSettings } from '@/services/db';
+import { weeklyPath } from '@/utils/isoWeek';
 
 /* ─── helpers ───────────────────────────────────── */
 const MONTH_NAMES = ['January','February','March','April','May','June','July','August','September','October','November','December'];
-function getCurrentISOWeek() {
-  const d = new Date(); d.setHours(0,0,0,0);
-  d.setDate(d.getDate() + 4 - (d.getDay() || 7));
-  const ys = new Date(d.getFullYear(), 0, 1);
-  return Math.ceil((((d.getTime() - ys.getTime()) / 86400000) + 1) / 7);
-}
 
 /* ─── types ─────────────────────────────────────── */
 interface MegaItem  { label: string; href: string; desc?: string; icon?: React.ReactNode; isNew?: boolean; badge?: string; }
@@ -281,7 +276,7 @@ export default function Header() {
         groups: [
           { heading: t('mega.ca.byFrequency'), items: [
               { label: t('mega.ca.daily'),   href: '/current-affairs/daily',                                                                        desc: t('mega.ca.dailyDesc'),        icon: IC.daily,   isNew: true },
-              { label: t('mega.ca.weekly'),   href: `/current-affairs/weekly/week-${getCurrentISOWeek()}-${new Date().getFullYear()}`,                desc: t('mega.ca.weeklyDesc'), icon: IC.weekly  },
+              { label: t('mega.ca.weekly'),   href: weeklyPath(), desc: t('mega.ca.weeklyDesc'), icon: IC.weekly  },
               { label: t('mega.ca.monthly'),href: `/current-affairs/monthly/${MONTH_NAMES[new Date().getMonth()]}-${new Date().getFullYear()}`,    desc: t('mega.ca.monthlyDesc'),        icon: IC.monthly },
               { label: t('mega.ca.yearly'),href: `/current-affairs/yearly/${new Date().getFullYear()}`,                                            desc: t('mega.ca.yearlyDesc'),        icon: IC.yearly  },
             ],

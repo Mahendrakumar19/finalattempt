@@ -291,6 +291,7 @@ export default function MainsEvaluationCMS({ accessToken }: { accessToken?: stri
       const backendBase = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:5000';
       const uploadRes = await fetch(`${backendBase}/api/upload`, {
         method: 'POST',
+        headers: { Authorization: `Bearer ${accessToken}` },
         body: formData
       });
       const uploadData = await uploadRes.json();
@@ -415,6 +416,7 @@ export default function MainsEvaluationCMS({ accessToken }: { accessToken?: stri
       const backendBase = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:5000';
       const res = await fetch(`${backendBase}/api/upload`, {
         method: 'POST',
+        headers: { Authorization: `Bearer ${accessToken}` },
         body: formData
       });
 
@@ -479,6 +481,7 @@ export default function MainsEvaluationCMS({ accessToken }: { accessToken?: stri
       const backendBase = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:5000';
       const uploadRes = await fetch(`${backendBase}/api/upload`, {
         method: 'POST',
+        headers: { Authorization: `Bearer ${accessToken}` },
         body: formData
       });
 

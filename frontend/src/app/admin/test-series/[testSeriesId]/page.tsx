@@ -236,8 +236,8 @@ export default function TestSeriesDetailPage() {
 
       // Also load Mains tests for subjective test series
       const token = typeof window !== 'undefined'
-        ? (localStorage.getItem('admin_token') || localStorage.getItem('finalattempt_admin_token') || localStorage.getItem('access_token') || 'finalattempt-superadmin-master-access-key-999')
-        : 'finalattempt-superadmin-master-access-key-999';
+        ? (localStorage.getItem('admin_token') || localStorage.getItem('finalattempt_admin_token') || localStorage.getItem('access_token') || '')
+        : '';
       const mRes = await getAdminMainsTests(targetId, token);
       if (mRes && mRes.success && Array.isArray(mRes.data)) {
         setMainsTests(mRes.data);

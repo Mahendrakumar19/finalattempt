@@ -4,6 +4,7 @@
 import { useState, useEffect, Suspense, useRef } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
+import { adminFetch, adminHeaders } from '@/utils/adminAuth'
 import { 
   ArrowLeft, Save, Upload, 
   Bold, Italic, Underline, Heading1, Heading2, Heading3, 
@@ -179,7 +180,7 @@ function RichTextEditor({ value, onChange }: RichTextEditorProps) {
     try {
       const fd = new FormData()
       fd.append('file', file)
-      const res = await fetch(`${BACKEND_URL}/api/upload`, { method: 'POST', body: fd })
+      const res = await fetch(`${BACKEND_URL}/api/upload`, { method: 'POST', headers: adminHeaders(), body: fd })
       const data = await res.json()
       if (data.success && data.url) {
         const imgHtml = `<figure class="my-6 text-center"><img src="${data.url}" alt="Blog Image" class="w-full max-h-[450px] object-contain rounded-2xl shadow-md border border-slate-200/80 dark:border-white/10 mx-auto" /></figure><p><br></p>`
@@ -405,7 +406,7 @@ function BlogEditorForm() {
 
   useEffect(() => {
     if (postId) {
-      fetch(`${BACKEND_URL}/api/blogs`)
+      fetch(`${BACKEND_URL}/api/blogs?includeDrafts=true`, { headers: adminHeaders() })
         .then(res => res.json())
         .then(list => {
           if (Array.isArray(list)) {
@@ -445,7 +446,7 @@ function BlogEditorForm() {
     return (text || '')
       .trim()
       .toLowerCase()
-      .replace(/[^\p{L}\p{N}\s-]/gu, '')
+      .replace(/[^\p{L}\p{M}\p{N}\s-]/gu, '')
       .replace(/[\s_]+/g, '-')
       .replace(/-+/g, '-')
       .replace(/^-+|-+$/g, '');
@@ -476,7 +477,7 @@ function BlogEditorForm() {
     try {
       const fd = new FormData();
       fd.append('file', file);
-      const res = await fetch(`${BACKEND_URL}/api/upload`, { method: 'POST', body: fd });
+      const res = await fetch(`${BACKEND_URL}/api/upload`, { method: 'POST', headers: adminHeaders(), body: fd });
       const data = await res.json();
       if (data.success && data.url) {
         setFormData(prev => ({ ...prev, imageUrl: data.url }))
@@ -500,7 +501,7 @@ function BlogEditorForm() {
     try {
       const fd = new FormData();
       fd.append('file', file);
-      const res = await fetch(`${BACKEND_URL}/api/upload`, { method: 'POST', body: fd });
+      const res = await fetch(`${BACKEND_URL}/api/upload`, { method: 'POST', headers: adminHeaders(), body: fd });
       const data = await res.json();
       if (data.success && data.url) {
         setFormData(prev => ({ ...prev, author_image: data.url }))
@@ -547,7 +548,7 @@ function BlogEditorForm() {
       const method = postId ? 'PUT' : 'POST';
       const url = postId ? `${BACKEND_URL}/api/blogs/${postId}` : `${BACKEND_URL}/api/blogs`;
 
-      const res = await fetch(url, {
+      const res = await adminFetch(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(finalData)

@@ -49,6 +49,7 @@ import { useLocale } from '@/context/LocaleContext';
 import { db, DynamicCurrentAffairEdition, DynamicCurrentAffairArticle, ResultTopper, PromoBannerConfig } from '@/services/db';
 import { extractContentKeywords, resolveAutoTags } from '@/utils/tagGenerator';
 import Image from 'next/image';
+import { adminSave, isAdminTokenExpired } from '@/utils/adminAuth';
 
 // 🚀 Performance Optimization: Lazy load heavy sub-CMS panels on demand
 const RichTextEditor = dynamic(() => import('@/components/RichTextEditor'), {
@@ -112,26 +113,6 @@ interface Lead {
   targetExam: string;
   status: string;
   createdAt: string;
-}
-
-interface CurrentAffairArticle {
-  id: string;
-  title: string;
-  category: string;
-  publishDate: string;
-  summary: string;
-  content: string;
-  relevance?: string;
-  context?: string;
-  analysis?: string;
-  wayForward?: string;
-  practiceQuestion?: string;
-  language?: string;
-  title_hi?: string;
-  summary_hi?: string;
-  content_hi?: string;
-  publish_target?: string;
-  publishTarget?: string;
 }
 
 interface BlogItem {
@@ -231,7 +212,6 @@ export default function AdminPortal() {
     heroImageUrl: ''
   });
   const [leadsList, setLeadsList] = useState<Lead[]>([]);
-  const [caList, setCaList] = useState<CurrentAffairArticle[]>([]);
   const [blogsList, setBlogsList] = useState<BlogItem[]>([]);
   const [resourcesList, setResourcesList] = useState<ResourceDownload[]>([]);
   const [usersList, setUsersList] = useState<UserProfile[]>([]);
@@ -260,7 +240,7 @@ export default function AdminPortal() {
   const [isGeneratingCover, setIsGeneratingCover] = useState(false);
   const [coverIdea, setCoverIdea] = useState('');
   const [autoDraftDate, setAutoDraftDate] = useState(() => new Date().toLocaleDateString('en-CA'));
-  const [caSubTab, setCaSubTab] = useState<'daily' | 'mains' | 'aggregation'>('daily');
+  const [caSubTab, setCaSubTab] = useState<'daily' | 'aggregation'>('daily');
   const [booksSubTab, setBooksSubTab] = useState<'orders' | 'publications'>('orders');
 
   // Aggregation controls & preview states
@@ -327,7 +307,12 @@ export default function AdminPortal() {
   useEffect(() => {
     queueMicrotask(() => {
       setIsMounted(true);
-      const token = localStorage.getItem('admin_token');
+      let token = localStorage.getItem('admin_token');
+      // An expired login (or a token from the old hardcoded keys) cannot save anything: ask for a fresh one
+      if (token && isAdminTokenExpired(token)) {
+        localStorage.removeItem('admin_token');
+        token = null;
+      }
       const superFlag = localStorage.getItem('is_super_admin') === 'true';
       const savedAdminRole = localStorage.getItem('admin_assigned_role') as 'superadmin' | 'admin' | 'evaluator' | 'content_manager' | 'counselor' | null;
       if (token) setAdminToken(token);
@@ -416,7 +401,6 @@ export default function AdminPortal() {
   };
 
   // Form states for CRUD operations
-  const [caForm, setCaForm] = useState<CurrentAffairArticle>({ id: '', title: '', category: 'GS Paper II', publishDate: '', summary: '', content: '', relevance: '', context: '', analysis: '', wayForward: '', practiceQuestion: '' });
   const [blogLangTab, setBlogLangTab] = useState<'en' | 'hi'>('en');
   const [blogForm, setBlogForm] = useState<BlogItem>({ id: '', title: '', publishDate: '', readTime: '', category: '', content: '', imageUrl: '', seoTitle: '', seoKeywords: '', seoDescription: '', blurb: '', title_hi: '', blurb_hi: '', content_hi: '', publish_target: 'both', language: 'en', customHtml: '' });
   const [blogTargetFilter, setBlogTargetFilter] = useState<'all' | 'english' | 'hindi' | 'both' | 'exam-html'>('all');
@@ -459,26 +443,25 @@ export default function AdminPortal() {
 
   const getAdminAuthHeaders = useCallback((): Record<string, string> => {
     const token = typeof window !== 'undefined'
-      ? (localStorage.getItem('admin_token') || localStorage.getItem('finalattempt_admin_token') || localStorage.getItem('access_token') || 'finalattempt-superadmin-master-access-key-999')
-      : 'finalattempt-superadmin-master-access-key-999';
+      ? (localStorage.getItem('admin_token') || localStorage.getItem('finalattempt_admin_token') || localStorage.getItem('access_token') || '')
+      : '';
     return token ? { 'Authorization': `Bearer ${token}` } : {};
   }, []);
 
   const fetchCMSData = useCallback(async () => {
     try {
       const [
-        setRes, courseRes, blogRes, resRes, caRes, usersRes, leadsRes, facRes, topRes, dynRes, ytStatus
+        setRes, courseRes, blogRes, resRes, usersRes, leadsRes, facRes, topRes, dynRes, ytStatus
       ] = await Promise.all([
         fetch(`${BACKEND_URL}/api/settings`).catch(() => null),
-        fetch(`${BACKEND_URL}/api/lms/courses?includeUnpublished=true`).catch(() => null),
-        fetch(`${BACKEND_URL}/api/blogs`).catch(() => null),
+        fetch(`${BACKEND_URL}/api/lms/courses?includeUnpublished=true`, { headers: getAdminAuthHeaders() }).catch(() => null),
+        fetch(`${BACKEND_URL}/api/blogs?includeDrafts=true`, { headers: getAdminAuthHeaders() }).catch(() => null),
         fetch(`${BACKEND_URL}/api/resources`).catch(() => null),
-        fetch(`${BACKEND_URL}/api/current-affairs`).catch(() => null),
         fetch(`${BACKEND_URL}/api/auth/users`, { headers: getAdminAuthHeaders() }).catch(() => null),
         fetch(`${BACKEND_URL}/api/leads`, { headers: getAdminAuthHeaders() }).catch(() => null),
         fetch(`${BACKEND_URL}/api/faculty`).catch(() => null),
         fetch(`${BACKEND_URL}/api/results`).catch(() => null),
-        fetch(`${BACKEND_URL}/api/dynamic-current-affairs/editions?includeDrafts=true`).catch(() => null),
+        fetch(`${BACKEND_URL}/api/dynamic-current-affairs/editions?includeDrafts=true`, { headers: getAdminAuthHeaders() }).catch(() => null),
         db.getYoutubeSyncStatus().catch(() => null)
       ]);
 
@@ -498,10 +481,6 @@ export default function AdminPortal() {
       if (resRes && resRes.ok) {
         const rData = await resRes.json().catch(() => null);
         if (rData && rData.success && Array.isArray(rData.data)) setResourcesList(rData.data);
-      }
-      if (caRes && caRes.ok) {
-        const caData = await caRes.json().catch(() => null);
-        if (caData && caData.success && Array.isArray(caData.data)) setCaList(caData.data);
       }
       if (usersRes && usersRes.ok) {
         const uData = await usersRes.json().catch(() => null);
@@ -534,11 +513,13 @@ export default function AdminPortal() {
     }
   }, [BACKEND_URL, getAdminAuthHeaders]);
 
+  // Runs after login: users, leads and draft current affairs need the admin token
   useEffect(() => {
+    if (!adminToken) return;
     queueMicrotask(() => {
       fetchCMSData();
     });
-  }, [fetchCMSData]);
+  }, [fetchCMSData, adminToken]);
 
   const handleExportBackup = async () => {
     try {
@@ -611,7 +592,7 @@ export default function AdminPortal() {
         const file = files[i];
         const fd = new FormData();
         fd.append('file', file);
-        const res = await fetch(`${BACKEND_URL}/api/upload`, { method: 'POST', body: fd });
+        const res = await fetch(`${BACKEND_URL}/api/upload`, { method: 'POST', headers: getAdminAuthHeaders(), body: fd });
         const data = await res.json();
         if (data.success && data.url) {
           uploadedUrls.push(data.url);
@@ -686,7 +667,7 @@ export default function AdminPortal() {
     try {
       const fd = new FormData();
       fd.append('file', file);
-      const res = await fetch(`${BACKEND_URL}/api/upload`, { method: 'POST', body: fd });
+      const res = await fetch(`${BACKEND_URL}/api/upload`, { method: 'POST', headers: getAdminAuthHeaders(), body: fd });
       const data = await res.json();
       if (data.success && data.url) {
         let cleanUrl = data.url;
@@ -857,37 +838,6 @@ export default function AdminPortal() {
     setMediaPickerConfig({ isOpen: false, field: '' });
   };
 
-  const handleSaveCA = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (activeModal?.type === 'add') {
-      const newItem = { ...caForm, id: `ca-${Date.now()}`, publishDate: new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) };
-      setCaList(prev => [...prev, newItem]);
-      await fetch(`${BACKEND_URL}/api/current-affairs`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...getAdminAuthHeaders() },
-        body: JSON.stringify(newItem)
-      });
-    } else {
-      const id = caForm.id;
-      setCaList(prev => prev.map(c => c.id === id ? caForm : c));
-      await fetch(`${BACKEND_URL}/api/current-affairs/${id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json', ...getAdminAuthHeaders() },
-        body: JSON.stringify(caForm)
-      });
-    }
-    setActiveModal(null);
-  };
-
-  const handleDeleteCA = async (id: string) => {
-    if (!window.confirm('Delete this article?')) return;
-    setCaList(prev => prev.filter(c => c.id !== id));
-    await fetch(`${BACKEND_URL}/api/current-affairs/${id}`, {
-      method: 'DELETE',
-      headers: { ...getAdminAuthHeaders() }
-    });
-  };
-
   // Dynamic Current Affairs handlers
   const handleSaveDynamicEdition = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -897,29 +847,29 @@ export default function AdminPortal() {
       return;
     }
 
-    const ok = await db.saveDynamicCurrentAffairsEdition(editingEdition);
-    if (ok) {
+    const saved = await db.saveDynamicCurrentAffairsEdition(editingEdition);
+    if (saved.success) {
       alert('Daily edition saved successfully!');
       setIsEditionModalOpen(false);
       const list = await db.getDynamicCurrentAffairsEditions(true);
       setDynamicEditionsList(list);
     } else {
-      alert('Failed to save edition.');
+      alert(`The edition was not saved: ${saved.error}`);
     }
   };
 
   const handleMoveArticleToDate = async (art: DynamicCurrentAffairArticle, toDate: string) => {
     if (!editingEdition || !toDate || toDate === editingEdition.publishDate) return;
     if (!window.confirm(`Move "${art.title || art.title_hi}" from ${editingEdition.publishDate} to ${toDate}?\n\nIf ${toDate} has no edition yet, one is created.`)) return;
-    const ok = await db.saveDynamicCurrentAffairsEdition({
+    // No summary or title here: if that day already has an edition, the server keeps its own
+    const moved = await db.saveDynamicCurrentAffairsEdition({
       id: '',
       publishDate: toDate,
-      summary: 'Daily Edition',
       publish_target: editingEdition.publish_target || 'both',
       articles: [{ ...art, publishedDate: toDate }],
     });
-    if (!ok) {
-      alert('Could not move the article (login may have expired). Nothing was changed.');
+    if (!moved.success) {
+      alert(`The article was not moved: ${moved.error}`);
       return;
     }
     setEditingEdition({ ...editingEdition, articles: (editingEdition.articles || []).filter(a => a.id !== art.id) });
@@ -1036,7 +986,7 @@ export default function AdminPortal() {
       return (text || '')
         .trim()
         .toLowerCase()
-        .replace(/[^\p{L}\p{N}\s-]/gu, '')
+        .replace(/[^\p{L}\p{M}\p{N}\s-]/gu, '')
         .replace(/[\s_]+/g, '-')
         .replace(/-+/g, '-')
         .replace(/^-+|-+$/g, '');
@@ -1121,20 +1071,21 @@ export default function AdminPortal() {
     }
 
     const updatedEdition = { ...editingEdition, articles };
-    setEditingEdition(updatedEdition);
 
     // Persist straight away: previously the article only lived in this modal's state until
     // "Save Edition" was pressed, so closing the edition modal silently lost it.
     if (!updatedEdition.publishDate) {
+      setEditingEdition(updatedEdition);
       setIsArticleModalOpen(false);
       return;
     }
-    const ok = await db.saveDynamicCurrentAffairsEdition(updatedEdition);
-    setIsArticleModalOpen(false);
-    if (!ok) {
-      alert('Article could not be saved to the server (login may have expired). It is still in this edition form — please log in again and press Save Edition.');
+    const saved = await db.saveDynamicCurrentAffairsEdition(updatedEdition);
+    if (!saved.success) {
+      alert(`The article was not saved: ${saved.error}\n\nYour text is still in this form.`);
       return;
     }
+    setEditingEdition(updatedEdition);
+    setIsArticleModalOpen(false);
     const list = await db.getDynamicCurrentAffairsEditions(true);
     if (Array.isArray(list)) setDynamicEditionsList(list);
   };
@@ -1143,35 +1094,20 @@ export default function AdminPortal() {
     if (!editingEdition) return;
     if (!window.confirm('Delete this article completely from this edition?')) return;
     
-    // 1. Immediately delete from database/backend if it's already an existing saved article
-    if (artId && !artId.startsWith('temp-')) {
-      try {
-        await db.deleteDynamicCurrentAffairsArticle(artId);
-      } catch (err) {
-        console.error('Failed to delete article directly from server:', err);
+    // An article added in this form but never saved exists only on this screen
+    const isSaved = dynamicEditionsList.some(ed => (ed.articles || []).some(a => a.id === artId));
+    if (isSaved) {
+      const removed = await db.deleteDynamicCurrentAffairsArticle(artId);
+      if (!removed.success) {
+        alert(`The article was not deleted: ${removed.error}`);
+        return;
       }
     }
 
-    // 2. Remove from currently open edition modal state
-    const updatedArticles = (editingEdition.articles || []).filter(a => a.id !== artId);
-    const updatedEdition = {
-      ...editingEdition,
-      articles: updatedArticles
-    };
-    setEditingEdition(updatedEdition);
-
-    // 3. If the edition already has an ID, auto-save the updated edition so it never reappears on reload
-    if (editingEdition.id) {
-      try {
-        await db.saveDynamicCurrentAffairsEdition(updatedEdition);
-        // Refresh editions list in parent view
-        const list = await db.getDynamicCurrentAffairsEditions(true);
-        if (list && Array.isArray(list)) {
-          setDynamicEditionsList(list);
-        }
-      } catch (saveErr) {
-        console.error('Failed to sync updated edition after article deletion:', saveErr);
-      }
+    setEditingEdition({ ...editingEdition, articles: (editingEdition.articles || []).filter(a => a.id !== artId) });
+    if (isSaved) {
+      const list = await db.getDynamicCurrentAffairsEditions(true);
+      if (Array.isArray(list)) setDynamicEditionsList(list);
     }
   };
 
@@ -1285,7 +1221,7 @@ export default function AdminPortal() {
       return (text || '')
         .trim()
         .toLowerCase()
-        .replace(/[^\p{L}\p{N}\s-]/gu, '')
+        .replace(/[^\p{L}\p{M}\p{N}\s-]/gu, '')
         .replace(/[\s_]+/g, '-')
         .replace(/-+/g, '-')
         .replace(/^-+|-+$/g, '');
@@ -1338,61 +1274,39 @@ export default function AdminPortal() {
 
     if (activeModal?.type === 'add') {
       const newItem = { ...preparedBlog, id: `blog-${Date.now()}`, publishDate: blogForm.publishDate || new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) };
+      if (!await adminSave(`${BACKEND_URL}/api/blogs`, 'POST', newItem)) return;
       setBlogsList(prev => [newItem, ...prev]);
-      await fetch(`${BACKEND_URL}/api/blogs`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...getAdminAuthHeaders() },
-        body: JSON.stringify(newItem)
-      });
     } else {
       const id = preparedBlog.id;
+      if (!await adminSave(`${BACKEND_URL}/api/blogs/${id}`, 'PUT', preparedBlog)) return;
       setBlogsList(prev => prev.map(b => b.id === id ? preparedBlog : b));
-      await fetch(`${BACKEND_URL}/api/blogs/${id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json', ...getAdminAuthHeaders() },
-        body: JSON.stringify(preparedBlog)
-      });
     }
     setActiveModal(null);
   };
 
   const handleDeleteBlog = async (id: string) => {
     if (!window.confirm('Delete this blog post?')) return;
+    if (!await adminSave(`${BACKEND_URL}/api/blogs/${id}`, 'DELETE')) return;
     setBlogsList(prev => prev.filter(b => b.id !== id));
-    await fetch(`${BACKEND_URL}/api/blogs/${id}`, {
-      method: 'DELETE',
-      headers: { ...getAdminAuthHeaders() }
-    });
   };
 
   const handleSaveResource = async (e: React.FormEvent) => {
     e.preventDefault();
     if (activeModal?.type === 'add') {
       const newItem = { ...resourceForm, id: `res-${Date.now()}`, downloadCount: 0 };
+      if (!await adminSave(`${BACKEND_URL}/api/resources`, 'POST', newItem)) return;
       setResourcesList(prev => [...prev, newItem]);
-      await fetch(`${BACKEND_URL}/api/resources`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...getAdminAuthHeaders() },
-        body: JSON.stringify(newItem)
-      });
     } else {
       const id = resourceForm.id;
+      if (!await adminSave(`${BACKEND_URL}/api/resources/${id}`, 'PUT', resourceForm)) return;
       setResourcesList(prev => prev.map(r => r.id === id ? resourceForm : r));
-      await fetch(`${BACKEND_URL}/api/resources/${id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json', ...getAdminAuthHeaders() },
-        body: JSON.stringify(resourceForm)
-      });
     }
     setActiveModal(null);
   };
 
   const handleDeleteResource = async (id: string) => {
+    if (!await adminSave(`${BACKEND_URL}/api/resources/${id}`, 'DELETE')) return;
     setResourcesList(prev => prev.filter(r => r.id !== id));
-    await fetch(`${BACKEND_URL}/api/resources/${id}`, {
-      method: 'DELETE',
-      headers: { ...getAdminAuthHeaders() }
-    });
   };
 
   if (!isMounted) {
@@ -1932,7 +1846,7 @@ export default function AdminPortal() {
                 { label: 'Registered Users', value: usersList.length.toString(), desc: 'Active student & faculty accounts', icon: Users, color: 'text-blue-600' },
                 { label: 'Published Courses', value: coursesList.length.toString(), desc: 'Active batches & video programs', icon: BookOpen, color: 'text-indigo-600' },
                 { label: 'Direct Leads', value: leadsList.length.toString(), desc: 'Enquiries & admission requests', icon: MessageSquare, color: 'text-emerald-600' },
-                { label: 'Published Articles', value: (blogsList.length > 0 ? blogsList.length : caList.length).toString(), desc: 'Current Affairs & Editorials', icon: FileText, color: 'text-violet-600' }
+                { label: 'Published Articles', value: dynamicEditionsList.reduce((n, ed) => n + (ed.articles || []).filter(a => a.publishStatus === 'PUBLISHED').length, 0).toString(), desc: 'Current Affairs & Editorials', icon: FileText, color: 'text-violet-600' }
               ].map((metric, idx) => (
                 <div key={idx} className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 space-y-3 rounded-3xl shadow-sm hover:shadow-md transition-shadow">
                   <div className="flex justify-between items-center">
@@ -2497,14 +2411,18 @@ export default function AdminPortal() {
                         }
 
                         // 2. Latest Daily CA
-                        if (Array.isArray(caList) && caList.length > 0) {
-                          caList.slice(0, 2).forEach((ca: CurrentAffairArticle) => {
+                        [...dynamicEditionsList]
+                          .sort((a, b) => b.publishDate.localeCompare(a.publishDate))
+                          .flatMap(ed => (ed.articles || [])
+                            .filter(a => a.publishStatus === 'PUBLISHED')
+                            .map(a => ({ title: a.title || a.title_hi || '', date: ed.publishDate })))
+                          .slice(0, 2)
+                          .forEach(ca => {
                             const text = `Current Affairs: ${ca.title}`;
                             if (!feed.some(item => item.text === text)) {
-                              feed.push({ date: 'DAILY CA', text, link: '/current-affairs/daily', isNew: true, createdAt: ca.publishDate || new Date().toISOString() });
+                              feed.push({ date: 'DAILY CA', text, link: `/current-affairs/daily?date=${ca.date}`, isNew: true, createdAt: ca.date });
                             }
                           });
-                        }
 
                         // 3. Latest Blogs
                         if (Array.isArray(blogsList) && blogsList.length > 0) {
@@ -4638,17 +4556,6 @@ export default function AdminPortal() {
               >
                 ⚡ Content Aggregator (Weekly, Monthly, Yearly)
               </button>
-              <button
-                type="button"
-                onClick={() => setCaSubTab('mains')}
-                className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                  caSubTab === 'mains'
-                    ? 'bg-amber-500 text-slate-950 shadow-md'
-                    : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
-                }`}
-              >
-                🌐 Topic Articles
-              </button>
             </div>
 
             {caSubTab === 'daily' ? (
@@ -4744,7 +4651,7 @@ export default function AdminPortal() {
                     </button>
                     <button
                       onClick={() => {
-                        setEditingEdition({ id: '', publishDate: new Date().toLocaleDateString('en-CA'), summary: 'Daily Edition', publish_target: 'both', articles: [] });
+                        setEditingEdition({ id: '', publishDate: new Date().toLocaleDateString('en-CA'), summary: '', publish_target: 'both', articles: [] });
                         setIsEditionModalOpen(true);
                       }}
                       className="flex items-center gap-1.5 px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-2xl text-xs shadow-sm cursor-pointer"
@@ -4753,34 +4660,13 @@ export default function AdminPortal() {
                       <span>Create Daily Edition</span>
                     </button>
                     <button
-                      onClick={() => {
-                        setEditingEdition({ id: '', publishDate: new Date().toLocaleDateString('en-CA'), summary: 'Weekly Edition', publish_target: 'both', articles: [] });
-                        setIsEditionModalOpen(true);
-                      }}
+                      type="button"
+                      onClick={() => setCaSubTab('aggregation')}
+                      title="Combine published daily articles into a weekly, monthly or yearly compilation"
                       className="flex items-center gap-1.5 px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-2xl text-xs shadow-sm cursor-pointer"
                     >
                       <Plus className="w-4 h-4" />
-                      <span>Create Weekly Edition</span>
-                    </button>
-                    <button
-                      onClick={() => {
-                        setEditingEdition({ id: '', publishDate: new Date().toLocaleDateString('en-CA'), summary: 'Monthly Edition', publish_target: 'both', articles: [] });
-                        setIsEditionModalOpen(true);
-                      }}
-                      className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-2xl text-xs shadow-sm cursor-pointer"
-                    >
-                      <Plus className="w-4 h-4" />
-                      <span>Create Monthly Edition</span>
-                    </button>
-                    <button
-                      onClick={() => {
-                        setEditingEdition({ id: '', publishDate: new Date().toLocaleDateString('en-CA'), summary: 'Yearly Edition', publish_target: 'both', articles: [] });
-                        setIsEditionModalOpen(true);
-                      }}
-                      className="flex items-center gap-1.5 px-3.5 py-2 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold rounded-2xl text-xs shadow-sm cursor-pointer"
-                    >
-                      <Plus className="w-4 h-4" />
-                      <span>Create Yearly Edition</span>
+                      <span>Create Weekly / Monthly / Yearly Compilation</span>
                     </button>
                   </div>
                 </div>
@@ -4840,7 +4726,7 @@ export default function AdminPortal() {
                                   const list = await db.getDynamicCurrentAffairsEditions(true);
                                   setDynamicEditionsList(list);
                                 } else {
-                                  alert('Failed to publish edition.');
+                                  alert('This edition was not published. Please refresh the page and try again.');
                                 }
                               }}
                               className="w-full py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-black text-xs cursor-pointer flex items-center justify-center gap-1.5 shadow-sm transition-all"
@@ -4881,7 +4767,7 @@ export default function AdminPortal() {
                   })}
                 </div>
               </div>
-            ) : caSubTab === 'aggregation' ? (
+            ) : (
               <div className="space-y-8 animate-in fade-in duration-200">
                 <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-slate-50 dark:bg-slate-900/60 p-6 rounded-3xl border border-slate-200 dark:border-white/10">
                   <div>
@@ -5084,202 +4970,6 @@ export default function AdminPortal() {
                   </div>
 
                 </div>
-              </div>
-            ) : (
-              <div className="space-y-6 animate-in fade-in duration-200">
-                <div className="flex justify-between items-center">
-                  <div>
-                    <h3 className="font-extrabold text-sm text-slate-900 dark:text-white">National, International & Bihar Special Articles</h3>
-                    <p className="text-[10px] text-slate-500">Publish descriptive topic analyses, editorials, and GS syllabus-aligned articles.</p>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      onClick={() => {
-                        setCaForm({ id: '', title: '', category: 'National', publishDate: new Date().toLocaleDateString('en-CA'), summary: '', content: '', relevance: '', context: '', analysis: '', wayForward: '', practiceQuestion: '' });
-                        setActiveModal({ type: 'add' });
-                      }}
-                      className="flex items-center gap-1.5 px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-2xl text-xs shadow-sm cursor-pointer"
-                    >
-                      <Plus className="w-4 h-4" />
-                      <span>Add National Article</span>
-                    </button>
-                    <button
-                      onClick={() => {
-                        setCaForm({ id: '', title: '', category: 'International', publishDate: new Date().toLocaleDateString('en-CA'), summary: '', content: '', relevance: '', context: '', analysis: '', wayForward: '', practiceQuestion: '' });
-                        setActiveModal({ type: 'add' });
-                      }}
-                      className="flex items-center gap-1.5 px-3 py-2 bg-purple-600 hover:bg-purple-700 text-white font-bold rounded-2xl text-xs shadow-sm cursor-pointer"
-                    >
-                      <Plus className="w-4 h-4" />
-                      <span>Add International Article</span>
-                    </button>
-                    <button
-                      onClick={() => {
-                        setCaForm({ id: '', title: '', category: 'Bihar Special', publishDate: new Date().toLocaleDateString('en-CA'), summary: '', content: '', relevance: '', context: '', analysis: '', wayForward: '', practiceQuestion: '' });
-                        setActiveModal({ type: 'add' });
-                      }}
-                      className="flex items-center gap-1.5 px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-2xl text-xs shadow-sm cursor-pointer"
-                    >
-                      <Plus className="w-4 h-4" />
-                      <span>Add Bihar Special Article</span>
-                    </button>
-                  </div>
-                </div>
-
-                <div className="space-y-3">
-                  {caList.map((article, idx) => (
-                    <div key={article.id || idx} className="p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 rounded-2xl flex justify-between items-center">
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="px-2 py-0.5 rounded text-[9px] font-black uppercase bg-amber-500/10 text-amber-600">{article.category}</span>
-                          {article.title_hi || article.language === 'bilingual' ? (
-                            <span className="px-2 py-0.5 rounded text-[9px] font-black bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
-                              🌐 Bilingual (Both)
-                            </span>
-                          ) : article.language === 'hi' ? (
-                            <span className="px-2 py-0.5 rounded text-[9px] font-black bg-orange-500/10 text-orange-600 dark:text-orange-400 border border-orange-500/30">
-                              Hindi Primary
-                            </span>
-                          ) : (
-                            <span className="px-2 py-0.5 rounded text-[9px] font-black bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/30">
-                              EN (AI Hindi)
-                            </span>
-                          )}
-                          <span className="text-[10px] text-slate-400">{article.publishDate}</span>
-                        </div>
-                        <h4 className="font-bold text-sm text-slate-900 dark:text-white mt-1">{article.title}</h4>
-                        <p className="text-xs text-slate-500 line-clamp-1">{article.summary}</p>
-                      </div>
-                      <div className="flex gap-2">
-                        <button onClick={() => { setCaForm(article); setActiveModal({ type: 'edit', index: idx }); }} className="p-2 border border-slate-200 dark:border-white/10 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 cursor-pointer"><Edit3 className="w-3.5 h-3.5" /></button>
-                        <button onClick={() => handleDeleteCA(article.id)} className="p-2 border border-red-200 dark:border-red-900/50 rounded-xl hover:bg-red-50 text-red-500 cursor-pointer"><Trash2 className="w-3.5 h-3.5" /></button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Modal add/edit CA (Topic Articles) */}
-            {activeModal && activeTab === 'Current Affairs' && (
-              <div className="fixed inset-0 bg-slate-950/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-                <form onSubmit={handleSaveCA} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/[0.08] p-6 sm:p-8 rounded-3xl max-w-5xl w-full max-h-[90vh] flex flex-col space-y-4 shadow-2xl">
-                  <div className="flex justify-between items-center border-b pb-3 shrink-0">
-                    <h3 className="font-extrabold text-base text-slate-900 dark:text-white">
-                      {activeModal.type === 'add' ? 'Add Current Affairs Article' : 'Edit Current Affairs Article'}
-                    </h3>
-                    <button
-                      type="button" onClick={() => setActiveModal(null)}
-                      className="text-slate-400 hover:text-slate-650 cursor-pointer font-bold text-sm"
-                    >
-                      ✕ Close
-                    </button>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    <div className="space-y-1.5 sm:col-span-1">
-                      <label className="text-[10px] text-slate-400 font-bold uppercase">Article Title</label>
-                      <input
-                        type="text" required value={caForm.title}
-                        onChange={(e) => setCaForm({ ...caForm, title: e.target.value })}
-                        className="w-full px-4 py-2 border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white rounded-2xl text-xs outline-none font-bold"
-                      />
-                    </div>
-                    <div className="space-y-1.5">
-                      <label className="text-[10px] text-slate-400 font-bold uppercase">Category</label>
-                      <select
-                        value={caForm.category}
-                        onChange={(e) => setCaForm({ ...caForm, category: e.target.value as CurrentAffairArticle['category'] })}
-                        className="w-full px-4 py-2 border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white rounded-2xl text-xs outline-none font-bold cursor-pointer"
-                      >
-                        <option value="National">National</option>
-                        <option value="International">International</option>
-                        <option value="Bihar Special">Bihar Special</option>
-                        <option value="Arunachal Special">Arunachal Special</option>
-                      </select>
-                    </div>
-                    <div className="space-y-1.5">
-                      <label className="text-[10px] text-amber-500 font-bold uppercase">Primary Article Language</label>
-                      <select
-                        value={caForm.language || 'en'}
-                        onChange={(e) => setCaForm({ ...caForm, language: e.target.value })}
-                        className="w-full px-4 py-2 border border-amber-500/40 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white rounded-2xl text-xs outline-none font-bold cursor-pointer"
-                      >
-                        <option value="en">English</option>
-                        <option value="hi">Hindi</option>
-                        <option value="bilingual">Bilingual</option>
-                      </select>
-                    </div>
-                  </div>
-
-                  <div className="flex-1 overflow-y-auto space-y-5 pr-2">
-                    <div className="space-y-1.5">
-                      <label className="text-[10px] text-slate-400 font-bold uppercase">Syllabus & Topic Mapping</label>
-                      <input
-                        type="text" value={caForm.relevance || ''}
-                        onChange={(e) => setCaForm({ ...caForm, relevance: e.target.value })}
-                        placeholder="e.g. Constitutional Amendments, Economic Policy..."
-                        className="w-full px-4 py-2 border border-slate-200 rounded-2xl text-slate-900 text-xs focus:border-slate-400 outline-none"
-                      />
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <label className="text-[10px] text-slate-400 font-bold uppercase">Why in News? (Context)</label>
-                      <textarea
-                        rows={2} value={caForm.context || ''}
-                        onChange={(e) => setCaForm({ ...caForm, context: e.target.value })}
-                        placeholder="Explain the background trigger context..."
-                        className="w-full px-4 py-2 border border-slate-200 rounded-2xl text-slate-900 text-xs focus:border-slate-400 outline-none"
-                      />
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <label className="text-[10px] text-slate-400 font-bold uppercase">Short Summary (Blurb)</label>
-                      <textarea
-                        rows={2} required value={caForm.summary}
-                        onChange={(e) => setCaForm({ ...caForm, summary: e.target.value })}
-                        className="w-full px-4 py-2 border border-slate-200 rounded-2xl text-slate-900 text-xs focus:border-slate-400 outline-none"
-                      />
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <label className="text-[10px] text-slate-400 font-bold uppercase">Article Content (Rich Editor)</label>
-                      <RichTextEditor
-                        value={caForm.content || ''}
-                        onChange={(html) => setCaForm({ ...caForm, content: html })}
-                      />
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <label className="text-[10px] text-slate-400 font-bold uppercase">Way Forward (Recommendations)</label>
-                      <textarea
-                        rows={2} value={caForm.wayForward || ''}
-                        onChange={(e) => setCaForm({ ...caForm, wayForward: e.target.value })}
-                        placeholder="Provide closing policy recommendation details..."
-                        className="w-full px-4 py-2 border border-slate-200 rounded-2xl text-slate-900 text-xs focus:border-slate-400 outline-none"
-                      />
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <label className="text-[10px] text-slate-400 font-bold uppercase">Practice Question</label>
-                      <textarea
-                        rows={2} value={caForm.practiceQuestion || ''}
-                        onChange={(e) => setCaForm({ ...caForm, practiceQuestion: e.target.value })}
-                        placeholder="Enter practice question based on this article..."
-                        className="w-full px-4 py-2 border border-slate-200 rounded-2xl text-slate-900 text-xs focus:border-slate-400 outline-none"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="flex justify-end gap-3 pt-2">
-                    <button type="button" onClick={() => setActiveModal(null)} className="px-4 py-2 border border-slate-300 text-slate-700 text-xs font-semibold rounded-2xl">
-                      Cancel
-                    </button>
-                    <button type="submit" className="px-5 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-2xl">
-                      Publish Article
-                    </button>
-                  </div>
-                </form>
               </div>
             )}
 
@@ -6668,7 +6358,7 @@ export default function AdminPortal() {
                           try {
                             const fd = new FormData();
                             fd.append('file', file);
-                            const res = await fetch(`${BACKEND_URL}/api/upload`, { method: 'POST', body: fd });
+                            const res = await fetch(`${BACKEND_URL}/api/upload`, { method: 'POST', headers: getAdminAuthHeaders(), body: fd });
                             const data = await res.json();
                             if (data.success && data.url) {
                               const sizeMB = (file.size / (1024 * 1024)).toFixed(1);

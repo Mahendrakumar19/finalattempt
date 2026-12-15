@@ -163,6 +163,16 @@ class CurrentAffairArticleModel {
   }
 }
 
+/// Joins words that were split one letter per line (B, i, h, a, r). Only a run of three or more
+/// single letters counts: joining any two lines glued ordinary words together ("new" + "law" = "newlaw").
+String _joinVerticalLetters(String input, String lineBreak) {
+  const letter = r'[A-Za-z0-9\u0900-\u097F]';
+  return input.replaceAllMapped(
+    RegExp('(?<!$letter)$letter(?:\\s*$lineBreak\\s*$letter(?!$letter)){2,}', caseSensitive: false),
+    (m) => m.group(0)!.replaceAll(RegExp('$lineBreak|\\s', caseSensitive: false), ''),
+  );
+}
+
 String _cleanText(dynamic val) {
   if (val == null) return '';
   String str = val.toString().trim();
@@ -185,10 +195,7 @@ String _cleanText(dynamic val) {
       .replaceAll(r'\\', r'\');
 
   // Fix vertical character splitting (e.g. B\ni\nh\na\nr -> Bihar)
-  str = str.replaceAllMapped(
-    RegExp(r'([A-Za-z0-9\u0900-\u097F])\s*[\r\n]+\s*([A-Za-z0-9\u0900-\u097F])'),
-    (m) => '${m.group(1)}${m.group(2)}',
-  );
+  str = _joinVerticalLetters(str, r'[\r\n]');
 
   // Replace remaining newlines with spaces
   str = str.replaceAll('\n', ' ').replaceAll('\r', ' ');
@@ -230,10 +237,7 @@ String _cleanHtml(dynamic val) {
       .replaceAll('&nbsp;', ' ');
 
   // 3. Remove <br> or <br/> tags between single letters (e.g. B<br>i<br>h<br>a<br>r -> Bihar)
-  html = html.replaceAllMapped(
-    RegExp(r'([A-Za-z0-9\u0900-\u097F])\s*<br\s*/?>\s*([A-Za-z0-9\u0900-\u097F])', caseSensitive: false),
-    (m) => '${m.group(1)}${m.group(2)}',
-  );
+  html = _joinVerticalLetters(html, r'<br\s*/?>');
 
   // 4. Unwrap single-letter HTML tags like <p>B</p><p>i</p> or <span>B</span>
   html = html.replaceAllMapped(
@@ -242,10 +246,7 @@ String _cleanHtml(dynamic val) {
   );
 
   // 5. Fix vertical character splitting inside text (e.g. B\ni\nh\na\nr -> Bihar)
-  html = html.replaceAllMapped(
-    RegExp(r'([A-Za-z0-9\u0900-\u097F])\s*[\r\n]+\s*([A-Za-z0-9\u0900-\u097F])'),
-    (m) => '${m.group(1)}${m.group(2)}',
-  );
+  html = _joinVerticalLetters(html, r'[\r\n]');
 
   // 6. Replace remaining literal newlines with spaces
   html = html.replaceAll('\n', ' ').replaceAll('\r', ' ');

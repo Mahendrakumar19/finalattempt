@@ -1,5 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { prisma } from '../prisma';
+import { authenticate } from '../middleware/auth';
+import { requireContentManager } from '../middleware/role';
 import { ContentLocalizer, getTargetLang } from '../services/contentLocalizer';
 
 const router = Router();
@@ -76,7 +78,7 @@ router.get('/', async (req: Request, res: Response) => {
 });
 
 // Admin CMS Endpoints
-router.post('/', async (req: Request, res: Response) => {
+router.post('/', authenticate, requireContentManager, async (req: Request, res: Response) => {
   try {
     const { subject, classLevel, bookName, title, language, fileMediaId, description, sortOrder, isPublished } = req.body;
 
@@ -103,7 +105,7 @@ router.post('/', async (req: Request, res: Response) => {
   }
 });
 
-router.put('/:id', async (req: Request, res: Response) => {
+router.put('/:id', authenticate, requireContentManager, async (req: Request, res: Response) => {
   try {
     const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
     if (!id || typeof id !== 'string') {
@@ -136,7 +138,7 @@ router.put('/:id', async (req: Request, res: Response) => {
   }
 });
 
-router.delete('/:id', async (req: Request, res: Response) => {
+router.delete('/:id', authenticate, requireContentManager, async (req: Request, res: Response) => {
   try {
     const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
     if (!id || typeof id !== 'string') {

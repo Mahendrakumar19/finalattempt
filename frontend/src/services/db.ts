@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { courseData, facultyData, resultData, currentAffairsData, pyqData, blogData, resourceData, TestSeriesItem } from './seedData';
+import { warnIfRefused } from '@/utils/adminAuth';
 export type { TestSeriesItem };
 
 export interface ExamStageData {
@@ -285,6 +286,8 @@ export interface CurrentAffairCompilation {
   publishStatus: 'PUBLISHED' | 'DRAFT';
   createdAt: string;
   updatedAt: string;
+  /** Only on a single compilation, without the article bodies */
+  articles?: DynamicCurrentAffairArticle[];
 }
 
 export interface AppNotification {
@@ -463,6 +466,10 @@ class FinalAttemptDB {
         credentials: 'include'
       });
       if (!res.ok) {
+        const method = (options?.method || 'GET').toUpperCase();
+        if (method !== 'GET' && typeof window !== 'undefined' && window.location.pathname.startsWith('/admin')) {
+          warnIfRefused(res.status);
+        }
         try {
           const errJson = await res.json();
           return errJson;
@@ -531,7 +538,7 @@ class FinalAttemptDB {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(updates)
     });
-    return res?.success !== false;
+    return Boolean(res?.success);
   }
 
   public async updateBookOrderShipping(id: string, updates: { deliveryStatus?: string; courierName?: string; trackingNumber?: string; notes?: string }): Promise<boolean> {
@@ -542,7 +549,7 @@ class FinalAttemptDB {
     const res = await this.apiFetch(`/api/payments/admin/book-orders/${id}`, {
       method: 'DELETE'
     });
-    return res?.success !== false;
+    return Boolean(res?.success);
   }
 
   public async trackBookOrder(orderIdOrMobile: string): Promise<BookOrder[]> {
@@ -1174,6 +1181,14 @@ class FinalAttemptDB {
     return res?.success !== false;
   }
 
+  /** Result of an admin change, with the reason in plain words when it did not go through. */
+  private saveOutcome(data: { success?: boolean; error?: string; code?: string } | null): { success: boolean; error?: string } {
+    if (data?.success) return { success: true };
+    if (!data) return { success: false, error: 'the server could not be reached.' };
+    if (String(data.code || '').startsWith('AUTH_')) return { success: false, error: 'your login has expired. Please log in again in another tab, then retry.' };
+    return { success: false, error: data.error || 'the server refused the change.' };
+  }
+
   // Dynamic Current Affairs API calls
   public async getDynamicCurrentAffairsEditions(includeDrafts: boolean = false): Promise<DynamicCurrentAffairEdition[]> {
     const locale = this.getLocale();
@@ -1188,8 +1203,10 @@ class FinalAttemptDB {
       ? data
       : (data && data.success && Array.isArray(data.data) ? data.data : []);
 
-    // Fall back to local storage if API response was null or empty (prevents data vanishing on refresh)
-    if (result.length === 0 && typeof window !== 'undefined') {
+    // Use the saved copy only when the server could not be reached. An empty answer from the server is
+    // real: falling back to the copy kept showing editions that had been deleted.
+    const serverAnswered = Array.isArray(data) || Boolean(data?.success);
+    if (!serverAnswered && !includeDrafts && typeof window !== 'undefined') {
       try {
         const stored = localStorage.getItem(`finalattempt_${cacheKey}`);
         if (stored) {
@@ -1199,7 +1216,7 @@ class FinalAttemptDB {
       } catch {}
     }
 
-    if (!includeDrafts && result.length > 0) {
+    if (!includeDrafts && serverAnswered) {
       this.setCachedData(cacheKey, result);
       if (typeof window !== 'undefined') {
         try {
@@ -1219,7 +1236,7 @@ class FinalAttemptDB {
     }
 
     const data = await this.apiFetch(`/api/dynamic-current-affairs/daily/${date}?includeDrafts=${includeDrafts}${includeDrafts ? `&_t=${Date.now()}` : ''}`);
-    const result: DynamicCurrentAffairEdition | null = (data && data.success && data.data) ? data.data : (data || null);
+    const result: DynamicCurrentAffairEdition | null = (data && data.success && data.data) ? data.data : null;
 
     if (!includeDrafts && result) {
       this.setCachedData(cacheKey, result);
@@ -1236,7 +1253,7 @@ class FinalAttemptDB {
     }
 
     const data = await this.apiFetch(`/api/dynamic-current-affairs/article/${slug}?includeDrafts=${includeDrafts}${includeDrafts ? `&_t=${Date.now()}` : ''}`);
-    const result: DynamicCurrentAffairArticle | null = (data && data.success && data.data) ? data.data : (data || null);
+    const result: DynamicCurrentAffairArticle | null = (data && data.success && data.data) ? data.data : null;
 
     if (!includeDrafts && result) {
       this.setCachedData(cacheKey, result);
@@ -1253,14 +1270,14 @@ class FinalAttemptDB {
     return result;
   }
 
-  public async saveDynamicCurrentAffairsEdition(edition: DynamicCurrentAffairEdition): Promise<boolean> {
+  public async saveDynamicCurrentAffairsEdition(edition: DynamicCurrentAffairEdition): Promise<{ success: boolean; error?: string }> {
     this.memoryCache.clear();
     const data = await this.apiFetch('/api/admin/dynamic-current-affairs/edition', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(edition)
     });
-    return data?.success || false;
+    return this.saveOutcome(data);
   }
 
   public async deleteDynamicCurrentAffairsEdition(id: string): Promise<boolean> {
@@ -1271,12 +1288,12 @@ class FinalAttemptDB {
     return data?.success || false;
   }
 
-  public async deleteDynamicCurrentAffairsArticle(id: string): Promise<boolean> {
+  public async deleteDynamicCurrentAffairsArticle(id: string): Promise<{ success: boolean; error?: string }> {
     this.memoryCache.clear();
-    const data = await this.apiFetch(`/api/admin/dynamic-current-affairs/article/${id}`, {
+    const data = await this.apiFetch(`/api/admin/dynamic-current-affairs/article/${encodeURIComponent(id)}`, {
       method: 'DELETE'
     });
-    return data?.success || false;
+    return this.saveOutcome(data);
   }
 
   public async autoGenerateDailyCurrentAffairs(targetDate?: string): Promise<{ success: boolean; data?: DynamicCurrentAffairEdition; error?: string }> {
@@ -1330,7 +1347,7 @@ class FinalAttemptDB {
   }
 
   public async getCompilationByKey(key: string): Promise<CurrentAffairCompilation | null> {
-    const res = await this.apiFetch(`/api/dynamic-current-affairs/compilations/${key}`);
+    const res = await this.apiFetch(`/api/dynamic-current-affairs/compilations/${encodeURIComponent(key)}`);
     return res?.data || null;
   }
 
@@ -1685,8 +1702,9 @@ class FinalAttemptDB {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(sanitizedSeries)
     });
+    if (res && !res.success) this.setLocalTestSeriesStore(currentList); // refused by the server: undo the local copy
     this.clearCache();
-    return res?.success || true;
+    return Boolean(res?.success);
   }
 
   /** Save the admin's test-series order: ids[0] shows first everywhere. */
@@ -1716,8 +1734,10 @@ class FinalAttemptDB {
     const res = await this.apiFetch(`/api/admin/test-series/${id}`, {
       method: 'DELETE'
     });
+    if (res?.error) this.setLocalTestSeriesStore(currentList); // refused by the server: undo the local copy
     this.clearCache();
-    return res?.success || true;
+    // No error but success: false means the server never had it, so there is nothing left to delete
+    return Boolean(res && !res.error);
   }
 
   public async saveExam(exam: Partial<ExamData>): Promise<boolean> {
@@ -1738,8 +1758,9 @@ class FinalAttemptDB {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(exam)
     });
+    if (res && !res.success) this.setLocalExamsStore(currentList); // refused by the server: undo the local copy
     this.clearCache();
-    return res?.success || true;
+    return Boolean(res?.success);
   }
 
   public async deleteExam(id: string): Promise<boolean> {
@@ -1751,8 +1772,9 @@ class FinalAttemptDB {
     const res = await this.apiFetch(`/api/admin/exams/${id}`, {
       method: 'DELETE'
     });
+    if (res && !res.success) this.setLocalExamsStore(currentList); // refused by the server: undo the local copy
     this.clearCache();
-    return res?.success || true;
+    return Boolean(res?.success);
   }
 
   public async getTestSeriesQuizzes<T = any>(seriesId: string): Promise<T[]> {
@@ -2000,12 +2022,12 @@ class FinalAttemptDB {
   }
 
   private getAdminToken(): string {
-    if (typeof window === 'undefined') return 'finalattempt-superadmin-master-access-key-999';
+    if (typeof window === 'undefined') return '';
     return (
       localStorage.getItem('admin_token') ||
       localStorage.getItem('finalattempt_admin_token') ||
       localStorage.getItem('access_token') ||
-      'finalattempt-superadmin-master-access-key-999'
+      ''
     );
   }
 
@@ -2207,7 +2229,7 @@ class FinalAttemptDB {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(item)
       });
-      return res && res.success ? res.data : res;
+      return res?.success ? res.data : null;
     } catch {
       return null;
     }
@@ -2241,7 +2263,7 @@ class FinalAttemptDB {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(item)
       });
-      return res && res.success ? res.data : res;
+      return res?.success ? res.data : null;
     } catch {
       return null;
     }

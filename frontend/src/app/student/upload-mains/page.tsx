@@ -305,8 +305,10 @@ export default function UploadMainsCopyPage() {
       formData.append('file', file);
 
       const backendBase = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:5000';
+      const activeToken = accessToken || localStorage.getItem('access_token') || localStorage.getItem('token');
       const res = await fetch(`${backendBase}/api/upload`, {
         method: 'POST',
+        headers: activeToken ? { Authorization: `Bearer ${activeToken}` } : undefined,
         body: formData
       });
 

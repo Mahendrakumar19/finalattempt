@@ -230,7 +230,7 @@ export default function OffersAndNotificationsCMS() {
     try {
       setIsSending(true);
       setError(null);
-      await db.createNotification({
+      const sent = await db.createNotification({
         title: notifTitle,
         message: notifMessage,
         targetAudience: notifAudience,
@@ -240,6 +240,7 @@ export default function OffersAndNotificationsCMS() {
         isOfferNotification: notifIsOffer,
         offerCode: notifIsOffer && notifOfferCode ? notifOfferCode.toUpperCase() : undefined,
       } as Partial<AppNotification>);
+      if (!sent) throw new Error('not saved');
       setSuccessMsg(`📤 Broadcast sent to ${notifAudience} users!`);
       setNotifTitle(''); setNotifMessage(''); setNotifImageUrl(''); setNotifActionUrl(''); setNotifOfferCode(''); setNotifIsOffer(false);
       pushAudit({ type: 'SENT', title: `Broadcast: "${notifTitle}"`, detail: `Audience: ${notifAudience}`, audience: notifAudience });
@@ -254,7 +255,7 @@ export default function OffersAndNotificationsCMS() {
   const handleDeleteNotification = async (id: string) => {
     if (!confirm('Delete this notification from history?')) return;
     try {
-      await db.deleteNotification(id);
+      if (!await db.deleteNotification(id)) throw new Error('not deleted');
       setNotifications(prev => prev.filter(n => n.id !== id));
     } catch { setError('Delete failed.'); }
   };
@@ -265,13 +266,14 @@ export default function OffersAndNotificationsCMS() {
     try {
       setLoading(true);
       setError(null);
-      await db.createOffer({
+      const created = await db.createOffer({
         code: offerCode.toUpperCase().trim(), title: offerTitle, description: offerDescription || undefined,
         discountType, discountValue: Number(discountValue), minOrderAmount: Number(minOrderAmount) || 0,
         maxDiscountAmount: discountType === 'PERCENTAGE' && maxDiscountAmount ? Number(maxDiscountAmount) : undefined,
         applicableTo, expiryDate: expiryDate ? new Date(expiryDate).toISOString() : new Date(Date.now() + 30 * 24 * 3600 * 1000).toISOString(),
         usageLimit: Number(usageLimit) || 100, isActive: true,
       });
+      if (!created) throw new Error('not saved');
       setSuccessMsg('Offer coupon activated!');
       setOfferCode(''); setOfferTitle(''); setOfferDescription(''); setDiscountValue(10); setMinOrderAmount(0); setMaxDiscountAmount(0); setExpiryDate('');
       await loadData();
@@ -281,14 +283,14 @@ export default function OffersAndNotificationsCMS() {
 
   const handleToggleOfferStatus = async (offer: OfferPromo) => {
     try {
-      await db.updateOffer(offer.id, { isActive: !offer.isActive });
+      if (!await db.updateOffer(offer.id, { isActive: !offer.isActive })) throw new Error('not saved');
       setOffers(prev => prev.map(o => o.id === offer.id ? { ...o, isActive: !o.isActive } : o));
     } catch { setError('Status update failed.'); }
   };
 
   const handleDeleteOffer = async (id: string) => {
     if (!confirm('Delete this offer permanently?')) return;
-    try { await db.deleteOffer(id); setOffers(prev => prev.filter(o => o.id !== id)); }
+    try { if (!await db.deleteOffer(id)) throw new Error('not deleted'); setOffers(prev => prev.filter(o => o.id !== id)); }
     catch { setError('Delete failed.'); }
   };
 

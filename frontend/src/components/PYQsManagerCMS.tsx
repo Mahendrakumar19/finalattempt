@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { Plus, Edit2, Trash2, FileText, Eye } from 'lucide-react';
 import MediaPicker from './MediaPicker';
 import RichTextEditor from './RichTextEditor';
+import { adminFetch } from '@/utils/adminAuth';
 
 interface Exam {
   id: string;
@@ -86,7 +87,7 @@ export default function PYQsManagerCMS() {
     const url = form.id ? `${BACKEND_URL}/api/pyqs/${form.id}` : `${BACKEND_URL}/api/pyqs`;
 
     try {
-      const res = await fetch(url, {
+      const res = await adminFetch(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(form)
@@ -116,7 +117,7 @@ export default function PYQsManagerCMS() {
   const handleDelete = async (id: string) => {
     if (!confirm('Are you sure you want to delete this PYQ booklet?')) return;
     try {
-      const res = await fetch(`${BACKEND_URL}/api/pyqs/${id}`, {
+      const res = await adminFetch(`${BACKEND_URL}/api/pyqs/${id}`, {
         method: 'DELETE'
       });
       const data = await res.json();

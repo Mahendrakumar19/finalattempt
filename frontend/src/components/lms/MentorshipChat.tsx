@@ -83,8 +83,8 @@ export default function MentorshipChat({ courseId }: MentorshipChatProps) {
         setActiveRoom(mainRoom);
 
         // Check if current user is blocked
-        if (user?.id) {
-          const blockRes = await fetch(`${BACKEND_URL}/api/chats/blocked-users/check/${user.id}`).then(r => r.json()).catch(() => null);
+        if (user?.id && accessToken) {
+          const blockRes = await fetch(`${BACKEND_URL}/api/chats/blocked-users/check/${user.id}`, { headers: { Authorization: `Bearer ${accessToken}` } }).then(r => r.json()).catch(() => null);
           if (blockRes && blockRes.isBlocked) {
             setIsBlocked(true);
           }
@@ -101,11 +101,11 @@ export default function MentorshipChat({ courseId }: MentorshipChatProps) {
 
   // 2. Fetch Chat History & Connect Socket
   useEffect(() => {
-    if (!activeRoom) return;
+    if (!activeRoom || !accessToken) return;
 
     const loadHistory = async () => {
       try {
-        const res = await getChatMessages(activeRoom.id, accessToken || 'guest-token');
+        const res = await getChatMessages(activeRoom.id, accessToken);
         if (res?.success && res.data) {
           setMessages(res.data);
         }
@@ -116,6 +116,7 @@ export default function MentorshipChat({ courseId }: MentorshipChatProps) {
     loadHistory();
 
     const socket = io(BACKEND_URL, {
+      auth: { token: accessToken },
       transports: ['polling', 'websocket'],
       withCredentials: true,
       reconnection: true,
@@ -128,7 +129,10 @@ export default function MentorshipChat({ courseId }: MentorshipChatProps) {
       console.warn('[Mentorship Socket] Transport connection retry:', err.message);
     });
 
-    socket.emit('join_room', activeRoom.id);
+    // On every connect, so a reconnected socket is back in its room
+    socket.on('connect', () => socket.emit('join_room', activeRoom.id));
+
+    socket.on('chat_error', (data: { message: string }) => alert(`Message not sent: ${data.message}`));
 
     socket.on('new_message', (msg: any) => {
       setMessages(prev => {
@@ -293,17 +297,8 @@ export default function MentorshipChat({ courseId }: MentorshipChatProps) {
         'Content-Type': 'application/json',
         ...(accessToken ? { 'Authorization': `Bearer ${accessToken}` } : {})
       },
-      body: JSON.stringify({ messageText: text.trim(), senderId: user?.id })
+      body: JSON.stringify({ messageText: text.trim() })
     }).catch(() => null);
-
-    if (socketRef.current && activeRoom) {
-      socketRef.current.emit('edit_message', {
-        messageId: id,
-        roomId: activeRoom.id,
-        newMessageText: text.trim(),
-        senderId: user?.id
-      });
-    }
   };
 
   // Student Delete Own Message
@@ -314,20 +309,8 @@ export default function MentorshipChat({ courseId }: MentorshipChatProps) {
 
     await fetch(`${BACKEND_URL}/api/chats/messages/${msgId}`, {
       method: 'DELETE',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(accessToken ? { 'Authorization': `Bearer ${accessToken}` } : {})
-      },
-      body: JSON.stringify({ senderId: user?.id })
+      headers: accessToken ? { 'Authorization': `Bearer ${accessToken}` } : undefined
     }).catch(() => null);
-
-    if (socketRef.current && activeRoom) {
-      socketRef.current.emit('delete_message', {
-        messageId: msgId,
-        roomId: activeRoom.id,
-        senderId: user?.id
-      });
-    }
   };
 
   if (loading) {

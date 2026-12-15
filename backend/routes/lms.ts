@@ -2,7 +2,7 @@ import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import fs from 'fs';
 import path from 'path';
-import { authenticate, AuthRequest } from '../middleware/auth';
+import { authenticate, isStaffRequest, AuthRequest } from '../middleware/auth';
 import { requireStudent, requireAdmin } from '../middleware/role';
 import { db, lmsDB } from '../db';
 import { minioStorage } from '../services/minioStorage';
@@ -10,23 +10,13 @@ import { ContentLocalizer, getTargetLang } from '../services/contentLocalizer';
 
 const router = Router();
 
-// Helper middleware for Admin / Evaluator / Master Key Authentication across LMS Admin Routes
+// Helper middleware for Admin / Evaluator Authentication across LMS Admin Routes
 const authenticateAdminLms = (req: AuthRequest, res: Response, next: any) => {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
     return res.status(401).json({ success: false, error: 'Unauthorized: Authentication required', code: 'AUTH_MISSING_TOKEN' });
   }
   const token = authHeader.split(' ')[1];
-  const masterKeys = [
-    'finalattempt-superadmin-master-access-key-999',
-    'finalattempt-admin-token-secure-hash',
-    'admin-token',
-    'master-admin'
-  ];
-  if (masterKeys.includes(token)) {
-    req.user = { userId: 'admin-master', email: 'admin@finalattempt.com', role: 'admin', sessionId: 'master' };
-    return next();
-  }
   try {
     const { verifyAccessToken } = require('../services/jwt');
     const payload = verifyAccessToken(token);
@@ -48,7 +38,7 @@ const authenticateAdminLms = (req: AuthRequest, res: Response, next: any) => {
 router.get('/courses', async (req, res) => {
   try {
     const targetLang = getTargetLang(req);
-    const includeUnpublished = req.query.includeUnpublished === 'true';
+    const includeUnpublished = req.query.includeUnpublished === 'true' && isStaffRequest(req);
     const courses = await lmsDB.getCourses(includeUnpublished);
     const localized = await ContentLocalizer.localizeEntityList(
       'lms_course',
@@ -804,23 +794,17 @@ router.get('/courses/:courseId/quizzes', async (req: Request, res: Response) => 
     const authHeader = req.headers.authorization;
     if (authHeader && authHeader.startsWith('Bearer ')) {
       const token = authHeader.split(' ')[1];
-      const ADMIN_MASTER_KEYS = ['finalattempt-superadmin-master-access-key-999', 'finalattempt-admin-token-secure-hash', 'admin-token', 'master-admin'];
-      if (ADMIN_MASTER_KEYS.includes(token)) {
-        enrolled = true;
-        isAdminOrFaculty = true;
-      } else {
-        try {
-          const { verifyAccessToken } = await import('../services/jwt');
-          const payload = verifyAccessToken(token);
-          if (payload.role === 'admin' || payload.role === 'faculty') {
-            enrolled = true;
-            isAdminOrFaculty = true;
-          } else {
-            enrolled = await lmsDB.isEnrolled(payload.userId, courseId);
-          }
-        } catch {
-          enrolled = false;
+      try {
+        const { verifyAccessToken } = await import('../services/jwt');
+        const payload = verifyAccessToken(token);
+        if (payload.role === 'admin' || payload.role === 'faculty') {
+          enrolled = true;
+          isAdminOrFaculty = true;
+        } else {
+          enrolled = await lmsDB.isEnrolled(payload.userId, courseId);
         }
+      } catch {
+        enrolled = false;
       }
     }
 

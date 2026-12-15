@@ -15,6 +15,7 @@ import { db, DynamicCurrentAffairEdition, DynamicCurrentAffairArticle } from '@/
 import PdfLetterhead, { triggerPdfDownload } from '@/components/PdfLetterhead';
 import ArticleStudyTools from '@/components/ArticleStudyTools';
 import { toHouseHtml } from '@/utils/houseHtml';
+import { sanitizeArticleHtml } from '@/utils/sanitizeArticleHtml';
 
 // Article text only; Hindi falls through to the site-wide Noto Sans Devanagari
 const notoSans = Noto_Sans({
@@ -177,9 +178,14 @@ export default function NewsTodayLayout({
                 )
               : (resolvedEdition.articles.find(a => articleMatchesTopic(a.category, topicParam)) || resolvedEdition.articles[0]);
 
-            if (!matched) matched = resolvedEdition.articles[0];
+            // Not in this day's edition: it may have been moved to another date
+            if (!matched && currentArticleSlug) {
+              const moved = await db.getDynamicCurrentAffairArticle(currentArticleSlug, false).catch(() => null);
+              if (moved?.id) matched = moved;
+            }
 
-            setActiveArticle(matched);
+            // Never show a different article in its place: the page says it was not found instead
+            setActiveArticle(matched || null);
 
             if (matched && matched.slug) {
               const fullArt = await db.getDynamicCurrentAffairArticle(matched.slug, false).catch(() => null);
@@ -286,6 +292,8 @@ export default function NewsTodayLayout({
   // Which language versions this article actually has
   const hasHindiVersion = !!(activeArticle?.content_hi || activeArticle?.title_hi) && activeArticle?.publish_target !== 'english';
   const hasEnglishVersion = !!(activeArticle?.content_en || activeArticle?.content) && activeArticle?.publish_target !== 'hindi' && currentEdition?.publish_target !== 'hindi';
+  // The day has articles, but not the one in the link
+  const articleMissing = !!currentArticleSlug && !activeArticle && !!currentEdition?.articles?.length;
   const canSwitchLanguage = hasHindiVersion && hasEnglishVersion;
 
   // Check if article should render in Hindi (explicit ?lang= wins over site locale)
@@ -311,9 +319,9 @@ export default function NewsTodayLayout({
     if (!activeArticle) return '';
     // Older AI drafts were saved as markdown; render them in the same HTML layout as manual articles
     if (isHindiArticle) {
-      return toHouseHtml(activeArticle.content_hi || activeArticle.content || '');
+      return sanitizeArticleHtml(toHouseHtml(activeArticle.content_hi || activeArticle.content || ''));
     }
-    return toHouseHtml(activeArticle.content_en || activeArticle.content || activeArticle.content_hi || '');
+    return sanitizeArticleHtml(toHouseHtml(activeArticle.content_en || activeArticle.content || activeArticle.content_hi || ''));
   }, [activeArticle, isHindiArticle]);
 
   // ══════════════════════════════════════════════════════════════════════════
@@ -698,12 +706,18 @@ export default function NewsTodayLayout({
                 </div>
                 <div className="space-y-2">
                   <h2 className="text-xl sm:text-2xl font-heading font-black text-slate-900 dark:text-white">
-                    {locale === 'hi'
+                    {articleMissing
+                      ? (locale === 'hi' ? 'यह लेख उपलब्ध नहीं है' : 'Article Not Found')
+                      : locale === 'hi'
                       ? `${activeDateFormatted || 'इस तिथि'} के लिए कोई समसामयिकी उपलब्ध नहीं है`
                       : `No Current Affairs Available for ${activeDateFormatted || 'Selected Date'}`}
                   </h2>
                   <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 max-w-md mx-auto leading-relaxed font-medium">
-                    {locale === 'hi'
+                    {articleMissing
+                      ? (locale === 'hi'
+                        ? 'यह लेख हटा दिया गया है या इसका लिंक बदल गया है। कृपया इस दिन के अन्य विषय चुनें या नवीनतम उपलब्ध संस्करण देखें।'
+                        : 'This article was removed or its link has changed. Please pick another topic from this day or view the latest available edition.')
+                      : locale === 'hi'
                       ? 'इस चुनी गई तारीख के लिए कोई करंट अफेयर्स प्रकाशित नहीं किया गया है। कृपया कैलेंडर से कोई अन्य तारीख चुनें या नवीनतम उपलब्ध संस्करण देखें।'
                       : 'There are no published current affairs articles for this specific date. Please select another date from the calendar or view the latest available edition.'}
                   </p>
