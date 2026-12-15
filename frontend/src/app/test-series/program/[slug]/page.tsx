@@ -13,6 +13,7 @@ import { db, TestSeriesItem } from '@/services/db';
 import { useAuth } from '@/hooks/useAuth';
 import { useTranslation } from '@/context/LocaleContext';
 import ShareButton from '@/components/ShareButton';
+import QuizPdfLinks from '@/components/lms/QuizPdfLinks';
 import { loadRazorpay } from '@/utils/loadRazorpay';
 
 interface QuizItem {
@@ -25,6 +26,9 @@ interface QuizItem {
   instructions?: string;
   isFree?: boolean;
   scheduledReleaseAt?: string;
+  hasPdf?: boolean;
+  /** Only PDFs, no online questions */
+  pdfOnly?: boolean;
 }
 
 interface TestSeriesPlan {
@@ -1398,6 +1402,7 @@ export default function TestSeriesDetailPage() {
                       return;
                     }
                     if (info.isOwned) {
+                      if (quiz.pdfOnly && (user || accessToken)) return; // nothing to attempt online
                       const targetUrl = `/test-series/program/${slug}/attempt?quiz=${quiz.id}`;
                       let token = accessToken;
                       if (!token && typeof window !== 'undefined') {
@@ -1460,6 +1465,10 @@ export default function TestSeriesDetailPage() {
                     <h4 className="font-heading font-extrabold text-sm text-[var(--text-color)] line-clamp-2 leading-snug">
                       {quiz.title}
                     </h4>
+
+                    {quiz.hasPdf && info.isOwned && !isScheduledFuture && (user || accessToken) && (
+                      <QuizPdfLinks quizId={quiz.id} accessToken={accessToken} />
+                    )}
                   </div>
 
                   <div className="pt-2 border-t border-[var(--card-border)] flex items-center justify-between text-xs">
@@ -1473,7 +1482,7 @@ export default function TestSeriesDetailPage() {
                       </span>
                     ) : info.isOwned ? (
                       <span className="text-[11px] font-black text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-                        <span>Attempt</span>
+                        <span>{quiz.pdfOnly ? 'PDF Test' : 'Attempt'}</span>
                         <ArrowRight className="w-3 h-3" />
                       </span>
                     ) : info.isCoveredByCartPackage ? (

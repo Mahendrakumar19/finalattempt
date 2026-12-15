@@ -10,6 +10,7 @@ import { QnaExtractor } from '../services/documentEngine/extraction/QnaExtractor
 import { EntitlementService } from '../services/entitlementService';
 import { prisma } from '../prisma';
 import { memoryCache } from '../services/cacheService';
+import { QUIZ_PDF_FIELDS, withoutPdfLinks } from '../services/quizPdfs';
 
 const router = Router();
 
@@ -938,7 +939,54 @@ router.get('/:quizId', authenticate, requireStudent, async (req: AuthRequest, re
       res.status(404).json({ success: false, error: 'Quiz not found.' });
       return;
     }
-    res.json({ success: true, data: quiz });
+    res.json({ success: true, data: withoutPdfLinks(quiz) });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// The question paper and solution PDFs of a test, for a student who may open them.
+// A test that is also taken online opens its PDFs after it is submitted: the paper would give the questions away.
+router.get('/:quizId/pdfs', authenticate, requireStudent, async (req: AuthRequest, res: Response) => {
+  try {
+    const quizId = String(req.params.quizId);
+    const quiz = await lmsDB.getQuizById(quizId);
+    if (!quiz) {
+      res.status(404).json({ success: false, error: 'Test not found.' });
+      return;
+    }
+    const pdfs: Record<string, string> = {};
+    for (const field of QUIZ_PDF_FIELDS) if (quiz[field]) pdfs[field] = quiz[field];
+
+    if (req.user!.role === 'student') {
+      const { db } = await import('../db');
+      const flags = ((await db.getSettings())?.featureFlags || {}) as Record<string, any>;
+      if (flags.prelimsRequireEnrollment !== false && !quiz.isFree) {
+        const access = await EntitlementService.hasQuizAccess(req.user!.userId, quizId);
+        if (!access.allowed) {
+          res.status(403).json({ success: false, code: 'QUIZ_003', error: 'Please purchase this test series to open its PDFs.' });
+          return;
+        }
+      }
+      if (quiz.scheduledReleaseAt && new Date(quiz.scheduledReleaseAt).getTime() > Date.now()) {
+        res.status(403).json({ success: false, code: 'QUIZ_SCHEDULED', error: 'The PDF will open when this test is released.' });
+        return;
+      }
+      const isOnline = (await lmsDB.getQuizIdsWithQuestions([quiz.id])).has(quiz.id);
+      if (isOnline) {
+        const attempts = await lmsDB.getQuizAttempts(req.user!.userId, quiz.id);
+        if (!attempts.some((a: any) => a.status === 'SUBMITTED')) {
+          res.status(403).json({ success: false, code: 'SUBMIT_FIRST', error: 'The PDF will open after you submit this test.' });
+          return;
+        }
+        // The admin switch that hides answers after a test also hides the solution PDF
+        if (flags.cbtAllowSolutionReview === false) {
+          delete pdfs.solutionUrl;
+          delete pdfs.solutionUrlHi;
+        }
+      }
+    }
+    res.json({ success: true, data: pdfs });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -1086,7 +1134,7 @@ router.get('/:quizId/start', authenticate, requireStudent, async (req: AuthReque
       success: true,
       data: {
         quiz: {
-          ...quiz,
+          ...withoutPdfLinks(quiz),
           totalMaxMarks,
           maxMarks: totalMaxMarks
         },
@@ -1216,7 +1264,7 @@ router.get('/:quizId/my-result', authenticate, requireStudent, async (req: AuthR
         percentage,
         passed,
         details,
-        quiz
+        quiz: withoutPdfLinks(quiz)
       }
     });
   } catch (err: any) {

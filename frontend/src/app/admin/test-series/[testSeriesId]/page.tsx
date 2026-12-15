@@ -8,6 +8,7 @@ import {
   ArrowLeft, Layers, Users, Plus, Edit3, Trash2, X, Eye, 
   Sparkles, AlertCircle, Sun, Moon, Search
 } from 'lucide-react';
+import { testSeriesPath } from '@/utils/testSeriesSlug';
 import { db, TestSeriesItem } from '@/services/db';
 import { getAdminMainsTests } from '@/services/auth';
 import { useTheme } from '@/context/ThemeContext';
@@ -476,7 +477,7 @@ export default function TestSeriesDetailPage() {
           </button>
 
           <a
-            href={`/test-series/${series.slug}`}
+            href={testSeriesPath(series.slug || series.id)}
             target="_blank"
             rel="noreferrer"
             className="px-4 py-2.5 bg-[var(--card-bg)] border border-[var(--card-border)] hover:bg-slate-100 dark:hover:bg-slate-800 text-[var(--text-color)] font-bold rounded-xl text-xs flex items-center gap-1.5 transition-colors shadow-xs"
@@ -569,11 +570,8 @@ export default function TestSeriesDetailPage() {
                 value={series.title || ''}
                 onChange={e => {
                   const newTitle = e.target.value;
-                  const examCode = (series.exam || 'bpsc').toLowerCase().replace(/[^a-z0-9]/g, '');
-                  const categoryPart = (series.category || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-                  const titlePart = newTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-                  const autoSlug = [examCode, categoryPart, titlePart].filter(Boolean).join('-');
-                  setSeries({ ...series, title: newTitle, slug: autoSlug });
+                  // The slug stays: links to this series, and some purchases, use it
+                  setSeries({ ...series, title: newTitle });
                 }}
                 className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800 border border-[var(--card-border)] rounded-2xl text-xs text-[var(--text-color)] outline-none mt-1 font-bold"
               />

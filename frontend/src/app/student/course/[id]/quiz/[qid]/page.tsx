@@ -1,6 +1,7 @@
 'use client';
 
 import { use, useEffect } from 'react';
+import { testSeriesPath } from '@/utils/testSeriesSlug';
 import QuizEngine from '@/components/lms/QuizEngine';
 
 interface QuizPageProps {
@@ -20,7 +21,7 @@ export default function StudentQuizPage({ params }: QuizPageProps) {
         if (seriesId && seriesId !== 'cbt') {
           const ts = await db.getTestSeriesById(seriesId);
           const slug = ts?.slug || seriesId;
-          window.location.replace(`/test-series/program/${slug}/attempt?quiz=${qid}`);
+          window.location.replace(`${testSeriesPath(slug)}/attempt?quiz=${qid}`);
           return;
         }
       } catch (_) {}

@@ -12,6 +12,7 @@ import { sanitizeAndRepairQuestion, renderFormattedQuestionText } from '@/utils/
 import FormattedExplanation from '@/components/FormattedExplanation';
 import { ProctoringMonitor } from '@/components/lms/ProctoringMonitor';
 import { db, SiteSettings } from '@/services/db';
+import QuizPdfLinks from '@/components/lms/QuizPdfLinks';
 
 interface QuizInfo {
   id?: string;
@@ -26,6 +27,7 @@ interface QuizInfo {
   language_mode?: string;
   enableProctoring?: boolean;
   requireFullscreen?: boolean;
+  hasPdf?: boolean;
   detectTabSwitch?: boolean;
 }
 
@@ -1521,6 +1523,8 @@ export default function QuizEngine({ quizId }: QuizEngineProps) {
                       <ArrowRight className="w-4 h-4" />
                     </button>
                   </div>
+
+                  {(quizInfo?.hasPdf || results?.quiz?.hasPdf) && <QuizPdfLinks quizId={quizId} accessToken={accessToken} />}
 
                   {/* Score progress bar or pending evaluation note */}
                   {!isInstantResultsEnabled ? (

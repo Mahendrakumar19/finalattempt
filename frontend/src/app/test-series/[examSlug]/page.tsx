@@ -5,6 +5,7 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { Layers, ArrowRight, ArrowLeft, BookOpen, CheckCircle, FileText } from 'lucide-react';
+import { testSeriesPath } from '@/utils/testSeriesSlug';
 import { db, ExamData, TestSeriesItem } from '@/services/db';
 import { useTranslation } from '@/context/LocaleContext';
 import { formatDateFormatted } from '@/components/TestSeriesComparisonTable';
@@ -152,7 +153,7 @@ export default function ExamFolderPage() {
                 return (
                   <Link
                     key={stg.id}
-                    href={`/test-series/${exam.slug}/${stg.slug}`}
+                    href={`/test-series/${exam.slug.toLowerCase()}/${stg.slug}`}
                     className="group p-8 rounded-3xl bg-[var(--card-bg)] border-2 border-[var(--card-border)] hover:border-amber-500/50 shadow-xs hover:shadow-2xl transition-all space-y-4 relative overflow-hidden flex justify-between items-center"
                   >
                     <div className="space-y-2">
@@ -322,7 +323,7 @@ export default function ExamFolderPage() {
                         </div>
 
                         <Link
-                          href={`/test-series/program/${series.slug}`}
+                          href={testSeriesPath(series.slug)}
                           className="px-4 py-2.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-black rounded-2xl text-xs flex items-center gap-1.5 transition-all shadow-md group-hover:scale-[1.03]"
                         >
                           <span>{t('testSeriesHub.exploreProgram')}</span>

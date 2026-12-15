@@ -15,6 +15,9 @@ import {
 } from '@/services/auth';
 import MediaPicker from '@/components/MediaPicker';
 import { adminHeaders } from '@/utils/adminAuth';
+import { testSeriesPath, testSeriesSlug } from '@/utils/testSeriesSlug';
+import { shortSeriesSlug } from '@/utils/slug';
+import QuizPdfFields, { QuizPdfs } from '@/components/admin/QuizPdfFields';
 import { sanitizeAndRepairQuestion, renderFormattedQuestionText, stripHtmlTags } from '@/utils/questionFormatter';
 import { formatDateFormatted } from '@/components/TestSeriesComparisonTable';
 
@@ -105,7 +108,11 @@ const BLANK_QUIZ = {
   setMode: 'single' as 'single' | 'multi',
   defaultSet: 'SET-A',
   availableSets: ['SET-A', 'SET-B', 'SET-C', 'SET-D'],
-  scheduledReleaseAt: ''
+  scheduledReleaseAt: '',
+  questionPaperUrl: '',
+  questionPaperUrlHi: '',
+  solutionUrl: '',
+  solutionUrlHi: ''
 };
 
 const BLANK_QUESTION = {
@@ -252,6 +259,7 @@ export default function TestSeriesAdmin({
   const [showQuizForm, setShowQuizForm] = useState(false);
   const [quizForm, setQuizForm] = useState({ ...BLANK_QUIZ });
   const [savingQuiz, setSavingQuiz] = useState(false);
+  const [uploadingQuizPdf, setUploadingQuizPdf] = useState(false);
 
   const [expandedQuiz, setExpandedQuiz] = useState<string | null>(null);
   const [quizQuestions, setQuizQuestions] = useState<Record<string, QuestionItem[]>>({});
@@ -507,6 +515,12 @@ export default function TestSeriesAdmin({
     setIsSeriesModalOpen(true);
   };
 
+  // A saved series keeps its slug: links to it, and some purchases, use it
+  const autoSeriesSlug = (exam?: string, stage?: string | null, title?: string) => {
+    const saved = seriesList.find(s => s.id === editingSeries.id);
+    return saved?.slug ? (editingSeries.slug || saved.slug) : testSeriesSlug(exam, stage || '', title);
+  };
+
   // Open modal to Edit
   const handleOpenEditSeries = (item: TestSeriesItem) => {
     setSeriesModalType('edit');
@@ -550,18 +564,19 @@ export default function TestSeriesAdmin({
       alert('Title and Program ID are required.');
       return;
     }
+    const requestedSlug = (editingSeries.slug || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    const finalSlug = requestedSlug || testSeriesSlug(editingSeries.exam || 'bpsc', editingSeries.category || '', editingSeries.title);
+    const sameLink = seriesList.find(s => s.id !== editingSeries.id && shortSeriesSlug(s.slug) === shortSeriesSlug(finalSlug));
+    if (sameLink) {
+      alert(`"${sameLink.title}" already uses the link "${shortSeriesSlug(finalSlug)}". Please change the URL slug.`);
+      return;
+    }
     setSavingSeries(true);
 
     const highlightsArray = highlightsInput
       .split('\n')
       .map(s => s.trim())
       .filter(Boolean);
-
-    const examCode = (editingSeries.exam || 'bpsc').toLowerCase().replace(/[^a-z0-9]/g, '');
-    const categoryPart = (editingSeries.category || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-    const titlePart = editingSeries.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-    const generatedSlug = [examCode, categoryPart, titlePart].filter(Boolean).join('-');
-    const finalSlug = (editingSeries.slug && editingSeries.slug.trim()) ? editingSeries.slug.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') : generatedSlug;
 
     const payload: TestSeriesItem = {
       id: editingSeries.id,
@@ -2004,7 +2019,7 @@ export default function TestSeriesAdmin({
                         </p>
                       )}
                       <p className="text-[10px] font-mono text-slate-400">
-                        /test-series/{series.slug}
+                        {testSeriesPath(series.slug)}
                       </p>
                     </div>
 
@@ -2036,7 +2051,7 @@ export default function TestSeriesAdmin({
                   {/* Actions Footer */}
                   <div className="pt-4 border-t border-[var(--card-border)] flex items-center justify-between gap-2">
                     {/* <a
-                      href={`/test-series/${series.slug}`}
+                      href={testSeriesPath(series.slug)}
                       target="_blank"
                       rel="noreferrer"
                       className="px-3 py-1.5 bg-slate-100 dark:bg-slate-800 text-[var(--text-color)] font-bold rounded-xl text-[10px] flex items-center gap-1 hover:bg-slate-200 transition-colors"
@@ -2558,6 +2573,7 @@ export default function TestSeriesAdmin({
                             <p className="text-xs font-black text-[var(--text-color)] truncate">{quiz.title}</p>
                             <p className="text-[10px] text-slate-400 font-bold">
                               {quiz.timeLimitMins ? `${quiz.timeLimitMins} mins` : 'No time limit'}
+                              {((quiz as QuizPdfs).questionPaperUrl || (quiz as QuizPdfs).questionPaperUrlHi || (quiz as QuizPdfs).solutionUrl || (quiz as QuizPdfs).solutionUrlHi) && ' • PDF attached'}
                             </p>
                           </div>
                           <div className="ml-2 shrink-0">
@@ -2602,7 +2618,11 @@ export default function TestSeriesAdmin({
                                 setMode: (quiz as any).setMode || 'single',
                                 defaultSet: (quiz as any).defaultSet || 'SET-A',
                                 availableSets: (quiz as any).availableSets || ['SET-A', 'SET-B', 'SET-C', 'SET-D'],
-                                scheduledReleaseAt: (quiz as any).scheduledReleaseAt || ''
+                                scheduledReleaseAt: (quiz as any).scheduledReleaseAt || '',
+                                questionPaperUrl: (quiz as QuizPdfs).questionPaperUrl || '',
+                                questionPaperUrlHi: (quiz as QuizPdfs).questionPaperUrlHi || '',
+                                solutionUrl: (quiz as QuizPdfs).solutionUrl || '',
+                                solutionUrlHi: (quiz as QuizPdfs).solutionUrlHi || ''
                               });
                               setShowQuizForm(true);
                             }}
@@ -3440,10 +3460,7 @@ export default function TestSeriesAdmin({
                   value={editingSeries.title || ''}
                   onChange={e => {
                     const newTitle = e.target.value;
-                    const examCode = (editingSeries.exam || 'bpsc').toLowerCase().replace(/[^a-z0-9]/g, '');
-                    const categoryPart = (editingSeries.category || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-                    const titlePart = newTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-                    const autoSlug = [examCode, categoryPart, titlePart].filter(Boolean).join('-');
+                    const autoSlug = autoSeriesSlug(editingSeries.exam || 'bpsc', editingSeries.category, newTitle);
                     setEditingSeries({
                       ...editingSeries,
                       title: newTitle,
@@ -3502,9 +3519,7 @@ export default function TestSeriesAdmin({
                           const defaultStageId = selectedExObj?.hasStages && selectedExObj.stages?.[0] ? selectedExObj.stages[0].id : (editingSeries.category === 'Mains' ? 'stage-mains' : 'stage-prelims');
                           const defaultCategory = editingSeries.category || (selectedExObj?.hasStages && selectedExObj.stages?.[0] ? selectedExObj.stages[0].name : 'Prelims');
                           const newExamCode = selectedExObj?.code || selectedExObj?.name || 'BPSC';
-                          const categoryPart = (defaultCategory || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-                          const titlePart = (editingSeries.title || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-                          const autoSlug = [newExamCode.toLowerCase().replace(/[^a-z0-9]/g, ''), categoryPart, titlePart].filter(Boolean).join('-');
+                          const autoSlug = autoSeriesSlug(newExamCode, defaultCategory, editingSeries.title);
                           setEditingSeries({
                             ...editingSeries,
                             examId: selectedExId,
@@ -3539,9 +3554,7 @@ export default function TestSeriesAdmin({
                           const stgId = matchedCustomStage ? matchedCustomStage.id : `stage-${chosenCategory.toLowerCase()}`;
                           
                           const newExamCode = currentEx?.code || currentEx?.name || 'exam';
-                          const categoryPart = chosenCategory.toLowerCase().replace(/[^a-z0-9]/g, '');
-                          const titlePart = (editingSeries.title || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-                          const autoSlug = [newExamCode.toLowerCase().replace(/[^a-z0-9]/g, ''), categoryPart, titlePart].filter(Boolean).join('-');
+                          const autoSlug = autoSeriesSlug(newExamCode, chosenCategory, editingSeries.title);
 
                           setEditingSeries({
                             ...editingSeries,
@@ -4293,6 +4306,12 @@ export default function TestSeriesAdmin({
                 />
               </div>
 
+              <QuizPdfFields
+                value={quizForm}
+                onChange={change => setQuizForm(prev => ({ ...prev, ...change }))}
+                onUploadingChange={setUploadingQuizPdf}
+              />
+
               {/* Modal Actions Footer */}
               <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-800">
                 <button
@@ -4304,10 +4323,10 @@ export default function TestSeriesAdmin({
                 </button>
                 <button
                   type="submit"
-                  disabled={savingQuiz}
+                  disabled={savingQuiz || uploadingQuizPdf}
                   className="px-6 py-2.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs rounded-2xl shadow-md cursor-pointer transition-colors uppercase tracking-wider"
                 >
-                  {savingQuiz ? 'Saving...' : (quizForm as any).id ? 'Save Quiz / Paper' : 'Create Mock Quiz'}
+                  {uploadingQuizPdf ? 'Uploading PDF…' : savingQuiz ? 'Saving...' : (quizForm as any).id ? 'Save Quiz / Paper' : 'Create Mock Quiz'}
                 </button>
               </div>
             </form>

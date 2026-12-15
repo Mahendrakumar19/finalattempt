@@ -6,11 +6,13 @@ import {
   Award, Timer, Layers, Clock,
   BookOpen, BarChart2, Play, RefreshCw, FileText, Lock
 } from 'lucide-react';
+import { testSeriesPath } from '@/utils/testSeriesSlug';
 import { useAuth } from '@/hooks/useAuth';
 import { useTranslation } from '@/context/LocaleContext';
 import StudentPortalShell from '@/components/StudentPortalShell';
 import { db, ExamData, TestSeriesItem } from '@/services/db';
 import { getMyQuizAttempts, getMyEnrollments } from '@/services/auth';
+import QuizPdfLinks from '@/components/lms/QuizPdfLinks';
 
 interface QuizItem {
   id: string;
@@ -29,6 +31,9 @@ interface QuizItem {
   durationMinutes?: number;
   isFree?: boolean;
   sequence_number?: number;
+  hasPdf?: boolean;
+  /** Only PDFs, no online questions */
+  pdfOnly?: boolean;
 }
 
 interface EnrollmentItem {
@@ -481,8 +486,8 @@ export default function StudentPrelimsPage() {
                   const hasAccess = !prelimsRequireEnrollment || isStaff || isEnrolled || isFreeDemo;
 
                   const purchaseUrl = matchingSeries?.slug
-                    ? `/test-series/program/${matchingSeries.slug}`
-                    : (quiz.courseId ? `/test-series/program/${quiz.courseId}` : '/test-series');
+                    ? testSeriesPath(matchingSeries.slug)
+                    : (quiz.courseId ? testSeriesPath(quiz.courseId) : '/test-series');
 
                   return (
                     <div
@@ -527,8 +532,10 @@ export default function StudentPrelimsPage() {
 
                         <div className="flex flex-wrap items-center gap-4 text-xs font-bold text-slate-400 pt-1">
                           <span className="flex items-center gap-1"><Timer className="w-3.5 h-3.5 text-amber-500" /> {quiz.timeLimitMins || 60} Mins</span>
-                          <span>Pattern: CBT MCQ</span>
+                          <span>Pattern: {quiz.pdfOnly ? 'PDF Paper' : 'CBT MCQ'}</span>
                         </div>
+
+                        {quiz.hasPdf && (hasAccess || userAttempt) && <QuizPdfLinks quizId={quiz.id} accessToken={accessToken} />}
 
                         {/* Display user attempt score if completed */}
                         {userAttempt && (
@@ -543,10 +550,10 @@ export default function StudentPrelimsPage() {
 
                       <div className="pt-4 border-t border-[var(--card-border)] flex items-center justify-between gap-3">
                         <span className="text-xs font-semibold text-slate-400">
-                          {userAttempt ? 'Completed' : hasAccess ? 'Ready for CBT' : 'Purchase Required'}
+                          {userAttempt ? 'Completed' : !hasAccess ? 'Purchase Required' : quiz.pdfOnly ? 'PDF Test' : 'Ready for CBT'}
                         </span>
 
-                        {hasAccess || userAttempt ? (
+                        {quiz.pdfOnly && hasAccess ? null : hasAccess || userAttempt ? (
                           <Link
                             href={`/student/course/cbt/quiz/${quiz.id}`}
                             className="inline-flex items-center gap-1.5 px-5 py-2.5 bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-black rounded-xl transition-all shadow-md cursor-pointer"

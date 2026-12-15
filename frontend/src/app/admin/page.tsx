@@ -50,6 +50,7 @@ import { db, DynamicCurrentAffairEdition, DynamicCurrentAffairArticle, ResultTop
 import { extractContentKeywords, resolveAutoTags } from '@/utils/tagGenerator';
 import Image from 'next/image';
 import { adminSave, isAdminTokenExpired } from '@/utils/adminAuth';
+import { slugFromText } from '@/utils/slug';
 
 // 🚀 Performance Optimization: Lazy load heavy sub-CMS panels on demand
 const RichTextEditor = dynamic(() => import('@/components/RichTextEditor'), {
@@ -982,27 +983,12 @@ export default function AdminPortal() {
     const articles = [...(editingEdition.articles || [])];
     const artIdx = articles.findIndex(a => a.id === editingArticle.id && editingArticle.id !== '');
 
-    const generateUnicodeSlug = (text: string) => {
-      return (text || '')
-        .trim()
-        .toLowerCase()
-        .replace(/[^\p{L}\p{M}\p{N}\s-]/gu, '')
-        .replace(/[\s_]+/g, '-')
-        .replace(/-+/g, '-')
-        .replace(/^-+|-+$/g, '');
-    };
-
-    const slugifiedTitle = generateUnicodeSlug(editingArticle.title || '') || generateUnicodeSlug(editingArticle.title_hi || '') || `article-${Date.now()}`;
+    const slugifiedTitle = slugFromText(editingArticle.title || '') || slugFromText(editingArticle.title_hi || '') || `article-${Date.now()}`;
     const publishedDate = editingEdition.publishDate || new Date().toISOString().split('T')[0];
     const category = editingArticle.category || 'NATIONAL';
 
-    // If user provided a custom slug, clean it; otherwise use the clean title-only slug (no date or category prefix)
-    let userSlug = (editingArticle.slug || '').trim();
-    // Strip legacy prefixed dates/categories like "2026-08-11-national-"
-    if (userSlug.startsWith(`${publishedDate}-`)) {
-      userSlug = userSlug.replace(new RegExp(`^${publishedDate}-[a-z0-9]+-`), '');
-    }
-    const finalSlug = userSlug ? generateUnicodeSlug(userSlug) : slugifiedTitle;
+    // The date and category are already in the URL, so a slug never repeats them and stays short
+    const finalSlug = slugFromText(editingArticle.slug || '') || slugifiedTitle;
 
     const parseCsv = (val: string | string[] | undefined) => {
       if (Array.isArray(val)) return val;
@@ -1227,7 +1213,7 @@ export default function AdminPortal() {
         .replace(/^-+|-+$/g, '');
     };
 
-    const slugifiedTitle = generateUnicodeSlug(blogForm.title) || generateUnicodeSlug(blogForm.title_hi || '') || generateUnicodeSlug(blogForm.category || '');
+    const slugifiedTitle = slugFromText(blogForm.title) || slugFromText(blogForm.title_hi || '') || slugFromText(blogForm.category || '');
     const userSlug = (blogForm.slug || '').trim();
     // Do not retain legacy generic blog-XXXX slugs if title is available
     const isGenericSlug = userSlug.startsWith('blog-') && /\d+$/.test(userSlug);
@@ -2429,7 +2415,7 @@ export default function AdminPortal() {
                           blogsList.slice(0, 2).forEach((blog: BlogItem) => {
                             const text = `New Strategy Article: ${blog.title}`;
                             if (!feed.some(item => item.text === text)) {
-                              feed.push({ date: 'ARTICLE', text, link: `/blog/${blog.id}`, isNew: true, createdAt: blog.publishDate || new Date().toISOString() });
+                              feed.push({ date: 'ARTICLE', text, link: `/blog/${blog.slug || blog.id}`, isNew: true, createdAt: blog.publishDate || new Date().toISOString() });
                             }
                           });
                         }

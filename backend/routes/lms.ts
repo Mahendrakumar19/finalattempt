@@ -1,3 +1,4 @@
+import { withoutPdfLinks } from '../services/quizPdfs';
 import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import fs from 'fs';
@@ -790,6 +791,7 @@ router.get('/courses/:courseId/quizzes', async (req: Request, res: Response) => 
     const includeUnpublished = req.query.includeUnpublished === 'true' || req.query.admin === 'true';
     let enrolled = false;
     let isAdminOrFaculty = includeUnpublished;
+    let isStaff = false; // proven by the login, unlike includeUnpublished
 
     const authHeader = req.headers.authorization;
     if (authHeader && authHeader.startsWith('Bearer ')) {
@@ -800,6 +802,7 @@ router.get('/courses/:courseId/quizzes', async (req: Request, res: Response) => 
         if (payload.role === 'admin' || payload.role === 'faculty') {
           enrolled = true;
           isAdminOrFaculty = true;
+          isStaff = true;
         } else {
           enrolled = await lmsDB.isEnrolled(payload.userId, courseId);
         }
@@ -808,7 +811,12 @@ router.get('/courses/:courseId/quizzes', async (req: Request, res: Response) => 
       }
     }
 
-    const list = await lmsDB.getQuizzesByCourseId(courseId);
+    let list = await lmsDB.getQuizzesByCourseId(courseId);
+    if (!isStaff) {
+      list = list.map(withoutPdfLinks);
+      const withQuestions = await lmsDB.getQuizIdsWithQuestions(list.filter((q: any) => q.hasPdf).map((q: any) => q.id));
+      list = list.map((q: any) => (q.hasPdf ? { ...q, pdfOnly: !withQuestions.has(q.id) } : q));
+    }
 
     // If Admin/Faculty or explicitly requesting all drafts, return full quiz list
     if (isAdminOrFaculty) {

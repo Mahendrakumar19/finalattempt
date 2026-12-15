@@ -598,7 +598,7 @@ app.get('/api/test-series/:slug', async (req, res) => {
   try {
     const targetLang = getTargetLang(req);
     const slug = req.params.slug;
-    const item = await db.getTestSeriesBySlugOrId(slug);
+    const item = await db.getTestSeriesByLink(slug);
     if (!item) {
       return res.status(404).json({ success: false, error: 'Test Series not found' });
     }

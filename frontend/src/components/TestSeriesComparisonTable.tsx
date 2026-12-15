@@ -3,6 +3,7 @@
 import { useState, useMemo } from 'react';
 import Link from 'next/link';
 import { Download, ChevronDown, Check, Filter, Sparkles, HelpCircle, Shield } from 'lucide-react';
+import { testSeriesPath } from '@/utils/testSeriesSlug';
 import { TestSeriesItem } from '@/services/db';
 import { useTranslation } from '@/context/LocaleContext';
 
@@ -368,7 +369,7 @@ export default function TestSeriesComparisonTable({
                       <td className="py-4 px-6">
                         <div className="space-y-1">
                           <Link
-                            href={`/test-series/program/${program.slug}`}
+                            href={testSeriesPath(program.slug)}
                             className="font-extrabold text-[var(--text-color)] group-hover:text-blue-600 dark:group-hover:text-amber-400 transition-colors text-sm leading-snug block"
                           >
                             {program.title}
@@ -420,7 +421,7 @@ export default function TestSeriesComparisonTable({
                       {/* 7. Register Action Button */}
                       <td className="py-4 px-6 whitespace-nowrap text-center">
                         <Link
-                          href={`/test-series/program/${program.slug}`}
+                          href={testSeriesPath(program.slug)}
                           className="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-extrabold rounded-xl text-xs inline-block transition-all shadow-sm hover:shadow-md cursor-pointer"
                         >
                           Register

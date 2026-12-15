@@ -6,6 +6,7 @@ import {
   Upload, FileText, CheckCircle, Clock, AlertCircle, Eye,
   Download, RefreshCw, BookOpen
 } from 'lucide-react';
+import { testSeriesPath } from '@/utils/testSeriesSlug';
 import { useAuth } from '@/hooks/useAuth';
 import { useTranslation } from '@/context/LocaleContext';
 import StudentPortalShell from '@/components/StudentPortalShell';
@@ -731,7 +732,7 @@ export default function UploadMainsCopyPage() {
                       You are not enrolled in this Test Series program. You must be assigned or purchase this test series before you can submit answer copies.
                     </p>
                     <Link
-                      href={`/test-series/${effectiveSeries}`}
+                      href={testSeriesPath(effectiveSeries)}
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-black rounded-xl text-[11px] transition-colors"
                     >
                       View Plans &amp; Enroll Now ↗

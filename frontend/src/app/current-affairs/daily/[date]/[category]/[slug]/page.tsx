@@ -1,4 +1,5 @@
 import { Metadata } from 'next';
+import { permanentRedirect } from 'next/navigation';
 import ArticleDetailClient from './ArticleDetailClient';
 import { articlePath } from '@/utils/caArticles';
 
@@ -8,6 +9,7 @@ interface Props {
     category: string;
     slug: string;
   }>;
+  searchParams: Promise<{ lang?: string | string[] }>;
 }
 
 /** Route params arrive percent-encoded, so a Hindi slug must be decoded before it can match an article. */
@@ -101,7 +103,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-export default async function ArticleDetailPage({ params }: Props) {
+export default async function ArticleDetailPage({ params, searchParams }: Props) {
   const { date, category, slug } = await params;
+  const { lang } = await searchParams;
+  // Links shared before slugs were shortened: send them to the article's present address
+  const article = await fetchArticleMeta(decodeParam(slug));
+  if (article?.slug && article.slug !== decodeParam(slug)) {
+    const path = articlePath({ publishedDate: article.publishedDate || date, category: article.category, slug: article.slug });
+    permanentRedirect(lang === 'hi' || lang === 'en' ? `${path}?lang=${lang}` : path);
+  }
   return <ArticleDetailClient slug={decodeParam(slug)} dateStr={date} categoryStr={category} />;
 }

@@ -59,7 +59,7 @@ export default function TestSeriesRootPage() {
               return (
                 <Link
                   key={ex.id}
-                  href={`/test-series/${ex.slug}`}
+                  href={`/test-series/${ex.slug.toLowerCase()}`}
                   className="group bg-[var(--card-bg)] border-2 border-[var(--card-border)] hover:border-amber-500/50 rounded-3xl p-8 transition-all duration-300 shadow-xs hover:shadow-2xl flex flex-col justify-between space-y-6 relative overflow-hidden"
                 >
                   <div className="space-y-4">

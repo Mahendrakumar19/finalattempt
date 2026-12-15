@@ -1,6 +1,8 @@
 import fs from 'fs';
 import path from 'path';
 import mysql from 'mysql2/promise';
+import { MAX_SLUG_LENGTH, shortSeriesSlug, shortenSlug, slugFromText } from './services/slug';
+import { QUIZ_PDF_FIELDS, cleanPdfUrl } from './services/quizPdfs';
 import { initEnv } from './bootstrap';
 
 // Ensure .env is deterministically loaded
@@ -162,6 +164,33 @@ export function istTodayDateString(now: Date = new Date()): string {
 }
 
 /** Normalise a stored publish date (string, Date or datetime) to YYYY-MM-DD in IST. */
+/** Link slug of a daily quiz. Some were saved without one, or with their id in its place. */
+function dailyQuizSlug(quiz: any, publishDate: string): string {
+  const saved = String(quiz.slug || '').trim();
+  if (saved && !/^dq-\d+/.test(saved)) return saved;
+  return `${slugFromText(quiz.title || '') || 'daily-quiz'}-${publishDate}`;
+}
+
+/**
+ * Gives every blog post a readable link of its own: posts saved without a slug get one from their
+ * title, and when two posts share a slug the newer one is numbered, so that both can be opened.
+ */
+function withBlogSlugs(blogs: BlogItem[]): BlogItem[] {
+  const oldestFirst = [...blogs].sort((a, b) => String(a.id).localeCompare(String(b.id), 'en', { numeric: true }));
+  const taken = new Set<string>();
+  const slugs = new Map<string, string>();
+  const isReadable = (slug?: string) => Boolean(slug) && !/^blog-\d+$/.test(slug!);
+  // Saved slugs come first, so that a slug made from a title never takes over a link already shared
+  for (const blog of [...oldestFirst.filter(b => isReadable(b.slug)), ...oldestFirst.filter(b => !isReadable(b.slug))]) {
+    const base = isReadable(blog.slug) ? blog.slug! : slugFromText(blog.title || '') || String(blog.id);
+    let slug = base;
+    for (let n = 2; taken.has(slug); n++) slug = `${base}-${n}`;
+    taken.add(slug);
+    slugs.set(String(blog.id), slug);
+  }
+  return blogs.map(blog => ({ ...blog, slug: slugs.get(String(blog.id)) }));
+}
+
 export function normalizeDailyQuizDate(value: unknown): string {
   if (value instanceof Date && !isNaN(value.getTime())) return istTodayDateString(value);
   const str = String(value ?? '').trim();
@@ -954,6 +983,10 @@ async function initializeMySQLTables(pool: mysql.Pool) {
     try { await pool.query('ALTER TABLE lms_quizzes ADD COLUMN lessonId VARCHAR(255)'); } catch (_) {}
     try { await pool.query('ALTER TABLE lms_quizzes ADD COLUMN isFree TINYINT(1) DEFAULT 0'); } catch (_) {}
     try { await pool.query('ALTER TABLE lms_quizzes ADD COLUMN isFirstTestFree TINYINT(1) DEFAULT 0'); } catch (_) {}
+    try { await pool.query('ALTER TABLE lms_quizzes ADD COLUMN scheduledReleaseAt VARCHAR(100)'); } catch (_) {}
+    for (const column of QUIZ_PDF_FIELDS) {
+      try { await pool.query(`ALTER TABLE lms_quizzes ADD COLUMN ${column} TEXT NULL`); } catch (_) {}
+    }
 
     // 11. LMS Questions
     await pool.query(`
@@ -1425,16 +1458,44 @@ export const lmsLocalQuizzes: any[] = [];
 export const lmsLocalQuestions: any[] = [];
 export const lmsLocalAttempts: any[] = [];
 
-/** URL slug from an article title. \p{M} keeps Hindi vowel signs: without it "नीति" and "नेता" both became "नत". */
-function slugFromTitle(title: string): string {
-  return (title || '')
-    .trim()
-    .toLowerCase()
-    .replace(/[^\p{L}\p{M}\p{N}\s-]/gu, '')
-    .replace(/[\s_]+/g, '-')
-    .replace(/-+/g, '-')
-    .slice(0, 200)
-    .replace(/^-+|-+$/g, '') || `article-${Date.now()}`;
+/** The slug to save for an article: the one asked for if it works as a link, otherwise one made from the title. */
+function requestedArticleSlug(slug: string | undefined, title: string): string {
+  // A slug with a slash, space, ?, # or % would not open as a link
+  const usable = slug && !/[/?#%\\\s]/.test(slug) ? shortenSlug(slug) : '';
+  return usable || slugFromText(title) || `article-${Date.now()}`;
+}
+
+/** The slug with a number at the end, still within the length limit (otherwise it would be shortened again). */
+function numberedSlug(base: string, n: number): string {
+  const suffix = `-${n}`;
+  const room = MAX_SLUG_LENGTH - suffix.length;
+  const cut = base.length > room ? base.slice(0, room).replace(/-[^-]*$/, '') : base;
+  return cut + suffix;
+}
+
+/**
+ * The slug each article is shown with. Articles saved before slugs were short keep their long one in the
+ * database and are only shown with a short one, so nothing is rewritten and old links can still be found.
+ * Rows must come oldest first: when two shorten to the same slug, the newer one gets a number.
+ */
+function publicArticleSlugs(rows: { id: string; slug: string }[]): Map<string, string> {
+  const byId = new Map<string, string>();
+  const taken = new Set<string>();
+  for (const { id, slug } of rows) {
+    if (slug && shortenSlug(slug) === slug) {
+      byId.set(id, slug);
+      taken.add(slug);
+    }
+  }
+  for (const { id, slug } of rows) {
+    if (byId.has(id)) continue;
+    const base = shortenSlug(slug) || id;
+    let candidate = base;
+    for (let n = 2; taken.has(candidate); n++) candidate = numberedSlug(base, n);
+    byId.set(id, candidate);
+    taken.add(candidate);
+  }
+  return byId;
 }
 
 /** Same headline in either language: a re-import of one story, not a different story that happens to share a slug. */
@@ -1469,13 +1530,10 @@ export function isCalendarDate(value: unknown): value is string {
   return !isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
 }
 
-/** Article slugs are unique across all dates: if one is taken, add the date, then a counter. */
-async function uniqueArticleSlug(base: string, date: string, isTaken: (slug: string) => boolean | Promise<boolean>): Promise<string> {
+/** Article slugs are unique across all dates: if one is taken, add a number. */
+async function uniqueArticleSlug(base: string, isTaken: (slug: string) => boolean | Promise<boolean>): Promise<string> {
   let candidate = base;
-  for (let n = 1; await isTaken(candidate); n++) {
-    const suffix = n === 1 ? `-${date}` : `-${date}-${n}`;
-    candidate = base.slice(0, 255 - suffix.length) + suffix;
-  }
+  for (let n = 2; await isTaken(candidate); n++) candidate = numberedSlug(base, n);
   return candidate;
 }
 
@@ -2228,6 +2286,17 @@ class BackendDB {
       if (found) return found;
     }
     return null;
+  }
+
+  /** A test series from its public link, which carries the short form of the saved slug. */
+  public async getTestSeriesByLink(identifier: string): Promise<any | null> {
+    const exact = await this.getTestSeriesBySlugOrId(identifier);
+    if (exact) return exact;
+    let all: { id: string; slug: string }[];
+    if (mysqlPool) [all] = (await mysqlPool.query('SELECT id, slug FROM TestSeries ORDER BY createdAt, id')) as any;
+    else all = (await this.getExamsHierarchy(true)).flatMap((ex: any) => ex.testSeries || []);
+    const match = all.find(s => shortSeriesSlug(s.slug || s.id) === identifier);
+    return match ? this.getTestSeriesBySlugOrId(match.id) : null;
   }
 
   public async saveTestSeriesRecord(item: any): Promise<any> {
@@ -3236,8 +3305,35 @@ class BackendDB {
     // A day with nothing published yet must not be announced (date, summary) or opened as the latest edition
     if (!includeDrafts) resultEditions = resultEditions.filter(ed => (ed.articles || []).length > 0);
 
+    let slugRows: { id: string; slug: string }[] = [];
+    if (mysqlPool) {
+      try {
+        [slugRows] = (await mysqlPool.query('SELECT id, slug FROM current_affair_articles ORDER BY createdAt, id')) as any;
+      } catch (err) {
+        console.error('[BackendDB] article slugs query error:', err);
+      }
+    } else {
+      slugRows = this.localArticlesOldestFirst();
+    }
+    const publicSlugs = publicArticleSlugs(slugRows);
+    // Saved slugs first, shown slugs second: a shown slug never belongs to two articles
+    this.articleIdBySlug = new Map([...slugRows.map(r => [r.slug, r.id] as const), ...Array.from(publicSlugs, ([id, slug]) => [slug, id] as const)]);
+    resultEditions = resultEditions.map(ed => ({
+      ...ed,
+      articles: (ed.articles || []).map(a => ({ ...a, slug: publicSlugs.get(a.id) || a.slug }))
+    }));
+
     this.editionsCache = { data: resultEditions, timestamp: Date.now(), includeDrafts };
     return resultEditions;
+  }
+
+  /** Finds an article by any slug it has had, so links shared before slugs were shortened still open. */
+  private articleIdBySlug = new Map<string, string>();
+
+  private localArticlesOldestFirst(): DynamicCurrentAffairArticle[] {
+    return (this.localStore.dynamicCurrentAffairEditions || [])
+      .flatMap(ed => ed?.articles || [])
+      .sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')) || a.id.localeCompare(b.id));
   }
 
   public async getDynamicCurrentAffairsEditionByDate(date: string, includeDrafts: boolean = false): Promise<DynamicCurrentAffairEdition | null> {
@@ -3247,16 +3343,10 @@ class BackendDB {
 
   public async getDynamicCurrentAffairArticle(slug: string, includeDrafts: boolean = false): Promise<DynamicCurrentAffairArticle | null> {
     const editions = await this.getDynamicCurrentAffairsEditions(includeDrafts);
-    const normalizedInputSlug = slug ? slug.replace(/^[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9]+-/, '') : '';
+    const articleId = this.articleIdBySlug.get(slug) || this.articleIdBySlug.get(shortenSlug(slug)) || slug;
     for (const ed of editions) {
-      if (ed.articles) {
-        const found = ed.articles.find(a => 
-          a.slug === slug || 
-          a.id === slug ||
-          (normalizedInputSlug && a.slug === normalizedInputSlug)
-        );
-        if (found) return found;
-      }
+      const found = (ed.articles || []).find(a => a.id === articleId);
+      if (found) return found;
     }
     return null;
   }
@@ -3324,6 +3414,8 @@ class BackendDB {
             // used to wipe every other article of that day. Removing an article goes through
             // DELETE /api/admin/dynamic-current-affairs/article/:id instead.
             const savedIds = new Set<string>();
+            const [slugRows]: any = await conn.query('SELECT id, slug FROM current_affair_articles ORDER BY createdAt, id');
+            const publicSlugs = publicArticleSlugs(slugRows);
             for (const art of edition.articles) {
               let artId = art.id || `art-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
               const finalTitle = (art.title || art.title_hi || 'Current Affairs Article').trim();
@@ -3335,8 +3427,7 @@ class BackendDB {
               const finalPublishTarget = art.publish_target || edPublishTarget || 'both';
               const finalLanguage = art.language || (art.title_hi && !art.title ? 'hi' : 'en');
 
-              // A slug with a slash, space, ?, # or % would not open as a link
-              const requestedSlug = (art.slug && !art.slug.startsWith(`${edDate}-`) && !/[/?#%\\\s]/.test(art.slug)) ? art.slug : slugFromTitle(finalTitle);
+              const requestedSlug = requestedArticleSlug(art.slug, finalTitle);
 
               // Find the row this article should update: by id, or (re-import of the same day) the same
               // headline already in this edition. A matching slug alone is never enough to overwrite a row.
@@ -3344,12 +3435,13 @@ class BackendDB {
               let existingRow = idRows[0] || null;
               let isReimport = false;
               if (!existingRow) {
-                const [slugRows]: any = await conn.query(
-                  'SELECT id, slug, title, title_hi, publishStatus FROM current_affair_articles WHERE slug = ? AND editionId = ?',
-                  [requestedSlug, edId]
+                const [dayRows]: any = await conn.query(
+                  'SELECT id, slug, title, title_hi, publishStatus FROM current_affair_articles WHERE editionId = ?',
+                  [edId]
                 );
-                if (slugRows[0] && !savedIds.has(slugRows[0].id) && isSameHeadline(slugRows[0], { title: finalTitle, title_hi: finalTitleHi })) {
-                  existingRow = slugRows[0];
+                const match = dayRows.find((row: any) => shortenSlug(row.slug) === requestedSlug && !savedIds.has(row.id) && isSameHeadline(row, { title: finalTitle, title_hi: finalTitleHi }));
+                if (match) {
+                  existingRow = match;
                   isReimport = true;
                   artId = existingRow.id;
                 }
@@ -3359,8 +3451,9 @@ class BackendDB {
               const publishStatus = isReimport && existingRow.publishStatus === 'PUBLISHED' ? 'PUBLISHED' : (art.publishStatus || 'DRAFT');
 
               // A saved article keeps its slug (links stay valid) unless a new one was asked for
-              const keepSlug = existingRow && (!art.slug || isReimport || art.slug === existingRow.slug);
-              const artSlug: string = keepSlug ? existingRow.slug : await uniqueArticleSlug(requestedSlug, edDate, async (slug) => {
+              const keepSlug = existingRow && (!art.slug || isReimport || art.slug === existingRow.slug || art.slug === publicSlugs.get(artId));
+              const artSlug: string = keepSlug ? existingRow.slug : await uniqueArticleSlug(requestedSlug, async (slug) => {
+                for (const [id, shown] of publicSlugs) if (shown === slug && id !== artId) return true;
                 const [taken]: any = await conn.query('SELECT id FROM current_affair_articles WHERE slug = ? AND id <> ? LIMIT 1', [slug, artId]);
                 return taken.length > 0;
               });
@@ -3490,6 +3583,7 @@ class BackendDB {
     edId = (existingEdIdx >= 0 ? editions[existingEdIdx].id : '') || edId || `edition-${Date.now()}`;
     
     const savedArticles = editions.flatMap(e => (e.articles || []).map(a => ({ article: a, date: e.publishDate })));
+    const publicSlugs = publicArticleSlugs(this.localArticlesOldestFirst());
     const newArticles: DynamicCurrentAffairArticle[] = [];
     for (const incoming of edition.articles || []) {
       let art = incoming;
@@ -3503,15 +3597,14 @@ class BackendDB {
       const finalPublishTarget = art.publish_target || edition.publish_target || 'both';
       const finalLanguage = art.language || (art.title_hi && !art.title ? 'hi' : 'en');
 
-      // A slug with a slash, space, ?, # or % would not open as a link
-      const requestedSlug = (art.slug && !art.slug.startsWith(`${edDate}-`) && !/[/?#%\\\s]/.test(art.slug)) ? art.slug : slugFromTitle(finalTitle);
+      const requestedSlug = requestedArticleSlug(art.slug, finalTitle);
 
       // Same rules as the MySQL path: match by id, or the same headline re-imported into the same day
       let existingArticle = savedArticles.find(x => x.article.id === artId)?.article;
       let isReimport = false;
       if (!existingArticle) {
-        const match = savedArticles.find(x => x.date === edDate && x.article.slug === requestedSlug)?.article;
-        if (match && !newArticles.some(a => a.id === match.id) && isSameHeadline(match, { title: finalTitle, title_hi: finalTitleHi })) {
+        const match = savedArticles.find(x => x.date === edDate && shortenSlug(x.article.slug) === requestedSlug && isSameHeadline(x.article, { title: finalTitle, title_hi: finalTitleHi }))?.article;
+        if (match && !newArticles.some(a => a.id === match.id)) {
           existingArticle = match;
           isReimport = true;
           artId = match.id;
@@ -3524,9 +3617,9 @@ class BackendDB {
           };
         }
       }
-      const keepSlug = existingArticle && (!art.slug || isReimport || art.slug === existingArticle.slug);
-      const artSlug = keepSlug ? existingArticle!.slug : await uniqueArticleSlug(requestedSlug, edDate, (slug) =>
-        savedArticles.some(x => x.article.slug === slug && x.article.id !== artId) || newArticles.some(a => a.slug === slug && a.id !== artId)
+      const keepSlug = existingArticle && (!art.slug || isReimport || art.slug === existingArticle.slug || art.slug === publicSlugs.get(artId));
+      const artSlug = keepSlug ? existingArticle!.slug : await uniqueArticleSlug(requestedSlug, (slug) =>
+        savedArticles.some(x => (x.article.slug === slug || publicSlugs.get(x.article.id) === slug) && x.article.id !== artId) || newArticles.some(a => a.slug === slug && a.id !== artId)
       );
       newArticles.push({
         ...art,
@@ -3546,7 +3639,7 @@ class BackendDB {
         language: finalLanguage,
         editionId: edId,
         publishedDate: edDate,
-        createdAt: art.createdAt || timestamp,
+        createdAt: existingArticle?.createdAt || art.createdAt || timestamp,
         updatedAt: timestamp
       });
     }
@@ -4106,12 +4199,12 @@ class BackendDB {
     if (mysqlPool) {
       try {
         const [rows] = await mysqlPool.query('SELECT * FROM blogs ORDER BY id DESC');
-        return rows as BlogItem[];
+        return withBlogSlugs(rows as BlogItem[]);
       } catch (err) {
         console.error('MySQL query error:', err);
       }
     }
-    return [...this.localStore.blogs].reverse();
+    return withBlogSlugs([...this.localStore.blogs].reverse());
   }
 
   public async createBlog(item: BlogItem): Promise<BlogItem> {
@@ -7020,6 +7113,12 @@ class LmsDB {
   async createQuiz(data: any): Promise<any> {
     const { v4: uuid } = await import('uuid');
     const id = data.id || `quiz-${Date.now()}`;
+    // Saving an existing test: whatever the form did not send (free demo, PDFs, published) stays as it was
+    const saved = data.id ? await this.getQuizById(data.id) : null;
+    if (saved) {
+      const sent = Object.fromEntries(Object.entries(data).filter(([, value]) => value !== undefined));
+      data = { ...saved, ...sent };
+    }
     const slug = data.slug || (data.title ? data.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') : null);
     const quiz = {
       id,
@@ -7033,14 +7132,18 @@ class LmsDB {
       isPublished: data.isPublished ? 1 : 0,
       isFree: data.isFree ? 1 : 0,
       scheduledReleaseAt: data.scheduledReleaseAt || null,
+      questionPaperUrl: cleanPdfUrl(data.questionPaperUrl),
+      questionPaperUrlHi: cleanPdfUrl(data.questionPaperUrlHi),
+      solutionUrl: cleanPdfUrl(data.solutionUrl),
+      solutionUrlHi: cleanPdfUrl(data.solutionUrlHi),
       createdAt: new Date().toISOString()
     };
 
     if (mysqlPool) {
       try {
         await mysqlPool.query(
-          'INSERT INTO lms_quizzes (id, courseId, lessonId, title, description, timeLimitMins, passingScore, isPublished, isFree, scheduledReleaseAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE courseId = VALUES(courseId), title = VALUES(title), description = VALUES(description), timeLimitMins = VALUES(timeLimitMins), passingScore = VALUES(passingScore), isPublished = VALUES(isPublished), isFree = VALUES(isFree), scheduledReleaseAt = VALUES(scheduledReleaseAt)',
-          [quiz.id, quiz.courseId, quiz.lessonId, quiz.title, quiz.description, quiz.timeLimitMins, quiz.passingScore, quiz.isPublished ? 1 : 0, quiz.isFree ? 1 : 0, quiz.scheduledReleaseAt]
+          'INSERT INTO lms_quizzes (id, courseId, lessonId, title, description, timeLimitMins, passingScore, isPublished, isFree, scheduledReleaseAt, questionPaperUrl, questionPaperUrlHi, solutionUrl, solutionUrlHi) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE courseId = VALUES(courseId), title = VALUES(title), description = VALUES(description), timeLimitMins = VALUES(timeLimitMins), passingScore = VALUES(passingScore), isPublished = VALUES(isPublished), isFree = VALUES(isFree), scheduledReleaseAt = VALUES(scheduledReleaseAt), questionPaperUrl = VALUES(questionPaperUrl), questionPaperUrlHi = VALUES(questionPaperUrlHi), solutionUrl = VALUES(solutionUrl), solutionUrlHi = VALUES(solutionUrlHi)',
+          [quiz.id, quiz.courseId, quiz.lessonId, quiz.title, quiz.description, quiz.timeLimitMins, quiz.passingScore, quiz.isPublished ? 1 : 0, quiz.isFree ? 1 : 0, quiz.scheduledReleaseAt, quiz.questionPaperUrl, quiz.questionPaperUrlHi, quiz.solutionUrl, quiz.solutionUrlHi]
         );
         const idx = lmsLocalQuizzes.findIndex(q => q.id === id);
         if (idx >= 0) lmsLocalQuizzes[idx] = { ...lmsLocalQuizzes[idx], ...quiz };
@@ -7053,8 +7156,8 @@ class LmsDB {
           try {
             await mysqlPool.query('ALTER TABLE lms_quizzes DROP FOREIGN KEY lms_quizzes_ibfk_1');
             await mysqlPool.query(
-              'INSERT INTO lms_quizzes (id, courseId, lessonId, title, description, timeLimitMins, passingScore, isPublished, isFree, scheduledReleaseAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE courseId = VALUES(courseId), title = VALUES(title), description = VALUES(description), timeLimitMins = VALUES(timeLimitMins), passingScore = VALUES(passingScore), isPublished = VALUES(isPublished), isFree = VALUES(isFree), scheduledReleaseAt = VALUES(scheduledReleaseAt)',
-              [quiz.id, quiz.courseId, quiz.lessonId, quiz.title, quiz.description, quiz.timeLimitMins, quiz.passingScore, quiz.isPublished ? 1 : 0, quiz.isFree ? 1 : 0, quiz.scheduledReleaseAt]
+              'INSERT INTO lms_quizzes (id, courseId, lessonId, title, description, timeLimitMins, passingScore, isPublished, isFree, scheduledReleaseAt, questionPaperUrl, questionPaperUrlHi, solutionUrl, solutionUrlHi) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE courseId = VALUES(courseId), title = VALUES(title), description = VALUES(description), timeLimitMins = VALUES(timeLimitMins), passingScore = VALUES(passingScore), isPublished = VALUES(isPublished), isFree = VALUES(isFree), scheduledReleaseAt = VALUES(scheduledReleaseAt), questionPaperUrl = VALUES(questionPaperUrl), questionPaperUrlHi = VALUES(questionPaperUrlHi), solutionUrl = VALUES(solutionUrl), solutionUrlHi = VALUES(solutionUrlHi)',
+              [quiz.id, quiz.courseId, quiz.lessonId, quiz.title, quiz.description, quiz.timeLimitMins, quiz.passingScore, quiz.isPublished ? 1 : 0, quiz.isFree ? 1 : 0, quiz.scheduledReleaseAt, quiz.questionPaperUrl, quiz.questionPaperUrlHi, quiz.solutionUrl, quiz.solutionUrlHi]
             );
             const idx = lmsLocalQuizzes.findIndex(q => q.id === id);
             if (idx >= 0) lmsLocalQuizzes[idx] = { ...lmsLocalQuizzes[idx], ...quiz };
@@ -7372,6 +7475,16 @@ class LmsDB {
       } catch (err) { console.error('[LmsDB] getQuestionsByQuizId MySQL error:', err); }
     }
     return lmsLocalQuestions.filter(q => q.quizId === quizId);
+  }
+
+  /** Which of these tests have at least one online question. */
+  async getQuizIdsWithQuestions(quizIds: string[]): Promise<Set<string>> {
+    if (quizIds.length === 0) return new Set();
+    if (mysqlPool) {
+      const [rows]: any = await mysqlPool.query('SELECT DISTINCT quizId FROM lms_questions WHERE quizId IN (?)', [quizIds]);
+      return new Set(rows.map((r: any) => r.quizId));
+    }
+    return new Set(lmsLocalQuestions.map(q => q.quizId).filter(id => quizIds.includes(id)));
   }
 
   // ── Assignment Methods (Mains Tests & Submissions) ────────────────────────────────────
@@ -8529,6 +8642,7 @@ class LmsDB {
               isFree: Boolean(r.isFree),
               isPublished: r.isPublished === undefined || r.isPublished === null ? true : Boolean(r.isPublished),
               publishDate: normalizeDailyQuizDate(r.publishDate),
+              slug: dailyQuizSlug(r, normalizeDailyQuizDate(r.publishDate)),
               hasCustomHtml: Boolean(customHtml)
             };
           });
@@ -8539,7 +8653,7 @@ class LmsDB {
     }
 
     const store = (db.localStore as any).dynamicDailyQuizzes || [];
-    return store;
+    return store.map((q: any) => ({ ...q, slug: dailyQuizSlug(q, normalizeDailyQuizDate(q.publishDate)) }));
   }
 
   public async getDailyQuizById(idOrSlug: string): Promise<any | null> {
@@ -8556,6 +8670,7 @@ class LmsDB {
             isFree: Boolean(rows[0].isFree),
             isPublished: rows[0].isPublished === undefined || rows[0].isPublished === null ? true : Boolean(rows[0].isPublished),
             publishDate: normalizeDailyQuizDate(rows[0].publishDate),
+            slug: dailyQuizSlug(rows[0], normalizeDailyQuizDate(rows[0].publishDate)),
             hasCustomHtml: Boolean(rows[0].customHtml)
           };
         }

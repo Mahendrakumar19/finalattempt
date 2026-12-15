@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { LOCALE_COOKIE, toLocale } from '@/i18n/index';
+import { shortSeriesSlug } from '@/utils/slug';
 
 export function proxy(request: NextRequest) {
   // Read locale from cookie and forward as x-locale request header.
@@ -17,6 +18,14 @@ export function proxy(request: NextRequest) {
     request.cookies.get('accessToken')?.value || request.cookies.get('refreshToken')?.value
   );
   const { pathname, search } = request.nextUrl;
+
+  // Test series links shared before their slugs were shortened
+  const seriesLink = pathname.match(/^\/test-series\/program\/([^/]+)(\/.*)?$/);
+  if (seriesLink && shortSeriesSlug(seriesLink[1]) !== seriesLink[1]) {
+    const url = request.nextUrl.clone();
+    url.pathname = `/test-series/program/${shortSeriesSlug(seriesLink[1])}${seriesLink[2] || ''}`;
+    return NextResponse.redirect(url, 308);
+  }
 
   if (!hasAuthCookie) {
     if (pathname === '/student' || pathname.startsWith('/student/')) {

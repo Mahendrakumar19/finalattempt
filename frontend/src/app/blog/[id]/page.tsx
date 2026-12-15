@@ -1,4 +1,5 @@
 import { Metadata } from 'next';
+import { permanentRedirect } from 'next/navigation';
 import { db } from '@/services/db';
 import BlogDetailClient from './BlogDetailClient';
 
@@ -6,6 +7,7 @@ interface Props {
   params: Promise<{
     id: string;
   }>;
+  searchParams: Promise<{ lang?: string | string[] }>;
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -67,8 +69,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-export default async function BlogDetailPage({ params }: Props) {
+export default async function BlogDetailPage({ params, searchParams }: Props) {
   const { id } = await params;
+  const { lang } = await searchParams;
   const idOrSlug = decodeURIComponent(id || '');
   let initialBlog = null;
 
@@ -76,6 +79,13 @@ export default async function BlogDetailPage({ params }: Props) {
     initialBlog = await db.getBlogById(idOrSlug);
   } catch {
     // fallback to client fetch
+  }
+
+  // Links shared with the post's id go to its readable address
+  const slug = (initialBlog as { slug?: string } | null)?.slug;
+  if (slug && slug !== idOrSlug) {
+    const path = `/blog/${encodeURIComponent(slug)}`;
+    permanentRedirect(lang === 'hi' || lang === 'en' ? `${path}?lang=${lang}` : path);
   }
 
   return <BlogDetailClient idOrSlug={idOrSlug} initialBlog={initialBlog} />;

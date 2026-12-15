@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { shortSeriesSlug } from '@/utils/slug';
 import { courseData, facultyData, resultData, currentAffairsData, pyqData, blogData, resourceData, TestSeriesItem } from './seedData';
 import { warnIfRefused } from '@/utils/adminAuth';
 export type { TestSeriesItem };
@@ -1650,7 +1651,9 @@ class FinalAttemptDB {
       const item = (ex.testSeries || []).find(s => s.slug === slug || s.id === slug);
       if (item) return item;
     }
-    return null;
+    // Links use the short form of the saved slug
+    const all = [...hierarchy.flatMap(ex => ex.testSeries || []), ...await this.getTestSeries()];
+    return all.find(s => shortSeriesSlug(s.slug || s.id) === slug) || null;
   }
 
   public async getTestSeriesById(idOrSlug: string): Promise<TestSeriesItem | null> {

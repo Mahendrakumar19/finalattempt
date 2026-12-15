@@ -301,6 +301,11 @@ export async function startQuiz(quizId: string, accessToken: string) {
   return apiFetch<{ quiz: any; session?: any; questions: any[] }>(`/api/quizzes/${quizId}/start`, {}, accessToken);
 }
 
+// ─── Quizzes: Question Paper & Solution PDFs ─────────────────────────────────
+export async function getQuizPdfs(quizId: string, accessToken: string) {
+  return apiFetch<Record<string, string>>(`/api/quizzes/${encodeURIComponent(quizId)}/pdfs`, {}, accessToken);
+}
+
 // ─── Quizzes: Auto-Save Answer ───────────────────────────────────────────────
 export async function saveQuizProgress(
   quizId: string,

@@ -1,4 +1,5 @@
 import { MetadataRoute } from 'next';
+import { testSeriesPath } from '@/utils/testSeriesSlug';
 
 interface SitemapEntity {
   id?: string;
@@ -40,7 +41,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${baseUrl}/downloads/value-added-mains`,  lastModified: now, changeFrequency: 'weekly',  priority: 0.75 },
     { url: `${baseUrl}/downloads/toppers-copies`,     lastModified: now, changeFrequency: 'monthly', priority: 0.7 },
     { url: `${baseUrl}/downloads/fa-publication`,     lastModified: now, changeFrequency: 'monthly', priority: 0.7 },
-    { url: `${baseUrl}/resources`,                    lastModified: now, changeFrequency: 'weekly',  priority: 0.8 },
     { url: `${baseUrl}/blog`,                         lastModified: now, changeFrequency: 'daily',   priority: 0.85 },
     { url: `${baseUrl}/blog-hindi`,                   lastModified: now, changeFrequency: 'daily',   priority: 0.85 },
     { url: `${baseUrl}/faculty`,                      lastModified: now, changeFrequency: 'monthly', priority: 0.65 },
@@ -162,7 +162,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         exams.forEach((ex: SitemapEntity) => {
           if (ex.slug) {
             dynamicPaths.push({
-              url: `${baseUrl}/test-series/${ex.slug}`,
+              url: `${baseUrl}/test-series/${ex.slug.toLowerCase()}`,
               lastModified: now,
               changeFrequency: 'weekly',
               priority: 0.85,
@@ -172,7 +172,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
             ex.stages.forEach((stg: SitemapEntity) => {
               if (ex.slug && stg.slug) {
                 dynamicPaths.push({
-                  url: `${baseUrl}/test-series/${ex.slug}/${stg.slug}`,
+                  url: `${baseUrl}/test-series/${ex.slug.toLowerCase()}/${stg.slug}`,
                   lastModified: now,
                   changeFrequency: 'weekly',
                   priority: 0.8,
@@ -184,7 +184,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
             ex.testSeries.forEach((series: SitemapEntity) => {
               if (series.slug) {
                 dynamicPaths.push({
-                  url: `${baseUrl}/test-series/program/${series.slug}`,
+                  url: `${baseUrl}${testSeriesPath(series.slug)}`,
                   lastModified: new Date(series.updatedAt || series.createdAt || now),
                   changeFrequency: 'weekly',
                   priority: 0.9,
@@ -209,7 +209,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         pages.forEach((p: SitemapEntity) => {
           if (p.slug) {
             dynamicPaths.push({
-              url: `${baseUrl}/p/${p.slug}`,
+              // Download pages are saved as "downloads/<name>" and have their own address
+              url: p.slug.startsWith('downloads/') ? `${baseUrl}/${p.slug}` : `${baseUrl}/p/${p.slug}`,
               lastModified: new Date(p.updatedAt || p.createdAt || now),
               changeFrequency: 'weekly',
               priority: 0.85,
@@ -222,5 +223,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     // Silent fallback
   }
 
-  return [...staticPaths, ...dynamicPaths];
+  // Some download pages are in both lists
+  const listed = new Set<string>();
+  return [...staticPaths, ...dynamicPaths].filter(({ url }) => !listed.has(url) && listed.add(url));
 }

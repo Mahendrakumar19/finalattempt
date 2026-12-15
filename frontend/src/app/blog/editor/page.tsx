@@ -5,6 +5,7 @@ import { useState, useEffect, Suspense, useRef } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { adminFetch, adminHeaders } from '@/utils/adminAuth'
+import { slugFromText } from '@/utils/slug'
 import { 
   ArrowLeft, Save, Upload, 
   Bold, Italic, Underline, Heading1, Heading2, Heading3, 
@@ -456,10 +457,10 @@ function BlogEditorForm() {
     const { name, value } = e.target
     setFormData(prev => ({ ...prev, [name]: value }))
     
-    if (name === 'title' && (!formData.slug || formData.slug.startsWith('blog-'))) {
+    if (name === 'title' && (!formData.slug || formData.slug.startsWith('blog-') || (!postId && formData.slug === slugFromText(formData.title)))) {
       setFormData(prev => ({ 
         ...prev, 
-        slug: generateUnicodeSlug(value) 
+        slug: slugFromText(value) 
       }))
     }
   }
@@ -522,7 +523,7 @@ function BlogEditorForm() {
     setError(null)
 
     const stripHtml = (html: string) => (html || '').replace(/<[^>]*>?/gm, '').replace(/\s+/g, ' ').trim();
-    const slugifiedTitle = generateUnicodeSlug(formData.title) || generateUnicodeSlug(formData.title_hi) || generateUnicodeSlug(formData.category);
+    const slugifiedTitle = slugFromText(formData.title) || slugFromText(formData.title_hi) || slugFromText(formData.category);
     const userSlug = (formData.slug || '').trim();
     const isGenericSlug = userSlug.startsWith('blog-') && /\d+$/.test(userSlug);
     const finalSlug = (userSlug && !isGenericSlug) ? generateUnicodeSlug(userSlug) : (slugifiedTitle || `article-${Date.now()}`);

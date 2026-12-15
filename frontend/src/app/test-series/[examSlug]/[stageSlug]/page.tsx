@@ -5,6 +5,7 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { Layers, ArrowRight, ArrowLeft, BookOpen, CheckCircle, FileText } from 'lucide-react';
+import { testSeriesPath } from '@/utils/testSeriesSlug';
 import { db, ExamData, ExamStageData, TestSeriesItem } from '@/services/db';
 import { useTranslation } from '@/context/LocaleContext';
 import { formatDateFormatted } from '@/components/TestSeriesComparisonTable';
@@ -117,7 +118,7 @@ export default function StageFolderPage() {
             {t('nav.testSeries')}
           </Link>
           <span>/</span>
-          <Link href={`/test-series/${exam.slug}`} className="hover:text-amber-500 transition-colors">
+          <Link href={`/test-series/${exam.slug.toLowerCase()}`} className="hover:text-amber-500 transition-colors">
             {exam.name}
           </Link>
           <span>/</span>
@@ -281,7 +282,7 @@ export default function StageFolderPage() {
                       </div>
 
                       <Link
-                        href={`/test-series/program/${series.slug}`}
+                        href={testSeriesPath(series.slug)}
                         className="px-4 py-2.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-black rounded-2xl text-xs flex items-center gap-1.5 transition-all shadow-md group-hover:scale-[1.03]"
                       >
                         <span>{t('testSeriesHub.exploreProgram')}</span>

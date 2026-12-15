@@ -4,6 +4,7 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
+import { testSeriesPath } from '@/utils/testSeriesSlug';
 import TextType from '@/components/TextType';
 import {
   Users,
@@ -635,7 +636,7 @@ export default function Home() {
                   return (
                     <Link
                       key={ts.id}
-                      href={`/test-series/program/${ts.slug || ts.id}`}
+                      href={testSeriesPath(ts.slug || ts.id)}
                       className="group flex flex-col overflow-hidden bg-white dark:bg-[#0F172A] rounded-2xl border border-slate-200/80 dark:border-white/10 shadow-sm hover:shadow-md hover:border-[#1E3A8A]/30 dark:hover:border-blue-400/30 transition-all"
                     >
                       <div className="relative w-full h-40 bg-gradient-to-br from-[#1E3A8A] to-[#0F172A] overflow-hidden">

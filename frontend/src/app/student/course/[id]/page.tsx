@@ -7,6 +7,7 @@ import {
   Lock, Video, Clock, Sparkles, Trophy, MessageSquare, HelpCircle, FileText,
   Radio, Calendar, Bell, CheckSquare, Inbox, Download, Sun, Moon
 } from 'lucide-react';
+import { testSeriesPath } from '@/utils/testSeriesSlug';
 import { useAuth } from '@/hooks/useAuth';
 import { useTheme } from '@/context/ThemeContext';
 import { downloadWatermarkedPdf } from '@/utils/watermarkPdf';
@@ -133,9 +134,9 @@ export default function StudentCourseDetailPage({ params }: CourseDetailPageProp
           const { db } = await import('@/services/db');
           const ts = await db.getTestSeriesById(courseId);
           const slug = ts?.slug || courseId;
-          window.location.replace(`/test-series/program/${slug}`);
+          window.location.replace(testSeriesPath(slug));
         } catch {
-          window.location.replace(`/test-series/program/${courseId}`);
+          window.location.replace(testSeriesPath(courseId));
         }
       }
       redirectTestSeries();
