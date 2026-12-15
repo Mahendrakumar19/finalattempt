@@ -3,8 +3,10 @@
 import { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { BookOpen, ArrowLeft, ArrowRight, Award, Layers, Download } from 'lucide-react';
+import { BookOpen, ArrowLeft, Download } from 'lucide-react';
 import { db, DynamicCurrentAffairEdition, DynamicCurrentAffairArticle } from '@/services/db';
+import { articlePath, categoryLabel, groupByCategory } from '@/utils/caArticles';
+import PdfLetterhead, { triggerPdfDownload } from '@/components/PdfLetterhead';
 
 const MONTH_NAMES_LIST = [
   'January','February','March','April','May','June',
@@ -18,20 +20,22 @@ const CODE_MONTH: Record<string, string> = Object.fromEntries(
   Object.entries(MONTH_CODE).map(([name, code]) => [code, name])
 );
 
+const SECTION_COLORS = ['emerald', 'amber', 'indigo'];
+
+const monthPath = (yr: number, mo: string) => `/current-affairs/monthly/${mo}-${yr}`;
+
 export default function MonthlyCompendiumViewer() {
   const params   = useParams();
   const router   = useRouter();
   const monthStr = params.month as string; // july-2026
 
   const urlParts        = monthStr.split('-');
-  const urlMonthName    = urlParts[0].toLowerCase();
-  const urlYear         = parseInt(urlParts[1], 10);
+  // The URL is the only source of the selected month, so back and forward always match the page
+  const selectedMonth   = urlParts[0].toLowerCase(); // e.g. 'july'
+  const selectedYear    = parseInt(urlParts[1], 10) || 0;
 
   const [editions, setEditions] = useState<DynamicCurrentAffairEdition[]>([]);
   const [loading, setLoading]   = useState(true);
-
-  const [selectedYear,  setSelectedYear]  = useState<number>(urlYear);
-  const [selectedMonth, setSelectedMonth] = useState<string>(urlMonthName); // e.g. 'july'
 
   useEffect(() => {
     db.getDynamicCurrentAffairsEditions(false)
@@ -71,33 +75,19 @@ export default function MonthlyCompendiumViewer() {
     return articles;
   }, [editions, selectedYear, selectedMonth]);
 
-  const nationalArticles      = monthlyArticles.filter(a => a.category === 'NATIONAL');
-  const internationalArticles = monthlyArticles.filter(a => a.category === 'INTERNATIONAL');
-  const biharArticles         = monthlyArticles.filter(a => a.category === 'BIHAR');
-
-  const navigate = (yr: number, mo: string) => {
-    router.push(`/current-affairs/monthly/${mo}-${yr}`);
-  };
-
   const handleYearChange = (yr: number) => {
-    setSelectedYear(yr);
-    // Reset month — will auto-select first available
-    setSelectedMonth('');
+    const months = editions.filter(ed => ed.publishDate.startsWith(`${yr}-`)).map(ed => ed.publishDate.split('-')[1]).sort();
+    if (months.length > 0) router.push(monthPath(yr, CODE_MONTH[months[months.length - 1]]));
   };
 
-  // Derive active month without synchronous setState inside useEffect
-  const activeMonth = availableMonths.includes(selectedMonth)
-    ? selectedMonth
-    : (availableMonths[0] || '');
-
-  // Sync URL
+  // A month without content opens the latest one of that year that has some. Replace, not push:
+  // with push the browser's Back button came straight back here.
+  const fallbackMonth = !loading && monthlyArticles.length === 0 ? availableMonths[availableMonths.length - 1] || '' : '';
   useEffect(() => {
-    if (activeMonth) navigate(selectedYear, activeMonth);
-  }, [selectedYear, activeMonth]);
+    if (fallbackMonth) router.replace(monthPath(selectedYear, fallbackMonth));
+  }, [fallbackMonth, selectedYear, router]);
 
-  const displayMonth = activeMonth
-    ? selectedMonth.charAt(0).toUpperCase() + selectedMonth.slice(1)
-    : '';
+  const displayMonth = selectedMonth.charAt(0).toUpperCase() + selectedMonth.slice(1);
 
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-12 font-body space-y-8">
@@ -139,7 +129,7 @@ export default function MonthlyCompendiumViewer() {
                 onChange={e => handleYearChange(Number(e.target.value))}
                 className="w-full px-3 py-2 bg-slate-900 border border-white/20 rounded-xl text-xs font-bold text-white outline-none cursor-pointer"
               >
-                {availableYears.map(yr => (
+                {(availableYears.includes(selectedYear) ? availableYears : [selectedYear, ...availableYears]).map(yr => (
                   <option key={yr} value={yr}>{yr}</option>
                 ))}
               </select>
@@ -150,7 +140,7 @@ export default function MonthlyCompendiumViewer() {
                 <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Month</label>
                 <select
                   value={selectedMonth}
-                  onChange={e => setSelectedMonth(e.target.value)}
+                  onChange={e => router.push(monthPath(selectedYear, e.target.value))}
                   className="w-full px-3 py-2 bg-slate-900 border border-white/20 rounded-xl text-xs font-bold text-white outline-none cursor-pointer"
                 >
                   {availableMonths.map(mo => (
@@ -166,7 +156,8 @@ export default function MonthlyCompendiumViewer() {
 
         {monthlyArticles.length > 0 && (
           <button
-            onClick={() => alert('PDF compilation is being generated.')}
+            type="button"
+            onClick={() => triggerPdfDownload(`${displayMonth} ${selectedYear} Current Affairs`)}
             className="px-5 py-3 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold rounded-2xl text-xs flex items-center gap-1.5 transition-all shadow-md cursor-pointer shrink-0"
           >
             <Download className="w-4 h-4" />
@@ -174,6 +165,8 @@ export default function MonthlyCompendiumViewer() {
           </button>
         )}
       </div>
+
+      <PdfLetterhead type="CURRENT_AFFAIRS" subtitle="MONTHLY CURRENT AFFAIRS" date={`${displayMonth} ${selectedYear}`} />
 
       {/* Content */}
       {loading ? (
@@ -195,15 +188,16 @@ export default function MonthlyCompendiumViewer() {
         </div>
       ) : (
         <div className="space-y-12">
-          {biharArticles.length > 0 && (
-            <ArticleSection title="Bihar Special" count={biharArticles.length} color="emerald" icon={<Award className="w-4 h-4" />} articles={biharArticles} />
-          )}
-          {nationalArticles.length > 0 && (
-            <ArticleSection title="National" count={nationalArticles.length} color="amber" icon={<BookOpen className="w-4 h-4" />} articles={nationalArticles} />
-          )}
-          {internationalArticles.length > 0 && (
-            <ArticleSection title="International" count={internationalArticles.length} color="indigo" icon={<Layers className="w-4 h-4" />} articles={internationalArticles} />
-          )}
+          {groupByCategory(monthlyArticles).map((group, i) => (
+            <ArticleSection
+              key={group.category}
+              title={categoryLabel(group.category)}
+              count={group.articles.length}
+              color={SECTION_COLORS[i % SECTION_COLORS.length]}
+              icon={<BookOpen className="w-4 h-4" />}
+              articles={group.articles}
+            />
+          ))}
         </div>
       )}
     </div>
@@ -229,7 +223,7 @@ function ArticleSection({ title, count, color, icon, articles }: {
         {articles.map(art => (
           <Link
             key={art.id}
-            href={`/current-affairs/daily/${art.publishedDate}/${art.category.toLowerCase()}/${art.slug}`}
+            href={articlePath(art)}
             className={`block p-5 bg-white dark:bg-slate-900/40 border border-slate-100 dark:border-white/[0.06] rounded-2xl transition-all group ${cls}`}
           >
             <div className="flex justify-between items-center text-[9px] font-bold text-slate-400 mb-1.5">
@@ -239,6 +233,7 @@ function ArticleSection({ title, count, color, icon, articles }: {
             <h3 className={`font-heading font-black text-sm text-slate-950 dark:text-white transition-colors leading-snug ${cls}`}>
               {art.title}
             </h3>
+            {art.summary && <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-2 line-clamp-2 print:line-clamp-none leading-relaxed">{art.summary}</p>}
           </Link>
         ))}
       </div>

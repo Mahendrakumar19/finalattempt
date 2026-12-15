@@ -3,18 +3,13 @@
 import { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { Layers, ArrowLeft, ArrowRight, Calendar } from 'lucide-react';
+import { Layers, ArrowLeft, ArrowRight, Download } from 'lucide-react';
 import { db, DynamicCurrentAffairEdition, DynamicCurrentAffairArticle } from '@/services/db';
+import { getISOWeek } from '@/utils/isoWeek';
+import { articlePath } from '@/utils/caArticles';
+import PdfLetterhead, { triggerPdfDownload } from '@/components/PdfLetterhead';
 
-// ── ISO week helper ────────────────────────────────────────────────────────
-function getISOWeekAndYear(dateStr: string): { week: number; year: number } {
-  const d = new Date(dateStr + 'T00:00:00');
-  if (isNaN(d.getTime())) return { week: 0, year: 0 };
-  d.setDate(d.getDate() + 4 - (d.getDay() || 7));
-  const yearStart = new Date(d.getFullYear(), 0, 1);
-  const weekNo = Math.ceil((((d.getTime() - yearStart.getTime()) / 86400000) + 1) / 7);
-  return { week: weekNo, year: d.getFullYear() };
-}
+const weekPath = (yr: number, wk: number) => `/current-affairs/weekly/week-${wk}-${yr}`;
 
 export default function WeeklyCompendiumViewer() {
   const params   = useParams();
@@ -24,14 +19,10 @@ export default function WeeklyCompendiumViewer() {
   const [editions, setEditions] = useState<DynamicCurrentAffairEdition[]>([]);
   const [loading, setLoading]   = useState(true);
 
-  // Parse current URL params
-  const urlParts   = weekStr.split('-');
-  const targetWeek = parseInt(urlParts[1], 10);
-  const targetYear = parseInt(urlParts[2], 10);
-
-  // Filter UI state (starts from URL)
-  const [selectedYear, setSelectedYear] = useState<number>(targetYear);
-  const [selectedWeek, setSelectedWeek] = useState<number>(targetWeek);
+  // The URL is the only source of the selected week, so back and forward always match the page
+  const [, weekPart, yearPart] = weekStr.split('-');
+  const selectedWeek = parseInt(weekPart, 10) || 0;
+  const selectedYear = parseInt(yearPart, 10) || 0;
 
   useEffect(() => {
     db.getDynamicCurrentAffairsEditions(false)
@@ -44,7 +35,7 @@ export default function WeeklyCompendiumViewer() {
   const availableYears = useMemo(() => {
     const years = new Set<number>();
     editions.forEach(ed => {
-      const { year } = getISOWeekAndYear(ed.publishDate);
+      const { year } = getISOWeek(ed.publishDate);
       if (year > 0) years.add(year);
     });
     return Array.from(years).sort((a, b) => b - a);
@@ -54,7 +45,7 @@ export default function WeeklyCompendiumViewer() {
   const availableWeeks = useMemo(() => {
     const weeks = new Set<number>();
     editions.forEach(ed => {
-      const { week, year } = getISOWeekAndYear(ed.publishDate);
+      const { week, year } = getISOWeek(ed.publishDate);
       if (year === selectedYear && week > 0) weeks.add(week);
     });
     return Array.from(weeks).sort((a, b) => b - a);
@@ -63,32 +54,36 @@ export default function WeeklyCompendiumViewer() {
   // ── articles for the currently viewed week ────────────────────────────────
   const weeklyEditions = useMemo(() =>
     editions.filter(ed => {
-      const { week, year } = getISOWeekAndYear(ed.publishDate);
+      const { week, year } = getISOWeek(ed.publishDate);
       return week === selectedWeek && year === selectedYear;
     }), [editions, selectedWeek, selectedYear]);
 
   const allArticles: DynamicCurrentAffairArticle[] = weeklyEditions.flatMap(ed => ed.articles || []);
 
-  // Navigate to the selected week URL
-  const navigate = (yr: number, wk: number) => {
-    router.push(`/current-affairs/weekly/week-${wk}-${yr}`);
-  };
+  const pdfTitle = `Week ${selectedWeek} ${selectedYear} Current Affairs`;
 
   const handleYearChange = (yr: number) => {
-    setSelectedYear(yr);
-    setSelectedWeek(0); // will be resolved below once availableWeeks recomputes
+    const weeks = editions.map(ed => getISOWeek(ed.publishDate)).filter(w => w.year === yr).map(w => w.week);
+    if (weeks.length > 0) router.push(weekPath(yr, Math.max(...weeks)));
   };
 
-  const activeWeek = availableWeeks.includes(selectedWeek)
-    ? selectedWeek
-    : (availableWeeks[0] || 0);
-
-  // Sync URL whenever selection changes
+  // A week without content opens the latest one that has some. Replace, not push: with push the
+  // browser's Back button came straight back here.
+  const fallbackWeek = !loading && weeklyEditions.length === 0 ? availableWeeks[0] || 0 : 0;
   useEffect(() => {
-    if (activeWeek > 0) {
-      navigate(selectedYear, activeWeek);
-    }
-  }, [selectedYear, activeWeek]);
+    if (fallbackWeek > 0) router.replace(weekPath(selectedYear, fallbackWeek));
+  }, [fallbackWeek, selectedYear, router]);
+
+  // The "Download" links on the weekly landing page open this page with ?download=1
+  const hasArticles = !loading && allArticles.length > 0;
+  useEffect(() => {
+    if (!hasArticles || new URLSearchParams(window.location.search).get('download') !== '1') return;
+    const timer = setTimeout(() => {
+      window.history.replaceState(null, '', window.location.pathname);
+      triggerPdfDownload(pdfTitle);
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [hasArticles, pdfTitle]);
 
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-12 font-body space-y-8">
@@ -131,7 +126,7 @@ export default function WeeklyCompendiumViewer() {
                 onChange={e => handleYearChange(Number(e.target.value))}
                 className="w-full px-3 py-2 bg-slate-900 border border-white/20 rounded-xl text-xs font-bold text-white outline-none cursor-pointer"
               >
-                {availableYears.map(yr => (
+                {(availableYears.includes(selectedYear) ? availableYears : [selectedYear, ...availableYears]).map(yr => (
                   <option key={yr} value={yr}>{yr}</option>
                 ))}
               </select>
@@ -143,7 +138,7 @@ export default function WeeklyCompendiumViewer() {
                 <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Week</label>
                 <select
                   value={selectedWeek}
-                  onChange={e => setSelectedWeek(Number(e.target.value))}
+                  onChange={e => router.push(weekPath(selectedYear, Number(e.target.value)))}
                   className="w-full px-3 py-2 bg-slate-900 border border-white/20 rounded-xl text-xs font-bold text-white outline-none cursor-pointer"
                 >
                   {availableWeeks.map(wk => (
@@ -154,7 +149,20 @@ export default function WeeklyCompendiumViewer() {
             )}
           </div>
         )}
+
+        {hasArticles && (
+          <button
+            type="button"
+            onClick={() => triggerPdfDownload(pdfTitle)}
+            className="px-5 py-3 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold rounded-2xl text-xs flex items-center gap-1.5 transition-all shadow-md cursor-pointer shrink-0"
+          >
+            <Download className="w-4 h-4" />
+            <span>Download PDF</span>
+          </button>
+        )}
       </div>
+
+      <PdfLetterhead type="CURRENT_AFFAIRS" subtitle="WEEKLY CURRENT AFFAIRS" date={`Week ${selectedWeek}, ${selectedYear}`} />
 
       {/* Content */}
       {loading ? (
@@ -215,7 +223,7 @@ export default function WeeklyCompendiumViewer() {
               {allArticles.map(art => (
                 <Link
                   key={art.id}
-                  href={`/current-affairs/daily/${art.publishedDate}/${art.category.toLowerCase()}/${art.slug}`}
+                  href={articlePath(art)}
                   className="block p-6 bg-white dark:bg-slate-900/40 border border-slate-100 dark:border-white/[0.06] rounded-3xl hover:border-amber-500/20 hover:shadow-xs transition-all group"
                 >
                   <div className="flex justify-between items-center text-[9px] font-bold text-slate-400 mb-2">
@@ -225,7 +233,7 @@ export default function WeeklyCompendiumViewer() {
                   <h4 className="font-heading font-black text-sm text-slate-950 dark:text-white group-hover:text-amber-500 transition-colors">
                     {art.title}
                   </h4>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-2 line-clamp-2 leading-relaxed">
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-2 line-clamp-2 print:line-clamp-none leading-relaxed">
                     {art.summary}
                   </p>
                 </Link>

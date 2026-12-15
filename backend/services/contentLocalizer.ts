@@ -353,16 +353,18 @@ export class ContentLocalizer {
  * Extracts target language from Express request header (x-locale) or query parameter.
  */
 export function getTargetLang(req: any): string {
+  // Only two languages exist. Anything else used to be passed on and became part of cache keys.
+  const normalise = (value: string) => (value.toLowerCase().trim().startsWith('hi') ? 'hi' : 'en');
   const headerLocale = req?.headers?.['x-locale'];
-  if (headerLocale && typeof headerLocale === 'string') return headerLocale.toLowerCase().trim();
+  if (headerLocale && typeof headerLocale === 'string') return normalise(headerLocale);
   const queryLocale = req?.query?.lang || req?.query?.locale;
-  if (queryLocale && typeof queryLocale === 'string') return queryLocale.toLowerCase().trim();
+  if (queryLocale && typeof queryLocale === 'string') return normalise(queryLocale);
   
   // Parse Cookie header fallback (NEXT_LOCALE=hi)
   const rawCookie = req?.headers?.cookie || '';
   const match = rawCookie.match(/(?:^|; )NEXT_LOCALE=([^;]*)/);
   if (match && match[1]) {
-    return decodeURIComponent(match[1]).toLowerCase().trim();
+    return normalise(match[1]);
   }
 
   return 'en';

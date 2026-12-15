@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { Search, Folder, Image as ImageIcon, FileText, File, Video, Music, Archive, Plus, Upload, X, Trash, Trash2, Edit2, Move, Copy, Download, RefreshCw, FolderPlus, Eye, Link2, AlertCircle, ChevronRight, CornerDownRight, Check } from 'lucide-react';
+import { adminFetch } from '@/utils/adminAuth';
 
 interface MediaItem {
   id: string;
@@ -111,7 +112,7 @@ export default function MediaDashboard() {
     if (!newFolderName) return;
 
     try {
-      const res = await fetch(`${BACKEND_URL}/api/media/folder`, {
+      const res = await adminFetch(`${BACKEND_URL}/api/media/folder`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -141,7 +142,7 @@ export default function MediaDashboard() {
         formData.append('folderId', currentFolderId);
       }
 
-      const res = await fetch(`${BACKEND_URL}/api/media/upload`, {
+      const res = await adminFetch(`${BACKEND_URL}/api/media/upload`, {
         method: 'POST',
         body: formData
       });
@@ -159,7 +160,7 @@ export default function MediaDashboard() {
     if (!selectedItem || !editingTitle) return;
     setIsRenaming(true);
     try {
-      const res = await fetch(`${BACKEND_URL}/api/media/${selectedItem.id}/rename`, {
+      const res = await adminFetch(`${BACKEND_URL}/api/media/${selectedItem.id}/rename`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ title: editingTitle })
@@ -183,7 +184,7 @@ export default function MediaDashboard() {
       const formData = new FormData();
       formData.append('file', files[0]);
 
-      const res = await fetch(`${BACKEND_URL}/api/media/${selectedItem.id}/replace`, {
+      const res = await adminFetch(`${BACKEND_URL}/api/media/${selectedItem.id}/replace`, {
         method: 'PUT',
         body: formData
       });
@@ -214,7 +215,7 @@ export default function MediaDashboard() {
     }
 
     try {
-      const res = await fetch(`${BACKEND_URL}/api/media/${item.id}?permanent=${isPermanent}`, {
+      const res = await adminFetch(`${BACKEND_URL}/api/media/${item.id}?permanent=${isPermanent}`, {
         method: 'DELETE'
       });
       const data = await res.json();
@@ -229,7 +230,7 @@ export default function MediaDashboard() {
 
   const handleRestore = async (item: MediaItem) => {
     try {
-      const res = await fetch(`${BACKEND_URL}/api/media/${item.id}/restore`, {
+      const res = await adminFetch(`${BACKEND_URL}/api/media/${item.id}/restore`, {
         method: 'POST'
       });
       const data = await res.json();

@@ -4,25 +4,14 @@ import { requireStudent, requireAdmin } from '../middleware/role';
 import { lmsDB } from '../db';
 import { verifyAccessToken } from '../services/jwt';
 
-const ADMIN_MASTER_KEYS = [
-  'finalattempt-superadmin-master-access-key-999',
-  'finalattempt-admin-token-secure-hash'
-];
-
-// Middleware: accepts valid JWT OR hardcoded admin master keys
-function authenticateAdminOrMasterKey(req: AuthRequest, res: Response, next: NextFunction): void {
+// Middleware: staff JWT required
+function authenticateStaff(req: AuthRequest, res: Response, next: NextFunction): void {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
     res.status(401).json({ success: false, error: 'No token provided', code: 'AUTH_MISSING_TOKEN' });
     return;
   }
   const token = authHeader.split(' ')[1];
-  // Accept hardcoded admin master keys directly
-  if (ADMIN_MASTER_KEYS.includes(token)) {
-    req.user = { userId: 'admin-master', email: 'admin@finalattempt.com', role: 'admin', sessionId: 'master' };
-    next();
-    return;
-  }
   try {
     const decoded = verifyAccessToken(token);
     if (decoded.role !== 'admin' && decoded.role !== 'faculty' && decoded.role !== 'counselor') {
@@ -45,11 +34,6 @@ function optionalAuthenticate(req: AuthRequest, res: Response, next: NextFunctio
   }
   const token = authHeader.split(' ')[1];
   if (!token || token === 'guest-token' || token === 'null' || token === 'undefined') {
-    next();
-    return;
-  }
-  if (ADMIN_MASTER_KEYS.includes(token)) {
-    req.user = { userId: 'admin-master', email: 'admin@finalattempt.com', role: 'admin', sessionId: 'master' };
     next();
     return;
   }
@@ -84,7 +68,7 @@ router.get('/support-room', optionalAuthenticate, async (req: AuthRequest, res: 
 });
 
 // Admin: Get All Chat Rooms with last message preview (accepts master key OR valid admin JWT)
-router.get('/admin/all-rooms', authenticateAdminOrMasterKey, requireAdmin, async (req: AuthRequest, res: Response) => {
+router.get('/admin/all-rooms', authenticateStaff, requireAdmin, async (req: AuthRequest, res: Response) => {
   try {
     const rooms = await lmsDB.getAllChatRoomsForAdmin();
     res.json({ success: true, data: rooms });
@@ -162,7 +146,7 @@ router.delete('/messages/:messageId', optionalAuthenticate, async (req: AuthRequ
 });
 
 // Admin: Delete Chat Room
-router.delete('/rooms/:roomId', authenticateAdminOrMasterKey, requireAdmin, async (req: AuthRequest, res: Response) => {
+router.delete('/rooms/:roomId', authenticateStaff, requireAdmin, async (req: AuthRequest, res: Response) => {
   try {
     const roomId = Array.isArray(req.params.roomId) ? req.params.roomId[0] : req.params.roomId;
     const ok = await lmsDB.deleteChatRoom(roomId);
@@ -173,7 +157,7 @@ router.delete('/rooms/:roomId', authenticateAdminOrMasterKey, requireAdmin, asyn
 });
 
 // Admin: Block / Unblock User
-router.post('/block-user', authenticateAdminOrMasterKey, requireAdmin, async (req: AuthRequest, res: Response) => {
+router.post('/block-user', authenticateStaff, requireAdmin, async (req: AuthRequest, res: Response) => {
   try {
     const { userId, isBlocked } = req.body;
     if (!userId) {

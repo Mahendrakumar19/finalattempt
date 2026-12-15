@@ -1,5 +1,6 @@
 import { Metadata } from 'next';
 import ArticleDetailClient from './ArticleDetailClient';
+import { articlePath } from '@/utils/caArticles';
 
 interface Props {
   params: Promise<{
@@ -7,6 +8,15 @@ interface Props {
     category: string;
     slug: string;
   }>;
+}
+
+/** Route params arrive percent-encoded, so a Hindi slug must be decoded before it can match an article. */
+function decodeParam(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
 }
 
 function formatSlugToTitle(slug: string): string {
@@ -19,17 +29,50 @@ function formatSlugToTitle(slug: string): string {
     .join(' ');
 }
 
+interface ArticleMeta {
+  title?: string;
+  summary?: string;
+  category?: string;
+  slug?: string;
+  publishedDate?: string;
+  seo?: { seoTitle?: string; seoDescription?: string; seoKeywords?: string; canonicalUrl?: string };
+}
+
+/** The article's own title and SEO fields. Null when the API cannot be reached: the URL is used instead. */
+async function fetchArticleMeta(slug: string): Promise<ArticleMeta | null> {
+  const apiBase = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:5000';
+  try {
+    const res = await fetch(`${apiBase}/api/dynamic-current-affairs/article/${encodeURIComponent(slug)}`, {
+      next: { revalidate: 300 },
+      signal: AbortSignal.timeout(3000),
+    });
+    if (!res.ok) return null;
+    const json = await res.json();
+    return json?.data || null;
+  } catch {
+    return null;
+  }
+}
+
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { date, category, slug } = await params;
-  const readableTitle = formatSlugToTitle(slug);
-  const formattedCategory = (category || 'General').toUpperCase();
-  const title = `${readableTitle} | ${formattedCategory} — Final Attempt`;
-  const description = `Read ${readableTitle} (${date}) under ${formattedCategory} current affairs for UPSC Civil Services, BPSC and State PCS preparation on Final Attempt.`;
-  const url = `https://finalattemptias.com/current-affairs/daily/${date}/${category}/${slug}`;
+  const article = await fetchArticleMeta(decodeParam(slug));
+  const readableTitle = article?.title || formatSlugToTitle(decodeParam(slug));
+  const formattedCategory = (article?.category || decodeParam(category) || 'General').toUpperCase().replace(/_/g, ' ');
+  const title = article?.seo?.seoTitle?.trim() || `${readableTitle} | ${formattedCategory} — Final Attempt`;
+  const description = article?.seo?.seoDescription?.trim()
+    || article?.summary?.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 155)
+    || `Read ${readableTitle} (${date}) under ${formattedCategory} current affairs for UPSC Civil Services, BPSC and State PCS preparation on Final Attempt.`;
+  // The article's real address, so old links to a moved article point search engines at one page
+  const url = article?.slug
+    ? `https://finalattemptias.com${articlePath({ publishedDate: article.publishedDate || date, category: article.category, slug: article.slug })}`
+    : `https://finalattemptias.com/current-affairs/daily/${date}/${category}/${slug}`;
+  const keywords = article?.seo?.seoKeywords?.trim();
 
   return {
     title,
     description,
+    ...(keywords ? { keywords } : {}),
     alternates: {
       canonical: url,
     },
@@ -60,5 +103,5 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function ArticleDetailPage({ params }: Props) {
   const { date, category, slug } = await params;
-  return <ArticleDetailClient slug={slug} dateStr={date} categoryStr={category} />;
+  return <ArticleDetailClient slug={decodeParam(slug)} dateStr={date} categoryStr={category} />;
 }

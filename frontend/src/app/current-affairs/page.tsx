@@ -23,6 +23,7 @@ function formatDisplayDate(dateStr: string): string {
 interface YoutubeVideo {
   id?: string;
   videoId?: string;
+  youtubeVideoId?: string;
   title?: string;
   thumbnail?: string;
   publishedAt?: string;
@@ -79,7 +80,7 @@ export default function CurrentAffairsLanding() {
     ]).then(([edList, compList, vidRes, todayQuiz, prevQuizzes]) => {
       setEditions(edList || []);
       setCompilations(compList || []);
-      setVideos((vidRes?.videos as YoutubeVideo[]) || []);
+      setVideos(((vidRes?.videos as YoutubeVideo[]) || []).map((v) => ({ ...v, videoId: v.videoId || v.youtubeVideoId })));
 
       const quizSource = todayQuiz && Array.isArray(todayQuiz.questions) && todayQuiz.questions.length > 0
         ? todayQuiz
@@ -186,7 +187,7 @@ export default function CurrentAffairsLanding() {
       const c = a.category.toLowerCase();
       return c === 'editorial' || c === 'editorials' || c === 'mains';
     });
-    return (eds.length > 0 ? eds : allArticles).slice(0, 4);
+    return eds.slice(0, 4);
   }, [allArticles]);
 
   const trendingTags = useMemo(() => {
@@ -200,7 +201,7 @@ export default function CurrentAffairsLanding() {
       return compilations.slice(0, 5).map((c) => ({
         title: c.title || c.periodKey || 'Current Affairs Compilation',
         kind: (c.type || 'PDF').toUpperCase(),
-        href: c.type === 'MONTHLY' ? '/current-affairs/monthly' : c.type === 'WEEKLY' ? '/current-affairs/weekly' : '/current-affairs/yearly',
+        href: `/current-affairs/compilation/${encodeURIComponent(c.id)}`,
       }));
     }
     return editions.slice(0, 5).map((ed) => ({

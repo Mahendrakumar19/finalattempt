@@ -413,7 +413,7 @@ IMPORTANT: your previous attempt was only ${firstWords} words. Write the FULL ${
     const failures = written.filter(w => w.status === 'rejected').map(w => (w as PromiseRejectedResult).reason?.message || 'unknown error');
     if (failures.length) console.warn(`[AutoNewsAgent] ${failures.length} story write-up(s) failed:`, failures.join(' | '));
 
-    const editionId = existingEdition?.id || `edition-${pubDate}`;
+    const editionId = existingEdition?.id || ''; // the server gives a new day its own id
     const usedSlugs = new Set((existingEdition?.articles || []).map(a => a.slug));
     const existingTitleKeys = new Set((existingEdition?.articles || []).map(a => normaliseTitle(a.title)));
 

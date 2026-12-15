@@ -1,6 +1,8 @@
 import { Router, Request, Response } from 'express';
 import { prisma } from '../prisma';
 import { ExamStage, CompanyValueType } from '@prisma/client';
+import { authenticate, isStaffRequest } from '../middleware/auth';
+import { requireContentManager } from '../middleware/role';
 import { ContentLocalizer, getTargetLang } from '../services/contentLocalizer';
 
 const router = Router();
@@ -32,7 +34,7 @@ router.get('/exams', async (req: Request, res: Response) => {
   }
 });
 
-router.post('/exams', async (req: Request, res: Response) => {
+router.post('/exams', authenticate, requireContentManager, async (req: Request, res: Response) => {
   try {
     const { name, code, slug, description, displayOrder, isActive, logoMediaId, logoUrl } = req.body;
     const exam = await prisma.exam.create({
@@ -54,7 +56,7 @@ router.post('/exams', async (req: Request, res: Response) => {
   }
 });
 
-router.put('/exams/:id', async (req: Request, res: Response) => {
+router.put('/exams/:id', authenticate, requireContentManager, async (req: Request, res: Response) => {
   try {
     const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
     if (!id || typeof id !== 'string') {
@@ -82,7 +84,7 @@ router.put('/exams/:id', async (req: Request, res: Response) => {
   }
 });
 
-router.delete('/exams/:id', async (req: Request, res: Response) => {
+router.delete('/exams/:id', authenticate, requireContentManager, async (req: Request, res: Response) => {
   try {
     const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
     if (!id || typeof id !== 'string') {
@@ -96,7 +98,7 @@ router.delete('/exams/:id', async (req: Request, res: Response) => {
   }
 });
 
-router.delete('/exam/:id', async (req: Request, res: Response) => {
+router.delete('/exam/:id', authenticate, requireContentManager, async (req: Request, res: Response) => {
   try {
     const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
     if (!id || typeof id !== 'string') {
@@ -114,7 +116,7 @@ router.delete('/exam/:id', async (req: Request, res: Response) => {
 router.get('/syllabus', async (req: Request, res: Response) => {
   try {
     const targetLang = getTargetLang(req);
-    const isAdmin = Boolean(req.headers.authorization?.includes('admin') || req.query.includeDrafts === 'true');
+    const isAdmin = req.query.includeDrafts === 'true' && isStaffRequest(req);
     let list = await prisma.syllabus.findMany({
       orderBy: { sortOrder: 'asc' },
       include: {
@@ -146,7 +148,7 @@ router.get('/syllabus', async (req: Request, res: Response) => {
   }
 });
 
-router.post('/syllabus', async (req: Request, res: Response) => {
+router.post('/syllabus', authenticate, requireContentManager, async (req: Request, res: Response) => {
   try {
     const { examId, stage, version, mediaId, lastUpdated, description, isPublished, sortOrder, publish_target, language } = req.body;
     const item = await prisma.syllabus.create({
@@ -173,7 +175,7 @@ router.post('/syllabus', async (req: Request, res: Response) => {
   }
 });
 
-router.put('/syllabus/:id', async (req: Request, res: Response) => {
+router.put('/syllabus/:id', authenticate, requireContentManager, async (req: Request, res: Response) => {
   try {
     const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
     if (!id || typeof id !== 'string') {
@@ -206,7 +208,7 @@ router.put('/syllabus/:id', async (req: Request, res: Response) => {
   }
 });
 
-router.delete('/syllabus/:id', async (req: Request, res: Response) => {
+router.delete('/syllabus/:id', authenticate, requireContentManager, async (req: Request, res: Response) => {
   try {
     const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
     if (!id || typeof id !== 'string') {
@@ -224,7 +226,7 @@ router.delete('/syllabus/:id', async (req: Request, res: Response) => {
 router.get('/strategy', async (req: Request, res: Response) => {
   try {
     const targetLang = getTargetLang(req);
-    const isAdmin = Boolean(req.headers.authorization?.includes('admin') || req.query.includeDrafts === 'true');
+    const isAdmin = req.query.includeDrafts === 'true' && isStaffRequest(req);
     let list = await prisma.strategyBlock.findMany({
       orderBy: { sortOrder: 'asc' },
       include: {
@@ -256,7 +258,7 @@ router.get('/strategy', async (req: Request, res: Response) => {
   }
 });
 
-router.post('/strategy', async (req: Request, res: Response) => {
+router.post('/strategy', authenticate, requireContentManager, async (req: Request, res: Response) => {
   try {
     const { title, slug, content, category, featuredImageMediaId, attachmentMediaId, videoUrl, ctaText, ctaUrl, sortOrder, isPublished, publish_target, language } = req.body;
     const block = await prisma.strategyBlock.create({
@@ -286,7 +288,7 @@ router.post('/strategy', async (req: Request, res: Response) => {
   }
 });
 
-router.put('/strategy/:id', async (req: Request, res: Response) => {
+router.put('/strategy/:id', authenticate, requireContentManager, async (req: Request, res: Response) => {
   try {
     const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
     if (!id || typeof id !== 'string') {
@@ -322,7 +324,7 @@ router.put('/strategy/:id', async (req: Request, res: Response) => {
   }
 });
 
-router.delete('/strategy/:id', async (req: Request, res: Response) => {
+router.delete('/strategy/:id', authenticate, requireContentManager, async (req: Request, res: Response) => {
   try {
     const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
     if (!id || typeof id !== 'string') {
@@ -356,7 +358,7 @@ router.get('/company-values', async (req: Request, res: Response) => {
   }
 });
 
-router.put('/company-values', async (req: Request, res: Response) => {
+router.put('/company-values', authenticate, requireContentManager, async (req: Request, res: Response) => {
   try {
     const { type, title, content } = req.body;
     const updated = await prisma.companyValue.upsert({

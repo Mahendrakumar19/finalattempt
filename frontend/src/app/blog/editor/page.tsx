@@ -4,6 +4,7 @@
 import { useState, useEffect, Suspense, useRef } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
+import { adminFetch, adminHeaders } from '@/utils/adminAuth'
 import { 
   ArrowLeft, Save, Upload, 
   Bold, Italic, Underline, Heading1, Heading2, Heading3, 
@@ -405,7 +406,7 @@ function BlogEditorForm() {
 
   useEffect(() => {
     if (postId) {
-      fetch(`${BACKEND_URL}/api/blogs`)
+      fetch(`${BACKEND_URL}/api/blogs?includeDrafts=true`, { headers: adminHeaders() })
         .then(res => res.json())
         .then(list => {
           if (Array.isArray(list)) {
@@ -445,7 +446,7 @@ function BlogEditorForm() {
     return (text || '')
       .trim()
       .toLowerCase()
-      .replace(/[^\p{L}\p{N}\s-]/gu, '')
+      .replace(/[^\p{L}\p{M}\p{N}\s-]/gu, '')
       .replace(/[\s_]+/g, '-')
       .replace(/-+/g, '-')
       .replace(/^-+|-+$/g, '');
@@ -547,7 +548,7 @@ function BlogEditorForm() {
       const method = postId ? 'PUT' : 'POST';
       const url = postId ? `${BACKEND_URL}/api/blogs/${postId}` : `${BACKEND_URL}/api/blogs`;
 
-      const res = await fetch(url, {
+      const res = await adminFetch(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(finalData)

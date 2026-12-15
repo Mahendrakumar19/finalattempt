@@ -7,11 +7,14 @@ interface SitemapEntity {
   updatedAt?: string;
   createdAt?: string;
   isPublished?: boolean;
-  subjects?: string[];
+  category?: string;
   articles?: SitemapEntity[];
   stages?: SitemapEntity[];
   testSeries?: SitemapEntity[];
 }
+
+// Without this the sitemap is made once at build time and never lists articles published later
+export const revalidate = 3600;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://finalattemptias.com';
@@ -92,13 +95,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     // Dynamic current affairs articles
     const caRes = await safeFetch('/api/dynamic-current-affairs/editions');
     if (caRes && caRes.ok) {
-      const editions = await caRes.json();
+      const caData = await caRes.json();
+      const editions = Array.isArray(caData) ? caData : (caData?.data || []);
       if (Array.isArray(editions)) {
         editions.forEach((ed: SitemapEntity) => {
           // Edition date page
           if (ed.publishDate) {
             dynamicPaths.push({
-              url: `${baseUrl}/current-affairs/daily?date=${ed.publishDate}`,
+              url: `${baseUrl}/current-affairs/daily/${ed.publishDate}`,
               lastModified: new Date(ed.updatedAt || ed.publishDate || now),
               changeFrequency: 'daily',
               priority: 0.9,
@@ -108,9 +112,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
           if (Array.isArray(ed.articles)) {
             ed.articles.forEach((art: SitemapEntity) => {
               if (art.slug && ed.publishDate) {
-                const category = (art.subjects?.[0] || 'general').toLowerCase().replace(/\s+/g, '-');
+                const category = encodeURIComponent((art.category || 'general').toLowerCase().replace(/\s+/g, '-'));
                 dynamicPaths.push({
-                  url: `${baseUrl}/current-affairs/daily/${ed.publishDate}/${category}/${art.slug}`,
+                  url: `${baseUrl}/current-affairs/daily/${ed.publishDate}/${category}/${encodeURIComponent(art.slug)}`,
                   lastModified: new Date(art.updatedAt || art.createdAt || now),
                   changeFrequency: 'monthly',
                   priority: 0.85,

@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { Search, Folder, Image as ImageIcon, FileText, File, Video, Music, Archive, Plus, Upload, X, Check, Heart, ChevronRight, FolderPlus } from 'lucide-react';
+import { adminFetch } from '@/utils/adminAuth';
 
 interface MediaItem {
   id: string;
@@ -97,7 +98,7 @@ export default function MediaPicker({ onSelect, onClose, allowedTypes }: MediaPi
     if (!newFolderName) return;
 
     try {
-      const res = await fetch(`${BACKEND_URL}/api/media/folder`, {
+      const res = await adminFetch(`${BACKEND_URL}/api/media/folder`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -127,7 +128,7 @@ export default function MediaPicker({ onSelect, onClose, allowedTypes }: MediaPi
         formData.append('folderId', currentFolderId);
       }
 
-      const res = await fetch(`${BACKEND_URL}/api/media/upload`, {
+      const res = await adminFetch(`${BACKEND_URL}/api/media/upload`, {
         method: 'POST',
         body: formData
       });

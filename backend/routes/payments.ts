@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import { z } from 'zod';
 import { v4 as uuidv4 } from 'uuid';
 import { authenticate, optionalAuth, AuthRequest } from '../middleware/auth';
+import { requireCounselor } from '../middleware/role';
 import { razorpay } from '../services/razorpay';
 import { lmsDB, db } from '../db';
 import { prisma } from '../prisma';
@@ -559,7 +560,7 @@ router.get('/track-order/:query', async (req, res) => {
 });
 
 // ADMIN: Get All Book Orders
-router.get('/admin/book-orders', async (req, res) => {
+router.get('/admin/book-orders', authenticate, requireCounselor, async (req, res) => {
   try {
     const statusFilter = req.query.status as string | undefined;
     const orders = await db.getBookOrders(statusFilter);
@@ -570,9 +571,9 @@ router.get('/admin/book-orders', async (req, res) => {
 });
 
 // ADMIN: Update Book Order Details & Shipping
-router.put('/admin/book-orders/:id', async (req, res) => {
+router.put('/admin/book-orders/:id', authenticate, requireCounselor, async (req, res) => {
   try {
-    const { id } = req.params;
+    const id = String(req.params.id);
     const ok = await db.updateBookOrder(id, req.body);
 
     // Send updated status email notification to customer if status/shipping changed
@@ -591,9 +592,9 @@ router.put('/admin/book-orders/:id', async (req, res) => {
 });
 
 // ADMIN: Delete Book Order
-router.delete('/admin/book-orders/:id', async (req, res) => {
+router.delete('/admin/book-orders/:id', authenticate, requireCounselor, async (req, res) => {
   try {
-    const { id } = req.params;
+    const id = String(req.params.id);
     const ok = await db.deleteBookOrder(id);
     res.json({ success: ok });
   } catch (err: any) {

@@ -4,18 +4,10 @@ import { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, ChevronRight, Layers } from 'lucide-react';
 import { db, DynamicCurrentAffairEdition } from '@/services/db';
+import { getISOWeek } from '@/utils/isoWeek';
+import CompilationList from '@/components/CompilationList';
 
-const MONTH_NAMES = ['january','february','march','april','may','june','july','august','september','october','november','december'];
 const MONTH_DISPLAY = ['January','February','March','April','May','June','July','August','September','October','November','December'];
-
-function getISOWeek(dateStr: string): { week: number; year: number; month: string } {
-  const d = new Date(dateStr + 'T00:00:00');
-  if (isNaN(d.getTime())) return { week: 0, year: 0, month: '01' };
-  const month = String(d.getMonth() + 1).padStart(2, '0');
-  d.setDate(d.getDate() + 4 - (d.getDay() || 7));
-  const ys = new Date(d.getFullYear(), 0, 1);
-  return { week: Math.ceil((((d.getTime() - ys.getTime()) / 86400000) + 1) / 7), year: d.getFullYear(), month };
-}
 
 export default function WeeklyEditionsLanding() {
   const [editions, setEditions] = useState<DynamicCurrentAffairEdition[]>([]);
@@ -53,24 +45,24 @@ export default function WeeklyEditionsLanding() {
   }, [editions]);
 
   const weeklyGroups = useMemo(() => {
-    const map = new Map<string, { week: number; year: number; month: string; editionsCount: number; sampleDate: string }>();
+    const map = new Map<string, { week: number; year: number; months: Set<string>; editionsCount: number }>();
     editions.forEach(ed => {
-      const { week, year, month } = getISOWeek(ed.publishDate);
+      const { week, year } = getISOWeek(ed.publishDate);
       if (week > 0 && year > 0) {
         const key = `week-${week}-${year}`;
-        if (map.has(key)) {
-          map.get(key)!.editionsCount++;
-        } else {
-          map.set(key, { week, year, month, editionsCount: 1, sampleDate: ed.publishDate });
-        }
+        const group = map.get(key) || { week, year, months: new Set<string>(), editionsCount: 0 };
+        group.editionsCount++;
+        // A week can touch two months, and the first or last one two years: list it under each
+        group.months.add(ed.publishDate.slice(0, 7));
+        map.set(key, group);
       }
     });
-    return Array.from(map.values());
+    return Array.from(map.values()).sort((a, b) => b.year - a.year || b.week - a.week);
   }, [editions]);
 
   // Current month active weekly digests
   const currentMonthWeeks = useMemo(() => {
-    return weeklyGroups.filter(w => String(w.year) === activeYear && w.month === activeMonth);
+    return weeklyGroups.filter(w => w.months.has(`${activeYear}-${activeMonth}`));
   }, [weeklyGroups, activeYear, activeMonth]);
 
   const activeMonthIdx = parseInt(activeMonth, 10) - 1;
@@ -126,6 +118,7 @@ export default function WeeklyEditionsLanding() {
 
         {/* Right Main Content */}
         <main className="lg:col-span-3 space-y-8">
+          <CompilationList type="WEEKLY" heading="Weekly compilations" />
           {loading ? (
             <div className="text-slate-500 text-xs font-semibold py-8">Loading weekly digests…</div>
           ) : (
@@ -139,7 +132,8 @@ export default function WeeklyEditionsLanding() {
                   <button
                     onClick={() => {
                       setActiveYear(yr);
-                      setActiveMonth('08');
+                      // Open the latest month of that year that has editions
+                      setActiveMonth(yrEditions.map(ed => ed.publishDate.split('-')[1]).sort().pop() || '01');
                     }}
                     className="w-full flex items-center justify-between py-2 border-b border-slate-200 dark:border-white/10 cursor-pointer group text-left"
                   >
@@ -181,7 +175,7 @@ export default function WeeklyEditionsLanding() {
                                   📖 Read
                                 </Link>
                                 <Link
-                                  href={`/current-affairs/weekly/week-${item.week}-${item.year}`}
+                                  href={`/current-affairs/weekly/week-${item.week}-${item.year}?download=1`}
                                   className="text-slate-400 hover:text-slate-600 flex items-center gap-1"
                                 >
                                   📥 Download

@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, BookOpen, ChevronRight } from 'lucide-react';
 import { db, DynamicCurrentAffairEdition } from '@/services/db';
+import CompilationList from '@/components/CompilationList';
 
 const MONTH_NAMES = ['january','february','march','april','may','june','july','august','september','october','november','december'];
 const MONTH_DISPLAY = ['January','February','March','April','May','June','July','August','September','October','November','December'];
@@ -78,6 +79,7 @@ export default function MonthlyEditionsLanding() {
 
         {/* Right Main Grid */}
         <main className="lg:col-span-3 space-y-8">
+          <CompilationList type="MONTHLY" heading="Monthly compilations" />
           {loading ? (
             <div className="text-slate-500 text-xs font-semibold py-8">Loading monthly magazines…</div>
           ) : (

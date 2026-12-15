@@ -1,11 +1,11 @@
 import './bootstrap';
-import express from 'express';
+import express, { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import cookieParser from 'cookie-parser';
 import path from 'path';
-import { db, PERSISTENT_DIR, mysqlPool } from './db';
+import { db, PERSISTENT_DIR, mysqlPool, isCalendarDate } from './db';
 
 import { createServer } from 'http';
 import { Server } from 'socket.io';
@@ -31,8 +31,8 @@ import testSeriesPurchaseRouter from './routes/testSeriesPurchase';
 import { verifyEmailConnection } from './services/email';
 import { ContentLocalizer, getTargetLang } from './services/contentLocalizer';
 import { memoryCache } from './services/cacheService';
-import { authenticate } from './middleware/auth';
-import { requireAdmin } from './middleware/role';
+import { authenticate, isStaffRequest } from './middleware/auth';
+import { requireAdmin, requireContentManager, requireCounselor } from './middleware/role';
 import { autoNewsAgent } from './services/autoNewsAgent';
 import { ArticleCoverService, coverImageHtml } from './services/articleCoverService';
 import { dailyQuizAgent } from './services/dailyQuizAgent';
@@ -441,7 +441,7 @@ app.get(['/api/custom-pages/:slug(*)', '/api/custom-pages/*'], async (req, res) 
   }
 });
 
-app.post('/api/custom-pages', async (req, res) => {
+app.post('/api/custom-pages', authenticate, requireContentManager, async (req, res) => {
   try {
     const saved = await db.saveCustomPage(req.body);
     memoryCache.invalidateTag('custom_pages');
@@ -451,9 +451,9 @@ app.post('/api/custom-pages', async (req, res) => {
   }
 });
 
-app.delete('/api/custom-pages/:id', async (req, res) => {
+app.delete('/api/custom-pages/:id', authenticate, requireContentManager, async (req, res) => {
   try {
-    const ok = await db.deleteCustomPage(req.params.id);
+    const ok = await db.deleteCustomPage(String(req.params.id));
     memoryCache.invalidateTag('custom_pages');
     res.json({ success: ok });
   } catch (err: any) {
@@ -472,7 +472,7 @@ app.get('/api/notifications', async (req, res) => {
   }
 });
 
-app.post('/api/notifications', async (req, res) => {
+app.post('/api/notifications', authenticate, requireCounselor, async (req, res) => {
   try {
     const item = await db.createNotification(req.body);
     res.json({ success: true, data: item });
@@ -481,9 +481,9 @@ app.post('/api/notifications', async (req, res) => {
   }
 });
 
-app.delete('/api/notifications/:id', async (req, res) => {
+app.delete('/api/notifications/:id', authenticate, requireCounselor, async (req, res) => {
   try {
-    const ok = await db.deleteNotification(req.params.id);
+    const ok = await db.deleteNotification(String(req.params.id));
     res.json({ success: ok });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
@@ -501,7 +501,7 @@ app.get('/api/offers', async (req, res) => {
   }
 });
 
-app.post('/api/offers', async (req, res) => {
+app.post('/api/offers', authenticate, requireCounselor, async (req, res) => {
   try {
     const item = await db.createOffer(req.body);
     res.json({ success: true, data: item });
@@ -510,18 +510,18 @@ app.post('/api/offers', async (req, res) => {
   }
 });
 
-app.put('/api/offers/:id', async (req, res) => {
+app.put('/api/offers/:id', authenticate, requireCounselor, async (req, res) => {
   try {
-    const ok = await db.updateOffer(req.params.id, req.body);
+    const ok = await db.updateOffer(String(req.params.id), req.body);
     res.json({ success: ok });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
   }
 });
 
-app.delete('/api/offers/:id', async (req, res) => {
+app.delete('/api/offers/:id', authenticate, requireCounselor, async (req, res) => {
   try {
-    const ok = await db.deleteOffer(req.params.id);
+    const ok = await db.deleteOffer(String(req.params.id));
     res.json({ success: ok });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
@@ -542,7 +542,7 @@ app.post('/api/offers/validate-coupon', async (req, res) => {
 app.get('/api/test-series/hierarchy', async (req, res) => {
   try {
     const targetLang = getTargetLang(req);
-    const includeUnpublished = req.query.includeUnpublished === 'true';
+    const includeUnpublished = req.query.includeUnpublished === 'true' && isStaffRequest(req);
     const list = await db.getExamsHierarchy(includeUnpublished);
 
     // Dynamically localize exam names and descriptions if targetLang === 'hi'
@@ -563,7 +563,7 @@ app.get('/api/test-series/hierarchy', async (req, res) => {
 app.get('/api/test-series', async (req, res) => {
   try {
     const targetLang = getTargetLang(req);
-    const includeUnpublished = req.query.includeUnpublished === 'true';
+    const includeUnpublished = req.query.includeUnpublished === 'true' && isStaffRequest(req);
     const exams = await db.getExamsHierarchy(includeUnpublished);
     const allSeries: any[] = [];
     exams.forEach((ex: any) => {
@@ -615,7 +615,7 @@ app.get('/api/test-series/:slug', async (req, res) => {
   }
 });
 
-app.post('/api/admin/test-series', async (req, res) => {
+app.post('/api/admin/test-series', authenticate, requireAdmin, async (req, res) => {
   try {
     const body = req.body;
     if (!body || !body.title || !body.examId) {
@@ -641,9 +641,9 @@ app.post('/api/admin/test-series/reorder', authenticate, requireAdmin, async (re
   }
 });
 
-app.delete('/api/admin/test-series/:id', async (req, res) => {
+app.delete('/api/admin/test-series/:id', authenticate, requireAdmin, async (req, res) => {
   try {
-    const ok = await db.deleteTestSeriesRecord(req.params.id);
+    const ok = await db.deleteTestSeriesRecord(String(req.params.id));
     ContentLocalizer.clearCache('test_series');
     res.json({ success: ok });
   } catch (err: any) {
@@ -651,7 +651,7 @@ app.delete('/api/admin/test-series/:id', async (req, res) => {
   }
 });
 
-app.post('/api/admin/exams', async (req, res) => {
+app.post('/api/admin/exams', authenticate, requireAdmin, async (req, res) => {
   try {
     const body = req.body;
     if (!body || !body.id) {
@@ -664,9 +664,9 @@ app.post('/api/admin/exams', async (req, res) => {
   }
 });
 
-app.delete('/api/admin/exams/:id', async (req, res) => {
+app.delete('/api/admin/exams/:id', authenticate, requireAdmin, async (req, res) => {
   try {
-    const ok = await db.deleteExamRecord(req.params.id);
+    const ok = await db.deleteExamRecord(String(req.params.id));
     res.json({ success: ok });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
@@ -740,7 +740,7 @@ app.get('/api/faculty', async (req, res) => {
   }
 });
 
-app.post('/api/faculty', async (req, res) => {
+app.post('/api/faculty', authenticate, requireAdmin, async (req, res) => {
   try {
     const member = await db.createFaculty(req.body);
     res.json(member);
@@ -749,18 +749,18 @@ app.post('/api/faculty', async (req, res) => {
   }
 });
 
-app.put('/api/faculty/:id', async (req, res) => {
+app.put('/api/faculty/:id', authenticate, requireAdmin, async (req, res) => {
   try {
-    const ok = await db.updateFaculty(req.params.id, req.body);
+    const ok = await db.updateFaculty(String(req.params.id), req.body);
     res.json({ success: ok });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
 });
 
-app.delete('/api/faculty/:id', async (req, res) => {
+app.delete('/api/faculty/:id', authenticate, requireAdmin, async (req, res) => {
   try {
-    const ok = await db.deleteFaculty(req.params.id);
+    const ok = await db.deleteFaculty(String(req.params.id));
     res.json({ success: ok });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
@@ -777,7 +777,7 @@ app.get('/api/results', async (req, res) => {
   }
 });
 
-app.post('/api/results', async (req, res) => {
+app.post('/api/results', authenticate, requireAdmin, async (req, res) => {
   try {
     const item = await db.createResult(req.body);
     res.json(item);
@@ -786,18 +786,18 @@ app.post('/api/results', async (req, res) => {
   }
 });
 
-app.put('/api/results/:id', async (req, res) => {
+app.put('/api/results/:id', authenticate, requireAdmin, async (req, res) => {
   try {
-    const ok = await db.updateResult(req.params.id, req.body);
+    const ok = await db.updateResult(String(req.params.id), req.body);
     res.json({ success: ok });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
 });
 
-app.delete('/api/results/:id', async (req, res) => {
+app.delete('/api/results/:id', authenticate, requireAdmin, async (req, res) => {
   try {
-    const ok = await db.deleteResult(req.params.id);
+    const ok = await db.deleteResult(String(req.params.id));
     res.json({ success: ok });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
@@ -805,10 +805,17 @@ app.delete('/api/results/:id', async (req, res) => {
 });
 
 // DYNAMIC CURRENT AFFAIRS PUBLIC READ ENDPOINTS
-app.get('/api/current-affairs', async (req, res) => {
+// ?includeDrafts=true also returns unpublished articles, so it needs an admin login
+const requireAdminForDrafts = (req: Request<any>, res: Response, next: NextFunction) => {
+  if (req.query.includeDrafts !== 'true') return next();
+  authenticate(req, res, () => requireAdmin(req, res, next));
+};
+
+app.get('/api/current-affairs', requireAdminForDrafts, async (req, res) => {
   try {
-    const targetLang = getTargetLang(req);
     const includeDrafts = req.query.includeDrafts === 'true';
+    // The admin edits what it receives: localising here put Hindi text into the English fields
+    const targetLang = includeDrafts ? 'en' : getTargetLang(req);
     const cacheKey = `ca:all:${targetLang}:${includeDrafts}`;
 
     if (!includeDrafts) {
@@ -842,11 +849,13 @@ app.get('/api/current-affairs', async (req, res) => {
   }
 });
 
-app.get('/api/dynamic-current-affairs/editions', async (req, res) => {
+app.get('/api/dynamic-current-affairs/editions', requireAdminForDrafts, async (req, res) => {
   try {
-    const targetLang = getTargetLang(req);
     const includeDrafts = req.query.includeDrafts === 'true';
-    const cacheKey = `ca:editions:${targetLang}:${includeDrafts}`;
+    // The admin edits what it receives: localising here put Hindi text into the English fields
+    const targetLang = includeDrafts ? 'en' : getTargetLang(req);
+    const targetFilter = req.query.target === 'hindi' || req.query.target === 'english' ? req.query.target : undefined;
+    const cacheKey = `ca:editions:${targetLang}:${includeDrafts}:${targetFilter || 'all'}`;
 
     if (!includeDrafts) {
       const cached = memoryCache.get(cacheKey);
@@ -854,8 +863,6 @@ app.get('/api/dynamic-current-affairs/editions', async (req, res) => {
     }
 
     const editions = await db.getDynamicCurrentAffairsEditions(includeDrafts);
-
-    const targetFilter = req.query.target as string | undefined;
 
     const filteredEditions = editions.filter(ed => {
       const edTarget = ed.publish_target || 'both';
@@ -902,11 +909,11 @@ app.get('/api/dynamic-current-affairs/editions', async (req, res) => {
   }
 });
 
-app.get('/api/dynamic-current-affairs/daily/:date', async (req, res) => {
+app.get('/api/dynamic-current-affairs/daily/:date', requireAdminForDrafts, async (req, res) => {
   try {
-    const targetLang = getTargetLang(req);
     const date = req.params.date;
     const includeDrafts = req.query.includeDrafts === 'true';
+    const targetLang = includeDrafts ? 'en' : getTargetLang(req);
     const edition = await db.getDynamicCurrentAffairsEditionByDate(date, includeDrafts);
 
     if (!edition) {
@@ -930,11 +937,11 @@ app.get('/api/dynamic-current-affairs/daily/:date', async (req, res) => {
   }
 });
 
-app.get('/api/dynamic-current-affairs/article/:slug', async (req, res) => {
+app.get('/api/dynamic-current-affairs/article/:slug', requireAdminForDrafts, async (req, res) => {
   try {
-    const targetLang = getTargetLang(req);
     const slug = req.params.slug;
     const includeDrafts = req.query.includeDrafts === 'true';
+    const targetLang = includeDrafts ? 'en' : getTargetLang(req);
     const article = await db.getDynamicCurrentAffairArticle(slug, includeDrafts);
 
     if (!article) {
@@ -974,13 +981,43 @@ app.get('/api/dynamic-current-affairs/search', async (req, res) => {
   }
 });
 
+/** Why an edition cannot be saved, in words the admin can act on. Null when it is fine. */
+function currentAffairsEditionError(edition: any): string | null {
+  if (!edition || typeof edition !== 'object' || Array.isArray(edition)) return 'No edition was sent.';
+  if (!isCalendarDate(edition.publishDate)) return 'The edition needs a real publish date (YYYY-MM-DD).';
+  const isTarget = (t: unknown) => t === undefined || t === null || t === '' || t === 'both' || t === 'english' || t === 'hindi';
+  if (!isTarget(edition.publish_target)) return 'Publish target must be both, english or hindi.';
+  if (edition.articles === undefined || edition.articles === null) return null;
+  if (!Array.isArray(edition.articles)) return 'Articles must be a list.';
+  const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+  for (const [i, art] of edition.articles.entries()) {
+    if (!art || typeof art !== 'object') return `Article ${i + 1} is not valid.`;
+    const title = text(art.title) || text(art.title_hi);
+    const label = `Article ${i + 1}${title ? ` ("${title.slice(0, 60)}")` : ''}`;
+    if (!title) return `${label} needs a title in English or Hindi.`;
+    if (title.length > 255) return `${label}: the title is ${title.length} characters long, the limit is 255.`;
+    if (text(art.slug).length > 255) return `${label}: the URL slug is longer than 255 characters.`;
+    if (art.category && !/^[\p{L}\p{M}\p{N} _&-]{1,100}$/u.test(String(art.category))) return `${label}: the category can only contain letters, numbers, spaces and hyphens.`;
+    if (art.publishStatus && art.publishStatus !== 'DRAFT' && art.publishStatus !== 'PUBLISHED') return `${label}: status must be DRAFT or PUBLISHED.`;
+    if (!isTarget(art.publish_target)) return `${label}: publish target must be both, english or hindi.`;
+    for (const list of ['subjects', 'exams', 'tags']) {
+      if (art[list] && (!Array.isArray(art[list]) || art[list].some((v: unknown) => typeof v !== 'string'))) return `${label}: ${list} must be a list of words.`;
+    }
+    if (art.media && !Array.isArray(art.media)) return `${label}: media must be a list.`;
+  }
+  return null;
+}
+
 app.post('/api/admin/dynamic-current-affairs/edition', authenticate, requireAdmin, async (req, res) => {
   try {
+    const problem = currentAffairsEditionError(req.body);
+    if (problem) return res.status(400).json({ success: false, error: problem });
     const ok = await db.createOrUpdateDynamicCurrentAffairEdition(req.body);
     memoryCache.invalidateTag('current_affairs');
-    res.json({ success: ok });
+    if (!ok) return res.status(500).json({ success: false, error: 'The database refused the save. Nothing was changed; please try again.' });
+    res.json({ success: true });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ success: false, error: err.message });
   }
 });
 
@@ -998,9 +1035,10 @@ app.delete('/api/admin/dynamic-current-affairs/article/:id', authenticate, requi
   try {
     const ok = await db.deleteDynamicCurrentAffairArticle(String(req.params.id));
     memoryCache.invalidateTag('current_affairs');
-    res.json({ success: ok });
+    if (!ok) return res.status(404).json({ success: false, error: 'This article is no longer on the server. Please refresh the page.' });
+    res.json({ success: true });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ success: false, error: err.message });
   }
 });
 
@@ -1116,27 +1154,27 @@ app.get('/api/dynamic-current-affairs/compilations', async (req, res) => {
 app.get('/api/dynamic-current-affairs/compilations/:key', async (req, res) => {
   try {
     const targetLang = getTargetLang(req);
-    const compilation: any = await db.getCompilationByKey(req.params.key);
+    const compilation: any = await db.getCompilationWithArticles(req.params.key);
     if (!compilation) {
       res.status(404).json({ success: false, error: 'Compilation not found.' });
       return;
     }
-    if (compilation && Array.isArray(compilation.articles)) {
-      compilation.articles = await ContentLocalizer.localizeEntityList(
-        'current_affair_article',
-        compilation.articles,
-        ['title', 'summary', 'content', 'whyInNews', 'context', 'background', 'keyHighlights', 'importantFacts', 'examRelevance', 'previousContext', 'wayForward', 'keyTakeaways'],
-        targetLang,
-        ['content', 'summary', 'whyInNews', 'context', 'background', 'keyHighlights', 'importantFacts', 'examRelevance', 'previousContext', 'wayForward', 'keyTakeaways']
-      );
-    }
+    // Article bodies stay out: a year of them is tens of megabytes. Each article links to its own page.
+    const digest = compilation.articles.map(({ content, content_hi, ...art }: any) => art);
+    compilation.articles = await ContentLocalizer.localizeEntityList(
+      'current_affair_article',
+      digest,
+      ['title', 'summary'],
+      targetLang,
+      ['summary']
+    );
     res.json({ success: true, data: compilation });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
   }
 });
 
-app.post('/api/admin/dynamic-current-affairs/combine/weekly/preview', async (req, res) => {
+app.post('/api/admin/dynamic-current-affairs/combine/weekly/preview', authenticate, requireAdmin, async (req, res) => {
   try {
     const { fromDate, toDate } = req.body;
     const preview = await db.previewCombineWeekly(fromDate, toDate);
@@ -1146,7 +1184,7 @@ app.post('/api/admin/dynamic-current-affairs/combine/weekly/preview', async (req
   }
 });
 
-app.post('/api/admin/dynamic-current-affairs/combine/weekly', async (req, res) => {
+app.post('/api/admin/dynamic-current-affairs/combine/weekly', authenticate, requireAdmin, async (req, res) => {
   try {
     const { fromDate, toDate } = req.body;
     const result = await db.combineWeekly(fromDate, toDate);
@@ -1156,7 +1194,7 @@ app.post('/api/admin/dynamic-current-affairs/combine/weekly', async (req, res) =
   }
 });
 
-app.post('/api/admin/dynamic-current-affairs/combine/monthly/preview', async (req, res) => {
+app.post('/api/admin/dynamic-current-affairs/combine/monthly/preview', authenticate, requireAdmin, async (req, res) => {
   try {
     const { year, month } = req.body;
     const preview = await db.previewCombineMonthly(year, month);
@@ -1166,7 +1204,7 @@ app.post('/api/admin/dynamic-current-affairs/combine/monthly/preview', async (re
   }
 });
 
-app.post('/api/admin/dynamic-current-affairs/combine/monthly', async (req, res) => {
+app.post('/api/admin/dynamic-current-affairs/combine/monthly', authenticate, requireAdmin, async (req, res) => {
   try {
     const { year, month } = req.body;
     const result = await db.combineMonthly(year, month);
@@ -1176,7 +1214,7 @@ app.post('/api/admin/dynamic-current-affairs/combine/monthly', async (req, res) 
   }
 });
 
-app.post('/api/admin/dynamic-current-affairs/combine/yearly/preview', async (req, res) => {
+app.post('/api/admin/dynamic-current-affairs/combine/yearly/preview', authenticate, requireAdmin, async (req, res) => {
   try {
     const { year } = req.body;
     const preview = await db.previewCombineYearly(year);
@@ -1186,7 +1224,7 @@ app.post('/api/admin/dynamic-current-affairs/combine/yearly/preview', async (req
   }
 });
 
-app.post('/api/admin/dynamic-current-affairs/combine/yearly', async (req, res) => {
+app.post('/api/admin/dynamic-current-affairs/combine/yearly', authenticate, requireAdmin, async (req, res) => {
   try {
     const { year, combineAvailableOnly } = req.body;
     const result = await db.combineYearly(year, Boolean(combineAvailableOnly));
@@ -1200,8 +1238,11 @@ app.post('/api/admin/dynamic-current-affairs/combine/yearly', async (req, res) =
 app.get('/api/blogs', async (req, res) => {
   try {
     const targetLang = getTargetLang(req);
-    const isAdmin = Boolean(req.headers.authorization?.includes('admin') || req.query.includeDrafts === 'true');
-    const cacheKey = `blogs:list:${targetLang}:${isAdmin}`;
+    // Only an explicit request from a logged-in team member lists drafts and every language, so a
+    // public page opened by an admin never caches the admin's version
+    const isAdmin = req.query.includeDrafts === 'true' && isStaffRequest(req);
+    const targetFilter = req.query.target === 'hindi' || req.query.target === 'english' ? req.query.target : undefined;
+    const cacheKey = `blogs:list:${targetLang}:${targetFilter || 'all'}`;
     
     if (!isAdmin) {
       const cached = memoryCache.get(cacheKey);
@@ -1213,10 +1254,14 @@ app.get('/api/blogs', async (req, res) => {
     }
 
     let list = await db.getBlogs();
-    const targetFilter = req.query.target as string | undefined;
+    if (isAdmin) {
+      res.setHeader('Cache-Control', 'no-store');
+      return res.json(list);
+    }
 
     if (!isAdmin && Array.isArray(list)) {
       list = list.filter((b: any) => {
+        if (String(b.status || 'published').toLowerCase() === 'draft') return false;
         const target = b.publish_target || b.publishTarget || 'both';
         if (targetFilter) {
           if (targetFilter === 'hindi') return target === 'hindi' || target === 'both';
@@ -1265,7 +1310,7 @@ app.get('/api/blogs/:id', async (req, res) => {
 
     const list = await db.getBlogs();
     const item = list.find((b: any) => String(b.id) === idOrSlug || b.slug === idOrSlug);
-    if (!item) {
+    if (!item || String(item.status || 'published').toLowerCase() === 'draft') {
       return res.status(404).json({ error: 'Blog post not found' });
     }
     res.setHeader('Vary', 'Accept-Language, x-locale, Cookie');
@@ -1289,7 +1334,7 @@ app.get('/api/blogs/:id', async (req, res) => {
   }
 });
 
-app.post('/api/blogs', async (req, res) => {
+app.post('/api/blogs', authenticate, requireContentManager, async (req, res) => {
   try {
     const item = await db.createBlog(req.body);
     memoryCache.invalidateTag('blogs');
@@ -1300,9 +1345,9 @@ app.post('/api/blogs', async (req, res) => {
   }
 });
 
-app.put('/api/blogs/:id', async (req, res) => {
+app.put('/api/blogs/:id', authenticate, requireContentManager, async (req, res) => {
   try {
-    const ok = await db.updateBlog(req.params.id, req.body);
+    const ok = await db.updateBlog(String(req.params.id), req.body);
     memoryCache.invalidateTag('blogs');
     ContentLocalizer.clearCache('blog');
     res.json({ success: ok });
@@ -1311,9 +1356,9 @@ app.put('/api/blogs/:id', async (req, res) => {
   }
 });
 
-app.delete('/api/blogs/:id', async (req, res) => {
+app.delete('/api/blogs/:id', authenticate, requireContentManager, async (req, res) => {
   try {
-    const ok = await db.deleteBlog(req.params.id);
+    const ok = await db.deleteBlog(String(req.params.id));
     memoryCache.invalidateTag('blogs');
     ContentLocalizer.clearCache('blog');
     res.json({ success: ok });
@@ -1332,7 +1377,7 @@ app.get('/api/resources', async (req, res) => {
   }
 });
 
-app.post('/api/resources', async (req, res) => {
+app.post('/api/resources', authenticate, requireContentManager, async (req, res) => {
   try {
     const item = await db.createResource(req.body);
     res.json(item);
@@ -1341,18 +1386,18 @@ app.post('/api/resources', async (req, res) => {
   }
 });
 
-app.put('/api/resources/:id', async (req, res) => {
+app.put('/api/resources/:id', authenticate, requireContentManager, async (req, res) => {
   try {
-    const ok = await db.updateResource(req.params.id, req.body);
+    const ok = await db.updateResource(String(req.params.id), req.body);
     res.json({ success: ok });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
 });
 
-app.delete('/api/resources/:id', async (req, res) => {
+app.delete('/api/resources/:id', authenticate, requireContentManager, async (req, res) => {
   try {
-    const ok = await db.deleteResource(req.params.id);
+    const ok = await db.deleteResource(String(req.params.id));
     res.json({ success: ok });
   } catch (err: any) {
     res.status(500).json({ error: err.message });

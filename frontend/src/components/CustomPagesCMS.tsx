@@ -5,6 +5,7 @@ import { Plus, Edit2, Trash2, Globe, FileText, CheckCircle, ExternalLink, Refres
 import RichTextEditor from './RichTextEditor';
 import MediaPicker from './MediaPicker';
 import { db, CustomPage, DownloadItem } from '@/services/db';
+import { adminFetch } from '@/utils/adminAuth';
 
 interface CustomPagesCMSProps {
   defaultLocation?: 'DOWNLOADS_HUB' | 'NAVBAR' | 'HEADER_TOP' | 'FOOTER' | 'SLUG_ONLY';
@@ -562,7 +563,7 @@ export default function CustomPagesCMS({ defaultLocation = 'NAVBAR', targetSlug 
                                     const data = await res.json();
                                     // Auto organize NCERT books into dynamic folders
                                     if (form.title?.toLowerCase().includes('ncert') || form.slug?.includes('ncert')) {
-                                      const mediaRes = await fetch(`${backendUrl}/api/media/upload`, { method: 'POST', body: fd });
+                                      const mediaRes = await adminFetch(`${backendUrl}/api/media/upload`, { method: 'POST', body: fd });
                                       const mediaData = await mediaRes.json();
                                       if (mediaData.success && mediaData.data?.id) {
                                         let subject = '';
@@ -581,7 +582,7 @@ export default function CustomPagesCMS({ defaultLocation = 'NAVBAR', targetSlug 
                                         else if (fileNameLower.includes('class 11') || fileNameLower.includes('class_11') || fileNameLower.includes('c11')) className = 'Class 11';
                                         else if (fileNameLower.includes('class 12') || fileNameLower.includes('class_12') || fileNameLower.includes('c12')) className = 'Class 12';
 
-                                        await fetch(`${backendUrl}/api/ncert/auto-upload`, {
+                                        await adminFetch(`${backendUrl}/api/ncert/auto-upload`, {
                                           method: 'POST',
                                           headers: { 'Content-Type': 'application/json' },
                                           body: JSON.stringify({
