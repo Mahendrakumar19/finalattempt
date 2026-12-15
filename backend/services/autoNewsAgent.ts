@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { db, DynamicCurrentAffairEdition, DynamicCurrentAffairArticle } from '../db';
 import { ArticleCoverService, coverImageHtml } from './articleCoverService';
+import { VISUAL_PROMPT_JSON, VISUAL_PROMPT_RULES, renderVisualHtml, visualSectionIndex } from './articleVisuals';
 import { readEnvList } from './envConfig';
 
 interface RawNewsItem {
@@ -374,6 +375,7 @@ Rules:
 - sections: 4–5 sections in a logical teaching order with headings that fit this topic, for example "Background", "What is the Agreement?", "Key Features", "Why it Matters for India", "Challenges", "Way Forward". 4–5 points each.
 - conclusion: 1–2 points that sum up the significance.
 - Headings describe the subject itself. Never use headings about exams (e.g. "Significance for UPSC", "Exam Relevance", "Prelims Facts", "Mains Perspective").
+${VISUAL_PROMPT_RULES}
 
 Return ONLY JSON:
 {
@@ -384,6 +386,7 @@ Return ONLY JSON:
   "tags": ["GS2", "Polity", "Prelims"],
   "imageSearch": "2-4 plain English words to find a real photo of the subject (e.g. 'container port India', 'Supreme Court of India', 'Ganges river')",
   "imagePrompt": "one sentence describing a realistic background photo for this news, with no text in it",
+${VISUAL_PROMPT_JSON}
   "en": { "whyInNews": ["..."], "sections": [{ "heading": "...", "points": ["..."] }], "conclusion": ["..."] },
   "hi": { "whyInNews": ["..."], "sections": [{ "heading": "...", "points": ["..."] }], "conclusion": ["..."] }
 }
@@ -445,8 +448,8 @@ IMPORTANT: your previous attempt was only ${firstWords} words. Write the FULL ${
         title_hi: titleHi,
         summary,
         summary_hi: summaryHi,
-        content: renderNoteHtml(en, 'en', sourceLinks),
-        content_hi: hasHindi ? renderNoteHtml(hi, 'hi', sourceLinks) : renderNoteHtml(en, 'en', sourceLinks),
+        content: renderNoteHtml(en, 'en', sourceLinks, note?.visual),
+        content_hi: hasHindi ? renderNoteHtml(hi, 'hi', sourceLinks, note?.visual) : renderNoteHtml(en, 'en', sourceLinks, note?.visual),
         category: normaliseCategory(story.category, items),
         publishStatus: asDraft ? 'DRAFT' : 'PUBLISHED',
         publishedDate: pubDate,
@@ -750,7 +753,7 @@ const HEADINGS = {
   hi: { why: 'चर्चा में क्यों?', prelims: 'प्रारंभिक परीक्षा के लिए महत्वपूर्ण तथ्य', mains: 'मुख्य परीक्षा दृष्टिकोण', conclusion: 'निष्कर्ष', source: 'स्रोत' },
 };
 
-function renderNoteHtml(note: NoteBlock, lang: 'en' | 'hi', sources: { name: string; url: string }[]): string {
+function renderNoteHtml(note: NoteBlock, lang: 'en' | 'hi', sources: { name: string; url: string }[], visual?: any): string {
   const h = HEADINGS[lang];
   const list = (points: string[]) => `<ul>${points.map(p => `<li>${inline(p)}</li>`).join('')}</ul>`;
   const section = (title: string, points: string[]) =>
@@ -760,7 +763,15 @@ function renderNoteHtml(note: NoteBlock, lang: 'en' | 'hi', sources: { name: str
   if (note.whyInNews.length) {
     parts.push(`<blockquote><b><font color="#3b82f6">${h.why}</font></b><br>${list(note.whyInNews)}</blockquote>`);
   }
-  for (const s of note.sections) parts.push(section(s.heading, s.points));
+  const figure = renderVisualHtml(visual, lang);
+  // Narrow figures float beside a section, so they go before its bullets; wide ones go after it
+  const floats = figure.includes('fa-fig-side');
+  const figureAt = visualSectionIndex(visual, note.sections.length);
+  note.sections.forEach((s, i) => {
+    if (figure && i === figureAt && floats) parts.push(figure);
+    parts.push(section(s.heading, s.points));
+    if (figure && i === figureAt && !floats) parts.push(figure);
+  });
   parts.push(section(h.conclusion, note.conclusion));
   if (sources.length) {
     const links = sources

@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
+import { Noto_Sans } from 'next/font/google';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useLocale } from '@/context/LocaleContext';
 import {
@@ -14,6 +15,13 @@ import { db, DynamicCurrentAffairEdition, DynamicCurrentAffairArticle } from '@/
 import PdfLetterhead, { triggerPdfDownload } from '@/components/PdfLetterhead';
 import ArticleStudyTools from '@/components/ArticleStudyTools';
 import { toHouseHtml } from '@/utils/houseHtml';
+
+// Article text only; Hindi falls through to the site-wide Noto Sans Devanagari
+const notoSans = Noto_Sans({
+  subsets: ['latin'],
+  variable: '--font-noto',
+  display: 'swap',
+});
 
 interface NewsTodayLayoutProps {
   currentDateStr?: string;
@@ -50,12 +58,15 @@ const MONTH_NAMES = [
 ];
 
 export default function NewsTodayLayout({
-  currentDateStr,
+  currentDateStr: routeDateStr,
   currentArticleSlug,
 }: NewsTodayLayoutProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { locale } = useLocale();
+  // Older links and the sitemap use /current-affairs/daily?date=YYYY-MM-DD
+  const queryDate = searchParams?.get('date') || '';
+  const currentDateStr = routeDateStr || (/^\d{4}-\d{2}-\d{2}$/.test(queryDate) ? queryDate : undefined);
   const rawTopic = (searchParams?.get('topic') || '').toLowerCase();
   const topicParam = TOPIC_LABELS[rawTopic] ? rawTopic : '';
 
@@ -66,7 +77,7 @@ export default function NewsTodayLayout({
 
   // UI state toggles
   const [tocExpanded, setTocExpanded] = useState(true);
-  const [calendarExpanded, setCalendarExpanded] = useState(true);
+  const [calendarExpanded, setCalendarExpanded] = useState(false);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [copied, setCopied] = useState(false);
 
@@ -403,11 +414,11 @@ export default function NewsTodayLayout({
       <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-white/10 p-4 sm:p-5 shadow-xs space-y-4 overflow-hidden">
         <div
           onClick={() => setCalendarExpanded(!calendarExpanded)}
-          className="flex items-center justify-between cursor-pointer border-b border-slate-100 dark:border-white/5 pb-3 select-none"
+          className="flex items-center justify-between cursor-pointer select-none"
         >
           <span className="text-xs font-black uppercase text-amber-600 dark:text-amber-400 tracking-wider flex items-center gap-1.5">
             <CalendarIcon className="w-4 h-4" />
-            <span>Select Date</span>
+            <span>{activeDateFormatted || (locale === 'hi' ? 'तिथि चुनें' : 'Select Date')}</span>
           </span>
           {calendarExpanded ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
         </div>
@@ -454,7 +465,7 @@ export default function NewsTodayLayout({
                   onChange={(e) => handleDayChange(e.target.value)}
                   className="w-full min-w-0 px-1 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-white/10 text-slate-900 dark:text-white font-extrabold text-[11px] outline-none focus:border-amber-500 cursor-pointer truncate"
                 >
-                  {Array.from({ length: 31 }, (_, i) => i + 1).map(d => (
+                  {Array.from({ length: new Date(calendarDate.getFullYear(), calendarDate.getMonth() + 1, 0).getDate() }, (_, i) => i + 1).map(d => (
                     <option key={d} value={String(d)}>
                       {String(d).padStart(2, '0')}
                     </option>
@@ -641,7 +652,7 @@ export default function NewsTodayLayout({
   );
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-body py-8 px-3 sm:px-6 lg:px-8 transition-colors duration-200">
+    <div className={`${notoSans.variable} min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-body py-8 px-3 sm:px-6 lg:px-8 transition-colors duration-200`}>
       <div className="max-w-[1440px] mx-auto space-y-6">
 
         {/* Top Breadcrumbs */}
@@ -659,7 +670,7 @@ export default function NewsTodayLayout({
           </div>
 
           <Link
-            href="/current-affairs/daily"
+            href="/current-affairs/daily/archive"
             className="flex items-center gap-1.5 text-amber-600 dark:text-amber-400 hover:underline font-bold"
           >
             <ArrowLeft className="w-4 h-4" />
@@ -800,7 +811,7 @@ export default function NewsTodayLayout({
                     </div>
                   </div>
 
-                  <h1 lang={isHindiArticle ? 'hi' : undefined} className="text-2xl sm:text-3xl font-heading font-black text-slate-900 dark:text-white leading-tight tracking-tight pt-1">
+                  <h1 lang={isHindiArticle ? 'hi' : undefined} className="ca-title text-slate-900 dark:text-white pt-1">
                     {(isHindiArticle ? (activeArticle?.title_hi || activeArticle?.title) : (activeArticle?.title_en || activeArticle?.title)) || (loading ? 'Loading Article...' : 'Current Affairs Article')}
                   </h1>
 
@@ -823,16 +834,7 @@ export default function NewsTodayLayout({
                   {processedHtml ? (
                     <div
                       ref={articleBodyRef}
-                      className="article-prose-container prose prose-slate dark:prose-invert max-w-none
-                        prose-headings:font-heading prose-headings:font-black prose-headings:scroll-mt-28
-                        prose-headings:text-slate-950 dark:prose-headings:text-white
-                        prose-h1:text-2xl prose-h2:text-xl prose-h3:text-lg
-                        prose-p:leading-relaxed prose-p:my-3.5 prose-p:font-medium
-                        prose-li:my-1 prose-li:font-medium
-                        prose-blockquote:border-l-4 prose-blockquote:border-amber-500
-                        prose-blockquote:bg-amber-50 dark:prose-blockquote:bg-amber-500/10
-                        prose-blockquote:rounded-r-2xl prose-blockquote:p-4 prose-blockquote:not-italic
-                        prose-a:text-amber-600 prose-a:font-bold hover:prose-a:underline"
+                      className="article-prose-container ca-article prose max-w-none [&_:is(h1,h2,h3,h4)]:scroll-mt-28"
                       dangerouslySetInnerHTML={{ __html: processedHtml }}
                     />
                   ) : (
