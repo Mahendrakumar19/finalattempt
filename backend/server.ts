@@ -33,6 +33,8 @@ import { ContentLocalizer, getTargetLang } from './services/contentLocalizer';
 import { memoryCache } from './services/cacheService';
 import { authenticate, isStaffRequest } from './middleware/auth';
 import { requireAdmin, requireContentManager, requireCounselor } from './middleware/role';
+import { verifyAccessToken, TokenPayload } from './services/jwt';
+import { ADMIN_WATCHERS_ROOM, canUseRoom, deleteMessage, editMessage, isChatAdmin, sendMessage } from './services/chatAccess';
 import { autoNewsAgent } from './services/autoNewsAgent';
 import { ArticleCoverService, coverImageHtml } from './services/articleCoverService';
 import { dailyQuizAgent } from './services/dailyQuizAgent';
@@ -1452,80 +1454,52 @@ const io = new Server(httpServer, {
   }
 });
 
+app.set('io', io); // the chat REST routes announce their changes on it
+
+// Chat needs a login. The token decides who is speaking: ids, names and roles sent by the browser do not count.
+io.use((socket, next) => {
+  try {
+    socket.data.user = verifyAccessToken(String(socket.handshake.auth?.token || ''));
+    next();
+  } catch {
+    next(new Error('AUTH_REQUIRED'));
+  }
+});
+
 io.on('connection', (socket) => {
+  const user: TokenPayload = socket.data.user;
   console.log(`[Socket] Client connected: ${socket.id}`);
 
-  // Join designated channel room (general discussion or doubts)
-  socket.on('join_room', (roomId) => {
-    socket.join(roomId);
-    console.log(`[Socket] Client ${socket.id} joined chat room: ${roomId}`);
-  });
-
-  // Admin socket watcher join
-  socket.on('admin_join_all', () => {
-    socket.join('admin_watchers');
-    console.log(`[Socket] Admin watcher joined: ${socket.id}`);
-  });
-
-  // Real-time message exchange and database persistence
-  socket.on('send_message', async (data: { roomId: string; senderId: string; messageText: string; senderName?: string; senderRole?: string; fileUrl?: string; fileName?: string }) => {
-    const { roomId, senderId, messageText, senderName, senderRole, fileUrl, fileName } = data;
-    try {
-      // Check if student sender is blocked
-      const isBlocked = await lmsDB.isUserBlocked(senderId);
-      if (isBlocked && senderRole !== 'admin') {
-        socket.emit('user_blocked_error', { message: 'You have been blocked from sending messages by Admin.' });
-        return;
+  /** Runs a chat action; a failure is logged and never takes the server down. */
+  const handle = (event: string, action: (data: any) => unknown) => {
+    socket.on(event, async (data: any) => {
+      try {
+        await action(data);
+      } catch (err) {
+        console.error(`[Socket] ${event} failed:`, err);
       }
+    });
+  };
 
-      // Save message to database and retrieve full payload (joins details)
-      const savedMsg = await lmsDB.saveChatMessage(roomId, senderId, messageText, senderName, senderRole, fileUrl, fileName);
-      if (!savedMsg) return;
-      // Dispatch in real-time to everyone in the room
-      io.to(roomId).emit('new_message', savedMsg);
-      // Also dispatch to admin watchers watching for real-time incoming student chats
-      io.to('admin_watchers').emit('new_message', savedMsg);
-      console.log(`[Socket] Message delivered: room=${roomId} sender=${senderName || senderId}`);
-    } catch (err) {
-      console.error('[Socket] Chat delivery failed:', err);
-    }
+  handle('join_room', (roomId) => {
+    if (canUseRoom(user, roomId)) return socket.join(roomId);
   });
 
-  // Real-time message edit
-// Server touch: Trigger nodemon reload with Vary x-locale and cookie fallback fix
-  socket.on('edit_message', async (data: { messageId: string; roomId: string; newMessageText: string; senderId?: string; isAdmin?: boolean }) => {
-    const { messageId, roomId, newMessageText, senderId, isAdmin } = data;
-    try {
-      const updated = await lmsDB.editChatMessage(messageId, newMessageText, senderId, isAdmin);
-      io.to(roomId).emit('message_edited', { messageId, roomId, newMessageText, isEdited: true });
-      io.to('admin_watchers').emit('message_edited', { messageId, roomId, newMessageText, isEdited: true });
-    } catch (err) {
-      console.error('[Socket] Edit message failed:', err);
-    }
+  // Admins receive the messages of every room
+  handle('admin_join_all', () => {
+    if (isChatAdmin(user)) return socket.join(ADMIN_WATCHERS_ROOM);
   });
 
-  // Real-time message deletion
-  socket.on('delete_message', async (data: { messageId: string; roomId: string; senderId?: string; isAdmin?: boolean }) => {
-    const { messageId, roomId, senderId, isAdmin } = data;
-    try {
-      await lmsDB.deleteChatMessage(messageId, senderId, isAdmin);
-      io.to(roomId).emit('message_deleted', { messageId, roomId });
-      io.to('admin_watchers').emit('message_deleted', { messageId, roomId });
-    } catch (err) {
-      console.error('[Socket] Delete message failed:', err);
-    }
+  handle('send_message', async (data) => {
+    const result = await sendMessage(io, user, data);
+    if (result.ok) return;
+    if (result.status === 423) socket.emit('user_blocked_error', { message: result.error });
+    else socket.emit('chat_error', { message: result.error });
   });
 
-  // Real-time user block action
-  socket.on('block_user', async (data: { userId: string; isBlocked: boolean }) => {
-    const { userId, isBlocked } = data;
-    try {
-      await lmsDB.blockUser(userId, isBlocked);
-      io.emit('user_blocked_status', { userId, isBlocked });
-    } catch (err) {
-      console.error('[Socket] Block user failed:', err);
-    }
-  });
+  // The website edits and deletes over REST; the mobile app uses these
+  handle('edit_message', (data) => editMessage(io, user, data?.messageId, data?.newMessageText));
+  handle('delete_message', (data) => deleteMessage(io, user, data?.messageId));
 
   socket.on('disconnect', () => {
     console.log(`[Socket] Client disconnected: ${socket.id}`);

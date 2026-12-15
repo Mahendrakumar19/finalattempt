@@ -7,6 +7,7 @@ import MediaPicker from './MediaPicker';
 import RichTextEditor from './RichTextEditor';
 import Link from 'next/link';
 import { db, CustomPage, DownloadItem } from '@/services/db';
+import { adminHeaders } from '@/utils/adminAuth';
 import { INITIAL_FALLBACK_ITEMS } from './RapidRevisionPortal';
 
 function createPageId() {
@@ -188,6 +189,7 @@ export default function NcertStyleResourceCMS({
     try {
       const res = await fetch(getApiUploadUrl(), {
         method: 'POST',
+        headers: adminHeaders(),
         body: fd
       });
       const data = await res.json();
@@ -211,6 +213,7 @@ export default function NcertStyleResourceCMS({
     try {
       const res = await fetch(getApiUploadUrl(), {
         method: 'POST',
+        headers: adminHeaders(),
         body: fd
       });
       const data = await res.json();
@@ -685,7 +688,7 @@ export default function NcertStyleResourceCMS({
                   const fd = new FormData();
                   fd.append('file', file);
                   try {
-                    const res = await fetch(getApiUploadUrl(), { method: 'POST', body: fd });
+                    const res = await fetch(getApiUploadUrl(), { method: 'POST', headers: adminHeaders(), body: fd });
                     const data = await res.json();
                     if (data.success && (data.url || data.fileUrl || data.cdnUrl)) {
                       setForm(prev => ({
@@ -781,7 +784,7 @@ export default function NcertStyleResourceCMS({
                   fd.append('file', file);
                   try {
                     const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:5000';
-                    const res = await fetch(`${backendUrl}/api/upload`, { method: 'POST', body: fd });
+                    const res = await fetch(`${backendUrl}/api/upload`, { method: 'POST', headers: adminHeaders(), body: fd });
                     const data = await res.json();
                     if (data.success && data.url) {
                       const sizeMB = (file.size / (1024 * 1024)).toFixed(1);

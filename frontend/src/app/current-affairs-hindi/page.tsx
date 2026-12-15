@@ -13,6 +13,7 @@ import {
 import { db, DynamicCurrentAffairEdition, CurrentAffairCompilation } from '@/services/db';
 import { useLocale } from '@/context/LocaleContext';
 import ShareButton from '@/components/ShareButton';
+import HeadlineTicker from '@/components/HeadlineTicker';
 import { loadTeaserQuiz, loadTeaserAnswers, type TeaserAnswers, type TeaserQuiz } from '@/utils/teaserQuiz';
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:5000';
@@ -430,16 +431,13 @@ export default function CurrentAffairsHindiLanding() {
                 </div>
               </div>
 
-              <div className="mt-4 -mx-5 bg-[#111]/90 text-white px-4 py-2 text-[11px] font-semibold flex items-center gap-5 overflow-x-auto whitespace-nowrap">
-                {filteredArticles.slice(0, 6).map((a, idx) => (
-                  <Link
-                    key={idx}
-                    href={`/current-affairs/daily/${a.date}/${a.category.toLowerCase()}/${a.slug}?lang=hi`}
-                    className="hover:text-[#F28C00] transition-colors"
-                  >
-                    ● {a.title}
-                  </Link>
-                ))}
+              <div className="mt-4 -mx-5">
+                <HeadlineTicker
+                  items={filteredArticles.slice(0, 6).map((a) => ({
+                    href: `/current-affairs/daily/${a.date}/${a.category.toLowerCase()}/${a.slug}?lang=hi`,
+                    title: a.title,
+                  }))}
+                />
               </div>
             </div>
 

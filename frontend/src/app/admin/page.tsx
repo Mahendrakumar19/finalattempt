@@ -592,7 +592,7 @@ export default function AdminPortal() {
         const file = files[i];
         const fd = new FormData();
         fd.append('file', file);
-        const res = await fetch(`${BACKEND_URL}/api/upload`, { method: 'POST', body: fd });
+        const res = await fetch(`${BACKEND_URL}/api/upload`, { method: 'POST', headers: getAdminAuthHeaders(), body: fd });
         const data = await res.json();
         if (data.success && data.url) {
           uploadedUrls.push(data.url);
@@ -667,7 +667,7 @@ export default function AdminPortal() {
     try {
       const fd = new FormData();
       fd.append('file', file);
-      const res = await fetch(`${BACKEND_URL}/api/upload`, { method: 'POST', body: fd });
+      const res = await fetch(`${BACKEND_URL}/api/upload`, { method: 'POST', headers: getAdminAuthHeaders(), body: fd });
       const data = await res.json();
       if (data.success && data.url) {
         let cleanUrl = data.url;
@@ -6358,7 +6358,7 @@ export default function AdminPortal() {
                           try {
                             const fd = new FormData();
                             fd.append('file', file);
-                            const res = await fetch(`${BACKEND_URL}/api/upload`, { method: 'POST', body: fd });
+                            const res = await fetch(`${BACKEND_URL}/api/upload`, { method: 'POST', headers: getAdminAuthHeaders(), body: fd });
                             const data = await res.json();
                             if (data.success && data.url) {
                               const sizeMB = (file.size / (1024 * 1024)).toFixed(1);

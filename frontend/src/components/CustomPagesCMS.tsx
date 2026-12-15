@@ -5,7 +5,7 @@ import { Plus, Edit2, Trash2, Globe, FileText, CheckCircle, ExternalLink, Refres
 import RichTextEditor from './RichTextEditor';
 import MediaPicker from './MediaPicker';
 import { db, CustomPage, DownloadItem } from '@/services/db';
-import { adminFetch } from '@/utils/adminAuth';
+import { adminFetch, adminHeaders } from '@/utils/adminAuth';
 
 interface CustomPagesCMSProps {
   defaultLocation?: 'DOWNLOADS_HUB' | 'NAVBAR' | 'HEADER_TOP' | 'FOOTER' | 'SLUG_ONLY';
@@ -559,7 +559,7 @@ export default function CustomPagesCMS({ defaultLocation = 'NAVBAR', targetSlug 
                                   fd.append('file', file);
                                   try {
                                     const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:5000';
-                                    const res = await fetch(`${backendUrl}/api/upload`, { method: 'POST', body: fd });
+                                    const res = await fetch(`${backendUrl}/api/upload`, { method: 'POST', headers: adminHeaders(), body: fd });
                                     const data = await res.json();
                                     // Auto organize NCERT books into dynamic folders
                                     if (form.title?.toLowerCase().includes('ncert') || form.slug?.includes('ncert')) {

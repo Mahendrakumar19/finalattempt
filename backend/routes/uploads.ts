@@ -1,8 +1,9 @@
-import { Router, Request, Response } from 'express';
+import { Router, Request, Response, NextFunction } from 'express';
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
 import { PERSISTENT_DIR } from '../db';
+import { authenticate } from '../middleware/auth';
 
 const router = Router();
 
@@ -32,6 +33,12 @@ const storage = multer.diskStorage({
   }
 });
 
+const UPLOAD_EXTS = new Set([
+  '.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.zip', '.txt',
+  '.jpg', '.jpeg', '.jfif', '.png', '.webp', '.gif',
+  '.mp4', '.m4v', '.webm', '.ogg', '.ogv', '.mp3', '.wav',
+]);
+
 const upload = multer({
   storage,
   limits: {
@@ -59,23 +66,33 @@ const upload = multer({
       'audio/mpeg',
       'audio/wav',
     ];
-    if (allowedMimes.includes(file.mimetype)) {
+    // The type is only what the browser claims, but files are served by their extension: without this
+    // check a web page named x.html and sent as image/png would run on this site
+    const ext = path.extname(file.originalname).toLowerCase();
+    if (allowedMimes.includes(file.mimetype) && UPLOAD_EXTS.has(ext)) {
       cb(null, true);
     } else {
-      cb(new Error(`Unsupported file type: ${file.mimetype}`));
+      cb(new Error(`Unsupported file type: ${ext || 'no extension'} (${file.mimetype})`));
     }
   }
 });
 
 // ── POST /api/upload ────────────────────────────────────────────────────────
 // Upload a file and get back a publicly accessible URL.
-// Protected: admin / faculty only (optional — remove authenticate middleware to open it)
+// Needs a login (student or staff): students upload answer copies, photos and chat attachments.
 
 import { minioStorage } from '../services/minioStorage';
 import { ImageProcessor } from '../services/imageProcessor';
 import { getMediaCdnUrl } from '../services/urlResolver';
 
-router.post('/upload', upload.single('file'), async (req: Request, res: Response) => {
+const receiveFile = (req: Request, res: Response, next: NextFunction) => {
+  upload.single('file')(req, res, (err: any) => {
+    if (err) return res.status(400).json({ success: false, error: err.message || 'The file could not be uploaded.' });
+    next();
+  });
+};
+
+router.post('/upload', authenticate, receiveFile, async (req: Request, res: Response) => {
   if (!req.file) {
     res.status(400).json({ success: false, error: 'No file uploaded.' });
     return;

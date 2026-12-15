@@ -1122,8 +1122,9 @@ export default function CourseEditorPage({ params }: { params: Promise<{ courseI
                           const formData = new FormData();
                           formData.append('file', file);
                           try {
-                            const res = await fetch(`${BACKEND_URL}/api/uploads`, {
+                            const res = await fetch(`${BACKEND_URL}/api/upload`, {
                               method: 'POST',
+                              headers: getAdminAuthHeaders(),
                               body: formData
                             });
                             const data = await res.json();

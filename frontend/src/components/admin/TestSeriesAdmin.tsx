@@ -14,6 +14,7 @@ import {
   deleteAdminMainsTest
 } from '@/services/auth';
 import MediaPicker from '@/components/MediaPicker';
+import { adminHeaders } from '@/utils/adminAuth';
 import { sanitizeAndRepairQuestion, renderFormattedQuestionText, stripHtmlTags } from '@/utils/questionFormatter';
 import { formatDateFormatted } from '@/components/TestSeriesComparisonTable';
 
@@ -3121,6 +3122,7 @@ export default function TestSeriesAdmin({
                               formData.append('target', isHi ? 'mains_syllabus_hi' : 'mains_syllabus');
                               const res = await fetch(`${BACKEND_URL}/api/upload`, {
                                 method: 'POST',
+                                headers: adminHeaders(),
                                 body: formData
                               });
                               const data = await res.json();
@@ -3182,6 +3184,7 @@ export default function TestSeriesAdmin({
                               formData.append('target', isHi ? 'mains_question_hi' : 'mains_question');
                               const res = await fetch(`${BACKEND_URL}/api/upload`, {
                                 method: 'POST',
+                                headers: adminHeaders(),
                                 body: formData
                               });
                               const data = await res.json();
@@ -3243,6 +3246,7 @@ export default function TestSeriesAdmin({
                               formData.append('target', isHi ? 'mains_booklet_hi' : 'mains_booklet');
                               const res = await fetch(`${BACKEND_URL}/api/upload`, {
                                 method: 'POST',
+                                headers: adminHeaders(),
                                 body: formData
                               });
                               const data = await res.json();
@@ -3304,6 +3308,7 @@ export default function TestSeriesAdmin({
                               formData.append('target', isHi ? 'mains_model_hi' : 'mains_model');
                               const res = await fetch(`${BACKEND_URL}/api/upload`, {
                                 method: 'POST',
+                                headers: adminHeaders(),
                                 body: formData
                               });
                               const data = await res.json();
@@ -3767,8 +3772,9 @@ export default function TestSeriesAdmin({
                       const formData = new FormData();
                       formData.append('file', file);
                       try {
-                        const res = await fetch(`${BACKEND_URL}/api/uploads`, {
+                        const res = await fetch(`${BACKEND_URL}/api/upload`, {
                           method: 'POST',
+                          headers: adminHeaders(),
                           body: formData
                         });
                         const data = await res.json();
@@ -3844,8 +3850,9 @@ export default function TestSeriesAdmin({
                         const formData = new FormData();
                         formData.append('file', file);
                         try {
-                          const res = await fetch(`${BACKEND_URL}/api/uploads`, {
+                          const res = await fetch(`${BACKEND_URL}/api/upload`, {
                             method: 'POST',
+                            headers: adminHeaders(),
                             body: formData
                           });
                           const data = await res.json();

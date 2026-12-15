@@ -50,7 +50,7 @@ export default function AdminChatPanel({ adminToken }: AdminChatPanelProps) {
       setLoading(true);
       const [res, blockedRes] = await Promise.all([
         getAdminChatRooms(adminToken).catch(() => null),
-        fetch(`${BACKEND_URL}/api/chats/blocked-users`).then(r => r.json()).catch(() => null)
+        fetch(`${BACKEND_URL}/api/chats/blocked-users`, { headers: { Authorization: `Bearer ${adminToken}` } }).then(r => r.json()).catch(() => null)
       ]);
 
       if (res?.success && Array.isArray(res.data)) {
@@ -78,7 +78,7 @@ export default function AdminChatPanel({ adminToken }: AdminChatPanelProps) {
       try {
         const [res, blockedRes] = await Promise.all([
           getAdminChatRooms(adminToken).catch(() => null),
-          fetch(`${BACKEND_URL}/api/chats/blocked-users`).then(r => r.json()).catch(() => null)
+          fetch(`${BACKEND_URL}/api/chats/blocked-users`, { headers: { Authorization: `Bearer ${adminToken}` } }).then(r => r.json()).catch(() => null)
         ]);
 
         if (!isMounted) return;
@@ -112,7 +112,9 @@ export default function AdminChatPanel({ adminToken }: AdminChatPanelProps) {
 
   // Socket Connection & Real-Time Event Handlers
   useEffect(() => {
+    if (!adminToken) return;
     const socket = io(BACKEND_URL, {
+      auth: { token: adminToken },
       transports: ['polling', 'websocket'],
       withCredentials: true,
       reconnection: true,
@@ -125,7 +127,13 @@ export default function AdminChatPanel({ adminToken }: AdminChatPanelProps) {
       console.warn('[Admin Chat Socket] Transport connection retry:', err.message);
     });
 
-    socket.emit('admin_join_all');
+    // On every connect, so a reconnected socket is back in its rooms
+    socket.on('connect', () => {
+      socket.emit('admin_join_all');
+      if (activeRoom) socket.emit('join_room', activeRoom.id);
+    });
+
+    socket.on('chat_error', (data: { message: string }) => alert(`Message not sent: ${data.message}`));
 
     socket.on('new_message', (msg: any) => {
       if (activeRoom && activeRoom.id === msg.roomId) {
@@ -193,7 +201,7 @@ export default function AdminChatPanel({ adminToken }: AdminChatPanelProps) {
     return () => {
       socket.disconnect();
     };
-  }, [BACKEND_URL, activeRoom]);
+  }, [BACKEND_URL, activeRoom, adminToken]);
 
   // Load Active Room History
   useEffect(() => {
@@ -211,10 +219,6 @@ export default function AdminChatPanel({ adminToken }: AdminChatPanelProps) {
     };
 
     loadHistory();
-
-    if (socketRef.current) {
-      socketRef.current.emit('join_room', activeRoom.id);
-    }
   }, [activeRoom, adminToken]);
 
   // Scroll to bottom
@@ -331,15 +335,6 @@ export default function AdminChatPanel({ adminToken }: AdminChatPanelProps) {
       },
       body: JSON.stringify({ messageText: text.trim() })
     }).catch(() => null);
-
-    if (socketRef.current && activeRoom) {
-      socketRef.current.emit('edit_message', {
-        messageId: id,
-        roomId: activeRoom.id,
-        newMessageText: text.trim(),
-        isAdmin: true
-      });
-    }
   };
 
   // Delete Message
@@ -352,14 +347,6 @@ export default function AdminChatPanel({ adminToken }: AdminChatPanelProps) {
       method: 'DELETE',
       headers: { 'Authorization': `Bearer ${adminToken}` }
     }).catch(() => null);
-
-    if (socketRef.current && activeRoom) {
-      socketRef.current.emit('delete_message', {
-        messageId: msgId,
-        roomId: activeRoom.id,
-        isAdmin: true
-      });
-    }
   };
 
   // Delete Room
@@ -403,10 +390,6 @@ export default function AdminChatPanel({ adminToken }: AdminChatPanelProps) {
       },
       body: JSON.stringify({ userId: currentStudentId, isBlocked: targetState })
     }).catch(() => null);
-
-    if (socketRef.current) {
-      socketRef.current.emit('block_user', { userId: currentStudentId, isBlocked: targetState });
-    }
   };
 
   const filteredRooms = rooms.filter(r => {

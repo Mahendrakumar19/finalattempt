@@ -13,6 +13,7 @@ import {
 import { db, DynamicCurrentAffairEdition, CurrentAffairCompilation } from '@/services/db';
 import { useLocale } from '@/context/LocaleContext';
 import ShareButton from '@/components/ShareButton';
+import HeadlineTicker from '@/components/HeadlineTicker';
 
 function formatDisplayDate(dateStr: string): string {
   const d = new Date(dateStr + 'T00:00:00');
@@ -436,16 +437,13 @@ export default function CurrentAffairsLanding() {
                 </div>
               </div>
 
-              <div className="mt-4 -mx-5 bg-[#111]/90 text-white px-4 py-2 text-[11px] font-semibold flex items-center gap-5 overflow-x-auto whitespace-nowrap">
-                {filteredArticles.slice(0, 6).map((a, idx) => (
-                  <Link
-                    key={idx}
-                    href={`/current-affairs/daily/${a.date}/${a.category.toLowerCase()}/${a.slug}`}
-                    className="hover:text-[#F28C00] transition-colors"
-                  >
-                    ● {a.title}
-                  </Link>
-                ))}
+              <div className="mt-4 -mx-5">
+                <HeadlineTicker
+                  items={filteredArticles.slice(0, 6).map((a) => ({
+                    href: `/current-affairs/daily/${a.date}/${a.category.toLowerCase()}/${a.slug}`,
+                    title: a.title,
+                  }))}
+                />
               </div>
             </div>
 

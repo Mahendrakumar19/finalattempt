@@ -180,7 +180,7 @@ function RichTextEditor({ value, onChange }: RichTextEditorProps) {
     try {
       const fd = new FormData()
       fd.append('file', file)
-      const res = await fetch(`${BACKEND_URL}/api/upload`, { method: 'POST', body: fd })
+      const res = await fetch(`${BACKEND_URL}/api/upload`, { method: 'POST', headers: adminHeaders(), body: fd })
       const data = await res.json()
       if (data.success && data.url) {
         const imgHtml = `<figure class="my-6 text-center"><img src="${data.url}" alt="Blog Image" class="w-full max-h-[450px] object-contain rounded-2xl shadow-md border border-slate-200/80 dark:border-white/10 mx-auto" /></figure><p><br></p>`
@@ -477,7 +477,7 @@ function BlogEditorForm() {
     try {
       const fd = new FormData();
       fd.append('file', file);
-      const res = await fetch(`${BACKEND_URL}/api/upload`, { method: 'POST', body: fd });
+      const res = await fetch(`${BACKEND_URL}/api/upload`, { method: 'POST', headers: adminHeaders(), body: fd });
       const data = await res.json();
       if (data.success && data.url) {
         setFormData(prev => ({ ...prev, imageUrl: data.url }))
@@ -501,7 +501,7 @@ function BlogEditorForm() {
     try {
       const fd = new FormData();
       fd.append('file', file);
-      const res = await fetch(`${BACKEND_URL}/api/upload`, { method: 'POST', body: fd });
+      const res = await fetch(`${BACKEND_URL}/api/upload`, { method: 'POST', headers: adminHeaders(), body: fd });
       const data = await res.json();
       if (data.success && data.url) {
         setFormData(prev => ({ ...prev, author_image: data.url }))

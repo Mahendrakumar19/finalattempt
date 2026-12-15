@@ -6674,11 +6674,23 @@ class LmsDB {
     return msg;
   }
 
+  async getChatMessageById(messageId: string): Promise<{ id: string; roomId: string; senderId: string } | null> {
+    if (mysqlPool) {
+      try {
+        const [rows]: any = await mysqlPool.query('SELECT id, roomId, senderId FROM lms_chat_messages WHERE id = ? LIMIT 1', [messageId]);
+        if (rows && rows.length > 0) return rows[0];
+      } catch (err) {
+        console.error('[LmsDB] getChatMessageById MySQL error:', err);
+      }
+    }
+    return (db.localStore.chatMessages || []).find(m => m.id === messageId) || null;
+  }
+
   async editChatMessage(messageId: string, newMessageText: string, userId?: string, isAdmin?: boolean): Promise<any> {
     if (!db.localStore.chatMessages) db.localStore.chatMessages = [];
     const localMsg = db.localStore.chatMessages.find(m => m.id === messageId);
     if (localMsg) {
-      if (!isAdmin && userId && localMsg.senderId !== userId) {
+      if (!isAdmin && localMsg.senderId !== userId) {
         throw new Error('Unauthorized to edit this message');
       }
       localMsg.messageText = newMessageText;
@@ -6688,10 +6700,10 @@ class LmsDB {
     }
     if (mysqlPool) {
       try {
-        if (!isAdmin && userId) {
+        if (!isAdmin) {
           await mysqlPool.query(
             'UPDATE lms_chat_messages SET messageText = ? WHERE id = ? AND senderId = ?',
-            [newMessageText, messageId, userId]
+            [newMessageText, messageId, userId || '']
           );
         } else {
           await mysqlPool.query(
@@ -6712,7 +6724,7 @@ class LmsDB {
     const idx = db.localStore.chatMessages.findIndex(m => m.id === messageId);
     if (idx >= 0) {
       const msg = db.localStore.chatMessages[idx];
-      if (!isAdmin && userId && msg.senderId !== userId) {
+      if (!isAdmin && msg.senderId !== userId) {
         throw new Error('Unauthorized to delete this message');
       }
       db.localStore.chatMessages.splice(idx, 1);
@@ -6721,8 +6733,8 @@ class LmsDB {
     }
     if (mysqlPool) {
       try {
-        if (!isAdmin && userId) {
-          const [res]: any = await mysqlPool.query('DELETE FROM lms_chat_messages WHERE id = ? AND senderId = ?', [messageId, userId]);
+        if (!isAdmin) {
+          const [res]: any = await mysqlPool.query('DELETE FROM lms_chat_messages WHERE id = ? AND senderId = ?', [messageId, userId || '']);
           if (res.affectedRows > 0) deleted = true;
         } else {
           const [res]: any = await mysqlPool.query('DELETE FROM lms_chat_messages WHERE id = ?', [messageId]);
