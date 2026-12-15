@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { db, DynamicCurrentAffairEdition, DynamicCurrentAffairArticle } from '@/services/db';
 import { toHouseHtml } from '@/utils/houseHtml';
+import { ARTICLE_FIGURES } from '@/utils/articleFigures';
 
 interface ClaudeCurrentAffairsModalProps {
   isOpen: boolean;
@@ -51,6 +52,13 @@ OUTPUT RULES:
 1. Provide ONLY valid JSON. Do not write any conversational intro or outro.
 2. Provide content in both English and Hindi (rich, exam-oriented).
 3. Include Prelims Pointers (facts, constitutional articles, schemes) and Mains Pointers (critical analysis, governance angles).
+4. "content" and "content_hi" must be simple HTML, using single quotes for attributes: start with <blockquote><b>Why in News?</b><ul><li>...</li></ul></blockquote>, then 4 to 5 sections of <h2>Heading</h2><ul><li><b>Key term:</b> 1-2 clear sentences</li></ul>. No inline font sizes or font families.
+5. Where it makes the topic easier to understand, add ONE contextual diagram inside the relevant section, in both languages. Skip it when it would only repeat the bullets. Use exactly one of these layouts and replace the sample text:
+   - Process or cause and effect: ${ARTICLE_FIGURES.flowchart.html}
+   - Development over the years: ${ARTICLE_FIGURES.timeline.html}
+   - Types, components or pillars: ${ARTICLE_FIGURES.classification.html}
+   - Side-by-side comparison: ${ARTICLE_FIGURES.comparison.html}
+6. Do not invent image or map links. Our team adds maps separately.
 
 JSON FORMAT:
 {
@@ -73,8 +81,8 @@ JSON FORMAT:
       "keyHighlights": "Key provisions, data points, or policy decisions...",
       "importantFacts": "Prelims pointers: facts, constitutional articles, dates, institutions, reports...",
       "examRelevance": "Mains answer writing dimensions: impacts, challenges, way forward...",
-      "content": "Comprehensive markdown article in English with headings...",
-      "content_hi": "हिंदी में विस्तृत विश्लेषणात्मक लेख (उपशीर्षकों सहित)..."
+      "content": "Full English article as HTML, following rules 4 and 5...",
+      "content_hi": "नियम 4 और 5 के अनुसार HTML में पूरा हिंदी लेख..."
     }
   ]
 }`;

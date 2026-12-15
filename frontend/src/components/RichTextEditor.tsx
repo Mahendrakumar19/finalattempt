@@ -7,6 +7,7 @@ import {
   Table, Image as ImageIcon, Maximize2, Minimize2, X, Scaling,
   Paperclip, Layout, ChevronDown
 } from 'lucide-react';
+import { ARTICLE_FIGURES, type ArticleFigureKind } from '@/utils/articleFigures';
 import MediaPicker from '@/components/MediaPicker';
 
 interface RichTextEditorProps {
@@ -757,6 +758,21 @@ export default function RichTextEditor({ value, onChange, label = 'Rich Text Edi
         >
           + Note Box
         </button>
+        <select
+          value=""
+          onChange={(e) => {
+            const figure = ARTICLE_FIGURES[e.target.value as ArticleFigureKind];
+            if (figure) execCmd('insertHTML', `${figure.html}<p><br></p>`);
+          }}
+          className="px-2 py-1 bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 font-extrabold text-[10px] rounded cursor-pointer border border-blue-200 dark:border-blue-800 outline-none"
+          title="Insert a diagram at the cursor, then type over the sample text"
+          aria-label="Insert diagram"
+        >
+          <option value="">+ Diagram</option>
+          {Object.entries(ARTICLE_FIGURES).map(([key, f]) => (
+            <option key={key} value={key} className="bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200">{f.label}</option>
+          ))}
+        </select>
       </div>
 
       <div className="h-4 w-[1px] bg-slate-300 dark:bg-slate-700 mx-1" />
