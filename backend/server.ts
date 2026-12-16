@@ -594,6 +594,52 @@ app.get('/api/test-series', async (req, res) => {
   }
 });
 
+app.get('/api/test-series/:seriesId/materials', async (req, res) => {
+  try {
+    const series = await db.getTestSeriesBySlugOrId(req.params.seriesId);
+    if (!series || (!series.isPublished && !isStaffRequest(req))) {
+      return res.status(404).json({ success: false, error: 'Test series not found.' });
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ success: true, data: await db.getTestSeriesMaterials(series.id) });
+  } catch (err) {
+    console.error('[Test series materials] List failed:', err);
+    res.status(500).json({ success: false, error: 'Could not load study materials.' });
+  }
+});
+
+app.post('/api/admin/test-series/:seriesId/materials', authenticate, requireAdmin, async (req, res) => {
+  try {
+    const { kind, language, url } = req.body ?? {};
+    const title = typeof req.body?.title === 'string' ? req.body.title.trim() : '';
+    const pdfUrl = typeof url === 'string' && /^https?:\/\//i.test(url) ? URL.canParse(url) && new URL(url) : null;
+    if (!title || title.length > 200 || (kind !== 'question-paper' && kind !== 'explanation')
+      || (language !== 'en' && language !== 'hi') || !pdfUrl || !/\.pdf$/i.test(pdfUrl.pathname)) {
+      return res.status(400).json({ success: false, error: 'Choose a PDF, document type, language and title.' });
+    }
+    const series = await db.getTestSeriesBySlugOrId(req.params.seriesId);
+    if (!series || series.category?.toLowerCase().includes('mains')) {
+      return res.status(404).json({ success: false, error: 'Prelims test series not found.' });
+    }
+    const material = { id: crypto.randomUUID(), seriesId: series.id, title, kind, language, url: pdfUrl.href };
+    await db.addTestSeriesMaterial(material);
+    res.status(201).json({ success: true, data: material });
+  } catch (err) {
+    console.error('[Test series materials] Save failed:', err);
+    res.status(500).json({ success: false, error: 'Could not save the study material.' });
+  }
+});
+
+app.delete('/api/admin/test-series/:seriesId/materials/:id', authenticate, requireAdmin, async (req, res) => {
+  try {
+    await db.removeTestSeriesMaterial(req.params.seriesId, req.params.id);
+    res.json({ success: true });
+  } catch (err) {
+    console.error('[Test series materials] Remove failed:', err);
+    res.status(500).json({ success: false, error: 'Could not remove the study material.' });
+  }
+});
+
 app.get('/api/test-series/:slug', async (req, res) => {
   try {
     const targetLang = getTargetLang(req);
