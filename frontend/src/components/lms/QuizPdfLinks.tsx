@@ -6,10 +6,10 @@ import { useTranslation } from '@/context/LocaleContext';
 import { getQuizPdfs } from '@/services/auth';
 
 const LABELS = [
-  { key: 'questionPaperUrl', en: 'Question Paper', hi: 'प्रश्न पत्र (English)' },
+  { key: 'questionPaperUrl', en: 'Question Paper (English)', hi: 'प्रश्न पत्र (अंग्रेज़ी)' },
   { key: 'questionPaperUrlHi', en: 'Question Paper (Hindi)', hi: 'प्रश्न पत्र (हिंदी)' },
-  { key: 'solutionUrl', en: 'Solution', hi: 'हल (English)' },
-  { key: 'solutionUrlHi', en: 'Solution (Hindi)', hi: 'हल (हिंदी)' },
+  { key: 'solutionUrl', en: 'Explanation (English)', hi: 'व्याख्या (अंग्रेज़ी)' },
+  { key: 'solutionUrlHi', en: 'Explanation (Hindi)', hi: 'व्याख्या (हिंदी)' },
 ];
 
 /** "View PDF" for a Prelims test. The server decides who may open the files, so the links are asked for on click. */

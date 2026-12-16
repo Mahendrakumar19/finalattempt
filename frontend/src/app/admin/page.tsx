@@ -1351,7 +1351,7 @@ export default function AdminPortal() {
   return (
     <div className="min-h-screen text-[var(--text-color)] font-body flex flex-col lg:flex-row bg-[var(--bg-color)] transition-colors duration-200">
       {/* SIDEBAR PANEL */}
-      <aside className={`w-full ${isSidebarCollapsed ? 'lg:w-20' : 'lg:w-64'} lg:h-screen lg:sticky lg:top-0 border-b lg:border-b-0 lg:border-r flex flex-col justify-between shrink-0 bg-[var(--card-bg)] border-[var(--card-border)] z-40 transition-all duration-300 ${isSidebarOpen ? 'block' : 'hidden lg:flex'}`}>
+      <aside className={`w-full ${isSidebarCollapsed ? 'lg:w-20' : 'lg:w-64'} lg:h-screen lg:sticky lg:top-0 border-b lg:border-b-0 lg:border-r flex flex-col justify-between shrink-0 bg-[var(--card-bg)] border-[var(--card-border)] z-40 ${isSidebarOpen ? 'block' : 'hidden lg:flex'}`}>
         <div className={`${isSidebarCollapsed ? 'p-3' : 'p-6'} space-y-6 overflow-y-auto max-h-screen`}>
           <div className={`flex items-center ${isSidebarCollapsed ? 'flex-col gap-3 justify-center' : 'justify-between'}`}>
             {!isSidebarCollapsed ? (
@@ -1370,7 +1370,7 @@ export default function AdminPortal() {
             {/* Desktop Collapse / Expand Toggle Button on Sidebar Header */}
             <button
               onClick={toggleSidebarCollapse}
-              className="hidden lg:flex p-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-amber-500 hover:text-slate-950 transition-all text-slate-600 dark:text-slate-300 cursor-pointer shadow-2xs items-center justify-center"
+              className="admin-press hidden lg:flex p-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-amber-500 hover:text-slate-950 text-slate-600 dark:text-slate-300 cursor-pointer shadow-2xs items-center justify-center"
               title={isSidebarCollapsed ? 'Expand Sidebar (Show Labels)' : 'Collapse Sidebar to Icons Only'}
               aria-label={isSidebarCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
             >
@@ -4961,8 +4961,8 @@ export default function AdminPortal() {
 
             {/* Modal add/edit Blog Post */}
             {activeModal && (activeTab as string) === 'Blogs' && (
-              <div className="fixed inset-0 bg-slate-950/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-                <form onSubmit={handleSaveBlog} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/[0.08] p-6 sm:p-8 rounded-3xl max-w-4xl w-full max-h-[90vh] flex flex-col space-y-4 shadow-2xl">
+              <div className="admin-modal fixed inset-0 bg-slate-950/40 z-50 flex items-center justify-center p-4">
+                <form onSubmit={handleSaveBlog} className="admin-modal-panel bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/[0.08] p-6 sm:p-8 rounded-3xl max-w-4xl w-full max-h-[90vh] flex flex-col space-y-4 shadow-2xl">
                   <div className="flex justify-between items-center border-b border-slate-100 dark:border-white/10 pb-3 shrink-0">
                     <h3 className="font-extrabold text-base text-slate-900 dark:text-white">
                       {activeModal.type === 'add' ? 'Create New Blog Post' : 'Edit Blog Post'}
@@ -5287,8 +5287,8 @@ export default function AdminPortal() {
 
             {/* Edition Designer Modal */}
             {isEditionModalOpen && editingEdition && (
-              <div className="fixed inset-0 bg-slate-950/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-                <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/[0.08] p-6 sm:p-8 rounded-3xl max-w-6xl w-full max-h-[90vh] flex flex-col space-y-6 shadow-2xl relative">
+              <div className="admin-modal fixed inset-0 bg-slate-950/50 z-50 flex items-center justify-center p-4">
+                <div className="admin-modal-panel bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/[0.08] p-6 sm:p-8 rounded-3xl max-w-6xl w-full max-h-[90vh] flex flex-col space-y-6 shadow-2xl relative">
                   <div className="flex justify-between items-center border-b border-slate-100 dark:border-white/10 pb-4 shrink-0">
                     <h3 className="font-heading font-black text-base text-slate-900 dark:text-white">
                       {editingEdition.id ? 'Edit Current Affairs Edition' : 'Create Current Affairs Edition'}
@@ -5496,8 +5496,8 @@ export default function AdminPortal() {
 
             {/* Dynamic Article Creator Sub-Modal */}
             {isArticleModalOpen && editingArticle && (
-              <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-                <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/[0.08] p-6 sm:p-8 rounded-3xl max-w-5xl w-full max-h-[90vh] flex flex-col space-y-6 shadow-2xl relative">
+              <div className="admin-modal fixed inset-0 bg-slate-950/60 z-50 flex items-center justify-center p-4">
+                <div className="admin-modal-panel bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/[0.08] p-6 sm:p-8 rounded-3xl max-w-5xl w-full max-h-[90vh] flex flex-col space-y-6 shadow-2xl relative">
                   <div className="flex justify-between items-center border-b border-slate-100 dark:border-white/10 pb-4 shrink-0">
                     <h3 className="font-heading font-black text-base text-slate-900 dark:text-white">
                       Add / Edit Article ({activeArticleCategory})
@@ -5863,8 +5863,8 @@ export default function AdminPortal() {
             )}
             {/* AGGREGATION PREVIEW MODAL */}
             {isPreviewModalOpen && aggregationPreview && (
-              <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-in fade-in duration-200">
-                <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 rounded-3xl p-6 sm:p-8 max-w-xl w-full space-y-6 shadow-2xl">
+              <div className="admin-modal fixed inset-0 bg-slate-950/70 flex items-center justify-center p-4 z-50">
+                <div className="admin-modal-panel bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 rounded-3xl p-6 sm:p-8 max-w-xl w-full space-y-6 shadow-2xl">
                   <div className="flex items-center justify-between border-b border-slate-100 dark:border-white/10 pb-4">
                     <div>
                       <span className="text-[10px] font-black text-amber-500 uppercase tracking-widest bg-amber-500/10 px-2.5 py-0.5 rounded-lg border border-amber-500/20">
@@ -6015,8 +6015,8 @@ export default function AdminPortal() {
 
             {/* Modal add/edit Blog */}
             {activeModal && activeTab === 'Blogs' && (
-              <div className="fixed inset-0 bg-slate-950/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-                <form onSubmit={handleSaveBlog} className="bg-white border border-slate-200 p-6 sm:p-8 rounded-3xl w-full md:w-[85vw] max-w-[85vw] space-y-6 shadow-2xl">
+              <div className="admin-modal fixed inset-0 bg-slate-950/40 z-50 flex items-center justify-center p-4">
+                <form onSubmit={handleSaveBlog} className="admin-modal-panel bg-white border border-slate-200 p-6 sm:p-8 rounded-3xl w-full md:w-[85vw] max-w-[85vw] space-y-6 shadow-2xl">
                   <div className="flex justify-between items-center border-b border-slate-100 pb-3">
                     <h3 className="font-extrabold text-base text-slate-900">
                       {activeModal.type === 'add' ? 'Create Blog Post' : 'Edit Blog Post'}
@@ -6317,8 +6317,8 @@ export default function AdminPortal() {
             </div>
             {/* Modal add/edit Resource */}
             {activeModal && (activeTab as string) === 'Resources' && (
-              <div className="fixed inset-0 bg-slate-950/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-                <form onSubmit={handleSaveResource} className="bg-white border border-slate-200 p-6 rounded-3xl max-w-lg w-full space-y-4 shadow-2xl">
+              <div className="admin-modal fixed inset-0 bg-slate-950/40 z-50 flex items-center justify-center p-4">
+                <form onSubmit={handleSaveResource} className="admin-modal-panel bg-white border border-slate-200 p-6 rounded-3xl max-w-lg w-full space-y-4 shadow-2xl">
                   <h3 className="font-extrabold text-sm text-slate-900">
                     {activeModal.type === 'add' ? 'Add Study Resource' : 'Edit Study Resource'}
                   </h3>
@@ -6691,7 +6691,7 @@ export default function AdminPortal() {
             </div>
             {/* Modal add/edit Course */}
             {activeModal && activeTab === 'Courses' && (
-              <div className="fixed inset-0 bg-slate-950/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+              <div className="admin-modal fixed inset-0 bg-slate-950/40 z-50 flex items-center justify-center p-4">
                 <form onSubmit={async (e) => {
                   e.preventDefault();
                   const autoSlug = (courseForm.slug || courseForm.title.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/(^-|-$)/g, '') || courseForm.id).trim();
@@ -6715,7 +6715,7 @@ export default function AdminPortal() {
                     });
                   }
                   setActiveModal(null);
-                }} className="bg-white border border-slate-200 p-6 sm:p-8 rounded-3xl max-w-2xl w-full max-h-[90vh] overflow-y-auto space-y-4 shadow-2xl">
+                }} className="admin-modal-panel bg-white border border-slate-200 p-6 sm:p-8 rounded-3xl max-w-2xl w-full max-h-[90vh] overflow-y-auto space-y-4 shadow-2xl">
                   <h3 className="font-extrabold text-sm text-slate-900">
                     {activeModal.type === 'add' ? 'Create Course' : 'Edit Course'}
                   </h3>
@@ -7023,8 +7023,8 @@ export default function AdminPortal() {
 
       {/* Super Admin User Profile & Role Assignment Popup Modal */}
       {selectedUserModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4 sm:p-6 animate-in fade-in duration-200">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 w-full max-w-2xl rounded-3xl overflow-hidden shadow-2xl flex flex-col max-h-[90vh]">
+        <div className="admin-modal fixed inset-0 z-50 bg-slate-950/80 flex items-center justify-center p-4 sm:p-6">
+          <div className="admin-modal-panel bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 w-full max-w-2xl rounded-3xl overflow-hidden shadow-2xl flex flex-col max-h-[90vh]">
             
             {/* Modal Header */}
             <div className="p-6 bg-slate-50 dark:bg-slate-950/50 border-b border-slate-100 dark:border-white/[0.06] flex items-center justify-between">
@@ -7354,8 +7354,8 @@ export default function AdminPortal() {
 
       {/* FACULTY MEMBER ADD / EDIT POPUP MODAL */}
       {facultyModal.isOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4 sm:p-6 animate-in fade-in duration-200">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 w-full max-w-lg rounded-3xl overflow-hidden shadow-2xl space-y-6 p-6 sm:p-8">
+        <div className="admin-modal fixed inset-0 z-50 bg-slate-950/80 flex items-center justify-center p-4 sm:p-6">
+          <div className="admin-modal-panel bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 w-full max-w-lg rounded-3xl overflow-hidden shadow-2xl space-y-6 p-6 sm:p-8">
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-white/[0.06] pb-4">
               <div>
                 <span className="text-[10px] font-black uppercase tracking-wider text-blue-600 bg-blue-50 dark:bg-blue-950/30 px-2.5 py-0.5 rounded-lg border border-blue-200">
@@ -7481,8 +7481,8 @@ export default function AdminPortal() {
 
       {/* TOPPER & ACHIEVER ADD / EDIT POPUP MODAL */}
       {topperModal.isOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4 sm:p-6 animate-in fade-in duration-200">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 w-full max-w-lg rounded-3xl overflow-hidden shadow-2xl space-y-6 p-6 sm:p-8">
+        <div className="admin-modal fixed inset-0 z-50 bg-slate-950/80 flex items-center justify-center p-4 sm:p-6">
+          <div className="admin-modal-panel bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 w-full max-w-lg rounded-3xl overflow-hidden shadow-2xl space-y-6 p-6 sm:p-8">
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-white/[0.06] pb-4">
               <div>
                 <span className="text-[10px] font-black uppercase tracking-wider text-amber-600 bg-amber-500/10 px-2.5 py-0.5 rounded-lg border border-amber-500/20">

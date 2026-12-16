@@ -2080,8 +2080,8 @@ export default function CourseEditorPage({ params }: { params: Promise<{ courseI
 
       {/* ── Faculty Modal ── */}
       {showFacultyModal && (
-        <div className="fixed inset-0 bg-slate-950/40 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <form onSubmit={handleSaveFaculty} className="w-full max-w-md bg-white rounded-3xl border border-slate-200 p-6 space-y-4 shadow-xl">
+        <div className="admin-modal fixed inset-0 bg-slate-950/40 z-50 flex items-center justify-center p-4">
+          <form onSubmit={handleSaveFaculty} className="admin-modal-panel w-full max-w-md bg-white rounded-3xl border border-slate-200 p-6 space-y-4 shadow-xl">
             <div className="flex justify-between items-center border-b pb-2">
               <h3 className="font-bold text-sm text-slate-900">{facultyForm.id ? 'Edit Faculty Member' : 'Add Faculty Member'}</h3>
               <button type="button" onClick={() => setShowFacultyModal(false)} className="text-slate-400 hover:text-slate-950">
@@ -2154,8 +2154,8 @@ export default function CourseEditorPage({ params }: { params: Promise<{ courseI
 
       {/* ── Demo Lecture Modal ── */}
       {showDemoModal && (
-        <div className="fixed inset-0 bg-slate-950/40 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <form onSubmit={handleSaveDemo} className="w-full max-w-md bg-white rounded-3xl border border-slate-200 p-6 space-y-4 shadow-xl">
+        <div className="admin-modal fixed inset-0 bg-slate-950/40 z-50 flex items-center justify-center p-4">
+          <form onSubmit={handleSaveDemo} className="admin-modal-panel w-full max-w-md bg-white rounded-3xl border border-slate-200 p-6 space-y-4 shadow-xl">
             <div className="flex justify-between items-center border-b pb-2">
               <h3 className="font-bold text-sm text-slate-900">Add Demo Lecture Video</h3>
               <button type="button" onClick={() => setShowDemoModal(false)} className="text-slate-400 hover:text-slate-950">
@@ -2219,8 +2219,8 @@ export default function CourseEditorPage({ params }: { params: Promise<{ courseI
 
       {/* ── FAQ Modal ── */}
       {showFaqModal && (
-        <div className="fixed inset-0 bg-slate-950/40 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <form onSubmit={handleSaveFaq} className="w-full max-w-md bg-white rounded-3xl border border-slate-200 p-6 space-y-4 shadow-xl">
+        <div className="admin-modal fixed inset-0 bg-slate-950/40 z-50 flex items-center justify-center p-4">
+          <form onSubmit={handleSaveFaq} className="admin-modal-panel w-full max-w-md bg-white rounded-3xl border border-slate-200 p-6 space-y-4 shadow-xl">
             <div className="flex justify-between items-center border-b pb-2">
               <h3 className="font-bold text-sm text-slate-900">{faqForm.index !== null ? 'Edit FAQ' : 'Add FAQ Item'}</h3>
               <button type="button" onClick={() => setShowFaqModal(false)} className="text-slate-400 hover:text-slate-950">
@@ -2255,8 +2255,8 @@ export default function CourseEditorPage({ params }: { params: Promise<{ courseI
 
       {/* ── Syllabus Subject Modal ── */}
       {showSyllabusSubjectModal && (
-        <div className="fixed inset-0 bg-slate-950/40 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <form onSubmit={handleSaveSyllabusSubject} className="w-full max-w-md bg-white rounded-3xl border border-slate-200 p-6 space-y-4 shadow-xl">
+        <div className="admin-modal fixed inset-0 bg-slate-950/40 z-50 flex items-center justify-center p-4">
+          <form onSubmit={handleSaveSyllabusSubject} className="admin-modal-panel w-full max-w-md bg-white rounded-3xl border border-slate-200 p-6 space-y-4 shadow-xl">
             <div className="flex justify-between items-center border-b pb-2">
               <h3 className="font-bold text-sm text-slate-900">{syllabusSubjectForm.index !== null ? 'Edit Subject Group' : 'Add Subject Group'}</h3>
               <button type="button" onClick={() => setShowSyllabusSubjectModal(false)} className="text-slate-400 hover:text-slate-950">
@@ -2291,8 +2291,8 @@ export default function CourseEditorPage({ params }: { params: Promise<{ courseI
 
       {/* ── Quiz Modal ── */}
       {showQuizModal && (
-        <div className="fixed inset-0 bg-slate-950/40 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <form onSubmit={handleSaveQuiz} className="w-full max-w-md bg-white rounded-3xl border border-slate-200 p-6 space-y-4 shadow-xl">
+        <div className="admin-modal fixed inset-0 bg-slate-950/40 z-50 flex items-center justify-center p-4">
+          <form onSubmit={handleSaveQuiz} className="admin-modal-panel w-full max-w-md bg-white rounded-3xl border border-slate-200 p-6 space-y-4 shadow-xl">
             <h3 className="font-bold text-sm text-slate-900">{quizForm.id ? 'Edit Quiz' : 'Add New Quiz'}</h3>
             <div className="space-y-1.5">
               <label className="text-[9px] font-bold text-slate-400 uppercase">Quiz Title</label>
@@ -2338,8 +2338,8 @@ export default function CourseEditorPage({ params }: { params: Promise<{ courseI
 
       {/* ── Question Modal ── */}
       {showQuestionModal && (
-        <div className="fixed inset-0 bg-slate-950/40 backdrop-blur-xs z-50 flex items-center justify-center p-4 overflow-y-auto">
-          <form onSubmit={handleSaveQuestion} className="w-full max-w-lg bg-white rounded-3xl border border-slate-200 p-6 space-y-4 my-8 shadow-xl">
+        <div className="admin-modal fixed inset-0 bg-slate-950/40 z-50 flex items-center justify-center p-4 overflow-y-auto">
+          <form onSubmit={handleSaveQuestion} className="admin-modal-panel w-full max-w-lg bg-white rounded-3xl border border-slate-200 p-6 space-y-4 my-8 shadow-xl">
             <h3 className="font-bold text-sm text-slate-900">{questionForm.id ? 'Edit Question' : 'Add Question'}</h3>
             <div className="space-y-1.5">
               <label className="text-[9px] font-bold text-slate-400 uppercase">Question Text</label>
@@ -2432,8 +2432,8 @@ export default function CourseEditorPage({ params }: { params: Promise<{ courseI
 
       {/* ── Assignment Modal ── */}
       {showAssignmentModal && (
-        <div className="fixed inset-0 bg-slate-950/40 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <form onSubmit={handleSaveAssignment} className="w-full max-w-md bg-white rounded-3xl border border-slate-200 p-6 space-y-4 shadow-xl">
+        <div className="admin-modal fixed inset-0 bg-slate-950/40 z-50 flex items-center justify-center p-4">
+          <form onSubmit={handleSaveAssignment} className="admin-modal-panel w-full max-w-md bg-white rounded-3xl border border-slate-200 p-6 space-y-4 shadow-xl">
             <h3 className="font-bold text-sm text-slate-900">{assignmentForm.id ? 'Edit Assignment' : 'Add Assignment'}</h3>
             <div className="space-y-1.5">
               <label className="text-[9px] font-bold text-slate-400 uppercase">Assignment Title</label>
@@ -2479,10 +2479,10 @@ export default function CourseEditorPage({ params }: { params: Promise<{ courseI
 
       {/* ── Lesson Modal ── */}
       {showLessonModal && (
-        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-6 overflow-y-auto">
+        <div className="admin-modal fixed inset-0 bg-slate-950/60 z-50 flex items-center justify-center p-3 sm:p-6 overflow-y-auto">
           <form 
             onSubmit={handleSaveLesson} 
-            className="w-full max-w-2xl bg-white rounded-3xl border border-slate-200 shadow-2xl flex flex-col max-h-[90vh] overflow-hidden my-auto animate-in fade-in zoom-in-95 duration-200"
+            className="admin-modal-panel w-full max-w-2xl bg-white rounded-3xl border border-slate-200 shadow-2xl flex flex-col max-h-[90vh] overflow-hidden my-auto"
           >
             {/* Sticky Header */}
             <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between shrink-0 bg-slate-50/80">
@@ -2819,8 +2819,8 @@ export default function CourseEditorPage({ params }: { params: Promise<{ courseI
 
       {/* ── ADD STUDENT MANUALLY MODAL ── */}
       {isAddStudentModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-6">
-          <div className="max-w-md w-full p-8 bg-white border border-slate-200 rounded-3xl space-y-4 text-xs font-bold shadow-2xl">
+        <div className="admin-modal fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-6">
+          <div className="admin-modal-panel max-w-md w-full p-8 bg-white border border-slate-200 rounded-3xl space-y-4 text-xs font-bold shadow-2xl">
             <div className="flex justify-between items-center border-b border-slate-100 pb-3">
               <h3 className="text-sm text-slate-900 uppercase">Search & Enroll Student</h3>
               <button type="button" onClick={() => setIsAddStudentModalOpen(false)}>

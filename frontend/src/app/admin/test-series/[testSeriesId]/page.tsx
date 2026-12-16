@@ -1011,8 +1011,8 @@ export default function TestSeriesDetailPage() {
 
       {/* ── EDIT PLAN CONFIGURATION MODAL (PHASE 5) ── */}
       {editingPlan && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-lg w-full p-6 sm:p-8 space-y-6 shadow-2xl my-8 text-slate-900 dark:text-white">
+        <div className="admin-modal fixed inset-0 z-50 bg-slate-950/80 flex items-center justify-center p-4 overflow-y-auto">
+          <div className="admin-modal-panel bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-lg w-full p-6 sm:p-8 space-y-6 shadow-2xl my-8 text-slate-900 dark:text-white">
             <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-4">
               <div>
                 <span className="text-[10px] font-black uppercase text-amber-500 tracking-wider">Commercial Plan Configuration</span>
@@ -1478,8 +1478,8 @@ export default function TestSeriesDetailPage() {
 
       {/* ── STUDENT PERFORMANCE & STATS INSPECTOR MODAL ── */}
       {selectedStudentStats && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
-          <div className="bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl max-w-3xl w-full p-6 sm:p-8 space-y-6 shadow-2xl my-8 max-h-[90vh] overflow-y-auto">
+        <div className="admin-modal fixed inset-0 z-50 bg-slate-950/80 flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
+          <div className="admin-modal-panel bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl max-w-3xl w-full p-6 sm:p-8 space-y-6 shadow-2xl my-8 max-h-[90vh] overflow-y-auto">
             {/* Header */}
             <div className="flex items-center justify-between border-b border-[var(--card-border)] pb-4">
               <div>
@@ -1662,8 +1662,8 @@ export default function TestSeriesDetailPage() {
 
       {/* ── ADD / EDIT QUIZ MODAL ── */}
       {isQuizModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-2xl w-full p-6 sm:p-8 space-y-6 shadow-2xl my-8 max-h-[90vh] overflow-y-auto text-slate-900 dark:text-white">
+        <div className="admin-modal fixed inset-0 z-50 bg-slate-950/80 flex items-center justify-center p-4 overflow-y-auto">
+          <div className="admin-modal-panel bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-2xl w-full p-6 sm:p-8 space-y-6 shadow-2xl my-8 max-h-[90vh] overflow-y-auto text-slate-900 dark:text-white">
             <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-4">
               <h3 className="font-heading font-black text-xl text-slate-900 dark:text-white">{editingQuizId ? 'Edit Quiz Paper' : 'Add Quiz Paper to this Test Series'}</h3>
               <button
@@ -1775,8 +1775,8 @@ export default function TestSeriesDetailPage() {
 
       {/* ── ADD STUDENT MODAL ── */}
       {isAddStudentModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-6">
-          <div className="max-w-md w-full p-8 bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl space-y-4 text-xs font-bold shadow-2xl">
+        <div className="admin-modal fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-6">
+          <div className="admin-modal-panel max-w-md w-full p-8 bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl space-y-4 text-xs font-bold shadow-2xl">
             <div className="flex justify-between items-center border-b border-[var(--card-border)] pb-3">
               <h3 className="text-sm text-[var(--text-color)] uppercase">Search & Enroll Student</h3>
               <button type="button" onClick={() => setIsAddStudentModalOpen(false)}><X className="w-4 h-4 text-slate-400" /></button>
@@ -1825,8 +1825,8 @@ export default function TestSeriesDetailPage() {
 
       {/* ── EDIT STUDENT PROFILE MODAL ── */}
       {editingStudentInfo && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-md w-full p-6 sm:p-8 space-y-6 shadow-2xl my-8 text-slate-900 dark:text-white">
+        <div className="admin-modal fixed inset-0 z-50 bg-slate-950/80 flex items-center justify-center p-4 overflow-y-auto">
+          <div className="admin-modal-panel bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-md w-full p-6 sm:p-8 space-y-6 shadow-2xl my-8 text-slate-900 dark:text-white">
             <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-4">
               <div>
                 <span className="text-[10px] font-black uppercase text-amber-500 tracking-wider">Student Account Management</span>

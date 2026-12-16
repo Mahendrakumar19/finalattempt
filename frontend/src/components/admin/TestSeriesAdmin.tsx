@@ -722,7 +722,7 @@ export default function TestSeriesAdmin({
 
   const handleCreateQuiz = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedSeriesId) return;
+    if (!selectedSeriesId || uploadingQuizPdf || savingQuiz) return;
     setSavingQuiz(true);
     try {
       const id = (quizForm as any).id || `quiz-${selectedSeriesId}-${Date.now()}`;
@@ -1324,10 +1324,10 @@ export default function TestSeriesAdmin({
 
           {/* Package Edit / Create Modal */}
           {showPlanModal && (
-            <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="admin-modal fixed inset-0 z-50 bg-slate-950/75 flex items-center justify-center p-4">
               <form
                 onSubmit={handleSavePlan}
-                className="bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl p-6 max-w-lg w-full space-y-4 shadow-2xl"
+                className="admin-modal-panel bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl p-6 max-w-lg w-full space-y-4 shadow-2xl"
               >
                 <div className="flex items-center justify-between border-b border-[var(--card-border)] pb-3">
                   <h4 className="font-heading font-black text-base text-[var(--text-color)]">
@@ -1737,10 +1737,10 @@ export default function TestSeriesAdmin({
 
           {/* Package Edit / Create Modal */}
           {showPlanModal && (
-            <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="admin-modal fixed inset-0 z-50 bg-slate-950/75 flex items-center justify-center p-4">
               <form
                 onSubmit={handleSavePlan}
-                className="bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl p-6 max-w-lg w-full space-y-4 shadow-2xl"
+                className="admin-modal-panel bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl p-6 max-w-lg w-full space-y-4 shadow-2xl"
               >
                 <div className="flex items-center justify-between border-b border-[var(--card-border)] pb-3">
                   <h4 className="font-heading font-black text-base text-[var(--text-color)]">
@@ -2560,7 +2560,7 @@ export default function TestSeriesAdmin({
                   {quizzes.map(quiz => (
                     <div key={quiz.id} className="bg-[var(--card-bg)] rounded-3xl border border-[var(--card-border)] shadow-xs overflow-hidden">
                       {/* Quiz Header Bar */}
-                      <div className="flex items-center justify-between p-5">
+                      <div className="flex flex-wrap items-center justify-between gap-2 p-5">
                         <button
                           type="button"
                           onClick={() => toggleQuiz(quiz.id)}
@@ -2580,7 +2580,7 @@ export default function TestSeriesAdmin({
                             {expandedQuiz === quiz.id ? <ChevronDown className="w-4 h-4 text-amber-500" /> : <ChevronRight className="w-4 h-4 text-slate-400" />}
                           </div>
                         </button>
-                        <div className="flex items-center gap-1.5 ml-3 shrink-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <button
                             type="button"
                             onClick={async () => {
@@ -2626,10 +2626,11 @@ export default function TestSeriesAdmin({
                               });
                               setShowQuizForm(true);
                             }}
-                            className="p-2 rounded-xl text-amber-500 hover:bg-amber-500/10 transition-colors cursor-pointer"
-                            title="Edit quiz duration & passing score"
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-blue-500/10 text-blue-700 dark:text-blue-300 hover:bg-blue-500/20 text-[10px] font-bold transition-colors cursor-pointer"
+                            title="Edit this test and upload question paper and explanation PDFs"
                           >
-                            <Edit3 className="w-4 h-4" />
+                            <Upload className="w-3.5 h-3.5" />
+                            <span>Edit / Upload PDFs</span>
                           </button>
                           <button
                             type="button"
@@ -2881,7 +2882,7 @@ export default function TestSeriesAdmin({
 
       {/* ── CREATE / EDIT MAINS PAPER MODAL ───────────────────────────────── */}
       {showMainsTestModal && (
-        <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
+        <div className="admin-modal fixed inset-0 bg-slate-950/70 z-50 flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
           <form
             onSubmit={async (e) => {
               e.preventDefault();
@@ -2927,7 +2928,7 @@ export default function TestSeriesAdmin({
                 setSavingMainsTest(false);
               }
             }}
-            className="bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl max-w-3xl w-full p-6 sm:p-8 space-y-6 shadow-2xl max-h-[90vh] overflow-y-auto"
+            className="admin-modal-panel bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl max-w-3xl w-full p-6 sm:p-8 space-y-6 shadow-2xl max-h-[90vh] overflow-y-auto"
           >
             <div className="flex items-center justify-between border-b border-[var(--card-border)] pb-4">
               <div>
@@ -3428,10 +3429,10 @@ export default function TestSeriesAdmin({
 
       {/* ── CREATE / EDIT TEST SERIES PROGRAM MODAL ───────────────────────── */}
       {isSeriesModalOpen && (
-        <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
+        <div className="admin-modal fixed inset-0 bg-slate-950/70 z-50 flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
           <form
             onSubmit={handleSaveSeriesProgram}
-            className="bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl max-w-2xl w-full p-6 sm:p-8 space-y-6 shadow-2xl max-h-[90vh] overflow-y-auto"
+            className="admin-modal-panel bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl max-w-2xl w-full p-6 sm:p-8 space-y-6 shadow-2xl max-h-[90vh] overflow-y-auto"
           >
             <div className="flex items-center justify-between border-b border-[var(--card-border)] pb-4">
               <div>
@@ -4134,8 +4135,8 @@ export default function TestSeriesAdmin({
 
       {/* ── CREATE / EDIT MOCK QUIZ MODAL ────────────────────────────────────── */}
       {showQuizForm && (
-        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-2xl w-full p-6 sm:p-8 space-y-6 shadow-2xl my-8 max-h-[90vh] overflow-y-auto text-slate-900 dark:text-white">
+        <div className="admin-modal fixed inset-0 bg-slate-950/80 z-50 flex items-center justify-center p-4 overflow-y-auto">
+          <div className="admin-modal-panel bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-2xl w-full p-6 sm:p-8 space-y-6 shadow-2xl my-8 max-h-[90vh] overflow-y-auto text-slate-900 dark:text-white">
             <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-4">
               <div>
                 <span className="text-[10px] font-black uppercase text-amber-500 tracking-wider">Test Series Management</span>
@@ -4146,13 +4147,22 @@ export default function TestSeriesAdmin({
               <button
                 type="button"
                 onClick={() => setShowQuizForm(false)}
-                className="p-2 rounded-xl text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                disabled={uploadingQuizPdf || savingQuiz}
+                aria-label="Close quiz form"
+                className="p-2 rounded-xl text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-60"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             <form onSubmit={handleCreateQuiz} className="space-y-5 text-xs font-bold">
+              <QuizPdfFields
+                value={quizForm}
+                onChange={change => setQuizForm(prev => ({ ...prev, ...change }))}
+                onUploadingChange={setUploadingQuizPdf}
+                disabled={savingQuiz}
+              />
+
               {/* Quiz Title */}
               <div>
                 <label className="block text-slate-700 dark:text-slate-300 mb-1.5 text-xs">Quiz Title *</label>
@@ -4306,18 +4316,13 @@ export default function TestSeriesAdmin({
                 />
               </div>
 
-              <QuizPdfFields
-                value={quizForm}
-                onChange={change => setQuizForm(prev => ({ ...prev, ...change }))}
-                onUploadingChange={setUploadingQuizPdf}
-              />
-
               {/* Modal Actions Footer */}
               <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-800">
                 <button
                   type="button"
                   onClick={() => setShowQuizForm(false)}
-                  className="px-5 py-2.5 border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white text-xs font-bold rounded-2xl cursor-pointer transition-colors"
+                  disabled={uploadingQuizPdf || savingQuiz}
+                  className="px-5 py-2.5 border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white text-xs font-bold rounded-2xl cursor-pointer transition-colors disabled:opacity-60"
                 >
                   Cancel
                 </button>
@@ -4468,10 +4473,10 @@ export default function TestSeriesAdmin({
 
           {/* Package Edit / Create Modal */}
           {showPlanModal && (
-            <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="admin-modal fixed inset-0 z-50 bg-slate-950/75 flex items-center justify-center p-4">
               <form
                 onSubmit={handleSavePlan}
-                className="bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl p-6 max-w-lg w-full space-y-4 shadow-2xl"
+                className="admin-modal-panel bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl p-6 max-w-lg w-full space-y-4 shadow-2xl"
               >
                 <div className="flex items-center justify-between border-b border-[var(--card-border)] pb-3">
                   <h4 className="font-heading font-black text-base text-[var(--text-color)]">
@@ -4599,8 +4604,8 @@ export default function TestSeriesAdmin({
 
       {/* ── EDIT QUESTION MODAL ────────────────────────────────────────────── */}
       {editingQuestion && (
-        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-xs z-50 flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
-          <div className="bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl max-w-2xl w-full p-6 sm:p-8 space-y-6 shadow-2xl my-auto max-h-[90vh] overflow-y-auto">
+        <div className="admin-modal fixed inset-0 bg-slate-950/80 z-50 flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
+          <div className="admin-modal-panel bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl max-w-2xl w-full p-6 sm:p-8 space-y-6 shadow-2xl my-auto max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-[var(--card-border)] pb-4">
               <div>
                 <span className="text-[10px] font-black uppercase text-amber-500 tracking-wider">Question Bank Editor</span>
@@ -4911,10 +4916,10 @@ export default function TestSeriesAdmin({
 
           {/* Package Edit / Create Modal */}
           {showPlanModal && (
-            <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="admin-modal fixed inset-0 z-50 bg-slate-950/75 flex items-center justify-center p-4">
               <form
                 onSubmit={handleSavePlan}
-                className="bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl p-6 max-w-lg w-full space-y-4 shadow-2xl"
+                className="admin-modal-panel bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl p-6 max-w-lg w-full space-y-4 shadow-2xl"
               >
                 <div className="flex items-center justify-between border-b border-[var(--card-border)] pb-3">
                   <h4 className="font-heading font-black text-base text-[var(--text-color)]">
@@ -5044,8 +5049,8 @@ export default function TestSeriesAdmin({
       {showBulkImportModal && (
 
 
-        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-xs z-50 flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
-          <div className="bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl max-w-3xl w-full p-6 sm:p-8 space-y-6 shadow-2xl max-h-[90vh] overflow-y-auto">
+        <div className="admin-modal fixed inset-0 bg-slate-950/80 z-50 flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
+          <div className="admin-modal-panel bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl max-w-3xl w-full p-6 sm:p-8 space-y-6 shadow-2xl max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-[var(--card-border)] pb-4">
               <div>
                 <span className="text-[10px] font-black uppercase text-amber-500 tracking-wider">AI Question Feeder & Auto-Parser</span>
@@ -5291,10 +5296,10 @@ export default function TestSeriesAdmin({
 
           {/* Package Edit / Create Modal */}
           {showPlanModal && (
-            <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="admin-modal fixed inset-0 z-50 bg-slate-950/75 flex items-center justify-center p-4">
               <form
                 onSubmit={handleSavePlan}
-                className="bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl p-6 max-w-lg w-full space-y-4 shadow-2xl"
+                className="admin-modal-panel bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl p-6 max-w-lg w-full space-y-4 shadow-2xl"
               >
                 <div className="flex items-center justify-between border-b border-[var(--card-border)] pb-3">
                   <h4 className="font-heading font-black text-base text-[var(--text-color)]">
@@ -5422,7 +5427,7 @@ export default function TestSeriesAdmin({
 
       {/* ── MANAGE / CREATE EXAM CATEGORY MODAL ──────────────────────────── */}
       {editingExam && (
-        <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
+        <div className="admin-modal fixed inset-0 bg-slate-950/70 z-50 flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
           <form
             onSubmit={async (e) => {
               e.preventDefault();
@@ -5472,7 +5477,7 @@ export default function TestSeriesAdmin({
                 setSavingExam(false);
               }
             }}
-            className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-800 rounded-3xl max-w-lg w-full p-6 sm:p-8 space-y-6 shadow-2xl my-auto"
+            className="admin-modal-panel bg-white dark:bg-slate-900 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-800 rounded-3xl max-w-lg w-full p-6 sm:p-8 space-y-6 shadow-2xl my-auto"
           >
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4">
               <div>
@@ -5666,8 +5671,8 @@ export default function TestSeriesAdmin({
 
       {/* ── STRICT BILINGUAL MOCK TEST IMPORTER WIZARD MODAL ───────────── */}
       {showBilingualPdfModal && (
-        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-md z-50 flex items-center justify-center p-3 sm:p-6 overflow-hidden">
-          <div className="bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl max-w-6xl w-full max-h-[92vh] flex flex-col shadow-2xl overflow-hidden">
+        <div className="admin-modal fixed inset-0 bg-slate-950/80 z-50 flex items-center justify-center p-3 sm:p-6 overflow-hidden">
+          <div className="admin-modal-panel bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl max-w-6xl w-full max-h-[92vh] flex flex-col shadow-2xl overflow-hidden">
             
             {/* Modal Header (Fixed Top) */}
             <div className="flex items-center justify-between border-b border-[var(--card-border)] px-6 py-4 shrink-0 bg-[var(--card-bg)]">
@@ -6616,10 +6621,10 @@ export default function TestSeriesAdmin({
 
           {/* Package Edit / Create Modal */}
           {showPlanModal && (
-            <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="admin-modal fixed inset-0 z-50 bg-slate-950/75 flex items-center justify-center p-4">
               <form
                 onSubmit={handleSavePlan}
-                className="bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl p-6 max-w-lg w-full space-y-4 shadow-2xl"
+                className="admin-modal-panel bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl p-6 max-w-lg w-full space-y-4 shadow-2xl"
               >
                 <div className="flex items-center justify-between border-b border-[var(--card-border)] pb-3">
                   <h4 className="font-heading font-black text-base text-[var(--text-color)]">
@@ -6747,8 +6752,8 @@ export default function TestSeriesAdmin({
 
       {/* ── ADMIN SET PAPER & SOLUTION EXPLANATION KEY INSPECTOR MODAL ── */}
       {inspectingSetQuiz && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
-          <div id="set-key-print-container" className="bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-4xl w-full p-6 sm:p-8 space-y-6 shadow-2xl my-8 max-h-[90vh] overflow-y-auto text-slate-900 dark:text-white">
+        <div className="admin-modal fixed inset-0 z-50 bg-slate-950/80 flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
+          <div id="set-key-print-container" className="admin-modal-panel bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-4xl w-full p-6 sm:p-8 space-y-6 shadow-2xl my-8 max-h-[90vh] overflow-y-auto text-slate-900 dark:text-white">
             {(() => {
               const rawQuestions = quizQuestions[inspectingSetQuiz.id] || [];
               const setQuestions = (() => {
@@ -7233,10 +7238,10 @@ export default function TestSeriesAdmin({
 
           {/* Package Edit / Create Modal */}
           {showPlanModal && (
-            <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="admin-modal fixed inset-0 z-50 bg-slate-950/75 flex items-center justify-center p-4">
               <form
                 onSubmit={handleSavePlan}
-                className="bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl p-6 max-w-lg w-full space-y-4 shadow-2xl"
+                className="admin-modal-panel bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl p-6 max-w-lg w-full space-y-4 shadow-2xl"
               >
                 <div className="flex items-center justify-between border-b border-[var(--card-border)] pb-3">
                   <h4 className="font-heading font-black text-base text-[var(--text-color)]">

@@ -16,8 +16,8 @@ export interface QuizPdfs {
 const FIELDS: { key: keyof QuizPdfs; label: string }[] = [
   { key: 'questionPaperUrl', label: 'Question Paper (English)' },
   { key: 'questionPaperUrlHi', label: 'Question Paper (हिंदी)' },
-  { key: 'solutionUrl', label: 'Solution / Answer Key (English)' },
-  { key: 'solutionUrlHi', label: 'Solution / Answer Key (हिंदी)' },
+  { key: 'solutionUrl', label: 'Explanation (English)' },
+  { key: 'solutionUrlHi', label: 'Explanation (हिंदी)' },
 ];
 
 interface Props {
@@ -25,10 +25,11 @@ interface Props {
   onChange: (change: Partial<QuizPdfs>) => void;
   /** Saving during an upload would lose the file */
   onUploadingChange?: (uploading: boolean) => void;
+  disabled?: boolean;
 }
 
 /** Upload boxes for the PDFs of a Prelims test. */
-export default function QuizPdfFields({ value, onChange, onUploadingChange }: Props) {
+export default function QuizPdfFields({ value, onChange, onUploadingChange, disabled }: Props) {
   const [uploading, setUploading] = useState<keyof QuizPdfs | null>(null);
 
   const upload = async (key: keyof QuizPdfs, file: File) => {
@@ -56,7 +57,7 @@ export default function QuizPdfFields({ value, onChange, onUploadingChange }: Pr
   return (
     <div className="p-5 bg-blue-500/5 border border-blue-500/20 rounded-2xl space-y-3">
       <div>
-        <p className="text-blue-600 dark:text-blue-400 font-extrabold uppercase text-[10px] tracking-wider">Test PDFs (optional)</p>
+        <p className="text-blue-600 dark:text-blue-400 font-extrabold uppercase text-xs tracking-wider">Prelims PDF uploads (optional)</p>
         <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-1">
           If the test has online questions, students get these after they submit it. If it has no online questions, they get them straight away.
         </p>
@@ -78,7 +79,8 @@ export default function QuizPdfFields({ value, onChange, onUploadingChange }: Pr
                     type="file"
                     accept="application/pdf"
                     className="hidden"
-                    disabled={uploading !== null}
+                    disabled={disabled || uploading !== null}
+                    aria-label={`${url ? 'Replace' : 'Upload'} ${label} PDF`}
                     onChange={e => {
                       const file = e.target.files?.[0];
                       e.target.value = ''; // so the same file can be chosen again
@@ -89,7 +91,7 @@ export default function QuizPdfFields({ value, onChange, onUploadingChange }: Pr
                 {url && (
                   <>
                     <a href={url} target="_blank" rel="noopener noreferrer" className="text-[10px] text-blue-600 dark:text-blue-400 underline">View</a>
-                    <button type="button" onClick={() => onChange({ [key]: '' })} className="text-[10px] text-red-500 inline-flex items-center gap-0.5 cursor-pointer">
+                    <button type="button" disabled={disabled || uploading !== null} onClick={() => onChange({ [key]: '' })} className="text-[10px] text-red-500 inline-flex items-center gap-0.5 cursor-pointer disabled:opacity-60">
                       <X className="w-3 h-3" /> Remove
                     </button>
                   </>
