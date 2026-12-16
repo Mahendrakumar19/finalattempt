@@ -463,6 +463,15 @@ export interface OfferPromo {
   createdAt: string;
 }
 
+export interface TestSeriesMaterial {
+  id: string;
+  seriesId: string;
+  title: string;
+  kind: 'question-paper' | 'explanation';
+  language: 'en' | 'hi';
+  url: string;
+}
+
 interface LocalDBStore {
   leads: Lead[];
   progress: { studentId: string; courseId: string; lessonId: string; completed: boolean; updatedAt: string }[];
@@ -484,6 +493,7 @@ interface LocalDBStore {
   youtubeSyncLogs?: any[];
   customPages?: CustomPage[];
   exams?: any[];
+  testSeriesMaterials?: TestSeriesMaterial[];
   chatRooms?: any[];
   chatMessages?: any[];
   lmsQuizzes?: any[];
@@ -1213,6 +1223,18 @@ async function initializeMySQLTables(pool: mysql.Pool) {
     try { await pool.query('ALTER TABLE TestSeries ADD COLUMN moduleCode VARCHAR(100)'); } catch (_) {}
     try { await pool.query('ALTER TABLE TestSeries ADD COLUMN medium VARCHAR(100)'); } catch (_) {}
     try { await pool.query('ALTER TABLE TestSeries ADD COLUMN programDetails TEXT'); } catch (_) {}
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS test_series_materials (
+        id VARCHAR(36) PRIMARY KEY,
+        seriesId VARCHAR(191) NOT NULL,
+        title VARCHAR(200) NOT NULL,
+        kind VARCHAR(20) NOT NULL,
+        language CHAR(2) NOT NULL,
+        url TEXT NOT NULL,
+        createdAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_series_materials (seriesId, createdAt)
+      )
+    `);
 
     // Drop restrictive Foreign Key on lms_enrollments.courseId & lms_quizzes.courseId so TestSeries enrollments & quizzes succeed on MySQL
     try { await pool.query('ALTER TABLE lms_enrollments DROP FOREIGN KEY lms_enrollments_ibfk_2'); } catch (_) {}
@@ -2297,6 +2319,40 @@ class BackendDB {
     else all = (await this.getExamsHierarchy(true)).flatMap((ex: any) => ex.testSeries || []);
     const match = all.find(s => shortSeriesSlug(s.slug || s.id) === identifier);
     return match ? this.getTestSeriesBySlugOrId(match.id) : null;
+  }
+
+  public async getTestSeriesMaterials(seriesId: string): Promise<TestSeriesMaterial[]> {
+    if (mysqlPool) {
+      const [rows] = await mysqlPool.query<mysql.RowDataPacket[]>(
+        'SELECT id, seriesId, title, kind, language, url FROM test_series_materials WHERE seriesId = ? ORDER BY createdAt DESC, id DESC',
+        [seriesId]
+      );
+      return rows as TestSeriesMaterial[];
+    }
+    return (this.localStore.testSeriesMaterials ?? []).filter(material => material.seriesId === seriesId);
+  }
+
+  public async addTestSeriesMaterial(material: TestSeriesMaterial): Promise<void> {
+    if (mysqlPool) {
+      const { id, seriesId, title, kind, language, url } = material;
+      await mysqlPool.query(
+        'INSERT INTO test_series_materials (id, seriesId, title, kind, language, url) VALUES (?, ?, ?, ?, ?, ?)',
+        [id, seriesId, title, kind, language, url]
+      );
+      return;
+    }
+    this.localStore.testSeriesMaterials = [material, ...(this.localStore.testSeriesMaterials ?? [])];
+    this.saveLocalData();
+  }
+
+  public async removeTestSeriesMaterial(seriesId: string, id: string): Promise<void> {
+    if (mysqlPool) {
+      await mysqlPool.query('DELETE FROM test_series_materials WHERE seriesId = ? AND id = ?', [seriesId, id]);
+      return;
+    }
+    this.localStore.testSeriesMaterials = (this.localStore.testSeriesMaterials ?? [])
+      .filter(material => material.seriesId !== seriesId || material.id !== id);
+    this.saveLocalData();
   }
 
   public async saveTestSeriesRecord(item: any): Promise<any> {
