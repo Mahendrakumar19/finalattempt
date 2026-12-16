@@ -596,7 +596,7 @@ app.get('/api/test-series', async (req, res) => {
 
 app.get('/api/test-series/:seriesId/materials', async (req, res) => {
   try {
-    const series = await db.getTestSeriesBySlugOrId(req.params.seriesId);
+    const series = await db.getTestSeriesBySlugOrId(String(req.params.seriesId));
     if (!series || (!series.isPublished && !isStaffRequest(req))) {
       return res.status(404).json({ success: false, error: 'Test series not found.' });
     }
@@ -617,7 +617,7 @@ app.post('/api/admin/test-series/:seriesId/materials', authenticate, requireAdmi
       || (language !== 'en' && language !== 'hi') || !pdfUrl || !/\.pdf$/i.test(pdfUrl.pathname)) {
       return res.status(400).json({ success: false, error: 'Choose a PDF, document type, language and title.' });
     }
-    const series = await db.getTestSeriesBySlugOrId(req.params.seriesId);
+    const series = await db.getTestSeriesBySlugOrId(String(req.params.seriesId));
     if (!series || series.category?.toLowerCase().includes('mains')) {
       return res.status(404).json({ success: false, error: 'Prelims test series not found.' });
     }
@@ -632,7 +632,7 @@ app.post('/api/admin/test-series/:seriesId/materials', authenticate, requireAdmi
 
 app.delete('/api/admin/test-series/:seriesId/materials/:id', authenticate, requireAdmin, async (req, res) => {
   try {
-    await db.removeTestSeriesMaterial(req.params.seriesId, req.params.id);
+    await db.removeTestSeriesMaterial(String(req.params.seriesId), String(req.params.id));
     res.json({ success: true });
   } catch (err) {
     console.error('[Test series materials] Remove failed:', err);
