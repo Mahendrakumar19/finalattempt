@@ -24,9 +24,8 @@
   background-color: color-mix(in srgb, currentColor 25%, transparent);
 }
 
-.text-type__caret {
-  display: inline-block;
-  width: 0;
+.text-type__upcoming {
+  visibility: hidden;
 }
 
 .text-type__cursor {

@@ -350,15 +350,16 @@ const TextType = ({
     </span>
   ));
   if (reverseMode) mistyped.reverse();
-
-  const caret = (
-    <span ref={caretRef} className="text-type__caret">
-      {'\u200B'}
-    </span>
+  // Text still to be typed keeps its space, so lines don't re-wrap and the page doesn't move
+  const upcoming = reverseMode ? null : (
+    <span className="text-type__upcoming">{chars.slice(shown + mistyped.length).join('')}</span>
   );
+
+  const caret = <span ref={caretRef} />;
   const color = textColors.length ? textColors[index % textColors.length] : 'inherit';
   const typing = shown < total || isDeleting || typo !== null;
-  const hideCursor = hideCursorWhileTyping && typing;
+  const finished = !loop && !typing && index === textArray.length - 1;
+  const hideCursor = finished || (hideCursorWhileTyping && typing);
   const customCursorColor = cursorColor && cursorColor !== 'currentColor' ? { color: cursorColor } : undefined;
 
   return (
@@ -377,6 +378,7 @@ const TextType = ({
         {reverseMode && caret}
         <span style={{ color }}>{reverseMode ? [...mistyped, ...correct] : [...correct, ...mistyped]}</span>
         {!reverseMode && caret}
+        {upcoming}
       </span>
       {showCursor && (
         <span

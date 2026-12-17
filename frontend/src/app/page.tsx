@@ -446,7 +446,7 @@ export default function Home() {
         )}
       </section>
 
-      {/* 2. WELCOME BANNER WITH TYPEWRITER ANIMATION EFFECT */}
+      {/* 2. WELCOME BANNER (TYPED ONCE) */}
       <section className="max-w-8xl mx-auto w-full px-1 sm:px-6 lg:px-8 mt-4 sm:mt-6 mb-8 sm:mb-12 relative z-0">
         <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-white/10 p-6 sm:p-10 shadow-md text-center hover-lift relative overflow-hidden group">
           <div className="absolute inset-0 bg-gradient-to-r from-amber-500/5 via-transparent to-amber-500/5 pointer-events-none" />
@@ -454,12 +454,9 @@ export default function Home() {
             <TextType
               as="span"
               text={[t('home.welcome') || 'Welcome to FINAL ATTEMPT']}
-              typingSpeed={75}
-              pauseDuration={1500}
-              deletingSpeed={50}
-              deleteMode="backspace"
+              typingSpeed={45}
+              loop={false}
               typeEffect="fade"
-              mistakes={0.2}
               cursorStyle="bar"
               cursorColor="#F59E0B"
               cursorGlide
