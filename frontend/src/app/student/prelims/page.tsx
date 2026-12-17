@@ -59,6 +59,15 @@ interface AttemptItem {
   submittedAt: string;
 }
 
+interface TestSeriesMaterial {
+  id: string;
+  seriesId: string;
+  title: string;
+  kind: 'question-paper' | 'explanation';
+  language: 'en' | 'hi';
+  url: string;
+}
+
 export default function StudentPrelimsPage() {
   const { user, accessToken } = useAuth();
   const { t } = useTranslation();
@@ -70,6 +79,7 @@ export default function StudentPrelimsPage() {
   const [selectedSeriesId, setSelectedSeriesId] = useState<string>('ALL');
 
   const [quizzes, setQuizzes] = useState<QuizItem[]>([]);
+  const [materials, setMaterials] = useState<TestSeriesMaterial[]>([]);
   const [loadingTests, setLoadingTests] = useState(true);
 
   const [enrolledCourseIds, setEnrolledCourseIds] = useState<Set<string>>(new Set());
@@ -77,6 +87,42 @@ export default function StudentPrelimsPage() {
   const [attempts, setAttempts] = useState<AttemptItem[]>([]);
   const [loadingAttempts, setLoadingAttempts] = useState(true);
   const [cmsFlags, setCmsFlags] = useState<Record<string, unknown>>({});
+
+  // Load Prelims Test Series PDF Materials (Question Papers & Explanations)
+  useEffect(() => {
+    let active = true;
+    const loadMaterials = async () => {
+      const targetIds = selectedSeriesId !== 'ALL'
+        ? [selectedSeriesId]
+        : testSeriesList.map((ts) => ts.id).filter(Boolean);
+      if (targetIds.length === 0) {
+        if (active) setMaterials([]);
+        return;
+      }
+      const backendBase = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:5000';
+      try {
+        const results = await Promise.all(
+          targetIds.map((sid) =>
+            fetch(`${backendBase}/api/test-series/${encodeURIComponent(sid)}/materials`)
+              .then((r) => (r.ok ? r.json() : null))
+              .catch(() => null)
+          )
+        );
+        if (!active) return;
+        const merged: TestSeriesMaterial[] = [];
+        results.forEach((res) => {
+          if (res?.success && Array.isArray(res.data)) {
+            merged.push(...res.data);
+          }
+        });
+        setMaterials(merged);
+      } catch {
+        if (active) setMaterials([]);
+      }
+    };
+    loadMaterials();
+    return () => { active = false; };
+  }, [selectedSeriesId, testSeriesList]);
 
   // Load active student enrollments & entitlements
   useEffect(() => {
@@ -442,6 +488,55 @@ export default function StudentPrelimsPage() {
                 Pattern: Multiple Choice Questions (MCQ)
               </span>
             </div>
+
+            {/* PRELIMS PDF STUDY MATERIALS (EXCEPT QUIZ) */}
+            {materials.length > 0 && (
+              <div className="space-y-3 mb-6">
+                <h2 className="text-base font-heading font-black text-[var(--text-color)]">
+                  Prelims Question Papers &amp; Explanations (PDF) ({materials.length})
+                </h2>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {materials.map((mat) => (
+                    <div
+                      key={mat.id}
+                      className="p-4 sm:p-5 bg-[var(--card-bg)] border border-[var(--card-border)] hover:border-amber-500/40 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs"
+                    >
+                      <div className="space-y-1 min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                            {mat.kind === 'explanation' ? 'Explanation PDF' : 'Question Paper PDF'}
+                          </span>
+                          <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                            {mat.language === 'hi' ? 'हिंदी' : 'English'}
+                          </span>
+                        </div>
+                        <h3 className="text-sm font-heading font-bold text-[var(--text-color)] truncate">
+                          {mat.title}
+                        </h3>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <a
+                          href={mat.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-extrabold transition-colors"
+                        >
+                          View PDF
+                        </a>
+                        <a
+                          href={mat.url}
+                          download
+                          className="px-3.5 py-2 rounded-xl border border-[var(--card-border)] hover:border-amber-500 text-xs font-bold text-[var(--text-color)] transition-colors"
+                        >
+                          Download
+                        </a>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {loadingTests ? (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
