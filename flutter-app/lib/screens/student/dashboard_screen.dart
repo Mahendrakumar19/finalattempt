@@ -426,8 +426,13 @@ class _StudentDashboardScreenState extends ConsumerState<StudentDashboardScreen>
     return enrollmentsAsync.when(
       loading: () => const Center(child: CircularProgressIndicator(color: AppTheme.primaryBlue)),
       error: (e, _) => Center(child: Text('Error: $e', style: const TextStyle(color: AppTheme.error))),
-      data: (enrollments) {
-        if (enrollments.isEmpty) {
+      data: (allEnrollments) {
+        final packages = ref.watch(purchasedPackagesProvider).valueOrNull ?? [];
+        // A series that is listed as a package is not repeated as a course
+        final enrollments = allEnrollments
+            .where((e) => e.totalLessons > 0 || !packages.any((p) => p.seriesId == e.courseId))
+            .toList();
+        if (enrollments.isEmpty && packages.isEmpty) {
           return Center(
             child: Padding(
               padding: const EdgeInsets.all(24),
@@ -457,15 +462,46 @@ class _StudentDashboardScreenState extends ConsumerState<StudentDashboardScreen>
         return RefreshIndicator(
           onRefresh: () async {
             ref.invalidate(enrollmentsProvider);
+            ref.invalidate(purchasedPackagesProvider);
           },
           child: ListView.builder(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 120),
             physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
-            itemCount: enrollments.length,
-            itemBuilder: (context, i) => _buildCourseCard(context, enrollments[i]),
+            itemCount: packages.length + enrollments.length,
+            itemBuilder: (context, i) => i < packages.length
+                ? _buildPackageCard(context, packages[i])
+                : _buildCourseCard(context, enrollments[i - packages.length]),
           ),
         );
       },
+    );
+  }
+
+  Widget _buildPackageCard(BuildContext context, PurchasedPackage p) {
+    final tests = p.testCount > 0 ? ' • ${p.testCount} ${p.testCount == 1 ? 'test' : 'tests'}' : '';
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      color: AppTheme.cardBgOf(context),
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: AppTheme.borderOf(context)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        leading: const Icon(Icons.layers_rounded, color: Color(0xFFD97706), size: 28),
+        title: Text(
+          p.seriesTitle,
+          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: AppTheme.textPrimaryOf(context)),
+        ),
+        subtitle: Text(
+          'Test Series • ${p.name}$tests',
+          style: TextStyle(fontSize: 12, color: AppTheme.textMutedOf(context)),
+        ),
+        trailing: const Icon(Icons.chevron_right_rounded),
+        onTap: () => context.push('/test-series/${p.seriesId}'),
+      ),
     );
   }
 

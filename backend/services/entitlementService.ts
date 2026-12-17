@@ -9,6 +9,39 @@ export interface QuizAccessResult {
   quizId: string;
 }
 
+/** The built-in packages, smallest first. Any other plan code is an extra package of one series. */
+export const PACKAGE_TIERS = ['MINI', 'HALF', 'FULL', 'COMPLETE'];
+
+/** Whether an extra package covers a test: the tests picked for it, else its range of test numbers. */
+export function extraPackageCovers(
+  plan: { included_quiz_ids?: string | null; sequence_start_number: number; sequence_end_number: number },
+  quizId: string,
+  testNumber: number | null | undefined,
+  lastNumber: number = plan.sequence_end_number
+): boolean {
+  let picked: unknown = null;
+  try { picked = JSON.parse(plan.included_quiz_ids || 'null'); } catch (_) {}
+  if (Array.isArray(picked) && picked.length > 0) return picked.includes(quizId);
+  return testNumber != null && testNumber >= plan.sequence_start_number && testNumber <= lastNumber;
+}
+
+/** Whether one purchase (package or single test) opens a test. `plan` is the package as saved by the admin. */
+function purchaseCovers(ent: any, plan: any, quizId: string, testNumber: number | null | undefined): boolean {
+  const type = ent.entitlement_type;
+  if (type === 'COMPLETE') return true;
+  if (type === 'INDIVIDUAL_TEST') return ent.quiz_id === quizId;
+  if (type === 'LEGACY_ENROLLMENT') return false; // these students have an enrollment, which is checked on its own
+  if (!PACKAGE_TIERS.includes(type)) {
+    return Boolean(plan) && extraPackageCovers(plan, quizId, testNumber, ent.snapshot_max_sequence ?? undefined);
+  }
+  try {
+    const picked = JSON.parse(plan?.included_quiz_ids || 'null');
+    if (Array.isArray(picked) && picked.includes(quizId)) return true;
+  } catch (_) {}
+  const cap = ent.snapshot_max_sequence ?? ent.max_sequence_number ?? (type === 'FULL' ? 30 : type === 'HALF' ? 20 : 10);
+  return testNumber != null && testNumber <= cap;
+}
+
 export class EntitlementService {
   /**
    * Canonical Backend Quiz Access Check Algorithm
@@ -77,20 +110,9 @@ export class EntitlementService {
       const seriesIdList = Array.from(seriesIds);
       const seriesId = primarySeriesId;
 
-      // 1b. Auto-detect sequence number if null/undefined
-      let seqNo = quiz.sequence_number;
-
-      if (seqNo === null || seqNo === undefined) {
-        try {
-          const seriesQuizzes = await prisma.lms_quizzes.findMany({
-            where: { courseId: { in: seriesIdList } },
-            select: { id: true, createdAt: true },
-            orderBy: { createdAt: 'asc' }
-          });
-          const idx = seriesQuizzes.findIndex(q => q.id === quizId);
-          if (idx >= 0) seqNo = idx + 1;
-        } catch (_) {}
-      }
+      // 1b. The test's number in its series, the same one the test lists show
+      const { lmsDB } = await import('../db');
+      const seqNo: number | null = (await lmsDB.getTestSequenceNumber(quiz)) ?? quiz.sequence_number ?? null;
 
       // Free Demo Test Policy: First N tests (default 1, configurable in CMS) in any test series are always free
       let prelimsFreeCount = 1;
@@ -185,40 +207,22 @@ export class EntitlementService {
         };
       }
 
-      // Check FULL, HALF, and MINI package entitlements (Checking included_quiz_ids OR sequence numbers)
-      seqNo = seqNo ?? quiz.sequence_number;
-
-      // Fetch package plans if needed for included_quiz_ids check
+      // Check the other packages. Their saved plans hold the picked tests, also when no longer on sale.
       const seriesPlans = await (prisma as any).test_series_plans.findMany({
-        where: { series_id: { in: seriesIdList }, is_active: true }
+        where: { series_id: { in: seriesIdList } }
       }).catch(() => []);
 
-      for (const pType of ['FULL', 'HALF', 'MINI'] as const) {
-        const ent = entitlements.find(e => e.entitlement_type === pType);
-        if (ent) {
-          const matchingPlan = seriesPlans.find((p: any) => p.plan_code === pType);
-          let isQuizIncluded = false;
-
-          if (matchingPlan && matchingPlan.included_quiz_ids) {
-            try {
-              const includedArray = JSON.parse(matchingPlan.included_quiz_ids);
-              if (Array.isArray(includedArray) && includedArray.includes(quizId)) {
-                isQuizIncluded = true;
-              }
-            } catch (_) {}
-          }
-
-          const cap = ent.snapshot_max_sequence ?? ent.max_sequence_number ?? (pType === 'FULL' ? 30 : pType === 'HALF' ? 20 : 10);
-          if (isQuizIncluded || (seqNo !== null && seqNo !== undefined && seqNo <= cap)) {
-            return {
-              allowed: true,
-              source: pType,
-              reason: `${pType} Package entitlement grants access to quiz '${quizId}' (Seq #${seqNo || 'custom'}).`,
-              entitlementId: ent.id,
-              seriesId,
-              quizId
-            };
-          }
+      for (const ent of entitlements.filter(e => e.entitlement_type !== 'INDIVIDUAL_TEST')) {
+        const plan = seriesPlans.find((p: any) => p.plan_code === ent.entitlement_type);
+        if (purchaseCovers(ent, plan, quizId, seqNo)) {
+          return {
+            allowed: true,
+            source: ent.entitlement_type,
+            reason: `Package '${ent.entitlement_type}' includes quiz '${quizId}' (Seq #${seqNo || 'custom'}).`,
+            entitlementId: ent.id,
+            seriesId,
+            quizId
+          };
         }
       }
 
@@ -255,6 +259,72 @@ export class EntitlementService {
         quizId
       };
     }
+  }
+
+  /** Whether a student holds the whole series, not only some of its tests. */
+  static async hasSeriesAccess(userId: string, series: { id: string; slug?: string | null }): Promise<boolean> {
+    const ids = [series.id, series.slug, 'all'].filter((id): id is string => Boolean(id));
+    const enrollment = await prisma.lms_enrollments.findFirst({ where: { userId, courseId: { in: ids } } });
+    if (enrollment) return true;
+    const entitlements: any[] = await (prisma as any).user_entitlements.findMany({
+      where: { user_id: userId, series_id: { in: ids }, status: 'ACTIVE' }
+    });
+    return entitlements.some(e => ['COMPLETE', 'FULL', 'LEGACY_ENROLLMENT'].includes(e.entitlement_type)
+      && (!e.expires_at || new Date(e.expires_at) > new Date()));
+  }
+
+  /** The student's packages and single purchases, each with the ids of the tests it opens */
+  private static async getPurchases(userId: string) {
+    const entitlements: any[] = await this.getUserEntitlements(userId);
+    const seriesIds = Array.from(new Set(entitlements.map(e => String(e.series_id))));
+    if (seriesIds.length === 0) return [];
+    const { lmsDB } = await import('../db');
+    const plans = await prisma.test_series_plans.findMany({ where: { series_id: { in: seriesIds } } });
+    const tests = new Map(await Promise.all(seriesIds.map(async id => [id, await lmsDB.getQuizzesByCourseId(id)] as const)));
+    return entitlements.map(entitlement => {
+      const seriesId = String(entitlement.series_id);
+      const plan = plans.find(p => p.series_id === seriesId && p.plan_code === entitlement.entitlement_type);
+      const testIds: string[] = tests.get(seriesId)!
+        .filter(test => purchaseCovers(entitlement, plan, test.id, test.sequence_number))
+        .map(test => test.id);
+      return { entitlement, seriesId, plan, testIds };
+    });
+  }
+
+  /** Ids of all tests that the student's packages and single purchases open */
+  static async getPurchasedQuizIds(userId: string): Promise<string[]> {
+    return Array.from(new Set((await this.getPurchases(userId)).flatMap(p => p.testIds)));
+  }
+
+  /** What the student bought, one entry per package; the single tests of a series are one entry together */
+  static async getPurchasedPackages(userId: string) {
+    const { db } = await import('../db');
+    const entries = new Map<string, any>();
+    for (const { entitlement, seriesId, plan, testIds } of await this.getPurchases(userId)) {
+      const type = entitlement.entitlement_type;
+      const key = `${seriesId}:${type}`;
+      const existing = entries.get(key);
+      if (existing) {
+        existing.testCount = new Set([...existing.testIds, ...testIds]).size;
+        existing.testIds.push(...testIds);
+        continue;
+      }
+      const series = await db.getTestSeriesBySlugOrId(seriesId);
+      if (!series) continue; // the series was deleted
+      entries.set(key, {
+        id: key,
+        seriesId: series.id,
+        seriesSlug: series.slug || null,
+        seriesTitle: series.title,
+        category: series.category || '',
+        type,
+        title: plan?.title || null,
+        testIds: [...testIds],
+        testCount: testIds.length,
+        purchasedAt: entitlement.granted_at
+      });
+    }
+    return Array.from(entries.values()).map(({ testIds, ...entry }) => entry);
   }
 
   static async getUserEntitlements(userId: string, seriesId?: string) {

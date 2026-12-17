@@ -37,35 +37,6 @@ function renderMarkdownContent(text: string) {
   return <p className="font-bold text-[var(--text-color)] leading-relaxed whitespace-pre-wrap">{text}</p>;
 }
 
-function stringToSeed(str: string): number {
-  let hash = 0;
-  for (let i = 0; i < str.length; i++) {
-    const char = str.charCodeAt(i);
-    hash = (hash << 5) - hash + char;
-    hash |= 0;
-  }
-  return hash >>> 0;
-}
-
-function mulberry32(a: number) {
-  return function () {
-    let t = (a += 0x6d2b79f5);
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function shuffleArraySeeded<T>(array: T[], seedStr: string): T[] {
-  const arr = [...array];
-  const random = mulberry32(stringToSeed(seedStr));
-  for (let i = arr.length - 1; i > 0; i--) {
-    const j = Math.floor(random() * (i + 1));
-    [arr[i], arr[j]] = [arr[j], arr[i]];
-  }
-  return arr;
-}
-
 const BLANK_SERIES: Partial<TestSeriesItem> = {
   title: '',
   slug: '',
@@ -105,9 +76,10 @@ const BLANK_QUIZ = {
   description: '',
   timeLimitMins: 30,
   passingScore: 40,
-  setMode: 'single' as 'single' | 'multi',
-  defaultSet: 'SET-A',
-  availableSets: ['SET-A', 'SET-B', 'SET-C', 'SET-D'],
+  isPublished: true,
+  testNumber: '',
+  enableProctoring: false,
+  requireFullscreen: false,
   scheduledReleaseAt: '',
   questionPaperUrl: '',
   questionPaperUrlHi: '',
@@ -136,6 +108,11 @@ interface QuizItem {
   passingScore?: number;
   courseId?: string;
   scheduledReleaseAt?: string;
+  isPublished?: boolean | number;
+  testNumber?: number | string | null;
+  sequence_number?: number;
+  enableProctoring?: boolean | number | null;
+  requireFullscreen?: boolean | number | null;
 }
 
 interface QuestionItem {
@@ -285,13 +262,11 @@ export default function TestSeriesAdmin({
   const [bilingualViewMode, setBilingualViewMode] = useState<'canonical' | 'single'>('canonical');
   const [quizLangMode, setQuizLangMode] = useState<Record<string, 'EN' | 'HI'>>({});
 
-  // Admin SET Paper & Explanation Key Inspector State
+  // Question paper with answer key
   const [inspectingSetQuiz, setInspectingSetQuiz] = useState<QuizItem | null>(null);
-  const [inspectingSetCode, setInspectingSetCode] = useState<'SET-A' | 'SET-B' | 'SET-C' | 'SET-D'>('SET-A');
 
   const handleInspectSetKey = async (quiz: QuizItem) => {
     setInspectingSetQuiz(quiz);
-    setInspectingSetCode('SET-A');
     if (!quizQuestions[quiz.id]) {
       setLoadingQuestions(quiz.id);
       try {
@@ -698,8 +673,9 @@ export default function TestSeriesAdmin({
   // Delete Test Series Program
   const handleDeleteSeriesProgram = async (id: string) => {
     if (!confirm('Are you sure you want to delete this Test Series Program? This action cannot be undone.')) return;
-    if (!await db.deleteTestSeries(id)) {
-      alert('The program was not deleted.');
+    const error = await db.deleteTestSeries(id);
+    if (error) {
+      alert(error);
       return;
     }
     setSeriesList(prev => prev.filter(s => s.id !== id));
@@ -729,15 +705,7 @@ export default function TestSeriesAdmin({
       const payload = { ...quizForm, id, courseId: selectedSeriesId };
       const success = await db.saveQuiz(payload);
       if (success) {
-        setQuizzes(prev => {
-          const idx = prev.findIndex(q => q.id === id);
-          if (idx >= 0) {
-            const next = [...prev];
-            next[idx] = { ...next[idx], ...payload };
-            return next;
-          }
-          return [...prev, payload];
-        });
+        setQuizzes(await db.getTestSeriesQuizzes(selectedSeriesId));
         setShowQuizForm(false);
         setQuizForm({ ...BLANK_QUIZ });
       } else {
@@ -748,6 +716,27 @@ export default function TestSeriesAdmin({
       alert('Database error saving quiz.');
     } finally {
       setSavingQuiz(false);
+    }
+  };
+
+  // A test that exists keeps an uploaded PDF at once, so that closing the form does not lose it
+  const handleQuizPdfChange = async (change: Partial<QuizPdfs>) => {
+    const { id } = quizForm;
+    setQuizForm(prev => ({ ...prev, ...change }));
+    if (!id || !Object.values(change).some(Boolean)) return;
+    if (await db.saveQuiz({ id, courseId: selectedSeriesId, ...change })) {
+      setQuizzes(prev => prev.map(q => (q.id === id ? { ...q, ...change } : q)));
+    } else {
+      alert('The PDF is uploaded but not saved with the test. Press Save to try again.');
+    }
+  };
+
+  const handleTogglePublish = async (quiz: QuizItem) => {
+    const show = (value: QuizItem['isPublished']) => setQuizzes(prev => prev.map(q => (q.id === quiz.id ? { ...q, isPublished: value } : q)));
+    show(!quiz.isPublished);
+    if (!(await db.saveQuiz({ id: quiz.id, courseId: selectedSeriesId, isPublished: !quiz.isPublished }))) {
+      show(quiz.isPublished);
+      alert('Could not change the status of this test. Please try again.');
     }
   };
 
@@ -827,7 +816,7 @@ export default function TestSeriesAdmin({
               correctAnswer: (item.correctAnswer || item.answer || 'A').toString().toUpperCase().trim().charAt(0),
               explanation: item.explanation || item.solution || 'Refer to BPSC official syllabus notes.',
               marks: Number(item.marks) || 1,
-              negativeMarks: Number(item.negativeMarks) || 0.33
+              negativeMarks: Number(item.negativeMarks ?? 0.33)
             }));
           }
         }
@@ -2572,7 +2561,7 @@ export default function TestSeriesAdmin({
                           <div className="min-w-0">
                             <p className="text-xs font-black text-[var(--text-color)] truncate">{quiz.title}</p>
                             <p className="text-[10px] text-slate-400 font-bold">
-                              {quiz.timeLimitMins ? `${quiz.timeLimitMins} mins` : 'No time limit'}
+                              {quiz.sequence_number ? `Test #${quiz.sequence_number} • ` : ''}{quiz.timeLimitMins ? `${quiz.timeLimitMins} mins` : 'No time limit'}
                               {((quiz as QuizPdfs).questionPaperUrl || (quiz as QuizPdfs).questionPaperUrlHi || (quiz as QuizPdfs).solutionUrl || (quiz as QuizPdfs).solutionUrlHi) && ' • PDF attached'}
                             </p>
                           </div>
@@ -2581,6 +2570,18 @@ export default function TestSeriesAdmin({
                           </div>
                         </button>
                         <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleTogglePublish(quiz)}
+                            className={`px-3 py-1.5 font-bold rounded-xl text-[10px] cursor-pointer transition-all border ${
+                              quiz.isPublished
+                                ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
+                                : 'bg-amber-500/20 text-amber-700 dark:text-amber-400 border-amber-500/40'
+                            }`}
+                            title={quiz.isPublished ? 'Students can see this test. Click to hide it.' : 'Hidden from students. Click to publish it.'}
+                          >
+                            {quiz.isPublished ? 'Published' : 'Draft: click to publish'}
+                          </button>
                           <button
                             type="button"
                             onClick={async () => {
@@ -2601,10 +2602,10 @@ export default function TestSeriesAdmin({
                             type="button"
                             onClick={() => handleInspectSetKey(quiz)}
                             className="flex items-center gap-1 px-3 py-1.5 bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/20 font-bold rounded-xl text-[10px] cursor-pointer"
-                            title="Inspect SET Papers (SET A, B, C, D) & Solution Explanations Key"
+                            title="See the question paper with answers and explanations"
                           >
                             <Layers className="w-3.5 h-3.5" />
-                            <span>SET Papers & Explanations</span>
+                            <span>Paper & Explanations</span>
                           </button>
                           <button
                             type="button"
@@ -2615,9 +2616,10 @@ export default function TestSeriesAdmin({
                                 timeLimitMins: quiz.timeLimitMins || 60,
                                 passingScore: quiz.passingScore || 40,
                                 description: quiz.description || '',
-                                setMode: (quiz as any).setMode || 'single',
-                                defaultSet: (quiz as any).defaultSet || 'SET-A',
-                                availableSets: (quiz as any).availableSets || ['SET-A', 'SET-B', 'SET-C', 'SET-D'],
+                                isPublished: Boolean(quiz.isPublished),
+                                testNumber: quiz.testNumber ? String(quiz.testNumber) : '',
+                                enableProctoring: Boolean(quiz.enableProctoring),
+                                requireFullscreen: Boolean(quiz.requireFullscreen),
                                 scheduledReleaseAt: (quiz as any).scheduledReleaseAt || '',
                                 questionPaperUrl: (quiz as QuizPdfs).questionPaperUrl || '',
                                 questionPaperUrlHi: (quiz as QuizPdfs).questionPaperUrlHi || '',
@@ -4158,7 +4160,7 @@ export default function TestSeriesAdmin({
             <form onSubmit={handleCreateQuiz} className="space-y-5 text-xs font-bold">
               <QuizPdfFields
                 value={quizForm}
-                onChange={change => setQuizForm(prev => ({ ...prev, ...change }))}
+                onChange={handleQuizPdfChange}
                 onUploadingChange={setUploadingQuizPdf}
                 disabled={savingQuiz}
               />
@@ -4174,6 +4176,35 @@ export default function TestSeriesAdmin({
                   onChange={e => setQuizForm({ ...quizForm, title: e.target.value })}
                   className="w-full px-4 py-3 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl outline-none font-medium text-xs shadow-xs focus:border-amber-500 transition-colors"
                 />
+              </div>
+
+              {/* Status and number of the test */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label htmlFor="quiz-status" className="block text-slate-700 dark:text-slate-300 mb-1.5 text-xs">Status</label>
+                  <select
+                    id="quiz-status"
+                    value={quizForm.isPublished ? 'published' : 'draft'}
+                    onChange={e => setQuizForm({ ...quizForm, isPublished: e.target.value === 'published' })}
+                    className="w-full px-4 py-3 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl outline-none font-medium text-xs focus:border-amber-500 transition-colors cursor-pointer"
+                  >
+                    <option value="published">Published (students can see it)</option>
+                    <option value="draft">Draft (hidden from students)</option>
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="quiz-number" className="block text-slate-700 dark:text-slate-300 mb-1.5 text-xs">Test Number in this Series</label>
+                  <input
+                    id="quiz-number"
+                    type="number"
+                    min={1}
+                    placeholder="Taken from the title"
+                    value={quizForm.testNumber}
+                    onChange={e => setQuizForm({ ...quizForm, testNumber: e.target.value })}
+                    className="w-full px-4 py-3 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl outline-none font-medium text-xs focus:border-amber-500 transition-colors"
+                  />
+                  <p className="mt-1 text-[10px] font-medium text-slate-500">Decides the order, and which tests a package or the free demo includes.</p>
+                </div>
               </div>
 
               {/* Time Limit & Scheduled Release Date */}
@@ -4199,75 +4230,6 @@ export default function TestSeriesAdmin({
                 </div>
               </div>
 
-              {/* SET-Wise Exam Paper Access Configuration Card */}
-              <div className="p-5 bg-white dark:bg-slate-900/90 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-4 shadow-sm">
-                <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2.5">
-                  <div>
-                    <label className="block text-amber-500 font-extrabold uppercase text-[10px] tracking-wider">
-                      SET-Wise Exam Paper Access System
-                    </label>
-                    <span className="text-[10px] text-slate-500 dark:text-slate-400 font-normal">Configure paper variants and default assigned SET code</span>
-                  </div>
-                  <span className="px-2.5 py-1 bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 rounded-lg text-[9px] font-black uppercase shrink-0">
-                    {(quizForm as any).setMode === 'multi' ? 'Multi-SET Mode' : 'Single Paper Mode'}
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-slate-700 dark:text-slate-300 mb-1 text-[10px] uppercase">SET Access Mode</label>
-                    <select
-                      value={(quizForm as any).setMode || 'single'}
-                      onChange={e => setQuizForm({ ...quizForm, setMode: e.target.value as any })}
-                      className="w-full px-3 py-2.5 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl outline-none font-bold cursor-pointer text-xs focus:border-amber-500 transition-colors"
-                    >
-                      <option value="single" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">Single Paper (Standard)</option>
-                      <option value="multi" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">Multi-SET Paper (Sets A, B, C, D)</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-slate-700 dark:text-slate-300 mb-1 text-[10px] uppercase">Assigned SET Code</label>
-                    <select
-                      value={(quizForm as any).defaultSet || 'SET-A'}
-                      onChange={e => setQuizForm({ ...quizForm, defaultSet: e.target.value })}
-                      className="w-full px-3 py-2.5 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl outline-none font-bold cursor-pointer text-xs focus:border-amber-500 transition-colors"
-                    >
-                      <option value="SET-A" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">SET-A</option>
-                      <option value="SET-B" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">SET-B</option>
-                      <option value="SET-C" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">SET-C</option>
-                      <option value="SET-D" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">SET-D</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-slate-700 dark:text-slate-300 mb-2 text-[10px] uppercase">Available SET Variants For Students</label>
-                  <div className="flex flex-wrap items-center gap-4">
-                    {['SET-A', 'SET-B', 'SET-C', 'SET-D'].map((setCode) => {
-                      const currentSets: string[] = (quizForm as any).availableSets || ['SET-A', 'SET-B', 'SET-C', 'SET-D'];
-                      const isChecked = currentSets.includes(setCode);
-                      return (
-                        <label key={setCode} className="flex items-center gap-2 cursor-pointer text-xs font-bold select-none bg-slate-50 dark:bg-slate-950 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-amber-500/50 transition-colors shadow-xs">
-                          <input
-                            type="checkbox"
-                            checked={isChecked}
-                            onChange={(e) => {
-                              const nextSets = e.target.checked
-                                ? [...currentSets, setCode]
-                                : currentSets.filter(s => s !== setCode);
-                              setQuizForm({ ...quizForm, availableSets: nextSets } as any);
-                            }}
-                            className="w-4 h-4 accent-amber-500 rounded cursor-pointer"
-                          />
-                          <span className={isChecked ? 'text-amber-500 font-black' : 'text-slate-600 dark:text-slate-400'}>{setCode}</span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-
               {/* Optional Test-Level Proctoring & Security Overrides */}
               <div className="p-4 bg-slate-50 dark:bg-slate-900/60 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3">
                 <div className="flex items-center justify-between">
@@ -4280,8 +4242,8 @@ export default function TestSeriesAdmin({
                   <label className="flex items-center gap-2.5 p-2.5 bg-white dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-slate-800 cursor-pointer">
                     <input
                       type="checkbox"
-                      checked={Boolean((quizForm as any).enableProctoring)}
-                      onChange={e => setQuizForm({ ...quizForm, enableProctoring: e.target.checked } as any)}
+                      checked={quizForm.enableProctoring}
+                      onChange={e => setQuizForm({ ...quizForm, enableProctoring: e.target.checked })}
                       className="w-4 h-4 accent-amber-500 rounded cursor-pointer"
                     />
                     <div>
@@ -4292,8 +4254,8 @@ export default function TestSeriesAdmin({
                   <label className="flex items-center gap-2.5 p-2.5 bg-white dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-slate-800 cursor-pointer">
                     <input
                       type="checkbox"
-                      checked={Boolean((quizForm as any).requireFullscreen)}
-                      onChange={e => setQuizForm({ ...quizForm, requireFullscreen: e.target.checked } as any)}
+                      checked={quizForm.requireFullscreen}
+                      onChange={e => setQuizForm({ ...quizForm, requireFullscreen: e.target.checked })}
                       className="w-4 h-4 accent-amber-500 rounded cursor-pointer"
                     />
                     <div>
@@ -4745,7 +4707,7 @@ export default function TestSeriesAdmin({
                   <input
                     type="number"
                     step="0.01"
-                    value={editingQuestion.negativeMarks || 0.33}
+                    value={Number(editingQuestion.negativeMarks ?? 0.33)}
                     onChange={e => setEditingQuestion({ ...editingQuestion, negativeMarks: Number(e.target.value) })}
                     className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-900 border border-[var(--card-border)] text-[var(--text-color)] rounded-xl outline-none"
                   />
@@ -6756,49 +6718,11 @@ export default function TestSeriesAdmin({
           <div id="set-key-print-container" className="admin-modal-panel bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-4xl w-full p-6 sm:p-8 space-y-6 shadow-2xl my-8 max-h-[90vh] overflow-y-auto text-slate-900 dark:text-white">
             {(() => {
               const rawQuestions = quizQuestions[inspectingSetQuiz.id] || [];
-              const setQuestions = (() => {
-                if (rawQuestions.length === 0) return [];
-                if (inspectingSetCode === 'SET-A') {
-                  return rawQuestions.map((q: any) => ({ ...q, mappedCorrectKey: q.correctAnswer }));
-                }
-                const seed = `seed-${inspectingSetQuiz.id}-${inspectingSetCode}`;
-                const shuffledQs = shuffleArraySeeded(rawQuestions, `${seed}-q`);
-                return shuffledQs.map((q: any) => {
-                  const rawOptionPairs = [
-                    { origKey: 'A', text: q.optionA, textHi: q.optionAHi },
-                    { origKey: 'B', text: q.optionB, textHi: q.optionBHi },
-                    { origKey: 'C', text: q.optionC, textHi: q.optionCHi },
-                    { origKey: 'D', text: q.optionD, textHi: q.optionDHi },
-                    { origKey: 'E', text: q.optionE, textHi: q.optionEHi },
-                  ];
-                  const optionPairs = rawOptionPairs.filter(o => o.text || o.textHi);
-                  const shuffledOpts = shuffleArraySeeded(optionPairs, `${seed}-opt-${q.id}`);
-                  let mappedCorrectKey = q.correctAnswer;
-                  const newLetters = ['A', 'B', 'C', 'D', 'E'];
-                  shuffledOpts.forEach((opt: any, idx: number) => {
-                    if (opt.origKey === q.correctAnswer) mappedCorrectKey = newLetters[idx];
-                  });
-
-                  return {
-                    ...q,
-                    optionA: shuffledOpts[0]?.text || '',
-                    optionB: shuffledOpts[1]?.text || '',
-                    optionC: shuffledOpts[2]?.text || '',
-                    optionD: shuffledOpts[3]?.text || '',
-                    optionE: shuffledOpts[4]?.text || '',
-                    optionAHi: shuffledOpts[0]?.textHi || null,
-                    optionBHi: shuffledOpts[1]?.textHi || null,
-                    optionCHi: shuffledOpts[2]?.textHi || null,
-                    optionDHi: shuffledOpts[3]?.textHi || null,
-                    optionEHi: shuffledOpts[4]?.textHi || null,
-                    mappedCorrectKey
-                  };
-                });
-              })();
+              const setQuestions = rawQuestions as any[];
 
               const handleDownloadCleanSetPdf = () => {
                 if (!setQuestions || setQuestions.length === 0) {
-                  alert('No questions available in this SET paper.');
+                  alert('This test has no questions yet.');
                   return;
                 }
 
@@ -6812,7 +6736,7 @@ export default function TestSeriesAdmin({
                   <!DOCTYPE html>
                   <html>
                     <head>
-                      <title>${inspectingSetQuiz.title} - ${inspectingSetCode} Key Sheet</title>
+                      <title>${inspectingSetQuiz.title} - Answer Key</title>
                       <style>
                         @page {
                           size: A4;
@@ -6922,14 +6846,13 @@ export default function TestSeriesAdmin({
                       <div class="header-banner">
                         <h1>${inspectingSetQuiz.title}</h1>
                         <div class="meta">
-                          <span>PAPER SET VARIANT: <strong>${inspectingSetCode}</strong></span>
                           <span>TOTAL QUESTIONS: <strong>${setQuestions.length} Qs</strong></span>
                         </div>
                       </div>
 
                       <div class="questions-list">
                         ${setQuestions.map((q, idx) => {
-                  const correctKey = q.mappedCorrectKey || q.correctAnswer;
+                  const correctKey = q.correctAnswer;
                   const options = [
                     { key: 'A', text: q.optionA, textHi: q.optionAHi },
                     { key: 'B', text: q.optionB, textHi: q.optionBHi },
@@ -6992,12 +6915,12 @@ export default function TestSeriesAdmin({
                   {/* Modal Header */}
                   <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-4">
                     <div>
-                      <span className="text-[10px] font-black uppercase text-amber-500 tracking-wider">Official Admin SET Paper Inspector & Key Sheet</span>
+                      <span className="text-[10px] font-black uppercase text-amber-500 tracking-wider">Question Paper & Answer Key</span>
                       <h3 className="font-heading font-black text-xl text-slate-900 dark:text-white mt-0.5">
                         {inspectingSetQuiz.title}
                       </h3>
                       <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                        Inspect randomized SET paper layouts (SET-A, SET-B, SET-C, SET-D), question order, option keys, & solutions.
+                        The questions as students see them, with the correct answers and explanations.
                       </p>
                     </div>
                     <button
@@ -7011,22 +6934,7 @@ export default function TestSeriesAdmin({
 
                   {/* SET Code Navigation Tabs & PDF Export Button */}
                   <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-bold text-slate-500 dark:text-slate-400 mr-2 uppercase">Select SET Paper:</span>
-                      {(['SET-A', 'SET-B', 'SET-C', 'SET-D'] as const).map((setCode) => (
-                        <button
-                          key={setCode}
-                          type="button"
-                          onClick={() => setInspectingSetCode(setCode)}
-                          className={`px-4 py-2 text-xs font-black rounded-xl transition-all cursor-pointer ${inspectingSetCode === setCode
-                              ? 'bg-amber-500 text-slate-950 shadow-md scale-105'
-                              : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-amber-500'
-                            }`}
-                        >
-                          {setCode}
-                        </button>
-                      ))}
-                    </div>
+                    <p className="text-xs font-bold text-slate-500 dark:text-slate-400">Every student gets the questions in this order.</p>
 
                     <button
                       type="button"
@@ -7034,7 +6942,7 @@ export default function TestSeriesAdmin({
                       className="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-black rounded-xl transition-all shadow-md cursor-pointer flex items-center gap-2 uppercase tracking-wider"
                     >
                       <FileText className="w-4 h-4" />
-                      <span>Print / Download SET PDF Key</span>
+                      <span>Print / Download Answer Key</span>
                     </button>
                   </div>
 
@@ -7046,7 +6954,6 @@ export default function TestSeriesAdmin({
                   ) : (
                     <div className="space-y-4 max-h-[500px] overflow-y-auto pr-2">
                       <div className="flex justify-between items-center text-xs font-bold text-slate-600 dark:text-slate-400 bg-white dark:bg-slate-900 p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs">
-                        <span>Paper SET Variant: <strong className="text-amber-500 font-mono text-sm">{inspectingSetCode}</strong></span>
                         <span>Total Paper Questions: <strong className="text-slate-900 dark:text-white font-black">{setQuestions.length} Qs</strong></span>
                       </div>
 
@@ -7060,14 +6967,14 @@ export default function TestSeriesAdmin({
                               )}
                             </div>
                             <span className="px-2.5 py-1 bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 font-mono font-black text-xs rounded-lg uppercase shrink-0">
-                              KEY: OPTION {q.mappedCorrectKey || q.correctAnswer}
+                              KEY: OPTION {q.correctAnswer}
                             </span>
                           </div>
 
                           {/* Options Grid */}
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs font-medium pt-1">
                             {['A', 'B', 'C', 'D'].map((optKey) => {
-                              const isCorrect = (q.mappedCorrectKey || q.correctAnswer) === optKey;
+                              const isCorrect = (q.correctAnswer) === optKey;
                               const optText = q[`option${optKey}`];
                               const optTextHi = q[`option${optKey}Hi`];
                               return (

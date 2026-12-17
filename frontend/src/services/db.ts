@@ -1727,7 +1727,8 @@ class FinalAttemptDB {
     return Boolean(res?.success);
   }
 
-  public async deleteTestSeries(id: string): Promise<boolean> {
+  /** Returns why the server refused, or nothing when the series is gone */
+  public async deleteTestSeries(id: string): Promise<string | undefined> {
     this.clearCache('test_series');
     this.clearCache('exams');
     const currentList = this.getLocalTestSeriesStore();
@@ -1737,10 +1738,10 @@ class FinalAttemptDB {
     const res = await this.apiFetch(`/api/admin/test-series/${id}`, {
       method: 'DELETE'
     });
-    if (res?.error) this.setLocalTestSeriesStore(currentList); // refused by the server: undo the local copy
+    if (!res || res.error) this.setLocalTestSeriesStore(currentList); // refused by the server: undo the local copy
     this.clearCache();
     // No error but success: false means the server never had it, so there is nothing left to delete
-    return Boolean(res && !res.error);
+    return res ? res.error : 'The server could not be reached.';
   }
 
   public async saveExam(exam: Partial<ExamData>): Promise<boolean> {
@@ -1781,56 +1782,13 @@ class FinalAttemptDB {
   }
 
   public async getTestSeriesQuizzes<T = any>(seriesId: string): Promise<T[]> {
-    const data = await this.apiFetch(`/api/lms/courses/${seriesId}/quizzes?includeUnpublished=true`);
-    let serverList: any[] = [];
-    if (data && data.success && Array.isArray(data.data)) {
-      serverList = data.data.filter((q: any) => !String(q.id).includes('-default'));
-    }
-
-    let localList: any[] = [];
-    if (typeof window !== 'undefined') {
-      try {
-        const stored = localStorage.getItem(`finalattempt_quizzes_${seriesId}`);
-        if (stored) {
-          const parsed = JSON.parse(stored);
-          if (Array.isArray(parsed)) localList = parsed;
-        }
-      } catch {}
-    }
-
-    const mergedMap = new Map<string, any>();
-    serverList.forEach(q => mergedMap.set(String(q.id), q));
-    localList.forEach(q => {
-      if (!mergedMap.has(String(q.id))) mergedMap.set(String(q.id), q);
-    });
-
-    const extractTestNumber = (title: string): number => {
-      if (!title) return 9999;
-      const match = title.match(/(?:test|tests|quiz|मि​नी|टेस्ट|\b)\s*[-:]?\s*(\d+)/i);
-      return match ? parseInt(match[1], 10) : 9999;
-    };
-
-    const list = Array.from(mergedMap.values());
-    list.sort((a, b) => {
-      const numA = extractTestNumber(a.title);
-      const numB = extractTestNumber(b.title);
-      if (numA !== numB) return numA - numB;
-      const timeA = new Date(a.createdAt || a.created_at || 0).getTime() || 0;
-      const timeB = new Date(b.createdAt || b.created_at || 0).getTime() || 0;
-      return timeA - timeB;
-    });
-
-    return list.map((q, idx) => {
-      const price = q.individual_price !== undefined && q.individual_price !== null
-        ? Number(q.individual_price)
-        : (q.individualPrice !== undefined && q.individualPrice !== null ? Number(q.individualPrice) : 49);
+    // In order, each with its number in the series. Drafts are in the list for staff only.
+    const data = await this.apiFetch(`/api/lms/courses/${seriesId}/quizzes`);
+    const list: any[] = data?.success && Array.isArray(data.data) ? data.data : [];
+    return list.filter(q => !String(q.id).includes('-default')).map(q => {
+      const price = Number(q.individual_price ?? q.individualPrice ?? 49);
       const validPrice = isNaN(price) ? 49 : price;
-      return {
-        ...q,
-        individual_price: validPrice,
-        individualPrice: validPrice,
-        sequence_number: idx + 1
-      } as T;
+      return { ...q, individual_price: validPrice, individualPrice: validPrice } as T;
     });
   }
 
@@ -2109,8 +2067,10 @@ class FinalAttemptDB {
   }
 
   // ── Test Series Purchase & Entitlements API ────────────────────────────────
-  public async getTestSeriesPurchasePlans<T = any>(seriesId: string): Promise<T[]> {
-    const res = await this.apiFetch(`/api/test-series-purchase/${seriesId}/plans`);
+  /** Includes packages that are switched off (is_active: false): all for staff, for students those they own */
+  public async getTestSeriesPurchasePlans<T = any>(seriesId: string, accessToken?: string | null): Promise<T[]> {
+    const headers: Record<string, string> = accessToken ? { Authorization: `Bearer ${accessToken}` } : {};
+    const res = await this.apiFetch(`/api/test-series-purchase/${seriesId}/plans?all=1`, { headers });
     return res?.data || [];
   }
 

@@ -13,6 +13,7 @@ import { db, TestSeriesItem } from '@/services/db';
 import { getAdminMainsTests } from '@/services/auth';
 import { useTheme } from '@/context/ThemeContext';
 import TestSeriesAdmin from '@/components/admin/TestSeriesAdmin';
+import SeriesPdfAdmin from '@/components/admin/SeriesPdfAdmin';
 
 interface QuizItem {
   id: string;
@@ -42,6 +43,8 @@ interface TestSeriesPlanItem {
   discounted_price?: number;
   included_quiz_ids?: string | string[];
   is_active?: boolean;
+  /** Not saved: the server made it from the price of the series */
+  is_auto?: boolean;
 }
 
 interface StudentAttemptDetail {
@@ -87,7 +90,7 @@ export default function TestSeriesDetailPage() {
   const params = useParams();
   const testSeriesId = params.testSeriesId as string;
 
-  const [activeTab, setActiveTab] = useState<'overview' | 'details' | 'pricing' | 'quizzes' | 'students' | 'settings'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'details' | 'pricing' | 'quizzes' | 'pdfs' | 'students' | 'settings'>('overview');
   const [series, setSeries] = useState<TestSeriesItem | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -119,6 +122,39 @@ export default function TestSeriesDetailPage() {
     }
   }, [testSeriesId]);
 
+  const handleDeletePlan = async (plan: TestSeriesPlanItem) => {
+    if (!confirm(`Delete the package '${plan.title}'? Students will not be able to buy it any more.`)) return;
+    setSavingPlan(true);
+    try {
+      // The package made from the series price is not saved anywhere: a switched-off one takes its place
+      const res = plan.is_auto
+        ? await db.saveTestSeriesPlanAdmin({
+            seriesId: plan.series_id || testSeriesId,
+            planCode: plan.plan_code || 'FULL',
+            title: plan.title,
+            sequenceStartNumber: plan.sequence_start_number,
+            sequenceEndNumber: plan.sequence_end_number || 1,
+            price: plan.price || 0,
+            discountedPrice: plan.discounted_price,
+            isActive: false
+          })
+        : await db.deleteTestSeriesPlanAdmin(plan.id || '');
+      if (!res?.success) {
+        alert(`Not deleted: ${res?.error || 'the server could not be reached.'}`);
+        return;
+      }
+      await loadPlans();
+      setEditingPlan(null);
+      if (res.data?.owners > 0) {
+        alert(`${res.data.owners} student(s) own this package, so it is kept as Inactive for them. Nobody else sees it or can buy it.`);
+      } else if (plan.is_auto || res.data?.hidden) {
+        alert('Students do not see this package any more. It stays here as Inactive, because it is the only package or because an order for it was opened in the last hour.');
+      }
+    } finally {
+      setSavingPlan(false);
+    }
+  };
+
   const [isQuizModalOpen, setIsQuizModalOpen] = useState(false);
   const [editingQuizId, setEditingQuizId] = useState<string | null>(null);
   const [quizForm, setQuizForm] = useState({
@@ -127,9 +163,7 @@ export default function TestSeriesDetailPage() {
     timeLimitMins: 60,
     passingScore: 40,
     isPublished: true,
-    setMode: 'single' as 'single' | 'multi',
-    defaultSet: 'SET-A',
-    availableSets: ['SET-A', 'SET-B', 'SET-C', 'SET-D']
+    testNumber: ''
   });
 
   // Students tab performance inspector states
@@ -324,9 +358,7 @@ export default function TestSeriesDetailPage() {
         timeLimitMins: Number(quizForm.timeLimitMins) || 60,
         passingScore: Number(quizForm.passingScore) || 40,
         isPublished: quizForm.isPublished !== false,
-        setMode: quizForm.setMode || 'single',
-        defaultSet: quizForm.defaultSet || 'SET-A',
-        availableSets: quizForm.availableSets || ['SET-A', 'SET-B', 'SET-C', 'SET-D']
+        testNumber: quizForm.testNumber
       };
       await db.saveQuiz(quizPayload);
       setIsQuizModalOpen(false);
@@ -337,9 +369,7 @@ export default function TestSeriesDetailPage() {
         timeLimitMins: 60,
         passingScore: 40,
         isPublished: true,
-        setMode: 'single',
-        defaultSet: 'SET-A',
-        availableSets: ['SET-A', 'SET-B', 'SET-C', 'SET-D']
+        testNumber: ''
       });
       loadQuizzes();
       alert(editingQuizId ? 'Quiz updated successfully!' : 'Quiz created and linked to this Test Series!');
@@ -490,8 +520,9 @@ export default function TestSeriesDetailPage() {
 
       {/* Tabs Bar */}
       <div className="flex flex-wrap bg-slate-100 dark:bg-slate-900 p-1 rounded-2xl border border-[var(--card-border)] w-fit gap-1">
-        {(['overview', 'details', 'pricing', 'quizzes', 'students', 'settings'] as const).map((tab) => {
+        {(['overview', 'details', 'pricing', 'quizzes', 'pdfs', 'students', 'settings'] as const).map((tab) => {
           const isMainsCategory = series?.category?.toLowerCase().includes('mains');
+          if (tab === 'pdfs' && isMainsCategory) return null; // Mains papers have their own PDFs
           let label = tab === 'pricing' ? 'Plans & Pricing' : tab;
           if (tab === 'quizzes') {
             label = isMainsCategory ? 'Mains Test Papers' : 'Quizzes & Mocks';
@@ -537,7 +568,7 @@ export default function TestSeriesDetailPage() {
               <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400">
                 {series?.category?.toLowerCase().includes('mains') 
                   ? mainsTests.filter(t => t.isPublished !== 0 && t.isPublished !== false).length 
-                  : quizzes.filter(q => q.isPublished !== false).length}
+                  : quizzes.filter(q => q.isPublished).length}
               </p>
             </div>
             <div className="p-6 bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl space-y-1 shadow-xs">
@@ -753,6 +784,34 @@ export default function TestSeriesDetailPage() {
               </button>
             </div>
 
+            {!loadingPlans && !(series?.category || '').toLowerCase().includes('mains') && (
+              <div className="flex flex-wrap gap-2">
+                {([['MINI', 1, 16, 299], ['HALF', 17, 28, 499], ['FULL', 29, 40, 699], ['COMPLETE', 1, 40, 799]] as const)
+                  .filter(([code]) => !plans.some(p => p.plan_code === code))
+                  .map(([code, from, to, price]) => (
+                    <button
+                      key={code}
+                      type="button"
+                      onClick={() => {
+                        setEditingPlan({
+                          series_id: series?.id || testSeriesId,
+                          plan_code: code,
+                          title: code === 'COMPLETE' ? 'COMPLETE TEST SERIES' : `${code} Package`,
+                          sequence_start_number: from,
+                          sequence_end_number: to,
+                          price,
+                          is_active: true
+                        });
+                        setPlanFormError(null);
+                      }}
+                      className="px-3.5 py-2 border border-dashed border-amber-500/50 text-amber-700 dark:text-amber-400 hover:bg-amber-500/10 rounded-xl text-xs font-bold cursor-pointer flex items-center gap-1.5"
+                    >
+                      <Plus className="w-3.5 h-3.5" /> Add {code}
+                    </button>
+                  ))}
+              </div>
+            )}
+
             {loadingPlans ? (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
                 {[1, 2, 3, 4].map(i => <div key={i} className="h-48 bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl animate-pulse" />)}
@@ -761,25 +820,12 @@ export default function TestSeriesDetailPage() {
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
                 {(() => {
                   const isMainsSeries = (series?.category || '').toLowerCase().includes('mains');
-                  // For Mains, show only the FULL/Mains program plan and custom plans, NOT Prelims MINI/HALF/COMPLETE
-                  const defaultCodes = isMainsSeries ? ['FULL'] : ['MINI', 'HALF', 'FULL', 'COMPLETE'];
-                  const fetchedCodes = plans.map(p => p.plan_code);
-                  const allCodes = Array.from(new Set([...defaultCodes, ...fetchedCodes]));
+                  const order = ['MINI', 'HALF', 'FULL', 'COMPLETE'];
+                  const rank = (code: string) => (order.includes(code) ? order.indexOf(code) : order.length);
+                  const sorted = [...plans].sort((a, b) => rank(a.plan_code || '') - rank(b.plan_code || ''));
 
-                  return allCodes.map(code => {
-                    const plan = plans.find(p => p.plan_code === code) || {
-                      series_id: series?.id || testSeriesId,
-                      plan_code: code,
-                      title: isMainsSeries && code === 'FULL'
-                        ? (series?.title || 'BPSC MAINS TEST SERIES')
-                        : (code === 'COMPLETE' ? 'COMPLETE TEST SERIES' : `${code} Package`),
-                      sequence_start_number: code === 'HALF' ? 17 : code === 'FULL' ? (isMainsSeries ? 1 : 29) : 1,
-                      sequence_end_number: code === 'MINI' ? 16 : code === 'HALF' ? 28 : (series?.totalTests || (quizzes.length > 0 ? Math.max(quizzes.length, 27) : 27)),
-                      price: isMainsSeries ? (series?.price || 8000) : (code === 'MINI' ? 299 : code === 'HALF' ? 499 : code === 'FULL' ? 699 : 799),
-                      discounted_price: isMainsSeries ? (series?.discountedPrice || 6400) : undefined,
-                      is_active: true
-                    };
-
+                  return sorted.map(plan => {
+                    const code = plan.plan_code || '';
                     const displayTitle = plan.title || (
                       isMainsSeries && code === 'FULL'
                         ? (series?.title || 'BPSC MAINS TEST SERIES')
@@ -819,6 +865,10 @@ export default function TestSeriesDetailPage() {
                           <p className="text-sm font-bold text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
                             <span>{includedCount > 0 ? `${includedCount} Specific Quizzes` : `Tests ${plan.sequence_start_number || 1}–${plan.sequence_end_number}`}</span>
                           </p>
+
+                          {plan.is_auto && (
+                            <p className="text-xs text-slate-500">Made from the price of the series, because no package is saved yet. It goes away once you add one.</p>
+                          )}
 
                           {plan.description && (
                             <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed bg-slate-50 dark:bg-slate-900/60 p-2.5 rounded-xl border border-[var(--card-border)] line-clamp-2">
@@ -864,6 +914,17 @@ export default function TestSeriesDetailPage() {
                           <Edit3 className="w-3.5 h-3.5" />
                           <span>Edit Package</span>
                         </button>
+                        {plan.is_active && (
+                          <button
+                            type="button"
+                            disabled={savingPlan}
+                            onClick={() => handleDeletePlan(plan)}
+                            className="w-full -mt-2 py-2 text-xs font-bold text-rose-500 hover:bg-rose-500/10 rounded-xl cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-50"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Delete Package</span>
+                          </button>
+                        )}
                       </div>
                     );
                   });
@@ -904,12 +965,12 @@ export default function TestSeriesDetailPage() {
                       : (quiz.individualPrice !== undefined && quiz.individualPrice !== null ? quiz.individualPrice : 49);
                     const price = typeof rawPrice === 'number' ? rawPrice : (Number(rawPrice) || 0);
                     const purchasable = quiz.is_standalone_purchasable !== false;
-                    const isFree = quiz.isFree === true || quiz.is_free === true;
+                    const isFree = Boolean(quiz.isFree || quiz.is_free); // 1 or 0 from the database
 
                     return (
                       <tr key={quiz.id || idx} className="hover:bg-slate-50 dark:hover:bg-slate-900/40">
                         <td className="p-4 font-mono font-bold text-amber-500">#{seq}</td>
-                        <td className="p-4 font-bold text-[var(--text-color)]">{quiz.title}</td>
+                        <td className="p-4 font-bold text-[var(--text-color)]">{quiz.title}{!quiz.isPublished && <span className="ml-2 px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-700 dark:text-amber-400 text-[10px]">Draft</span>}</td>
                         <td className="p-4">
                           <button
                             type="button"
@@ -1270,24 +1331,8 @@ export default function TestSeriesDetailPage() {
                 {editingPlan.id ? (
                   <button
                     type="button"
-                    onClick={async () => {
-                      if (confirm(`Are you sure you want to delete '${editingPlan.title}'?`)) {
-                        setSavingPlan(true);
-                        try {
-                          if (editingPlan.id) {
-                            await db.deleteTestSeriesPlanAdmin(editingPlan.id);
-                          }
-                          await loadPlans();
-                          setEditingPlan(null);
-                          alert('✓ Package deleted successfully');
-                        } catch (err: unknown) {
-                          const errMsg = err instanceof Error ? err.message : String(err);
-                          setPlanFormError(errMsg || 'Failed deleting package');
-                        } finally {
-                          setSavingPlan(false);
-                        }
-                      }
-                    }}
+                    disabled={savingPlan}
+                    onClick={() => handleDeletePlan(editingPlan)}
                     className="px-3.5 py-2 border border-rose-500/30 text-rose-500 hover:bg-rose-500/10 text-xs font-bold rounded-xl cursor-pointer transition-colors flex items-center gap-1.5"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -1323,6 +1368,8 @@ export default function TestSeriesDetailPage() {
           <TestSeriesAdmin initialSeriesId={series?.id || testSeriesId} initialSubTab="quizzes" />
         </div>
       )}
+
+      {activeTab === 'pdfs' && <SeriesPdfAdmin seriesId={series.id} />}
 
       {/* ── TAB 4: STUDENTS ── */}
       {activeTab === 'students' && (() => {
@@ -1677,9 +1724,7 @@ export default function TestSeriesDetailPage() {
                     timeLimitMins: 60,
                     passingScore: 40,
                     isPublished: true,
-                    setMode: 'single',
-                    defaultSet: 'SET-A',
-                    availableSets: ['SET-A', 'SET-B', 'SET-C', 'SET-D']
+                    testNumber: ''
                   });
                 }}
                 className="p-2 rounded-xl text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
@@ -1714,42 +1759,32 @@ export default function TestSeriesDetailPage() {
 
               </div>
 
-              {/* SET-Wise Exam Paper Access Controls */}
-              <div className="p-5 bg-white dark:bg-slate-900/90 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-4 shadow-sm">
-                <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2.5">
-                  <label className="text-amber-500 font-extrabold uppercase text-[10px] tracking-wider block">
-                    SET-Wise Exam Paper Access
-                  </label>
-                  <span className="px-2.5 py-1 bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 rounded-lg text-[9px] font-black uppercase shrink-0">
-                    {quizForm.setMode === 'multi' ? 'Multi-SET Mode' : 'Single Paper Mode'}
-                  </span>
+              {/* Status and number of the test */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label htmlFor="quiz-status" className="block text-slate-700 dark:text-slate-300 mb-1.5 text-xs">Status</label>
+                  <select
+                    id="quiz-status"
+                    value={quizForm.isPublished ? 'published' : 'draft'}
+                    onChange={e => setQuizForm({ ...quizForm, isPublished: e.target.value === 'published' })}
+                    className="w-full px-4 py-3 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl outline-none font-medium text-xs focus:border-amber-500 transition-colors cursor-pointer"
+                  >
+                    <option value="published">Published (students can see it)</option>
+                    <option value="draft">Draft (hidden from students)</option>
+                  </select>
                 </div>
-                
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="text-[10px] text-slate-700 dark:text-slate-300 block mb-1 uppercase">SET Access Mode</label>
-                    <select
-                      value={quizForm.setMode || 'single'}
-                      onChange={e => setQuizForm({ ...quizForm, setMode: e.target.value as 'single' | 'multi' })}
-                      className="w-full px-3 py-2.5 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl outline-none font-bold text-xs focus:border-amber-500 transition-colors cursor-pointer"
-                    >
-                      <option value="single" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">Single Paper (Standard)</option>
-                      <option value="multi" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">Multi-SET Paper (Sets A, B, C, D)</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="text-[10px] text-slate-700 dark:text-slate-300 block mb-1 uppercase">Assigned SET Code</label>
-                    <select
-                      value={quizForm.defaultSet || 'SET-A'}
-                      onChange={e => setQuizForm({ ...quizForm, defaultSet: e.target.value })}
-                      className="w-full px-3 py-2.5 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl outline-none font-bold text-xs focus:border-amber-500 transition-colors cursor-pointer"
-                    >
-                      <option value="SET-A" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">SET-A</option>
-                      <option value="SET-B" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">SET-B</option>
-                      <option value="SET-C" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">SET-C</option>
-                      <option value="SET-D" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">SET-D</option>
-                    </select>
-                  </div>
+                <div>
+                  <label htmlFor="quiz-number" className="block text-slate-700 dark:text-slate-300 mb-1.5 text-xs">Test Number in this Series</label>
+                  <input
+                    id="quiz-number"
+                    type="number"
+                    min={1}
+                    placeholder="Taken from the title"
+                    value={quizForm.testNumber}
+                    onChange={e => setQuizForm({ ...quizForm, testNumber: e.target.value })}
+                    className="w-full px-4 py-3 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl outline-none font-medium text-xs focus:border-amber-500 transition-colors"
+                  />
+                  <p className="mt-1 text-[10px] font-medium text-slate-500">Decides the order, and which tests a package or the free demo includes.</p>
                 </div>
               </div>
 

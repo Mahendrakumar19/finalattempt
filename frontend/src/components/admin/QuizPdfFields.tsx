@@ -59,7 +59,7 @@ export default function QuizPdfFields({ value, onChange, onUploadingChange, disa
       <div>
         <p className="text-blue-600 dark:text-blue-400 font-extrabold uppercase text-xs tracking-wider">Prelims PDF uploads (optional)</p>
         <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-1">
-          If the test has online questions, students get these after they submit it. If it has no online questions, they get them straight away.
+          For the PDFs of this one test. Students find them under Prelims, in the PDF tab. If the test has online questions, they open after the student submits it.
         </p>
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

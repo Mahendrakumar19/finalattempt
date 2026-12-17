@@ -15,11 +15,12 @@ class TestInstructionsScreen extends ConsumerStatefulWidget {
 
 class _TestInstructionsScreenState extends ConsumerState<TestInstructionsScreen> {
   bool _agreedToTerms = false;
+  bool _starting = false;
   String _selectedLanguage = 'en'; // 'en' or 'hi'
 
   @override
   Widget build(BuildContext context) {
-    final questionsAsync = ref.watch(quizQuestionsProvider(widget.quizId));
+    final paperAsync = ref.watch(testPaperProvider(widget.quizId));
     final bg = AppTheme.bgOf(context);
     final cardBg = AppTheme.cardBgOf(context);
     final textPrimary = AppTheme.textPrimaryOf(context);
@@ -39,7 +40,7 @@ class _TestInstructionsScreenState extends ConsumerState<TestInstructionsScreen>
           style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: textPrimary),
         ),
       ),
-      body: questionsAsync.when(
+      body: paperAsync.when(
         loading: () => const Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -68,12 +69,12 @@ class _TestInstructionsScreenState extends ConsumerState<TestInstructionsScreen>
             ),
           ),
         ),
-        data: (questions) {
+        data: (paper) {
           final notifier = ref.read(testPlayerProvider(widget.quizId).notifier);
           final quizState = ref.watch(testPlayerProvider(widget.quizId));
           final quiz = quizState.quiz;
 
-          final totalQuestions = questions.length;
+          final totalQuestions = paper.questions.length;
           final timeLimit = quiz.timeLimitMins > 0 ? quiz.timeLimitMins : (totalQuestions * 1.2).toInt();
           final totalMarks = quiz.totalMarks > 0 ? quiz.totalMarks : (totalQuestions * 2.0);
           final marksPerQ = totalQuestions > 0 ? (totalMarks / totalQuestions) : 2.0;
@@ -323,14 +324,24 @@ class _TestInstructionsScreenState extends ConsumerState<TestInstructionsScreen>
                 ),
                 child: SafeArea(
                   child: ElevatedButton(
-                    onPressed: _agreedToTerms
-                        ? () {
+                    onPressed: _agreedToTerms && !_starting
+                        ? () async {
                             if (_selectedLanguage == 'hi' && !quizState.isHindi) {
                               notifier.toggleLanguage();
                             } else if (_selectedLanguage == 'en' && quizState.isHindi) {
                               notifier.toggleLanguage();
                             }
-                            context.pushReplacement('/test/${widget.quizId}/attempt');
+                            setState(() => _starting = true);
+                            final started = await notifier.begin();
+                            if (!context.mounted) return;
+                            if (started) {
+                              context.pushReplacement('/test/${widget.quizId}/attempt');
+                              return;
+                            }
+                            setState(() => _starting = false);
+                            ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                              content: Text(ref.read(testPlayerProvider(widget.quizId)).errorMessage ?? 'The test could not be started.'),
+                            ));
                           }
                         : null,
                     style: ElevatedButton.styleFrom(

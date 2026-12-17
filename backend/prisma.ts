@@ -92,7 +92,7 @@ export const prisma = new PrismaClient({
         id VARCHAR(36) PRIMARY KEY,
         user_id VARCHAR(36) NOT NULL,
         series_id VARCHAR(100) NOT NULL,
-        entitlement_type ENUM('INDIVIDUAL_TEST', 'MINI', 'HALF', 'FULL', 'LEGACY_ENROLLMENT') NOT NULL,
+        entitlement_type VARCHAR(50) NOT NULL,
         quiz_id VARCHAR(100) NULL,
         max_sequence_number INT NULL,
         snapshot_max_sequence INT NULL,
@@ -105,6 +105,18 @@ export const prisma = new PrismaClient({
         INDEX idx_user_quiz_status (user_id, quiz_id, status)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `);
+
+    try {
+      // Older databases only allow the built-in types here, so COMPLETE and custom packages could not be granted
+      const [column]: any[] = await prisma.$queryRawUnsafe(
+        `SELECT DATA_TYPE AS type FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'user_entitlements' AND COLUMN_NAME = 'entitlement_type'`
+      );
+      if (column?.type === 'enum') {
+        await prisma.$executeRawUnsafe(`ALTER TABLE user_entitlements MODIFY COLUMN entitlement_type VARCHAR(50) NOT NULL;`);
+      }
+    } catch (err: any) {
+      console.error('[Prisma] user_entitlements.entitlement_type could not be widened:', err?.message);
+    }
 
     try {
       const existingCols: any[] = await prisma.$queryRawUnsafe(

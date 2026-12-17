@@ -1,48 +1,115 @@
 import crypto from 'crypto';
 import { Router, Request, Response } from 'express';
-import { authenticate, optionalAuth, AuthRequest } from '../middleware/auth';
+import { authenticate, optionalAuth, isStaffRequest, AuthRequest } from '../middleware/auth';
 import { requireStudent, requireAdmin } from '../middleware/role';
-import { lmsDB, istTodayDateString, normalizeDailyQuizDate } from '../db';
+import { db, lmsDB, istTodayDateString, normalizeDailyQuizDate } from '../db';
 import { dailyQuizAgent } from '../services/dailyQuizAgent';
 import { ContentLocalizer, getTargetLang } from '../services/contentLocalizer';
 import { AdapterFactory } from '../services/documentEngine/adapters/AdapterFactory';
 import { QnaExtractor } from '../services/documentEngine/extraction/QnaExtractor';
 import { EntitlementService } from '../services/entitlementService';
-import { prisma } from '../prisma';
 import { memoryCache } from '../services/cacheService';
 import { QUIZ_PDF_FIELDS, withoutPdfLinks } from '../services/quizPdfs';
+import { cleanAnswers, scoreQuiz } from '../services/quizScoring';
 
 const router = Router();
 
-// ─── DETERMINISTIC RANDOMIZATION HELPERS (MULBERRY32 PRNG) ────────────────────
+// ─── RULES FOR TAKING A TEST ─────────────────────────────────────────────────
 
-function stringToSeed(str: string): number {
-  let hash = 0;
-  for (let i = 0; i < str.length; i++) {
-    const char = str.charCodeAt(i);
-    hash = (hash << 5) - hash + char;
-    hash |= 0;
-  }
-  return hash >>> 0;
-}
-
-function mulberry32(a: number) {
-  return function () {
-    let t = (a += 0x6d2b79f5);
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+/** The switches of the admin's system controls that decide about tests. */
+async function testRules() {
+  const flags = ((await db.getSettings())?.featureFlags || {}) as Record<string, any>;
+  return {
+    requireEnrollment: flags.prelimsRequireEnrollment !== false,
+    singleAttempt: flags.prelimsSingleAttemptOnly !== false,
+    showResults: flags.cbtShowInstantResults !== false,
+    showSolutions: flags.cbtAllowSolutionReview !== false
   };
 }
+type TestRules = Awaited<ReturnType<typeof testRules>>;
 
-function shuffleArraySeeded<T>(array: T[], seedStr: string): T[] {
-  const arr = [...array];
-  const random = mulberry32(stringToSeed(seedStr));
-  for (let i = arr.length - 1; i > 0; i--) {
-    const j = Math.floor(random() * (i + 1));
-    [arr[i], arr[j]] = [arr[j], arr[i]];
+const isDraft = (quiz: any) => quiz.isPublished === false || quiz.isPublished === 0;
+
+const testMinutes = (quiz: any) => Number(quiz.timeLimitMins || quiz.durationMinutes || quiz.durationMins || 60);
+
+async function lastSubmitted(userId: string, quizId: string, attemptId?: string): Promise<any | undefined> {
+  const attempts = await lmsDB.getQuizAttempts(userId, quizId);
+  return attempts
+    .filter((a: any) => a.status === 'SUBMITTED' && (!attemptId || a.id === attemptId))
+    .sort((a: any, b: any) => new Date(b.submittedAt).getTime() - new Date(a.submittedAt).getTime())[0];
+}
+
+/** Why this person may not take the test now, or null when they may. */
+async function testBlock(req: AuthRequest, quiz: any, rules: TestRules): Promise<{ status: number; body: Record<string, any> } | null> {
+  const { userId, role } = req.user!;
+  if (isDraft(quiz) && !isStaffRequest(req)) {
+    return { status: 404, body: { error: 'Quiz not found.' } };
   }
-  return arr;
+  if (rules.requireEnrollment && role === 'student' && !quiz.isFree) {
+    const access = await EntitlementService.hasQuizAccess(userId, quiz.id);
+    if (!access.allowed) {
+      return {
+        status: 403,
+        body: {
+          code: 'QUIZ_003',
+          error: 'Access Denied: Please purchase this test series or test paper to attempt this CBT test.',
+          details: access
+        }
+      };
+    }
+  }
+  if (role === 'admin') return null;
+  if (rules.singleAttempt) {
+    const submitted = await lastSubmitted(userId, quiz.id);
+    if (submitted) {
+      return {
+        status: 403,
+        body: {
+          code: 'ALREADY_SUBMITTED',
+          error: 'You have already submitted this test paper. Retaking tests is not allowed to maintain exam ranking integrity.',
+          attemptId: submitted.id,
+          submittedAt: submitted.submittedAt,
+          ...(rules.showResults ? { score: submitted.score, maxScore: submitted.maxScore } : {})
+        }
+      };
+    }
+  }
+  const releaseTime = quiz.scheduledReleaseAt ? new Date(quiz.scheduledReleaseAt).getTime() : NaN;
+  if (releaseTime > Date.now()) {
+    return {
+      status: 403,
+      body: {
+        code: 'QUIZ_SCHEDULED',
+        error: `This test paper is scheduled for release on ${new Date(releaseTime).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}. Please return when it unlocks.`,
+        scheduledReleaseAt: quiz.scheduledReleaseAt
+      }
+    };
+  }
+  return null;
+}
+
+/** The result of a submitted test, without whatever the admin keeps back from students. */
+async function testResult(req: AuthRequest, quiz: any, attempt: any, rules: TestRules) {
+  const staff = isStaffRequest(req);
+  const base = { attemptId: attempt.id, submittedAt: attempt.submittedAt, quiz: withoutPdfLinks(quiz) };
+  if (!rules.showResults && !staff) return { ...base, resultsHidden: true, timeTakenSecs: Number(attempt.timeTakenSecs) || 0 };
+
+  const { details, ...result } = scoreQuiz(await lmsDB.getQuestionsByQuizId(quiz.id), attempt.answers || {}, quiz.passingScore);
+  // The marks given on submitting stay, also when a question was changed afterwards
+  const score = Number(attempt.score) || 0;
+  const maxScore = Number(attempt.maxScore) || result.maxScore;
+  const showSolutions = rules.showSolutions || staff;
+  return {
+    ...base,
+    ...result,
+    score,
+    maxScore,
+    percentage: maxScore > 0 ? (score / maxScore) * 100 : 0,
+    passed: Boolean(attempt.passed),
+    timeTakenSecs: Number(attempt.timeTakenSecs) || 0,
+    details: showSolutions ? details : [],
+    solutionsHidden: !showSolutions
+  };
 }
 
 // ─── FALLBACK DATA FOR DAILY QUIZZES ──────────────────────────────────────────
@@ -430,56 +497,10 @@ router.post('/daily/:quizId/submit', optionalAuth, async (req: AuthRequest, res:
     let questions = await lmsDB.getDailyQuizQuestions(resolvedId);
     if ((!questions || questions.length === 0) && isFallbackDailyQuiz(quiz)) questions = FALLBACK_DAILY_QUESTIONS;
 
-    let score = 0;
-    let maxScore = 0;
-    let correctCount = 0;
-    let incorrectCount = 0;
-    let unansweredCount = 0;
-    const details = [];
-
-    for (const q of questions) {
-      const studentAnswer = answers[q.id];
-      const correct = studentAnswer === q.correctAnswer;
-      const questionMarks = Number(q.marks) || 1.0;
-      const negativeVal = Number(q.negativeMarks) || 0.33;
-
-      maxScore = Number(maxScore) + questionMarks;
-
-      if (studentAnswer) {
-        if (correct) {
-          score = Number(score) + questionMarks;
-          correctCount++;
-        } else {
-          score = Number(score) - negativeVal;
-          incorrectCount++;
-        }
-      } else {
-        unansweredCount++;
-      }
-
-      details.push({
-        questionId: q.id,
-        questionText: q.questionText,
-        options: {
-          A: q.optionA,
-          B: q.optionB,
-          C: q.optionC,
-          D: q.optionD,
-          ...(q.optionE ? { E: q.optionE } : {})
-        },
-        studentAnswer: studentAnswer || null,
-        correctAnswer: q.correctAnswer,
-        explanation: q.explanation,
-        questionImageUrl: q.questionImageUrl || null,
-        questionTextHi: q.questionTextHi || null,
-        explanationHi: q.explanationHi || null,
-        isCorrect: correct
-      });
-    }
-
-    if (score < 0) score = 0;
-    const percentage = maxScore > 0 ? Math.round((score / maxScore) * 100) : 0;
-    const passed = percentage >= (quiz.passingScore || 40);
+    const clean = cleanAnswers(questions, answers);
+    const result = scoreQuiz(questions, clean, quiz.passingScore);
+    const { score, maxScore, passed, correctCount, incorrectCount, unansweredCount, details } = result;
+    const percentage = Math.round(result.percentage);
 
     let attemptId = `att-guest-${Date.now()}`;
     if (req.user && req.user.userId && lmsDB) {
@@ -487,11 +508,9 @@ router.post('/daily/:quizId/submit', optionalAuth, async (req: AuthRequest, res:
         const attempt = await lmsDB.submitQuizAttempt(
           req.user.userId,
           resolvedId,
-          answers,
-          score,
-          maxScore,
-          passed,
-          timeTakenSecs || 0
+          clean,
+          result,
+          Number(timeTakenSecs) || 0
         );
         if (attempt?.id) attemptId = attempt.id;
       } catch (_) {}
@@ -839,11 +858,16 @@ router.get('/admin/download-excel-template', (req: Request, res: Response) => {
     res.status(500).json({ success: false, error: `Template generation failed: ${err.message}` });
   }
 });
-// Get My Quiz Attempts History
+
+// The tests a student has submitted, newest first
 router.get('/attempts/me', authenticate, requireStudent, async (req: AuthRequest, res: Response) => {
   try {
-    const list = await lmsDB.getAllStudentQuizAttempts(req.user!.userId);
-    res.json({ success: true, data: list });
+    const [attempts, rules] = await Promise.all([lmsDB.getAllStudentQuizAttempts(req.user!.userId), testRules()]);
+    const hidden = !rules.showResults && !isStaffRequest(req);
+    res.json({
+      success: true,
+      data: hidden ? attempts.map((a: any) => ({ ...a, score: null, maxScore: null, passed: null, resultsHidden: true })) : attempts
+    });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -920,22 +944,12 @@ router.post('/admin/import-bilingual-quiz', authenticate, requireAdmin, async (r
 
 // ─── COURSE / LMS QUIZZES ENDPOINTS ──────────────────────────────────────────
 
-// Get Student's All Quiz Attempts
-router.get('/attempts/me', authenticate, requireStudent, async (req: AuthRequest, res: Response) => {
-  try {
-    const attempts = await lmsDB.getAllStudentQuizAttempts(req.user!.userId);
-    res.json({ success: true, data: attempts });
-  } catch (err: any) {
-    res.status(500).json({ success: false, error: err.message });
-  }
-});
-
 // Get Quiz Info (Metadata only)
 router.get('/:quizId', authenticate, requireStudent, async (req: AuthRequest, res: Response) => {
   try {
     const quizId = req.params.quizId as string;
     const quiz = await lmsDB.getQuizById(quizId);
-    if (!quiz) {
+    if (!quiz || (isDraft(quiz) && !isStaffRequest(req))) {
       res.status(404).json({ success: false, error: 'Quiz not found.' });
       return;
     }
@@ -951,7 +965,7 @@ router.get('/:quizId/pdfs', authenticate, requireStudent, async (req: AuthReques
   try {
     const quizId = String(req.params.quizId);
     const quiz = await lmsDB.getQuizById(quizId);
-    if (!quiz) {
+    if (!quiz || (isDraft(quiz) && !isStaffRequest(req))) {
       res.status(404).json({ success: false, error: 'Test not found.' });
       return;
     }
@@ -959,9 +973,8 @@ router.get('/:quizId/pdfs', authenticate, requireStudent, async (req: AuthReques
     for (const field of QUIZ_PDF_FIELDS) if (quiz[field]) pdfs[field] = quiz[field];
 
     if (req.user!.role === 'student') {
-      const { db } = await import('../db');
-      const flags = ((await db.getSettings())?.featureFlags || {}) as Record<string, any>;
-      if (flags.prelimsRequireEnrollment !== false && !quiz.isFree) {
+      const rules = await testRules();
+      if (rules.requireEnrollment && !quiz.isFree) {
         const access = await EntitlementService.hasQuizAccess(req.user!.userId, quizId);
         if (!access.allowed) {
           res.status(403).json({ success: false, code: 'QUIZ_003', error: 'Please purchase this test series to open its PDFs.' });
@@ -974,13 +987,12 @@ router.get('/:quizId/pdfs', authenticate, requireStudent, async (req: AuthReques
       }
       const isOnline = (await lmsDB.getQuizIdsWithQuestions([quiz.id])).has(quiz.id);
       if (isOnline) {
-        const attempts = await lmsDB.getQuizAttempts(req.user!.userId, quiz.id);
-        if (!attempts.some((a: any) => a.status === 'SUBMITTED')) {
+        if (!(await lastSubmitted(req.user!.userId, quiz.id))) {
           res.status(403).json({ success: false, code: 'SUBMIT_FIRST', error: 'The PDF will open after you submit this test.' });
           return;
         }
-        // The admin switch that hides answers after a test also hides the solution PDF
-        if (flags.cbtAllowSolutionReview === false) {
+        // The admin switches that hide answers after a test also hide the solution PDF
+        if (!rules.showSolutions || !rules.showResults) {
           delete pdfs.solutionUrl;
           delete pdfs.solutionUrlHi;
         }
@@ -992,7 +1004,8 @@ router.get('/:quizId/pdfs', authenticate, requireStudent, async (req: AuthReques
   }
 });
 
-// Start Quiz Session (Establishes/restores attempt, setCode, PRNG seed, and returns randomized questions)
+// The questions of a test, without answers, in the same order for every student so that they match the printed paper.
+// Opening a test does not start it: the clock and the attempt begin with POST /begin.
 router.get('/:quizId/start', authenticate, requireStudent, async (req: AuthRequest, res: Response) => {
   try {
     const quizId = req.params.quizId as string;
@@ -1030,84 +1043,20 @@ router.get('/:quizId/start', authenticate, requireStudent, async (req: AuthReque
       return;
     }
 
-    // Load CMS System Rules
-    let prelimsRequireEnrollment = true;
-    let prelimsSingleAttemptOnly = true;
-    try {
-      const { db } = await import('../db');
-      const siteSettings = await db.getSettings();
-      const ff = (siteSettings?.featureFlags || {}) as Record<string, any>;
-      prelimsRequireEnrollment = ff.prelimsRequireEnrollment !== false;
-      prelimsSingleAttemptOnly = ff.prelimsSingleAttemptOnly !== false;
-    } catch (_) {}
-
-    // Strict Paywall Entitlement Check for TestSeries & Courses via Canonical EntitlementService
-    if (prelimsRequireEnrollment && req.user!.role === 'student' && !quiz.isFree) {
-      const accessResult = await EntitlementService.hasQuizAccess(req.user!.userId, quizId);
-      if (!accessResult.allowed) {
-        res.status(403).json({
-          success: false,
-          code: 'QUIZ_003',
-          error: 'Access Denied: Please purchase this test series or test paper to attempt this CBT test.',
-          details: accessResult
-        });
-        return;
-      }
+    const userId = req.user!.userId;
+    const rules = await testRules();
+    await lmsDB.finishOverdueQuizAttempts({ userId, quizId }, 0);
+    const running = await lmsDB.getOpenQuizAttempt(userId, quizId);
+    const block = running ? null : await testBlock(req, quiz, rules);
+    if (block) {
+      res.status(block.status).json({ success: false, ...block.body });
+      return;
     }
-
-    // Strict Single Attempt Rule: Retaking tests is disabled for students once submitted (if enabled in CMS)
-    if (prelimsSingleAttemptOnly && req.user!.role !== 'admin') {
-      try {
-        const existingAttempt = await prisma.lms_quiz_attempts.findFirst({
-          where: {
-            userId: req.user!.userId,
-            quizId: quizId,
-            status: 'SUBMITTED'
-          }
-        });
-        if (existingAttempt) {
-          res.status(403).json({
-            success: false,
-            code: 'ALREADY_SUBMITTED',
-            error: 'You have already submitted this test paper. Retaking tests is not allowed to maintain exam ranking integrity.',
-            attemptId: existingAttempt.id,
-            score: existingAttempt.score,
-            maxScore: existingAttempt.maxScore,
-            submittedAt: existingAttempt.submittedAt
-          });
-          return;
-        }
-      } catch (_) {}
-    }
-
-    // Check if test paper is scheduled for a future release date/time
-    if (req.user!.role !== 'admin' && quiz.scheduledReleaseAt) {
-      const releaseTime = new Date(quiz.scheduledReleaseAt).getTime();
-      if (!isNaN(releaseTime) && releaseTime > Date.now()) {
-        res.status(403).json({
-          success: false,
-          code: 'QUIZ_SCHEDULED',
-          error: `This test paper is scheduled for release on ${new Date(quiz.scheduledReleaseAt).toLocaleString('en-IN')}. Please return when it unlocks.`,
-          scheduledReleaseAt: quiz.scheduledReleaseAt
-        });
-        return;
-      }
-    }
-
-    // Resolve duration strictly configured in Admin CMS for this quiz (defaulting to 60 mins if unconfigured)
-    const resolvedDuration = Number(quiz.timeLimitMins || quiz.durationMinutes || quiz.durationMins || 60);
-
-    // Create or retrieve persistent session with exact admin configured duration
-    const session = await lmsDB.createOrGetQuizSession(req.user!.userId, quizId, resolvedDuration);
 
     const targetLang = getTargetLang(req);
     const questions = await lmsDB.getQuestionsByQuizId(quizId);
 
-    // Deterministic Question Order Shuffling per Attempt Seed (Question shuffle active)
-    const orderedQuestions = shuffleArraySeeded(questions, `${session.seed}-q`);
-
-    // Clean correct answers (Option shuffling DISABLED: A, B, C, D, E retain exact authored order)
-    const cleanQuestions = orderedQuestions.map((q: any) => {
+    const cleanQuestions = questions.map((q: any) => {
       const { correctAnswer, explanation, ...publicFields } = q;
 
       return {
@@ -1138,13 +1087,14 @@ router.get('/:quizId/start', authenticate, requireStudent, async (req: AuthReque
           totalMaxMarks,
           maxMarks: totalMaxMarks
         },
-        session: {
-          id: session.id,
-          setCode: session.setCode,
-          startedAt: session.startedAt,
-          expiresAt: session.expiresAt,
-          savedAnswers: session.answers || {}
-        },
+        session: running ? {
+          id: running.id,
+          startedAt: running.startedAt,
+          expiresAt: running.expiresAt,
+          secsLeft: Math.max(0, Math.floor((new Date(running.expiresAt).getTime() - Date.now()) / 1000)),
+          isActivated: true,
+          savedAnswers: running.answers
+        } : null,
         questions: localizedQuestions
       }
     });
@@ -1153,33 +1103,42 @@ router.get('/:quizId/start', authenticate, requireStudent, async (req: AuthReque
   }
 });
 
-// Begin / Activate CBT Quiz Session (Resets timer to NOW on initial START EXAM click)
+// Start the clock. Pressing Start again, or from another device, continues the attempt that is already running.
 router.post('/:quizId/begin', authenticate, requireStudent, async (req: AuthRequest, res: Response) => {
   try {
-    const quizId = Array.isArray(req.params.quizId) ? req.params.quizId[0] : req.params.quizId;
-    if (!quizId || typeof quizId !== 'string') {
-      res.status(400).json({ success: false, error: 'Invalid Quiz ID parameter.' });
-      return;
-    }
-
-    const quiz = await lmsDB.getQuizById(quizId);
+    const userId = req.user!.userId;
+    const quiz = await lmsDB.getQuizById(String(req.params.quizId));
     if (!quiz) {
       res.status(404).json({ success: false, error: 'Quiz not found.' });
       return;
     }
 
-    const resolvedDuration = Number(quiz.timeLimitMins || quiz.durationMinutes || quiz.durationMins || 60);
-    const session = await lmsDB.activateQuizSession(req.user!.userId, quizId, resolvedDuration);
+    await lmsDB.finishOverdueQuizAttempts({ userId, quizId: quiz.id }, 0);
+    if (!(await lmsDB.getOpenQuizAttempt(userId, quiz.id))) {
+      const block = await testBlock(req, quiz, await testRules());
+      if (block) {
+        res.status(block.status).json({ success: false, ...block.body });
+        return;
+      }
+      if ((await lmsDB.getQuestionsByQuizId(quiz.id)).length === 0) {
+        res.status(409).json({ success: false, code: 'NO_QUESTIONS', error: 'The questions of this test are not uploaded yet.' });
+        return;
+      }
+    }
 
-    const expTime = new Date(session.expiresAt).getTime();
-    const secsLeft = Math.max(0, Math.floor((expTime - Date.now()) / 1000));
-
+    const attempt = await lmsDB.beginQuizAttempt(userId, quiz.id, testMinutes(quiz));
     res.json({
       success: true,
       data: {
-        session,
-        secsLeft,
-        durationMins: resolvedDuration
+        session: {
+          id: attempt.id,
+          startedAt: attempt.startedAt,
+          expiresAt: attempt.expiresAt,
+          isActivated: true,
+          savedAnswers: attempt.answers
+        },
+        secsLeft: Math.max(0, Math.floor((new Date(attempt.expiresAt).getTime() - Date.now()) / 1000)),
+        durationMins: testMinutes(quiz)
       }
     });
   } catch (err: any) {
@@ -1190,99 +1149,37 @@ router.post('/:quizId/begin', authenticate, requireStudent, async (req: AuthRequ
 // Get Detailed Attempt Result with Solutions & Explanations
 router.get('/:quizId/my-result', authenticate, requireStudent, async (req: AuthRequest, res: Response) => {
   try {
-    const quizId = Array.isArray(req.params.quizId) ? req.params.quizId[0] : req.params.quizId;
-    if (!quizId || typeof quizId !== 'string') {
-      res.status(400).json({ success: false, error: 'Invalid Quiz ID parameter.' });
-      return;
-    }
-
-    const quiz = await lmsDB.getQuizById(quizId);
+    const userId = req.user!.userId;
+    const quiz = await lmsDB.getQuizById(String(req.params.quizId));
     if (!quiz) {
       res.status(404).json({ success: false, error: 'Quiz not found.' });
       return;
     }
-
-    const attempt = await prisma.lms_quiz_attempts.findFirst({
-      where: {
-        userId: req.user!.userId,
-        quizId: quizId,
-        status: 'SUBMITTED'
-      },
-      orderBy: { submittedAt: 'desc' }
-    }) || await prisma.lms_quiz_attempts.findFirst({
-      where: {
-        userId: req.user!.userId,
-        quizId: quizId
-      },
-      orderBy: { startedAt: 'desc' }
-    });
-
+    await lmsDB.finishOverdueQuizAttempts({ userId, quizId: quiz.id });
+    const attempt = await lastSubmitted(userId, quiz.id);
     if (!attempt) {
       res.status(404).json({ success: false, error: 'No submitted attempt found for this quiz.' });
       return;
     }
-
-    let answers: Record<string, string> = {};
-    if (attempt.answers) {
-      answers = typeof attempt.answers === 'string' ? JSON.parse(attempt.answers) : (attempt.answers as any);
-    }
-
-    const questions = await lmsDB.getQuestionsByQuizId(quizId);
-    let score = Number(attempt.score) || 0;
-    let maxScore = Number(attempt.maxScore) || 0;
-    const details = [];
-
-    for (const q of questions) {
-      const studentAnswer = answers[q.id];
-      const correct = studentAnswer === q.correctAnswer;
-      const questionMarks = Number(q.marks) || 1.0;
-      if (!attempt.maxScore) maxScore += questionMarks;
-
-      details.push({
-        questionId: q.id,
-        questionText: q.questionText,
-        questionTextHi: q.questionTextHi,
-        options: { A: q.optionA, B: q.optionB, C: q.optionC, D: q.optionD, E: q.optionE },
-        optionsHi: { A: q.optionAHi, B: q.optionBHi, C: q.optionCHi, D: q.optionDHi, E: q.optionEHi },
-        studentAnswer: studentAnswer || null,
-        correctAnswer: q.correctAnswer,
-        explanation: q.explanation,
-        explanationHi: q.explanationHi,
-        isCorrect: correct
-      });
-    }
-
-    const percentage = maxScore > 0 ? Math.round((score / maxScore) * 100) : 0;
-    const passed = attempt.passed ?? (percentage >= (quiz.passingScore || 40));
-
-    res.json({
-      success: true,
-      data: {
-        attemptId: attempt.id,
-        score,
-        maxScore,
-        percentage,
-        passed,
-        details,
-        quiz: withoutPdfLinks(quiz)
-      }
-    });
+    res.json({ success: true, data: await testResult(req, quiz, attempt, await testRules()) });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
   }
 });
 
-// Auto-Save Answer Mid-Test
+// Auto-save one answer during the test. An empty answer clears the saved one.
 router.post('/:quizId/save-answer', authenticate, requireStudent, async (req: AuthRequest, res: Response) => {
   try {
-    const { attemptId, questionId, answer } = req.body;
-    if (!attemptId || !questionId || !answer) {
-      res.status(400).json({ success: false, error: 'attemptId, questionId, and answer are required.' });
+    const { attemptId, questionId, answer } = req.body ?? {};
+    if (typeof attemptId !== 'string' || typeof questionId !== 'string' || !attemptId || !questionId || (answer && !/^[A-E]$/.test(answer))) {
+      res.status(400).json({ success: false, error: 'attemptId, questionId and an answer from A to E (or none) are required.' });
       return;
     }
-
-    const ok = await lmsDB.saveQuizAnswer(req.user!.userId, attemptId, questionId, answer);
-    res.json({ success: ok });
+    if (!(await lmsDB.saveQuizAnswer(req.user!.userId, attemptId, questionId, answer || null))) {
+      res.status(409).json({ success: false, code: 'ATTEMPT_OVER', error: 'The time for this test is over or it was already submitted.' });
+      return;
+    }
+    res.json({ success: true });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -1290,196 +1187,91 @@ router.post('/:quizId/save-answer', authenticate, requireStudent, async (req: Au
 
 // Submit Quiz Answers & Calculate Marks Server-Side
 router.post('/:quizId/submit', authenticate, requireStudent, async (req: AuthRequest, res: Response) => {
-  const { answers, timeTakenSecs, attemptId, setCode } = req.body; // Map: { [questionId]: 'A' | 'B' | 'C' | 'D' }
-  const quizId = Array.isArray(req.params.quizId) ? req.params.quizId[0] : req.params.quizId;
-  if (!quizId || typeof quizId !== 'string') {
-    res.status(400).json({ success: false, error: 'Invalid Quiz ID parameter.' });
-    return;
-  }
-
-  if (!answers) {
+  const { answers, timeTakenSecs, attemptId } = req.body ?? {}; // answers: { [questionId]: 'A' | 'B' | 'C' | 'D' | 'E' }
+  const quizId = String(req.params.quizId);
+  if (!answers || typeof answers !== 'object') {
     res.status(400).json({ success: false, error: 'Answers payload is required.' });
     return;
   }
 
   try {
-    let quiz = await lmsDB.getQuizById(quizId);
+    const quiz = await lmsDB.getQuizById(quizId);
     if (!quiz) {
       const dailyQuiz = await lmsDB.getDailyQuizById(quizId) || FALLBACK_DAILY_QUIZZES.find(q => q.id === quizId || q.slug === quizId);
       if (dailyQuiz) {
         let questions = await lmsDB.getDailyQuizQuestions(dailyQuiz.id || quizId);
         if (!questions || questions.length === 0) questions = FALLBACK_DAILY_QUESTIONS;
-
-        let score = 0;
-        let maxScore = 0;
-        let correctCount = 0;
-        let incorrectCount = 0;
-        let unansweredCount = 0;
-        const details = [];
-
-        for (const q of questions) {
-          const studentAnswer = answers[q.id];
-          const correct = studentAnswer === q.correctAnswer;
-          const questionMarks = Number(q.marks) || 1.0;
-          const negativeVal = Number(q.negativeMarks) || 0.33;
-
-          maxScore += questionMarks;
-          if (studentAnswer) {
-            if (correct) {
-              score += questionMarks;
-              correctCount++;
-            } else {
-              score -= negativeVal;
-              incorrectCount++;
-            }
-          } else {
-            unansweredCount++;
-          }
-
-          details.push({
-            questionId: q.id,
-            questionText: q.questionText,
-            options: { A: q.optionA, B: q.optionB, C: q.optionC, D: q.optionD, ...(q.optionE ? { E: q.optionE } : {}) },
-            studentAnswer: studentAnswer || null,
-            correctAnswer: q.correctAnswer,
-            explanation: q.explanation,
-            isCorrect: correct
-          });
-        }
-        if (score < 0) score = 0;
-        const percentage = maxScore > 0 ? Math.round((score / maxScore) * 100) : 0;
-        const passed = percentage >= (dailyQuiz.passingScore || 40);
-
-        return res.json({
+        const result = scoreQuiz(questions, cleanAnswers(questions, answers), dailyQuiz.passingScore);
+        res.json({
           success: true,
           data: {
             attemptId: attemptId || `att-${Date.now()}`,
-            score,
-            maxScore,
-            percentage,
-            passed,
-            correctCount,
-            incorrectCount,
-            unansweredCount,
+            ...result,
+            percentage: Math.round(result.percentage),
             timeTakenSecs: timeTakenSecs || 0,
-            details,
             quiz: dailyQuiz
           }
         });
+        return;
       }
       res.status(404).json({ success: false, error: 'Quiz not found.' });
       return;
     }
 
-    // Strict Single Attempt Rule: Reject duplicate submission for non-admin students
-    if (req.user!.role !== 'admin') {
-      try {
-        const existingAttempt = await prisma.lms_quiz_attempts.findFirst({
-          where: {
-            userId: req.user!.userId,
-            quizId: quizId,
-            status: 'SUBMITTED'
-          }
-        });
-        if (existingAttempt) {
-          res.status(403).json({
-            success: false,
-            code: 'ALREADY_SUBMITTED',
-            error: 'You have already submitted this test. Retaking or re-submitting tests is not allowed.'
-          });
-          return;
-        }
-      } catch (_) {}
-    }
-
-    // Entitlement verification on submit
-    if (req.user!.role === 'student' && !quiz.isFree) {
-      const accessResult = await EntitlementService.hasQuizAccess(req.user!.userId, quizId);
-      if (!accessResult.allowed) {
-        res.status(403).json({ success: false, error: 'Access Denied: Unenrolled attempt submission rejected.', details: accessResult });
+    const userId = req.user!.userId;
+    const rules = await testRules();
+    // After the time limit only the answers saved until then count
+    await lmsDB.finishOverdueQuizAttempts({ userId, quizId: quiz.id });
+    const running = await lmsDB.getOpenQuizAttempt(userId, quiz.id);
+    if (!running) {
+      // Sent twice, or the server already submitted it when the time ran out
+      const done = typeof attemptId === 'string' && attemptId ? await lastSubmitted(userId, quiz.id, attemptId) : undefined;
+      if (done) {
+        res.json({ success: true, data: await testResult(req, quiz, done, rules) });
+        return;
+      }
+      const block = await testBlock(req, quiz, rules);
+      if (block) {
+        res.status(block.status).json({ success: false, ...block.body });
         return;
       }
     }
 
-    const questions = await lmsDB.getQuestionsByQuizId(quizId);
-    let score = 0;
-    let maxScore = 0;
-    const details = [];
-
-    for (const q of questions) {
-      const studentAnswer = answers[q.id];
-      const correct = studentAnswer === q.correctAnswer;
-      const questionMarks = Number(q.marks) || 1.0;
-      const negativeVal = Number(q.negativeMarks) || 0.33;
-
-      maxScore = Number(maxScore) + questionMarks;
-
-      if (studentAnswer) {
-        if (correct) {
-          score = Number(score) + questionMarks;
-        } else {
-          score = Number(score) - negativeVal;
-        }
-      }
-
-      details.push({
-        questionId: q.id,
-        questionText: q.questionText,
-        questionTextHi: q.questionTextHi,
-        options: { A: q.optionA, B: q.optionB, C: q.optionC, D: q.optionD, E: q.optionE },
-        optionsHi: { A: q.optionAHi, B: q.optionBHi, C: q.optionCHi, D: q.optionDHi, E: q.optionEHi },
-        studentAnswer,
-        correctAnswer: q.correctAnswer,
-        explanation: q.explanation,
-        explanationHi: q.explanationHi,
-        isCorrect: correct
-      });
+    const questions = await lmsDB.getQuestionsByQuizId(quiz.id);
+    const clean = cleanAnswers(questions, answers);
+    const now = new Date();
+    // Older phone apps submit without starting the clock: how long those took is unknown, so it counts as the full time
+    const limitSecs = testMinutes(quiz) * 60;
+    const timeTaken = running
+      ? (Math.min(now.getTime(), new Date(running.expiresAt).getTime()) - new Date(running.startedAt).getTime()) / 1000
+      : limitSecs;
+    const saved = await lmsDB.submitQuizAttempt(userId, quiz.id, clean, scoreQuiz(questions, clean, quiz.passingScore), timeTaken, running?.id, now);
+    const attempt = await lastSubmitted(userId, quiz.id, saved?.id ?? running?.id);
+    if (!attempt) {
+      res.status(500).json({ success: false, error: 'Your test could not be saved. Please submit again.' });
+      return;
     }
-
-    // Bound final score to 0
-    if (score < 0) score = 0;
-
-    const percentage = maxScore > 0 ? (score / maxScore) * 100 : 0;
-    const passed = percentage >= (quiz.passingScore || 40);
-
-    const attempt = await lmsDB.submitQuizAttempt(
-      req.user!.userId,
-      quizId,
-      answers,
-      score,
-      maxScore,
-      passed,
-      timeTakenSecs || 0,
-      attemptId,
-      setCode
-    );
-
-    res.json({
-      success: true,
-      data: {
-        attemptId: attempt.id,
-        score,
-        maxScore,
-        percentage,
-        passed,
-        details
-      }
-    });
+    res.json({ success: true, data: await testResult(req, quiz, attempt, rules) });
   } catch (err: any) {
-    res.status(500).json({ success: false, error: err.message });
+    console.error('[Quizzes] Submit failed:', err);
+    res.status(500).json({ success: false, error: 'Your test could not be saved. Please submit again.' });
   }
 });
 
-// Get Quiz Leaderboard
-router.get('/:quizId/leaderboard', optionalAuth, async (req: AuthRequest, res: Response) => {
+// The ranking of a test, for logged-in students. Ids are left out, only the student's own row is marked.
+router.get('/:quizId/leaderboard', authenticate, requireStudent, async (req: AuthRequest, res: Response) => {
   try {
-    const quizId = Array.isArray(req.params.quizId) ? req.params.quizId[0] : req.params.quizId;
-    if (!quizId || typeof quizId !== 'string') {
-      res.status(400).json({ success: false, error: 'Invalid Quiz ID parameter.' });
+    const staff = isStaffRequest(req);
+    if (!staff && !(await testRules()).showResults) {
+      res.status(403).json({ success: false, code: 'RESULTS_HIDDEN', error: 'Scores and ranks of this test are not published yet.' });
       return;
     }
-    const leaderboard = await lmsDB.getLeaderboard(quizId);
-    res.json({ success: true, data: leaderboard || [] });
+    const leaderboard = await lmsDB.getLeaderboard(String(req.params.quizId));
+    const me = req.user!.userId;
+    res.json({
+      success: true,
+      data: leaderboard.map(({ userId, ...row }: any) => ({ ...row, isMe: userId === me, ...(staff || userId === me ? { userId } : {}) }))
+    });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
   }

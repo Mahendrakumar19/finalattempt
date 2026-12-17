@@ -13,7 +13,6 @@ import { db, TestSeriesItem } from '@/services/db';
 import { useAuth } from '@/hooks/useAuth';
 import { useTranslation } from '@/context/LocaleContext';
 import ShareButton from '@/components/ShareButton';
-import QuizPdfLinks from '@/components/lms/QuizPdfLinks';
 import { loadRazorpay } from '@/utils/loadRazorpay';
 
 interface QuizItem {
@@ -44,6 +43,8 @@ interface TestSeriesPlan {
   included_quiz_ids?: string;
   is_active: boolean;
 }
+
+const PACKAGE_TIERS = ['MINI', 'HALF', 'FULL', 'COMPLETE'];
 
 interface MainsTestItem {
   id: string;
@@ -84,7 +85,7 @@ interface CartPreviewResult {
 }
 
 export default function TestSeriesDetailPage() {
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
   const { user, accessToken } = useAuth();
   const params = useParams();
   const rawSlug = params.slug || params.seriesSlug || params.stageSlug || params.examSlug;
@@ -145,7 +146,7 @@ export default function TestSeriesDetailPage() {
 
           // Fetch Plans from backend Phase 3 API
           try {
-            const planList = await db.getTestSeriesPurchasePlans(item.id);
+            const planList = await db.getTestSeriesPurchasePlans(item.id, accessToken);
             setPlans(planList || []);
           } catch (e) {
             console.warn('Failed loading purchase plans:', e);
@@ -315,7 +316,7 @@ export default function TestSeriesDetailPage() {
         }
       }
       if (coveredPackageCode) {
-        return { isOwned: false, isCoveredByCartPackage: true, label: `✓ Included in ${coveredPackageCode}`, badgeColor: 'bg-amber-500/10 text-amber-600 border-amber-500/20' };
+        return { isOwned: false, isCoveredByCartPackage: true, label: `✓ Included in ${planTitle(coveredPackageCode)}`, badgeColor: 'bg-amber-500/10 text-amber-600 border-amber-500/20' };
       }
     }
 
@@ -327,8 +328,16 @@ export default function TestSeriesDetailPage() {
     return { isOwned: false, isLocked: true, label: `🔒 Locked (₹${quiz.individual_price || 49})`, badgeColor: 'bg-slate-100 dark:bg-slate-800 text-slate-500 border-slate-200 dark:border-slate-700' };
   }
 
+  // `plans` also holds switched-off packages that the student owns
+  const plansOnSale = plans.filter(p => p.is_active !== false);
+  const extraPlans = plansOnSale.filter(p => !PACKAGE_TIERS.includes(p.plan_code));
+  const planTitle = (code: string) => plans.find(p => p.plan_code === code)?.title || code;
+
   // ── Determine Student's Highest Active Tier ───────────────────────────────
-  const activePackageEntitlement = entitlements.find(e => e.status === 'ACTIVE' && e.entitlement_type !== 'INDIVIDUAL_TEST');
+  // The built-in packages come before an extra package, which is bought on top of them
+  const activePackages = entitlements.filter(e => e.status === 'ACTIVE' && e.entitlement_type !== 'INDIVIDUAL_TEST');
+  const activePackageEntitlement = [...PACKAGE_TIERS, 'LEGACY_ENROLLMENT'].reverse()
+    .map(code => activePackages.find(e => e.entitlement_type === code)).find(Boolean) || activePackages[0];
   const highestTier = activePackageEntitlement ? activePackageEntitlement.entitlement_type : 'NONE';
 
   // ── Handle Checkout Trigger ────────────────────────────────────────────────
@@ -583,6 +592,7 @@ export default function TestSeriesDetailPage() {
                     {highestTier === 'FULL' || highestTier === 'LEGACY_ENROLLMENT' ? t('testSeries.fullAccessUnlocked') :
                      highestTier === 'HALF' ? t('testSeries.halfPackageActive') :
                      highestTier === 'MINI' ? t('testSeries.miniPackageActive') :
+                     highestTier !== 'NONE' ? planTitle(highestTier) :
                      entitlements.some(e => e.entitlement_type === 'INDIVIDUAL_TEST' && e.status === 'ACTIVE') ? t('testSeries.customIndividualAccess') :
                      t('testSeries.noActivePackage')}
                   </span>
@@ -680,7 +690,7 @@ export default function TestSeriesDetailPage() {
                     {
                       label: 'Fee',
                       value: (() => {
-                        const activePlan = plans.length > 0 ? plans[0] : null;
+                        const activePlan = plansOnSale.length > 0 ? plansOnSale[0] : null;
                         const sp = activePlan?.discounted_price || activePlan?.price || series.discountedPrice || series.price;
                         const mrp = activePlan?.price || series.price;
                         if (sp && mrp && sp < mrp) {
@@ -737,9 +747,9 @@ export default function TestSeriesDetailPage() {
                 </div>
               )}
 
-              {plans.length > 0 ? (
+              {plansOnSale.length > 0 ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {plans.filter(p => p.is_active !== false).map(plan => {
+                  {plansOnSale.map(plan => {
                     const p1 = Number(plan.price) || 0;
                     const p2 = plan.discounted_price !== undefined && plan.discounted_price !== null ? Number(plan.discounted_price) : null;
                     const sp = p2 !== null && p2 >= 0 ? Math.min(p1, p2) : p1;
@@ -776,21 +786,12 @@ export default function TestSeriesDetailPage() {
                     );
                   })}
                 </div>
-              ) : highestTier === 'NONE' ? (
-                <button
-                  onClick={() => {
-                    setSelectedPackages(['FULL']);
-                    setShowCheckoutDrawer(true);
-                  }}
-                  className="w-full py-4 bg-amber-500 hover:bg-amber-600 text-slate-950 font-black rounded-2xl text-sm uppercase tracking-wider transition-all cursor-pointer shadow-md"
-                >
-                  Register Now
-                </button>
               ) : null}
             </div>
           </div>
         ) : (
         /* ── PRELIMS: MINI / HALF / FULL PACKAGE GRID ──────────────────── */
+        plansOnSale.length > 0 &&
         <div className="space-y-4">
           <div className="flex items-center justify-between">
             <div>
@@ -817,18 +818,8 @@ export default function TestSeriesDetailPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
             {/* MINI Package Card */}
             {(() => {
-              const planCode = 'MINI';
-              const plan: TestSeriesPlan = plans.find(p => p.plan_code === planCode) || {
-                id: 'mini-default',
-                series_id: series.id,
-                plan_code: 'MINI',
-                title: 'MINI Package',
-                sequence_start_number: 1,
-                sequence_end_number: 16,
-                price: 299,
-                discounted_price: undefined,
-                is_active: true
-              };
+              const plan = plansOnSale.find(p => p.plan_code === 'MINI');
+              if (!plan) return null;
 
               let customCount = 0;
               if (plan.included_quiz_ids) {
@@ -917,18 +908,8 @@ export default function TestSeriesDetailPage() {
 
             {/* HALF Package Card */}
             {(() => {
-              const planCode = 'HALF';
-              const plan: TestSeriesPlan = plans.find(p => p.plan_code === planCode) || {
-                id: 'half-default',
-                series_id: series.id,
-                plan_code: 'HALF',
-                title: 'HALF Package',
-                sequence_start_number: 1,
-                sequence_end_number: 28,
-                price: 499,
-                discounted_price: undefined,
-                is_active: true
-              };
+              const plan = plansOnSale.find(p => p.plan_code === 'HALF');
+              if (!plan) return null;
 
               let customCount = 0;
               if (plan.included_quiz_ids) {
@@ -1032,18 +1013,8 @@ export default function TestSeriesDetailPage() {
 
             {/* FULL Package Card */}
             {(() => {
-              const planCode = 'FULL';
-              const plan: TestSeriesPlan = plans.find(p => p.plan_code === planCode) || {
-                id: 'full-default',
-                series_id: series.id,
-                plan_code: 'FULL',
-                title: 'FULL Package',
-                sequence_start_number: 1,
-                sequence_end_number: 40,
-                price: 699,
-                discounted_price: undefined,
-                is_active: true
-              };
+              const plan = plansOnSale.find(p => p.plan_code === 'FULL');
+              if (!plan) return null;
 
               let customCount = 0;
               if (plan.included_quiz_ids) {
@@ -1145,18 +1116,8 @@ export default function TestSeriesDetailPage() {
 
             {/* COMPLETE TEST SERIES Package Card */}
             {(() => {
-              const planCode = 'COMPLETE';
-              const plan: TestSeriesPlan = plans.find(p => p.plan_code === planCode) || {
-                id: 'complete-default',
-                series_id: series.id,
-                plan_code: 'COMPLETE',
-                title: 'COMPLETE Test Series',
-                sequence_start_number: 1,
-                sequence_end_number: 40,
-                price: 399,
-                discounted_price: undefined,
-                is_active: true
-              };
+              const plan = plansOnSale.find(p => p.plan_code === 'COMPLETE');
+              if (!plan) return null;
 
               let customCount = 0;
               if (plan.included_quiz_ids) {
@@ -1262,6 +1223,66 @@ export default function TestSeriesDetailPage() {
                 </div>
               );
             })()}
+
+            {/* Packages the admin added for this series only */}
+            {extraPlans.map(plan => {
+              const p1 = Number(plan.price) || 0;
+              const p2 = Number(plan.discounted_price) || 0;
+              const price = p2 > 0 ? Math.min(p1, p2) : p1;
+              const mrp = p2 > 0 && p1 !== p2 ? Math.max(p1, p2) : null;
+              let picked = 0;
+              try { picked = JSON.parse(plan.included_quiz_ids || '[]').length; } catch {}
+              const isOwned = highestTier === 'COMPLETE' || highestTier === 'LEGACY_ENROLLMENT'
+                || activePackages.some(e => e.entitlement_type === plan.plan_code);
+              const isSelected = selectedPackages.includes(plan.plan_code);
+
+              return (
+                <div
+                  key={plan.id}
+                  className={`bg-[var(--card-bg)] border-2 rounded-3xl p-6 space-y-5 transition-all flex flex-col justify-between ${
+                    isSelected
+                      ? 'border-amber-500 shadow-xl bg-amber-500/5'
+                      : isOwned
+                      ? 'border-emerald-500/40 opacity-90'
+                      : 'border-[var(--card-border)] hover:border-amber-500/50'
+                  }`}
+                >
+                  <div className="space-y-4">
+                    <div>
+                      <span className="text-[10px] font-black uppercase tracking-widest text-amber-600 dark:text-amber-400 bg-amber-500/10 px-2.5 py-0.5 rounded-md border border-amber-500/20">
+                        {picked > 0 ? `${picked} ${t('testSeries.tests')}` : `${t('testSeries.tests')} ${plan.sequence_start_number}–${plan.sequence_end_number}`}
+                      </span>
+                      <h3 className="font-heading font-black text-xl text-[var(--text-color)] mt-2 break-words">{plan.title}</h3>
+                    </div>
+                    {plan.description && <p className="text-xs text-slate-500 leading-relaxed">{plan.description}</p>}
+                    <div className="flex items-baseline gap-2 pt-2 border-t border-[var(--card-border)]">
+                      <span className="text-2xl font-heading font-black text-[var(--text-color)]">₹{price}</span>
+                      {mrp !== null && <span className="text-xs text-slate-400 line-through">₹{mrp}</span>}
+                    </div>
+                  </div>
+
+                  {isOwned ? (
+                    <div className="w-full py-3 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold rounded-2xl text-xs text-center border border-emerald-500/20 flex items-center justify-center gap-1.5">
+                      <CheckCircle className="w-4 h-4" />
+                      <span>{t('testSeries.includedCurrentAccess')}</span>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedPackages(prev => isSelected ? prev.filter(code => code !== plan.plan_code) : [...prev, plan.plan_code])}
+                      className={`w-full py-3.5 rounded-2xl text-xs font-black uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-2 ${
+                        isSelected
+                          ? 'bg-amber-500 text-slate-950 shadow-md'
+                          : 'bg-slate-100 dark:bg-slate-800 text-[var(--text-color)] hover:bg-amber-500 hover:text-slate-950'
+                      }`}
+                    >
+                      <ShoppingBag className="w-4 h-4" />
+                      <span>{isSelected ? t('testSeries.selectedClickRemove') : `${locale === 'hi' ? 'चुनें' : 'Select'} (₹${price})`}</span>
+                    </button>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
         )} {/* end Mains/Prelims ternary */}
@@ -1328,12 +1349,12 @@ export default function TestSeriesDetailPage() {
                         }
                         window.location.href = targetUrl;
                       } else {
-                        const freePlan = plans.find(p => {
+                        const freePlan = plansOnSale.find(p => {
                           const p1 = Number(p.price) || 0;
                           const p2 = p.discounted_price !== undefined && p.discounted_price !== null ? Number(p.discounted_price) : null;
                           return (p2 !== null ? Math.min(p1, p2) : p1) === 0;
                         });
-                        const targetPlan = freePlan || plans[0];
+                        const targetPlan = freePlan || plansOnSale[0];
                         if (targetPlan) {
                           setSelectedPackages([targetPlan.plan_code]);
                           setShowCheckoutDrawer(true);
@@ -1402,8 +1423,8 @@ export default function TestSeriesDetailPage() {
                       return;
                     }
                     if (info.isOwned) {
-                      if (quiz.pdfOnly && (user || accessToken)) return; // nothing to attempt online
-                      const targetUrl = `/test-series/program/${slug}/attempt?quiz=${quiz.id}`;
+                      // A test without online questions opens among the student's PDFs
+                      const targetUrl = quiz.pdfOnly ? '/student/prelims?tab=pdf' : `/test-series/program/${slug}/attempt?quiz=${quiz.id}`;
                       let token = accessToken;
                       if (!token && typeof window !== 'undefined') {
                         token = localStorage.getItem('access_token') || localStorage.getItem('token');
@@ -1466,9 +1487,6 @@ export default function TestSeriesDetailPage() {
                       {quiz.title}
                     </h4>
 
-                    {quiz.hasPdf && info.isOwned && !isScheduledFuture && (user || accessToken) && (
-                      <QuizPdfLinks quizId={quiz.id} accessToken={accessToken} />
-                    )}
                   </div>
 
                   <div className="pt-2 border-t border-[var(--card-border)] flex items-center justify-between text-xs">
@@ -1482,7 +1500,7 @@ export default function TestSeriesDetailPage() {
                       </span>
                     ) : info.isOwned ? (
                       <span className="text-[11px] font-black text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-                        <span>{quiz.pdfOnly ? 'PDF Test' : 'Attempt'}</span>
+                        <span>{quiz.pdfOnly ? 'Open PDF' : 'Attempt'}</span>
                         <ArrowRight className="w-3 h-3" />
                       </span>
                     ) : info.isCoveredByCartPackage ? (
@@ -1610,7 +1628,7 @@ export default function TestSeriesDetailPage() {
                 </div>
 
                 <p className="text-xs text-slate-300">
-                  {selectedPackages.length > 0 ? `Package(s): ${selectedPackages.join(', ')}` : ''}
+                  {selectedPackages.length > 0 ? `Package(s): ${selectedPackages.map(planTitle).join(', ')}` : ''}
                   {selectedPackages.length > 0 && selectedQuizIds.length > 0 ? ' + ' : ''}
                   {selectedQuizIds.length > 0 ? `${selectedQuizIds.length} Individual Test(s)` : ''}
                   {cartPreview?.redundantQuizIdsRemoved && cartPreview.redundantQuizIdsRemoved.length > 0 && (

@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../providers/test_series_provider.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/student_provider.dart';
 import '../../models/test_series_model.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/services/api_service.dart';
@@ -69,25 +70,41 @@ class _TestSeriesDetailScreenState extends ConsumerState<TestSeriesDetailScreen>
     if (quiz.isFree || series.isPurchased) return true;
     final seq = (quiz.sequenceNumber > 0 && quiz.sequenceNumber < 9999) ? quiz.sequenceNumber : (index + 1);
 
+    // The package may no longer be on sale, so it is not always in the list
+    int lastTest(UserEntitlement ent, String code) {
+      if (ent.snapshotMaxSequence > 0) return ent.snapshotMaxSequence;
+      final matches = plans.where((p) => p.planCode == code);
+      if (matches.isNotEmpty) return matches.first.sequenceEndNumber;
+      return code == 'FULL' ? 30 : code == 'HALF' ? 20 : 10; // as on the server
+    }
+
     for (final ent in entitlements) {
       if (ent.status != 'ACTIVE') continue;
       if (ent.entitlementType == 'COMPLETE' || ent.entitlementType == 'LEGACY_ENROLLMENT') {
         return true;
       }
       if (ent.entitlementType == 'FULL') {
-        final plan = plans.firstWhere((p) => p.planCode == 'FULL', orElse: () => plans.first);
-        return seq <= (ent.snapshotMaxSequence > 0 ? ent.snapshotMaxSequence : plan.sequenceEndNumber);
+        if (seq <= lastTest(ent, 'FULL')) return true;
+        continue;
       }
       if (ent.entitlementType == 'HALF') {
-        final plan = plans.firstWhere((p) => p.planCode == 'HALF', orElse: () => plans.first);
-        return seq <= (ent.snapshotMaxSequence > 0 ? ent.snapshotMaxSequence : plan.sequenceEndNumber);
+        if (seq <= lastTest(ent, 'HALF')) return true;
+        continue;
       }
       if (ent.entitlementType == 'MINI') {
-        final plan = plans.firstWhere((p) => p.planCode == 'MINI', orElse: () => plans.first);
-        return seq <= (ent.snapshotMaxSequence > 0 ? ent.snapshotMaxSequence : plan.sequenceEndNumber);
+        if (seq <= lastTest(ent, 'MINI')) return true;
+        continue;
       }
       if (ent.entitlementType == 'INDIVIDUAL_TEST' && ent.quizId == quiz.id) {
         return true;
+      }
+      // A package the admin added for this series: the tests picked for it, else its range
+      for (final plan in plans.where((p) => p.planCode == ent.entitlementType)) {
+        final picked = plan.includedQuizIds ?? '';
+        final covers = picked.contains('"')
+            ? picked.contains('"${quiz.id}"')
+            : seq >= plan.sequenceStartNumber && seq <= lastTest(ent, plan.planCode);
+        if (covers) return true;
       }
     }
     return false;
@@ -131,6 +148,7 @@ class _TestSeriesDetailScreenState extends ConsumerState<TestSeriesDetailScreen>
           'Test Series unlocked! You have full access to your tests.',
           title: 'Payment Successful',
         );
+        ref.invalidate(purchasedPackagesProvider);
         ref.invalidate(testSeriesDetailProvider(widget.seriesId));
         ref.invalidate(userEntitlementsProvider(widget.seriesId));
         ref.invalidate(testSeriesQuizzesProvider(widget.seriesId));
@@ -292,6 +310,7 @@ class _TestSeriesDetailScreenState extends ConsumerState<TestSeriesDetailScreen>
               content: Text('Access Granted Instantly!'),
             ),
           );
+          ref.invalidate(purchasedPackagesProvider);
           ref.invalidate(testSeriesDetailProvider(widget.seriesId));
           ref.invalidate(userEntitlementsProvider(widget.seriesId));
           ref.invalidate(testSeriesQuizzesProvider(widget.seriesId));
@@ -348,6 +367,7 @@ class _TestSeriesDetailScreenState extends ConsumerState<TestSeriesDetailScreen>
                 content: Text('Payment Verified! Access granted.'),
               ),
             );
+            ref.invalidate(purchasedPackagesProvider);
             ref.invalidate(testSeriesDetailProvider(widget.seriesId));
             ref.invalidate(userEntitlementsProvider(widget.seriesId));
             ref.invalidate(testSeriesQuizzesProvider(widget.seriesId));
@@ -1008,7 +1028,8 @@ class _TestSeriesDetailScreenState extends ConsumerState<TestSeriesDetailScreen>
           // Package Cards List (MINI, HALF, FULL)
           ...plans.map((plan) {
             final isPlanSelected = _selectedPlanCode == plan.planCode;
-            final isOwned = _isPlanOwned(plan.planCode, highestTier);
+            final isOwned = _isPlanOwned(plan.planCode, highestTier) ||
+                entitlements.any((e) => e.entitlementType == plan.planCode && e.status == 'ACTIVE');
             final isUpgradeCandidate = _isUpgradeCandidate(plan.planCode, highestTier);
 
             return ApplePressable(
@@ -1345,6 +1366,8 @@ class _TestSeriesDetailScreenState extends ConsumerState<TestSeriesDetailScreen>
         ),
       );
     }
+
+    if (plans.isEmpty) return const SizedBox.shrink(); // no package on sale
 
     // Determine currently selected plan
     final activePlan = plans.firstWhere(

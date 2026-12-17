@@ -32,9 +32,9 @@ class TestPlayerScreen extends ConsumerWidget {
       );
     }
 
-    final questionsAsync = ref.watch(quizQuestionsProvider(quizId));
+    final paperAsync = ref.watch(testPaperProvider(quizId));
 
-    if (questionsAsync.hasError) {
+    if (paperAsync.hasError) {
       return Scaffold(
         backgroundColor: bg,
         appBar: AppBar(
@@ -51,7 +51,7 @@ class TestPlayerScreen extends ConsumerWidget {
                 const Icon(Icons.error_outline_rounded, color: Colors.red, size: 48),
                 const SizedBox(height: 16),
                 Text(
-                  questionsAsync.error.toString(),
+                  paperAsync.error.toString(),
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 14, color: textPrimary),
                 ),
@@ -70,6 +70,32 @@ class TestPlayerScreen extends ConsumerWidget {
                   ),
                   child: const Text('Go Back'),
                 )
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    if (paperAsync.hasValue && !playerState.isStarted) {
+      return Scaffold(
+        backgroundColor: bg,
+        appBar: AppBar(
+          backgroundColor: cardBg,
+          elevation: 0.5,
+          title: Text(playerState.quiz.title, style: TextStyle(color: textPrimary, fontSize: 16)),
+        ),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (playerState.errorMessage != null) ...[
+                  Text(playerState.errorMessage!, textAlign: TextAlign.center, style: TextStyle(color: textPrimary)),
+                  const SizedBox(height: 16),
+                ],
+                ElevatedButton(onPressed: notifier.begin, child: const Text('Start Test')),
               ],
             ),
           ),
@@ -120,7 +146,7 @@ class TestPlayerScreen extends ConsumerWidget {
       canPop: false,
       onPopInvokedWithResult: (didPop, result) async {
         if (didPop) return;
-        final shouldLeave = await _showExitConfirmDialog(context);
+        final shouldLeave = await _showExitConfirmDialog(context, playerState.attemptId != null);
         if (shouldLeave == true && context.mounted) {
           Navigator.of(context).pop();
         }
@@ -139,7 +165,7 @@ class TestPlayerScreen extends ConsumerWidget {
                 constraints: const BoxConstraints(),
                 icon: Icon(Icons.arrow_back_ios_new, size: 18, color: textPrimary),
                 onPressed: () async {
-                  final shouldLeave = await _showExitConfirmDialog(context);
+                  final shouldLeave = await _showExitConfirmDialog(context, playerState.attemptId != null);
                   if (shouldLeave == true && context.mounted) {
                     Navigator.of(context).pop();
                   }
@@ -426,6 +452,26 @@ class TestPlayerScreen extends ConsumerWidget {
                 ),
               ),
             ),
+
+            if (playerState.isSubmitting) const LinearProgressIndicator(),
+            // Submitting failed: the answers are still here, so let the student send them again
+            if (playerState.errorMessage != null)
+              Container(
+                width: double.infinity,
+                color: Colors.red.shade50,
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Your test is not submitted yet. ${playerState.errorMessage} Your answers are still here.',
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.red.shade900),
+                      ),
+                    ),
+                    TextButton(onPressed: notifier.submitTest, child: const Text('Try again')),
+                  ],
+                ),
+              ),
 
             // Bottom Action Navigation Bar
             Container(
@@ -898,13 +944,15 @@ class TestPlayerScreen extends ConsumerWidget {
     );
   }
 
-  Future<bool?> _showExitConfirmDialog(BuildContext context) {
+  Future<bool?> _showExitConfirmDialog(BuildContext context, bool answersSaved) {
     return showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: const Text('Quit Test?', style: TextStyle(fontWeight: FontWeight.bold)),
-        content: const Text('Your current progress will be lost if you leave without submitting.'),
+        content: Text(answersSaved
+            ? 'The timer keeps running. You can come back and continue with your saved answers until the time is over.'
+            : 'Your current progress will be lost if you leave without submitting.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
           ElevatedButton(

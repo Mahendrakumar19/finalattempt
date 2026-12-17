@@ -223,6 +223,28 @@ export async function getMyEnrollments(accessToken: string) {
   return apiFetch<any[]>('/api/lms/enrollments/me', {}, accessToken);
 }
 
+/** A package of a test series that the student owns, or their single tests of it together */
+export interface PurchasedPackage {
+  id: string;
+  seriesId: string;
+  seriesTitle: string;
+  category: string;
+  /** Package code, or INDIVIDUAL_TEST for single tests */
+  type: string;
+  title: string | null;
+  testCount: number;
+  purchasedAt: string;
+}
+
+export async function getMyPackages(accessToken: string) {
+  return apiFetch<PurchasedPackage[]>('/api/test-series-purchase/my-packages', {}, accessToken);
+}
+
+/** Ids of the tests opened by the student's packages and single purchases */
+export async function getMyPurchasedTests(accessToken: string) {
+  return apiFetch<string[]>('/api/test-series-purchase/my-tests', {}, accessToken);
+}
+
 // ─── LMS: Check Enrollment ───────────────────────────────────────────────────
 export async function checkEnrollment(courseId: string, accessToken: string) {
   return apiFetch<{ enrolled: boolean }>(`/api/lms/enrollments/check/${courseId}`, {}, accessToken);
@@ -311,7 +333,7 @@ export async function saveQuizProgress(
   quizId: string,
   attemptId: string,
   questionId: string,
-  answer: string,
+  answer: string | null, // null clears the saved answer
   accessToken: string
 ) {
   return apiFetch('/api/quizzes/' + quizId + '/save-answer', {
@@ -323,7 +345,7 @@ export async function saveQuizProgress(
 // ─── Quizzes: Submit Answers ──────────────────────────────────────────────────
 export async function submitQuizAnswers(
   quizId: string,
-  payload: { answers: Record<string, string>; timeTakenSecs: number; attemptId?: string; setCode?: string },
+  payload: { answers: Record<string, string>; timeTakenSecs: number; attemptId?: string },
   accessToken: string
 ) {
   return apiFetch<any>(`/api/quizzes/${quizId}/submit`, {

@@ -21,6 +21,19 @@ class StudentService {
     return [];
   }
 
+  /// Test series packages the student owns
+  Future<List<dynamic>> getMyPackages() async {
+    try {
+      final res = await _api.get('/test-series-purchase/my-packages');
+      if (res != null && res['success'] == true && res['data'] != null) {
+        return res['data'] as List<dynamic>;
+      }
+    } catch (e) {
+      // Return empty list on error
+    }
+    return [];
+  }
+
   Future<Map<String, dynamic>?> getCourseDetails(String courseId) async {
     try {
       final res = await _api.get('/lms/courses/$courseId/sections');

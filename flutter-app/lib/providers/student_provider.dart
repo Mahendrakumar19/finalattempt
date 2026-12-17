@@ -70,6 +70,36 @@ final enrollmentsProvider = FutureProvider<List<Enrollment>>((ref) async {
   return dedupeMap.values.toList();
 });
 
+// ── Purchased Test Series Packages ──────────────────────────────────────────
+class PurchasedPackage {
+  final String seriesId;
+  final String seriesTitle;
+  final String name;
+  final int testCount;
+
+  PurchasedPackage({required this.seriesId, required this.seriesTitle, required this.name, required this.testCount});
+
+  factory PurchasedPackage.fromJson(Map<String, dynamic> json) {
+    final type = json['type']?.toString() ?? '';
+    return PurchasedPackage(
+      seriesId: json['seriesId']?.toString() ?? '',
+      seriesTitle: json['seriesTitle']?.toString() ?? '',
+      name: type == 'INDIVIDUAL_TEST'
+          ? 'Single tests'
+          : type == 'LEGACY_ENROLLMENT'
+              ? 'Full series'
+              : json['title']?.toString() ?? '$type Package',
+      testCount: int.tryParse(json['testCount']?.toString() ?? '0') ?? 0,
+    );
+  }
+}
+
+final purchasedPackagesProvider = FutureProvider<List<PurchasedPackage>>((ref) async {
+  if (!ref.watch(authStateProvider).isLoggedIn) return [];
+  final raw = await ref.watch(studentServiceProvider).getMyPackages();
+  return raw.map((e) => PurchasedPackage.fromJson(e as Map<String, dynamic>)).toList();
+});
+
 // ── Student Analytics Provider ──────────────────────────────────────────────
 final studentAnalyticsProvider = FutureProvider<Map<String, dynamic>?>((ref) async {
   final isLoggedIn = ref.watch(authStateProvider).isLoggedIn;

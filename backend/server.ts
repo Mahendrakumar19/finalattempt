@@ -31,7 +31,8 @@ import testSeriesPurchaseRouter from './routes/testSeriesPurchase';
 import { verifyEmailConnection } from './services/email';
 import { ContentLocalizer, getTargetLang } from './services/contentLocalizer';
 import { memoryCache } from './services/cacheService';
-import { authenticate, isStaffRequest } from './middleware/auth';
+import { authenticate, isStaffRequest, AuthRequest } from './middleware/auth';
+import { EntitlementService } from './services/entitlementService';
 import { requireAdmin, requireContentManager, requireCounselor } from './middleware/role';
 import { verifyAccessToken, TokenPayload } from './services/jwt';
 import { ADMIN_WATCHERS_ROOM, canUseRoom, deleteMessage, editMessage, isChatAdmin, sendMessage } from './services/chatAccess';
@@ -594,14 +595,22 @@ app.get('/api/test-series', async (req, res) => {
   }
 });
 
-app.get('/api/test-series/:seriesId/materials', async (req, res) => {
+// The PDFs of a series. A student who may not open one sees that it exists, without its link.
+app.get('/api/test-series/:seriesId/materials', authenticate, async (req: AuthRequest, res) => {
   try {
     const series = await db.getTestSeriesBySlugOrId(String(req.params.seriesId));
     if (!series || (!series.isPublished && !isStaffRequest(req))) {
       return res.status(404).json({ success: false, error: 'Test series not found.' });
     }
     res.setHeader('Cache-Control', 'no-store');
-    res.json({ success: true, data: await db.getTestSeriesMaterials(series.id) });
+    const materials = await db.getTestSeriesMaterials(series.id);
+    const flags = (await db.getSettings())?.featureFlags || {};
+    const allowed = materials.length === 0 || isStaffRequest(req) || flags.prelimsRequireEnrollment === false
+      || await EntitlementService.hasSeriesAccess(req.user!.userId, series);
+    res.json({
+      success: true,
+      data: materials.map(({ url, ...material }) => (allowed || material.isFree ? { ...material, url } : { ...material, locked: true }))
+    });
   } catch (err) {
     console.error('[Test series materials] List failed:', err);
     res.status(500).json({ success: false, error: 'Could not load study materials.' });
@@ -621,7 +630,7 @@ app.post('/api/admin/test-series/:seriesId/materials', authenticate, requireAdmi
     if (!series || series.category?.toLowerCase().includes('mains')) {
       return res.status(404).json({ success: false, error: 'Prelims test series not found.' });
     }
-    const material = { id: crypto.randomUUID(), seriesId: series.id, title, kind, language, url: pdfUrl.href };
+    const material = { id: crypto.randomUUID(), seriesId: series.id, title, kind, language, url: pdfUrl.href, isFree: req.body.isFree === true };
     await db.addTestSeriesMaterial(material);
     res.status(201).json({ success: true, data: material });
   } catch (err) {

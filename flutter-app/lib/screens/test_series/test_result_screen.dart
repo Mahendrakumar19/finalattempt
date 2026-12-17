@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_html/flutter_html.dart';
 import '../../models/test_series_model.dart';
+import '../../providers/test_series_provider.dart';
 
-class TestResultScreen extends StatefulWidget {
+class TestResultScreen extends ConsumerStatefulWidget {
   final TestResultSummary summary;
   final List<TestQuestion> questions;
   final Map<String, String> userAnswers;
@@ -16,10 +18,10 @@ class TestResultScreen extends StatefulWidget {
   });
 
   @override
-  State<TestResultScreen> createState() => _TestResultScreenState();
+  ConsumerState<TestResultScreen> createState() => _TestResultScreenState();
 }
 
-class _TestResultScreenState extends State<TestResultScreen> {
+class _TestResultScreenState extends ConsumerState<TestResultScreen> {
   String activeFilter = 'All';
 
   @override
@@ -27,17 +29,44 @@ class _TestResultScreenState extends State<TestResultScreen> {
     final theme = Theme.of(context);
     final summary = widget.summary;
 
+    if (summary.resultsHidden) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Test Submitted')),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.check_circle_rounded, color: Colors.green, size: 56),
+                const SizedBox(height: 16),
+                const Text('Your test is submitted.', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 8),
+                const Text('Your score will be published later.', textAlign: TextAlign.center),
+                const SizedBox(height: 24),
+                ElevatedButton(onPressed: () => context.pop(), child: const Text('Back to Test Series')),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    final ranking = summary.hasRanking ? ref.watch(testRankingProvider(summary.quizId)) : null;
+    final me = ranking?.valueOrNull?.where((r) => r.isMe).firstOrNull;
+    final percentile = me?.percentile;
+
     return DefaultTabController(
-      length: 3,
+      length: ranking == null ? 2 : 3,
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Performance & Scorecard'),
-          bottom: const TabBar(
+          bottom: TabBar(
             isScrollable: false,
             tabs: [
-              Tab(text: 'Scorecard'),
-              Tab(text: 'Solutions'),
-              Tab(text: 'Leaderboard 🏆'),
+              const Tab(text: 'Scorecard'),
+              const Tab(text: 'Solutions'),
+              if (ranking != null) const Tab(text: 'Leaderboard 🏆'),
             ],
           ),
         ),
@@ -53,7 +82,7 @@ class _TestResultScreenState extends State<TestResultScreen> {
                   SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'You have already completed this test. Viewing score, solutions & leaderboard rank.',
+                      'You have already completed this test. Viewing your result.',
                       style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF1E40AF)),
                     ),
                   ),
@@ -109,8 +138,8 @@ class _TestResultScreenState extends State<TestResultScreen> {
                                 mainAxisAlignment: MainAxisAlignment.spaceAround,
                                 children: [
                                   _whiteStatTile('Accuracy', '${summary.accuracyPercentage}%'),
-                                  _whiteStatTile('Rank', '12 / 1,450'),
-                                  _whiteStatTile('Percentile', '99.1%'),
+                                  if (me != null) _whiteStatTile('Rank', '${me.rank} / ${me.totalParticipants}'),
+                                  if (percentile != null) _whiteStatTile('Percentile', '${percentile.toStringAsFixed(1)}%'),
                                 ],
                               ),
                             ],
@@ -145,7 +174,10 @@ class _TestResultScreenState extends State<TestResultScreen> {
                   ),
 
                   // Tab 2: Solutions
-                  Column(
+                  if (summary.solutionsHidden)
+                    const Center(child: Text('Answers and explanations will be published later.'))
+                  else
+                    Column(
                     children: [
                       // Filter chips
                       Padding(
@@ -171,7 +203,7 @@ class _TestResultScreenState extends State<TestResultScreen> {
                   ),
 
                   // Tab 3: Leaderboard
-                  _buildLeaderboardTab(context),
+                  if (ranking != null) _buildLeaderboardTab(context, ranking),
                 ],
               ),
             ),
@@ -200,13 +232,16 @@ class _TestResultScreenState extends State<TestResultScreen> {
       ),
       child: Column(
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, size: 16, color: color),
-              const SizedBox(width: 4),
-              Text(label, style: TextStyle(fontSize: 12, color: color.withValues(alpha: 0.9))),
-            ],
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, size: 16, color: color),
+                const SizedBox(width: 4),
+                Text(label, style: TextStyle(fontSize: 12, color: color.withValues(alpha: 0.9))),
+              ],
+            ),
           ),
           const SizedBox(height: 4),
           Text(count, style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: color)),
@@ -435,17 +470,38 @@ class _TestResultScreenState extends State<TestResultScreen> {
     );
   }
 
-  Widget _buildLeaderboardTab(BuildContext context) {
-    final theme = Theme.of(context);
+  Widget _buildLeaderboardTab(BuildContext context, AsyncValue<List<TestRank>> ranking) {
+    return ranking.when(
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (error, _) => Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // The api service throws readable messages as text
+              Text(error is String ? error : 'The ranking could not be loaded.', textAlign: TextAlign.center),
+              const SizedBox(height: 16),
+              ElevatedButton(
+                onPressed: () => ref.invalidate(testRankingProvider(widget.summary.quizId)),
+                child: const Text('Try again'),
+              ),
+            ],
+          ),
+        ),
+      ),
+      data: (rows) => rows.isEmpty
+          ? const Center(child: Text('Nobody is ranked in this test yet.'))
+          : _buildRanking(context, rows),
+    );
+  }
 
-    final toppers = [
-      {'rank': 1, 'name': 'Aditya Prakash', 'score': '${widget.summary.maxScore.toInt()}', 'accuracy': '100%', 'avatar': '🥇'},
-      {'rank': 2, 'name': 'Neha Sharma', 'score': '${(widget.summary.maxScore * 0.96).toInt()}', 'accuracy': '97%', 'avatar': '🥈'},
-      {'rank': 3, 'name': 'Rajesh Verma', 'score': '${(widget.summary.maxScore * 0.92).toInt()}', 'accuracy': '94%', 'avatar': '🥉'},
-      {'rank': 4, 'name': 'Pooja Kumari', 'score': '${(widget.summary.maxScore * 0.88).toInt()}', 'accuracy': '90%', 'avatar': '👤'},
-      {'rank': 5, 'name': 'Vikas Singh', 'score': '${(widget.summary.maxScore * 0.85).toInt()}', 'accuracy': '88%', 'avatar': '👤'},
-      {'rank': 12, 'name': 'You (Current Rank)', 'score': '${widget.summary.score}', 'accuracy': '${widget.summary.accuracyPercentage}%', 'avatar': '⭐', 'isUser': true},
-    ];
+  String _formatTime(int secs) => '${secs ~/ 60}:${(secs % 60).toString().padLeft(2, '0')}';
+
+  Widget _buildRanking(BuildContext context, List<TestRank> rows) {
+    final theme = Theme.of(context);
+    // The best ten, and the student's own place when it is further down
+    final shown = [...rows.take(10), ...rows.skip(10).where((r) => r.isMe)];
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
@@ -472,7 +528,7 @@ class _TestResultScreenState extends State<TestResultScreen> {
                       const Text('Test Leaderboard', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                       const SizedBox(height: 2),
                       Text(
-                        'Total 1,450 candidates completed this mock test.',
+                        rows.length == 1 ? '1 student has completed this test.' : '${rows.length} students have completed this test.',
                         style: TextStyle(fontSize: 11, color: Colors.grey.shade700),
                       ),
                     ],
@@ -487,8 +543,8 @@ class _TestResultScreenState extends State<TestResultScreen> {
             style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, letterSpacing: 0.8, color: Colors.grey),
           ),
           const SizedBox(height: 10),
-          ...toppers.map((t) {
-            final isUser = t['isUser'] == true;
+          ...shown.map((r) {
+            final isUser = r.isMe;
             return Container(
               margin: const EdgeInsets.only(bottom: 10),
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -507,7 +563,7 @@ class _TestResultScreenState extends State<TestResultScreen> {
               child: Row(
                 children: [
                   Text(
-                    '#${t['rank']}',
+                    '#${r.rank}',
                     style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w900,
@@ -515,14 +571,14 @@ class _TestResultScreenState extends State<TestResultScreen> {
                     ),
                   ),
                   const SizedBox(width: 14),
-                  Text(t['avatar'] as String, style: const TextStyle(fontSize: 20)),
+                  Text(switch (r.rank) { 1 => '🥇', 2 => '🥈', 3 => '🥉', _ => '👤' }, style: const TextStyle(fontSize: 20)),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          t['name'] as String,
+                          isUser ? '${r.name} (You)' : r.name,
                           style: TextStyle(
                             fontSize: 14,
                             fontWeight: isUser ? FontWeight.w800 : FontWeight.w600,
@@ -530,14 +586,14 @@ class _TestResultScreenState extends State<TestResultScreen> {
                           ),
                         ),
                         Text(
-                          'Accuracy: ${t['accuracy']}',
+                          'Time: ${_formatTime(r.timeTakenSeconds)}',
                           style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
                         ),
                       ],
                     ),
                   ),
                   Text(
-                    '${t['score']} pts',
+                    '${r.score.toStringAsFixed(2)} / ${r.maxScore.toStringAsFixed(0)}',
                     style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.bold,

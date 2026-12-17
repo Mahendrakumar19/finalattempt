@@ -3,6 +3,8 @@ import path from 'path';
 import mysql from 'mysql2/promise';
 import { MAX_SLUG_LENGTH, shortSeriesSlug, shortenSlug, slugFromText } from './services/slug';
 import { QUIZ_PDF_FIELDS, cleanPdfUrl } from './services/quizPdfs';
+import { QUIZ_SUBMIT_GRACE_MS, cleanAnswers, negativeMarksOf, scoreQuiz } from './services/quizScoring';
+import { cleanTestNumber, numberTests } from './services/testNumber';
 import { initEnv } from './bootstrap';
 
 // Ensure .env is deterministically loaded
@@ -470,6 +472,8 @@ export interface TestSeriesMaterial {
   kind: 'question-paper' | 'explanation';
   language: 'en' | 'hi';
   url: string;
+  /** Opens for every logged-in student, also without buying the series */
+  isFree?: boolean;
 }
 
 interface LocalDBStore {
@@ -1219,6 +1223,21 @@ async function initializeMySQLTables(pool: mysql.Pool) {
 
     // TestSeries table column auto-migrations
     try { await pool.query('ALTER TABLE TestSeries ADD COLUMN exam VARCHAR(100)'); } catch (_) {}
+    try { await pool.query('ALTER TABLE lms_quiz_attempts ADD COLUMN isActivated TINYINT(1) DEFAULT 0'); } catch (_) {}
+    try { await pool.query('ALTER TABLE lms_questions ADD COLUMN questionImageUrl MEDIUMTEXT NULL'); } catch (_) {}
+    try { await pool.query('ALTER TABLE lms_quizzes ADD COLUMN enableProctoring TINYINT(1) NULL'); } catch (_) {}
+    try { await pool.query('ALTER TABLE lms_quizzes ADD COLUMN requireFullscreen TINYINT(1) NULL'); } catch (_) {}
+    try {
+      const [testNumberColumn]: any = await pool.query("SHOW COLUMNS FROM lms_quizzes LIKE 'testNumber'");
+      if (testNumberColumn.length === 0) {
+        // Runs once, on the first start after drafts became hidden. Until then every test was shown to students,
+        // most of them saved as drafts by mistake, so they are published here to keep the lists as they were.
+        await pool.query('UPDATE lms_quizzes SET isPublished = 1');
+        // Tests left unfinished before the time limit was enforced can be started again, as they could until now.
+        await pool.query("UPDATE lms_quiz_attempts SET status = 'EXPIRED' WHERE status = 'IN_PROGRESS' AND expiresAt < ?", [new Date()]);
+        await pool.query('ALTER TABLE lms_quizzes ADD COLUMN testNumber INT NULL');
+      }
+    } catch (err) { console.error('[BackendDB] Could not prepare the test settings columns:', err); }
     try { await pool.query('ALTER TABLE TestSeries ADD COLUMN schedulePdfUrl TEXT'); } catch (_) {}
     try { await pool.query('ALTER TABLE TestSeries ADD COLUMN moduleCode VARCHAR(100)'); } catch (_) {}
     try { await pool.query('ALTER TABLE TestSeries ADD COLUMN medium VARCHAR(100)'); } catch (_) {}
@@ -1235,6 +1254,7 @@ async function initializeMySQLTables(pool: mysql.Pool) {
         INDEX idx_series_materials (seriesId, createdAt)
       )
     `);
+    try { await pool.query('ALTER TABLE test_series_materials ADD COLUMN isFree TINYINT(1) NOT NULL DEFAULT 0'); } catch (_) {}
 
     // Drop restrictive Foreign Key on lms_enrollments.courseId & lms_quizzes.courseId so TestSeries enrollments & quizzes succeed on MySQL
     try { await pool.query('ALTER TABLE lms_enrollments DROP FOREIGN KEY lms_enrollments_ibfk_2'); } catch (_) {}
@@ -1661,6 +1681,12 @@ class BackendDB {
     if (!this.localStore.lmsQuestions) this.localStore.lmsQuestions = [];
     if (!this.localStore.lmsAttempts) this.localStore.lmsAttempts = [];
     if (!this.localStore.lmsEnrollments) this.localStore.lmsEnrollments = [];
+
+    // Once: tests were shown to students whether or not they were published, see the same step for MySQL
+    if (!(this.localStore as any).draftTestsHidden) {
+      this.localStore.lmsQuizzes.forEach((q: any) => { q.isPublished = 1; });
+      (this.localStore as any).draftTestsHidden = true;
+    }
 
     // Sync memory arrays with persistent localStore
     lmsLocalQuizzes.length = 0;
@@ -2324,20 +2350,20 @@ class BackendDB {
   public async getTestSeriesMaterials(seriesId: string): Promise<TestSeriesMaterial[]> {
     if (mysqlPool) {
       const [rows] = await mysqlPool.query<mysql.RowDataPacket[]>(
-        'SELECT id, seriesId, title, kind, language, url FROM test_series_materials WHERE seriesId = ? ORDER BY createdAt DESC, id DESC',
+        'SELECT id, seriesId, title, kind, language, url, isFree FROM test_series_materials WHERE seriesId = ? ORDER BY createdAt DESC, id DESC',
         [seriesId]
       );
-      return rows as TestSeriesMaterial[];
+      return rows.map(row => ({ ...row, isFree: Boolean(row.isFree) })) as TestSeriesMaterial[];
     }
     return (this.localStore.testSeriesMaterials ?? []).filter(material => material.seriesId === seriesId);
   }
 
   public async addTestSeriesMaterial(material: TestSeriesMaterial): Promise<void> {
     if (mysqlPool) {
-      const { id, seriesId, title, kind, language, url } = material;
+      const { id, seriesId, title, kind, language, url, isFree } = material;
       await mysqlPool.query(
-        'INSERT INTO test_series_materials (id, seriesId, title, kind, language, url) VALUES (?, ?, ?, ?, ?, ?)',
-        [id, seriesId, title, kind, language, url]
+        'INSERT INTO test_series_materials (id, seriesId, title, kind, language, url, isFree) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        [id, seriesId, title, kind, language, url, isFree ? 1 : 0]
       );
       return;
     }
@@ -2479,7 +2505,42 @@ class BackendDB {
     return true;
   }
 
+  /** Deletes a series with its tests and packages. Throws, and deletes nothing, when students have paid for it. */
   public async deleteTestSeriesRecord(id: string): Promise<boolean> {
+    let deleted = true;
+    if (mysqlPool) {
+      const conn = await mysqlPool.getConnection();
+      try {
+        await conn.beginTransaction();
+        const [rows]: any = await conn.query(
+          'SELECT id FROM TestSeries WHERE id = ? OR slug = ? UNION SELECT id FROM lms_courses WHERE id = ? OR slug = ?', [id, id, id, id]);
+        const ids = rows.map((row: any) => row.id);
+        deleted = ids.length > 0;
+        if (deleted) {
+          // An order opened in the last hour may still be paid
+          const [[{ paid }]]: any = await conn.query(
+            `SELECT COUNT(*) AS paid FROM orders WHERE series_id IN (?) AND net_amount > 0 AND (
+               status IN ('PAID', 'PENDING', 'REFUNDED') OR (status = 'CREATED' AND created_at > UTC_TIMESTAMP() - INTERVAL 1 HOUR))`, [ids]);
+          if (paid > 0) {
+            throw new Error(`Not deleted: this series has ${paid} paid or open order(s). Set it to Draft instead, then students no longer see it.`);
+          }
+          // What is left of the orders is free or was never paid. They would block the delete.
+          await conn.query('DELETE FROM order_items WHERE order_id IN (SELECT id FROM orders WHERE series_id IN (?))', [ids]);
+          await conn.query('DELETE FROM orders WHERE series_id IN (?)', [ids]);
+          await conn.query('DELETE FROM test_series_plans WHERE series_id IN (?)', [ids]);
+          await conn.query('DELETE FROM test_series_materials WHERE seriesId IN (?)', [ids]);
+          await conn.query('DELETE FROM lms_courses WHERE id IN (?)', [ids]);
+          await conn.query('DELETE FROM TestSeries WHERE id IN (?)', [ids]);
+        }
+        await conn.commit();
+      } catch (err) {
+        await conn.rollback();
+        throw err;
+      } finally {
+        conn.release();
+      }
+    }
+
     if (this.localStore && Array.isArray(this.localStore.exams)) {
       this.localStore.exams.forEach((ex: any) => {
         if (Array.isArray(ex.testSeries)) {
@@ -2487,17 +2548,7 @@ class BackendDB {
         }
       });
     }
-
-    if (mysqlPool) {
-      try {
-        await mysqlPool.query('DELETE FROM lms_courses WHERE id = ? OR slug = ?', [id, id]);
-        const [result]: any = await mysqlPool.query('DELETE FROM TestSeries WHERE id = ? OR slug = ?', [id, id]);
-        return result.affectedRows > 0;
-      } catch (err) {
-        console.error('[BackendDB] deleteTestSeriesRecord MySQL error:', err);
-      }
-    }
-    return true;
+    return deleted;
   }
 
   // BOOK ORDERS (FA PUBLICATIONS SALES & SHIPPING)
@@ -7185,21 +7236,25 @@ class LmsDB {
       description: data.description || '',
       timeLimitMins: Number(data.timeLimitMins || 30),
       passingScore: Number(data.passingScore || 40.00),
-      isPublished: data.isPublished ? 1 : 0,
+      isPublished: data.isPublished === undefined || data.isPublished ? 1 : 0,
       isFree: data.isFree ? 1 : 0,
       scheduledReleaseAt: data.scheduledReleaseAt || null,
       questionPaperUrl: cleanPdfUrl(data.questionPaperUrl),
       questionPaperUrlHi: cleanPdfUrl(data.questionPaperUrlHi),
       solutionUrl: cleanPdfUrl(data.solutionUrl),
       solutionUrlHi: cleanPdfUrl(data.solutionUrlHi),
-      createdAt: new Date().toISOString()
+      testNumber: cleanTestNumber(data.testNumber),
+      // Empty means the site-wide setting applies
+      enableProctoring: data.enableProctoring ? 1 : null,
+      requireFullscreen: data.requireFullscreen ? 1 : null,
+      createdAt: saved?.createdAt || new Date().toISOString()
     };
 
     if (mysqlPool) {
       try {
         await mysqlPool.query(
-          'INSERT INTO lms_quizzes (id, courseId, lessonId, title, description, timeLimitMins, passingScore, isPublished, isFree, scheduledReleaseAt, questionPaperUrl, questionPaperUrlHi, solutionUrl, solutionUrlHi) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE courseId = VALUES(courseId), title = VALUES(title), description = VALUES(description), timeLimitMins = VALUES(timeLimitMins), passingScore = VALUES(passingScore), isPublished = VALUES(isPublished), isFree = VALUES(isFree), scheduledReleaseAt = VALUES(scheduledReleaseAt), questionPaperUrl = VALUES(questionPaperUrl), questionPaperUrlHi = VALUES(questionPaperUrlHi), solutionUrl = VALUES(solutionUrl), solutionUrlHi = VALUES(solutionUrlHi)',
-          [quiz.id, quiz.courseId, quiz.lessonId, quiz.title, quiz.description, quiz.timeLimitMins, quiz.passingScore, quiz.isPublished ? 1 : 0, quiz.isFree ? 1 : 0, quiz.scheduledReleaseAt, quiz.questionPaperUrl, quiz.questionPaperUrlHi, quiz.solutionUrl, quiz.solutionUrlHi]
+          'INSERT INTO lms_quizzes (id, courseId, lessonId, title, description, timeLimitMins, passingScore, isPublished, isFree, scheduledReleaseAt, questionPaperUrl, questionPaperUrlHi, solutionUrl, solutionUrlHi, testNumber, enableProctoring, requireFullscreen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE courseId = VALUES(courseId), title = VALUES(title), description = VALUES(description), timeLimitMins = VALUES(timeLimitMins), passingScore = VALUES(passingScore), isPublished = VALUES(isPublished), isFree = VALUES(isFree), scheduledReleaseAt = VALUES(scheduledReleaseAt), questionPaperUrl = VALUES(questionPaperUrl), questionPaperUrlHi = VALUES(questionPaperUrlHi), solutionUrl = VALUES(solutionUrl), solutionUrlHi = VALUES(solutionUrlHi), testNumber = VALUES(testNumber), enableProctoring = VALUES(enableProctoring), requireFullscreen = VALUES(requireFullscreen)',
+          [quiz.id, quiz.courseId, quiz.lessonId, quiz.title, quiz.description, quiz.timeLimitMins, quiz.passingScore, quiz.isPublished ? 1 : 0, quiz.isFree ? 1 : 0, quiz.scheduledReleaseAt, quiz.questionPaperUrl, quiz.questionPaperUrlHi, quiz.solutionUrl, quiz.solutionUrlHi, quiz.testNumber, quiz.enableProctoring, quiz.requireFullscreen]
         );
         const idx = lmsLocalQuizzes.findIndex(q => q.id === id);
         if (idx >= 0) lmsLocalQuizzes[idx] = { ...lmsLocalQuizzes[idx], ...quiz };
@@ -7212,8 +7267,8 @@ class LmsDB {
           try {
             await mysqlPool.query('ALTER TABLE lms_quizzes DROP FOREIGN KEY lms_quizzes_ibfk_1');
             await mysqlPool.query(
-              'INSERT INTO lms_quizzes (id, courseId, lessonId, title, description, timeLimitMins, passingScore, isPublished, isFree, scheduledReleaseAt, questionPaperUrl, questionPaperUrlHi, solutionUrl, solutionUrlHi) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE courseId = VALUES(courseId), title = VALUES(title), description = VALUES(description), timeLimitMins = VALUES(timeLimitMins), passingScore = VALUES(passingScore), isPublished = VALUES(isPublished), isFree = VALUES(isFree), scheduledReleaseAt = VALUES(scheduledReleaseAt), questionPaperUrl = VALUES(questionPaperUrl), questionPaperUrlHi = VALUES(questionPaperUrlHi), solutionUrl = VALUES(solutionUrl), solutionUrlHi = VALUES(solutionUrlHi)',
-              [quiz.id, quiz.courseId, quiz.lessonId, quiz.title, quiz.description, quiz.timeLimitMins, quiz.passingScore, quiz.isPublished ? 1 : 0, quiz.isFree ? 1 : 0, quiz.scheduledReleaseAt, quiz.questionPaperUrl, quiz.questionPaperUrlHi, quiz.solutionUrl, quiz.solutionUrlHi]
+              'INSERT INTO lms_quizzes (id, courseId, lessonId, title, description, timeLimitMins, passingScore, isPublished, isFree, scheduledReleaseAt, questionPaperUrl, questionPaperUrlHi, solutionUrl, solutionUrlHi, testNumber, enableProctoring, requireFullscreen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE courseId = VALUES(courseId), title = VALUES(title), description = VALUES(description), timeLimitMins = VALUES(timeLimitMins), passingScore = VALUES(passingScore), isPublished = VALUES(isPublished), isFree = VALUES(isFree), scheduledReleaseAt = VALUES(scheduledReleaseAt), questionPaperUrl = VALUES(questionPaperUrl), questionPaperUrlHi = VALUES(questionPaperUrlHi), solutionUrl = VALUES(solutionUrl), solutionUrlHi = VALUES(solutionUrlHi), testNumber = VALUES(testNumber), enableProctoring = VALUES(enableProctoring), requireFullscreen = VALUES(requireFullscreen)',
+              [quiz.id, quiz.courseId, quiz.lessonId, quiz.title, quiz.description, quiz.timeLimitMins, quiz.passingScore, quiz.isPublished ? 1 : 0, quiz.isFree ? 1 : 0, quiz.scheduledReleaseAt, quiz.questionPaperUrl, quiz.questionPaperUrlHi, quiz.solutionUrl, quiz.solutionUrlHi, quiz.testNumber, quiz.enableProctoring, quiz.requireFullscreen]
             );
             const idx = lmsLocalQuizzes.findIndex(q => q.id === id);
             if (idx >= 0) lmsLocalQuizzes[idx] = { ...lmsLocalQuizzes[idx], ...quiz };
@@ -7234,37 +7289,11 @@ class LmsDB {
     return quiz;
   }
 
+  /** Changes a saved test. Whatever is not sent stays as it was. */
   async updateQuiz(id: string, data: any): Promise<boolean> {
-    if (mysqlPool) {
-      try {
-        await mysqlPool.query(
-          'UPDATE lms_quizzes SET title = ?, description = ?, timeLimitMins = ?, passingScore = ?, isPublished = ?, isFree = ?, scheduledReleaseAt = ? WHERE id = ?',
-          [data.title, data.description, Number(data.timeLimitMins || 30), Number(data.passingScore || 40.00), data.isPublished ? 1 : 0, data.isFree ? 1 : 0, data.scheduledReleaseAt || null, id]
-        );
-        const idx = lmsLocalQuizzes.findIndex(q => q.id === id);
-        if (idx >= 0) {
-          lmsLocalQuizzes[idx] = { ...lmsLocalQuizzes[idx], title: data.title, description: data.description, timeLimitMins: Number(data.timeLimitMins || 30), passingScore: Number(data.passingScore || 40.00), isPublished: data.isPublished ? 1 : 0, isFree: data.isFree ? 1 : 0, scheduledReleaseAt: data.scheduledReleaseAt || null };
-        }
-        db.saveLocalData();
-        return true;
-      } catch (err) {
-        console.error('[LmsDB] updateQuiz MySQL error:', err);
-        throw err;
-      }
-    }
-    const idx = lmsLocalQuizzes.findIndex(q => q.id === id);
-    if (idx >= 0) {
-      lmsLocalQuizzes[idx] = {
-        ...lmsLocalQuizzes[idx],
-        title: data.title,
-        description: data.description,
-        timeLimitMins: Number(data.timeLimitMins || 30),
-        passingScore: Number(data.passingScore || 40.00),
-        isPublished: data.isPublished ? 1 : 0,
-        scheduledReleaseAt: data.scheduledReleaseAt || null
-      };
-    }
-    db.saveLocalData();
+    const saved = await this.getQuizById(id);
+    if (!saved) return false;
+    await this.createQuiz({ ...data, id: saved.id, courseId: data.courseId || saved.courseId });
     return true;
   }
 
@@ -7313,58 +7342,19 @@ class LmsDB {
     if (mysqlPool) {
       try {
         const [tsRows]: any = await mysqlPool.query('SELECT id, slug FROM TestSeries WHERE id = ? OR slug = ? LIMIT 1', [courseId, courseId]);
-        const primaryId = tsRows && tsRows.length > 0 ? tsRows[0].id : courseId;
-        const slugId = tsRows && tsRows.length > 0 ? tsRows[0].slug : courseId;
-
-        const [rows]: any = await mysqlPool.query('SELECT * FROM lms_quizzes WHERE courseId = ? OR courseId = ? ORDER BY createdAt ASC, id ASC', [primaryId, slugId]);
-        if (rows && Array.isArray(rows)) {
-          const extractTestNumber = (title: string): number => {
-            if (!title) return 9999;
-            const match = title.match(/(?:test|tests|quiz|मि​नी|मिनी|टेस्ट|\b)\s*[-:–—]?\s*(\d+)/i);
-            return match ? parseInt(match[1], 10) : 9999;
-          };
-
-          const sortedList = [...rows];
-          sortedList.sort((a: any, b: any) => {
-            const numA = extractTestNumber(a.title || '');
-            const numB = extractTestNumber(b.title || '');
-            if (numA !== numB) return numA - numB;
-            const timeA = new Date(a.createdAt || 0).getTime() || 0;
-            const timeB = new Date(b.createdAt || 0).getTime() || 0;
-            return timeA - timeB;
-          });
-
-          return sortedList.map((q: any, idx: number) => {
-            const parsedNum = extractTestNumber(q.title || '');
-            return {
-              ...q,
-              sequence_number: parsedNum < 9999 ? parsedNum : (idx + 1)
-            };
-          });
-        }
+        const ids = tsRows.length > 0 ? [tsRows[0].id, tsRows[0].slug] : [courseId];
+        const [rows]: any = await mysqlPool.query('SELECT * FROM lms_quizzes WHERE courseId IN (?) ORDER BY createdAt ASC, id ASC', [ids]);
+        return numberTests(rows);
       } catch (err) { console.error('[LmsDB] getQuizzesByCourseId MySQL error:', err); }
     }
-    const [tsRows]: any = await (mysqlPool ? mysqlPool.query('SELECT id, slug FROM TestSeries WHERE id = ? OR slug = ? LIMIT 1', [courseId, courseId]) : [[]]);
-    const targetIds = tsRows && tsRows.length > 0 ? [tsRows[0].id, tsRows[0].slug] : [courseId];
-    const list = lmsLocalQuizzes.filter(q => targetIds.includes(q.courseId));
-    const extractNum = (title: string): number => {
-      if (!title) return 9999;
-      const match = title.match(/(?:test|tests|quiz|मि​नी|मिनी|टेस्ट|\b)\s*[-:–—]?\s*(\d+)/i);
-      return match ? parseInt(match[1], 10) : 9999;
-    };
-    list.sort((a, b) => {
-      const numA = extractNum(a.title || '');
-      const numB = extractNum(b.title || '');
-      if (numA !== numB) return numA - numB;
-      return new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime();
-    });
-    return list.map((q, idx) => {
-      const parsedNum = extractNum(q.title || '');
-      return {
-        ...q,
-        sequence_number: parsedNum < 9999 ? parsedNum : (idx + 1)
-      };
-    });
+    return numberTests(lmsLocalQuizzes.filter(q => q.courseId === courseId));
+  }
+
+  /** The number of a test in its series: what packages and free tests go by, and what the lists show. */
+  async getTestSequenceNumber(quiz: any): Promise<number | null> {
+    if (!quiz?.courseId) return null;
+    const tests = await this.getQuizzesByCourseId(quiz.courseId);
+    return tests.find(q => q.id === quiz.id)?.sequence_number ?? null;
   }
 
   // ── Question Methods ──────────────────────────────────────────────────────
@@ -7372,6 +7362,9 @@ class LmsDB {
   async createQuestion(data: any): Promise<any> {
     const { v4: uuid } = await import('uuid');
     const id = data.id || `q-${Date.now()}`;
+    // A new question goes to the end of the paper
+    const orderIndex = Number(data.orderIndex)
+      || Math.max(0, ...(await this.getQuestionsByQuizId(data.quizId)).map((q: any) => Number(q.orderIndex) || 0)) + 1;
     const question = {
       id,
       quizId: data.quizId,
@@ -7391,16 +7384,17 @@ class LmsDB {
       optionEHi: data.optionEHi || null,
       explanationHi: data.explanationHi || null,
       marks: Number(data.marks || 1.00),
-      negativeMarks: Number(data.negativeMarks || 0.33),
-      orderIndex: Number(data.orderIndex || 1)
+      negativeMarks: negativeMarksOf(data.negativeMarks),
+      questionImageUrl: data.questionImageUrl || data.imageUrl || null,
+      orderIndex
     };
 
     if (mysqlPool) {
       try {
         try {
           await mysqlPool.query(
-            'INSERT INTO lms_questions (id, quizId, questionText, optionA, optionB, optionC, optionD, optionE, correctAnswer, explanation, questionTextHi, optionAHi, optionBHi, optionCHi, optionDHi, optionEHi, explanationHi, marks, negativeMarks, orderIndex) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-            [question.id, question.quizId, question.questionText, question.optionA, question.optionB, question.optionC, question.optionD, question.optionE, question.correctAnswer, question.explanation, question.questionTextHi, question.optionAHi, question.optionBHi, question.optionCHi, question.optionDHi, question.optionEHi, question.explanationHi, question.marks, question.negativeMarks, question.orderIndex]
+            'INSERT INTO lms_questions (id, quizId, questionText, optionA, optionB, optionC, optionD, optionE, correctAnswer, explanation, questionTextHi, optionAHi, optionBHi, optionCHi, optionDHi, optionEHi, explanationHi, marks, negativeMarks, questionImageUrl, orderIndex) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            [question.id, question.quizId, question.questionText, question.optionA, question.optionB, question.optionC, question.optionD, question.optionE, question.correctAnswer, question.explanation, question.questionTextHi, question.optionAHi, question.optionBHi, question.optionCHi, question.optionDHi, question.optionEHi, question.explanationHi, question.marks, question.negativeMarks, question.questionImageUrl, question.orderIndex]
           );
         } catch (colErr) {
           // Fallback if optional Hindi or OptionE columns are not in MySQL schema
@@ -7444,7 +7438,8 @@ class LmsDB {
       optionEHi: q.optionEHi || null,
       explanationHi: q.explanationHi || null,
       marks: Number(q.marks || 1.00),
-      negativeMarks: Number(q.negativeMarks || 0.33),
+      negativeMarks: negativeMarksOf(q.negativeMarks),
+      questionImageUrl: q.questionImageUrl || q.imageUrl || null,
       orderIndex: i + 1
     }));
 
@@ -7453,17 +7448,17 @@ class LmsDB {
       for (let c = 0; c < preparedQuestions.length; c += chunkSize) {
         const chunk = preparedQuestions.slice(c, c + chunkSize);
         try {
-          const valuePlaceholders = chunk.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', ');
+          const valuePlaceholders = chunk.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', ');
           const flatValues: any[] = [];
           chunk.forEach(q => {
             flatValues.push(
               q.id, q.quizId, q.questionText, q.optionA, q.optionB, q.optionC, q.optionD, q.optionE,
               q.correctAnswer, q.explanation, q.questionTextHi, q.optionAHi, q.optionBHi, q.optionCHi,
-              q.optionDHi, q.optionEHi, q.explanationHi, q.marks, q.negativeMarks, q.orderIndex
+              q.optionDHi, q.optionEHi, q.explanationHi, q.marks, q.negativeMarks, q.questionImageUrl, q.orderIndex
             );
           });
           await mysqlPool.query(
-            `INSERT INTO lms_questions (id, quizId, questionText, optionA, optionB, optionC, optionD, optionE, correctAnswer, explanation, questionTextHi, optionAHi, optionBHi, optionCHi, optionDHi, optionEHi, explanationHi, marks, negativeMarks, orderIndex) VALUES ${valuePlaceholders}`,
+            `INSERT INTO lms_questions (id, quizId, questionText, optionA, optionB, optionC, optionD, optionE, correctAnswer, explanation, questionTextHi, optionAHi, optionBHi, optionCHi, optionDHi, optionEHi, explanationHi, marks, negativeMarks, questionImageUrl, orderIndex) VALUES ${valuePlaceholders}`,
             flatValues
           );
         } catch (err) {
@@ -7488,21 +7483,24 @@ class LmsDB {
     return preparedQuestions;
   }
 
+  /** False when there is no question with this id, so the caller can add it. */
   async updateQuestion(id: string, data: any): Promise<boolean> {
     if (mysqlPool) {
       try {
-        await mysqlPool.query(
-          'UPDATE lms_questions SET questionText = ?, optionA = ?, optionB = ?, optionC = ?, optionD = ?, optionE = ?, correctAnswer = ?, explanation = ?, questionTextHi = ?, optionAHi = ?, optionBHi = ?, optionCHi = ?, optionDHi = ?, optionEHi = ?, explanationHi = ?, marks = ?, negativeMarks = ? WHERE id = ?',
-          [data.questionText, data.optionA, data.optionB, data.optionC, data.optionD, data.optionE || null, data.correctAnswer, data.explanation, data.questionTextHi || null, data.optionAHi || null, data.optionBHi || null, data.optionCHi || null, data.optionDHi || null, data.optionEHi || null, data.explanationHi || null, Number(data.marks || 1.00), Number(data.negativeMarks || 0.33), id]
+        const [result]: any = await mysqlPool.query(
+          'UPDATE lms_questions SET questionText = ?, optionA = ?, optionB = ?, optionC = ?, optionD = ?, optionE = ?, correctAnswer = ?, explanation = ?, questionTextHi = ?, optionAHi = ?, optionBHi = ?, optionCHi = ?, optionDHi = ?, optionEHi = ?, explanationHi = ?, marks = ?, negativeMarks = ?, questionImageUrl = ? WHERE id = ?',
+          [data.questionText, data.optionA, data.optionB, data.optionC, data.optionD, data.optionE || null, data.correctAnswer, data.explanation, data.questionTextHi || null, data.optionAHi || null, data.optionBHi || null, data.optionCHi || null, data.optionDHi || null, data.optionEHi || null, data.explanationHi || null, Number(data.marks || 1.00), negativeMarksOf(data.negativeMarks), data.questionImageUrl || data.imageUrl || null, id]
         );
+        if (result.affectedRows === 0) return false;
         const idx = lmsLocalQuestions.findIndex(q => q.id === id);
         if (idx >= 0) lmsLocalQuestions[idx] = { ...lmsLocalQuestions[idx], ...data };
         db.saveLocalData();
         return true;
-      } catch (err) { console.error('[LmsDB] updateQuestion MySQL error:', err); }
+      } catch (err) { console.error('[LmsDB] updateQuestion MySQL error:', err); throw err; }
     }
     const idx = lmsLocalQuestions.findIndex(q => q.id === id);
-    if (idx >= 0) lmsLocalQuestions[idx] = { ...lmsLocalQuestions[idx], ...data };
+    if (idx < 0) return false;
+    lmsLocalQuestions[idx] = { ...lmsLocalQuestions[idx], ...data };
     db.saveLocalData();
     return true;
   }
@@ -7526,11 +7524,11 @@ class LmsDB {
   async getQuestionsByQuizId(quizId: string): Promise<any[]> {
     if (mysqlPool) {
       try {
-        const [rows]: any = await mysqlPool.query('SELECT * FROM lms_questions WHERE quizId = ? ORDER BY orderIndex ASC', [quizId]);
+        const [rows]: any = await mysqlPool.query('SELECT * FROM lms_questions WHERE quizId = ? ORDER BY orderIndex ASC, id ASC', [quizId]);
         if (rows && rows.length > 0) return rows;
       } catch (err) { console.error('[LmsDB] getQuestionsByQuizId MySQL error:', err); }
     }
-    return lmsLocalQuestions.filter(q => q.quizId === quizId);
+    return lmsLocalQuestions.filter(q => q.quizId === quizId).sort((a, b) => (a.orderIndex || 0) - (b.orderIndex || 0));
   }
 
   /** Which of these tests have at least one online question. */
@@ -8206,261 +8204,163 @@ class LmsDB {
     return false;
   }
 
-  async createOrGetQuizSession(userId: string, quizId: string, durationMins: number): Promise<any> {
+  /** Opening a test is not an attempt: one exists from the moment the student presses Start. */
+  async getOpenQuizAttempt(userId: string, quizId: string): Promise<any | null> {
+    let row: any;
+    if (mysqlPool) {
+      const [rows]: any = await mysqlPool.query(
+        "SELECT * FROM lms_quiz_attempts WHERE userId = ? AND quizId = ? AND status = 'IN_PROGRESS' AND isActivated = 1 ORDER BY startedAt ASC LIMIT 1",
+        [userId, quizId]
+      );
+      row = rows[0];
+    } else {
+      row = lmsLocalAttempts.find(a => a.userId === userId && a.quizId === quizId && a.status === 'IN_PROGRESS' && a.isActivated);
+    }
+    if (!row) return null;
+    return { ...row, answers: typeof row.answers === 'string' ? JSON.parse(row.answers || '{}') : (row.answers || {}) };
+  }
+
+  /** Starts the clock, or returns the attempt that is already running with the time it has left. */
+  async beginQuizAttempt(userId: string, quizId: string, durationMins: number): Promise<any> {
+    const open = await this.getOpenQuizAttempt(userId, quizId);
+    if (open) return open;
+
     const { v4: uuid } = await import('uuid');
-    const resolvedDuration = Number(durationMins) > 0 ? Number(durationMins) : 60;
-    
-    // Auto-migrate columns on lms_quiz_attempts
-    if (mysqlPool) {
-      try {
-        await mysqlPool.query('ALTER TABLE lms_quiz_attempts MODIFY COLUMN id VARCHAR(255)');
-      } catch (_) {}
-      try {
-        await mysqlPool.query('ALTER TABLE lms_quiz_attempts MODIFY COLUMN userId VARCHAR(255)');
-      } catch (_) {}
-      try {
-        await mysqlPool.query('ALTER TABLE lms_quiz_attempts ADD COLUMN isActivated TINYINT(1) DEFAULT 0');
-      } catch (_) {}
-    }
-
-    // Check if an IN_PROGRESS session already exists
-    if (mysqlPool) {
-      try {
-        const [rows]: any = await mysqlPool.query(
-          'SELECT * FROM lms_quiz_attempts WHERE userId = ? AND quizId = ? AND status = "IN_PROGRESS" LIMIT 1',
-          [userId, quizId]
-        );
-        if (rows && rows.length > 0) {
-          const sess = rows[0];
-          const expTime = new Date(sess.expiresAt).getTime();
-          if (expTime > Date.now() + 5000) {
-            return {
-              id: sess.id,
-              userId: sess.userId,
-              quizId: sess.quizId,
-              setCode: sess.setCode || 'SET-A',
-              seed: sess.seed || `seed-${sess.id}`,
-              startedAt: sess.startedAt,
-              expiresAt: sess.expiresAt,
-              status: sess.status,
-              isActivated: Boolean(sess.isActivated),
-              answers: typeof sess.answers === 'string' ? JSON.parse(sess.answers || '{}') : (sess.answers || {})
-            };
-          } else {
-            // Expired attempt — mark as EXPIRED so user gets a fresh attempt with full duration
-            await mysqlPool.query('UPDATE lms_quiz_attempts SET status = "EXPIRED" WHERE id = ?', [sess.id]);
-          }
-        }
-      } catch (err) { console.error('[LmsDB] createOrGetQuizSession select MySQL error:', err); }
-    }
-
-    // Create new session - standard UUID (36 chars) fits VARCHAR(36) and VARCHAR(255)
-    const id = uuid();
-    const setCodes = ['SET-A', 'SET-B', 'SET-C', 'SET-D'];
-    const setCode = setCodes[Math.floor(Math.random() * setCodes.length)];
-    const seed = `seed-${quizId}-${setCode}`;
-    const now = new Date();
-    const expiresAt = new Date(now.getTime() + resolvedDuration * 60 * 1000);
-
-    const session = {
-      id,
+    const startedAt = new Date();
+    const attempt = {
+      id: uuid(),
       userId,
       quizId,
-      setCode,
-      seed,
-      startedAt: now.toISOString(),
-      expiresAt: expiresAt.toISOString(),
+      setCode: 'SET-A',
       status: 'IN_PROGRESS',
-      isActivated: false,
-      answers: {}
+      isActivated: 1,
+      answers: {},
+      startedAt,
+      expiresAt: new Date(startedAt.getTime() + (durationMins > 0 ? durationMins : 60) * 60 * 1000)
     };
-
-    if (mysqlPool) {
-      try {
-        await mysqlPool.query(
-          'INSERT INTO lms_quiz_attempts (id, userId, quizId, setCode, seed, status, startedAt, expiresAt, answers, isActivated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)',
-          [session.id, session.userId, session.quizId, session.setCode, session.seed, session.status, now, expiresAt, '{}']
-        );
-      } catch (err: any) {
-        console.error('[LmsDB] createOrGetQuizSession insert MySQL error:', err);
-        if (err && (err.code === 'ER_NO_REFERENCED_ROW_2' || err.errno === 1452 || String(err.message).includes('foreign key constraint'))) {
-          try {
-            await mysqlPool.query(
-              `INSERT IGNORE INTO users (id, fullName, email, mobile, passwordHash, role, isEmailVerified, isActive)
-               VALUES (?, ?, ?, ?, ?, 'student', 1, 1)`,
-              [session.userId, 'Student User', `${session.userId}@finalattempt.com`, '9876543210', '$2b$10$34jXxZaMx7fRqxmuqE1b9u7b5y1g8nbm890xKxqvKOgwSdZE/MPrm']
-            );
-            await mysqlPool.query(
-              'INSERT INTO lms_quiz_attempts (id, userId, quizId, setCode, seed, status, startedAt, expiresAt, answers, isActivated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)',
-              [session.id, session.userId, session.quizId, session.setCode, session.seed, session.status, now, expiresAt, '{}']
-            );
-          } catch (retryErr) {
-            console.error('[LmsDB] createOrGetQuizSession retry error:', retryErr);
-          }
-        }
-      }
-    }
-
-    return session;
+    await this.insertQuizAttempt(attempt);
+    return attempt;
   }
 
-  async activateQuizSession(userId: string, quizId: string, durationMins: number): Promise<any> {
-    const resolvedDuration = Number(durationMins) > 0 ? Number(durationMins) : 60;
-    
-    if (mysqlPool) {
-      try {
-        await mysqlPool.query('ALTER TABLE lms_quiz_attempts ADD COLUMN isActivated TINYINT(1) DEFAULT 0');
-      } catch (_) {}
+  private async insertQuizAttempt(attempt: any): Promise<void> {
+    if (!mysqlPool) {
+      lmsLocalAttempts.push(attempt);
+      db.saveLocalData();
+      return;
     }
-
-    const session = await this.createOrGetQuizSession(userId, quizId, resolvedDuration);
-
-    if (mysqlPool && session?.id) {
-      try {
-        const [rows]: any = await mysqlPool.query(
-          'SELECT * FROM lms_quiz_attempts WHERE id = ? LIMIT 1',
-          [session.id]
-        );
-        if (rows && rows.length > 0) {
-          const sess = rows[0];
-          const isActivated = Boolean(sess.isActivated);
-
-          if (!isActivated) {
-            const now = new Date();
-            const expiresAt = new Date(now.getTime() + resolvedDuration * 60 * 1000);
-
-            await mysqlPool.query(
-              'UPDATE lms_quiz_attempts SET startedAt = ?, expiresAt = ?, isActivated = 1 WHERE id = ?',
-              [now, expiresAt, sess.id]
-            );
-
-            session.startedAt = now.toISOString();
-            session.expiresAt = expiresAt.toISOString();
-            session.isActivated = true;
-          } else {
-            session.startedAt = sess.startedAt;
-            session.expiresAt = sess.expiresAt;
-            session.isActivated = true;
-          }
-        }
-      } catch (err) {
-        console.error('[LmsDB] activateQuizSession MySQL error:', err);
-      }
+    const pool = mysqlPool;
+    const row = { ...attempt, answers: JSON.stringify(attempt.answers) };
+    try {
+      await pool.query('INSERT INTO lms_quiz_attempts SET ?', [row]);
+    } catch (err: any) {
+      const missingUser = err?.code === 'ER_NO_REFERENCED_ROW_2' || err?.errno === 1452;
+      if (!missingUser) throw err;
+      // A student who is not in the users table yet
+      await pool.query(
+        `INSERT IGNORE INTO users (id, fullName, email, mobile, passwordHash, role, isEmailVerified, isActive)
+         VALUES (?, ?, ?, ?, ?, 'student', 1, 1)`,
+        [attempt.userId, 'Student User', `${attempt.userId}@finalattempt.com`, '9876543210', '$2b$10$34jXxZaMx7fRqxmuqE1b9u7b5y1g8nbm890xKxqvKOgwSdZE/MPrm']
+      );
+      await pool.query('INSERT INTO lms_quiz_attempts SET ?', [row]);
     }
-
-    return session;
   }
 
-  async saveQuizAnswer(userId: string, attemptId: string, questionId: string, answer: string): Promise<boolean> {
-    // Sync to local memory store for instant zero-downtime availability
-    const localIdx = lmsLocalAttempts.findIndex(a => a.id === attemptId || (a.userId === userId && a.status === 'IN_PROGRESS'));
-    if (localIdx >= 0) {
-      if (!lmsLocalAttempts[localIdx].answers) lmsLocalAttempts[localIdx].answers = {};
-      lmsLocalAttempts[localIdx].answers[questionId] = answer;
-    }
-
+  /** Saves one answer of a running attempt. No answer removes the saved one. False when the attempt is over. */
+  async saveQuizAnswer(userId: string, attemptId: string, questionId: string, answer: string | null): Promise<boolean> {
+    const now = new Date();
     if (mysqlPool) {
-      try {
-        const [rows]: any = await mysqlPool.query(
-          'SELECT answers, status, expiresAt FROM lms_quiz_attempts WHERE id = ? AND userId = ? LIMIT 1',
-          [attemptId, userId]
-        );
-        if (!rows || rows.length === 0) return true;
-        
-        const row = rows[0];
-        if (row.status === 'SUBMITTED') return true; // Lock submitted attempt
-
-        let currentAnswers: Record<string, string> = {};
-        try {
-          currentAnswers = typeof row.answers === 'string' ? JSON.parse(row.answers || '{}') : (row.answers || {});
-        } catch (_) {}
-
-        currentAnswers[questionId] = answer;
-        const answersJson = JSON.stringify(currentAnswers);
-
-        await mysqlPool.query(
-          'UPDATE lms_quiz_attempts SET answers = ? WHERE id = ? AND userId = ?',
-          [answersJson, attemptId, userId]
-        );
-        return true;
-      } catch (err: any) {
-        console.warn('[LmsDB] saveQuizAnswer MySQL notice, saved to local memory fallback:', (err as any).code || (err as any).message);
-        return true;
-      }
+      // Changes only this answer, so two saves at the same moment cannot undo each other
+      const path = `$.${JSON.stringify(questionId)}`;
+      const [result]: any = await mysqlPool.query(
+        `UPDATE lms_quiz_attempts
+         SET answers = ${answer ? "JSON_SET(COALESCE(answers, '{}'), ?, ?)" : "JSON_REMOVE(COALESCE(answers, '{}'), ?)"}
+         WHERE id = ? AND userId = ? AND status = 'IN_PROGRESS' AND expiresAt > ?`,
+        [path, ...(answer ? [answer] : []), attemptId, userId, now]
+      );
+      return result.affectedRows > 0;
     }
+    const attempt = lmsLocalAttempts.find(a => a.id === attemptId && a.userId === userId && a.status === 'IN_PROGRESS');
+    if (!attempt || new Date(attempt.expiresAt) <= now) return false;
+    if (answer) attempt.answers[questionId] = answer;
+    else delete attempt.answers[questionId];
+    db.saveLocalData();
     return true;
   }
 
-  async submitQuizAttempt(userId: string, quizId: string, answers: any, score: number, maxScore: number, passed: boolean, timeTakenSecs: number, attemptId?: string, setCode?: string): Promise<any> {
-    const { v4: uuid } = await import('uuid');
-    const id = attemptId || uuid();
-    const answersJson = JSON.stringify(answers);
-    const passedVal = passed ? 1 : 0;
-    const now = new Date();
-    const finalSetCode = setCode || 'SET-A';
-
-    const safeScore = isNaN(Number(score)) ? 0 : Number(score);
-    const safeMaxScore = isNaN(Number(maxScore)) ? 0 : Number(maxScore);
-    const safeTimeTaken = isNaN(Number(timeTakenSecs)) ? 0 : Number(timeTakenSecs);
-
-    const attemptObj = { id, userId, quizId, setCode: finalSetCode, answers, score: safeScore, maxScore: safeMaxScore, passed, timeTakenSecs: safeTimeTaken, status: 'SUBMITTED', submittedAt: now.toISOString() };
-    const existingIdx = lmsLocalAttempts.findIndex(a => a.id === id || (a.userId === userId && a.quizId === quizId));
-    if (existingIdx >= 0) {
-      lmsLocalAttempts[existingIdx] = { ...lmsLocalAttempts[existingIdx], ...attemptObj };
-    } else {
-      lmsLocalAttempts.push(attemptObj);
+  /** Stores the result of a test. Null when this attempt was already submitted. */
+  async submitQuizAttempt(
+    userId: string,
+    quizId: string,
+    answers: Record<string, string>,
+    result: { score: number; maxScore: number; passed: boolean },
+    timeTakenSecs: number,
+    attemptId?: string,
+    submittedAt: Date = new Date()
+  ): Promise<{ id: string } | null> {
+    const fields = {
+      score: result.score,
+      maxScore: result.maxScore,
+      passed: result.passed ? 1 : 0,
+      timeTakenSecs: Math.max(0, Math.round(timeTakenSecs)),
+      status: 'SUBMITTED',
+      submittedAt
+    };
+    if (!attemptId) {
+      const { v4: uuid } = await import('uuid');
+      const attempt = { id: uuid(), userId, quizId, setCode: 'SET-A', answers, ...fields };
+      await this.insertQuizAttempt(attempt);
+      return { id: attempt.id };
     }
-
     if (mysqlPool) {
-      try {
-        // Upsert if session was created earlier
-        await mysqlPool.query(
-          `INSERT INTO lms_quiz_attempts (id, userId, quizId, setCode, answers, score, maxScore, passed, timeTakenSecs, status, submittedAt)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'SUBMITTED', NOW())
-           ON DUPLICATE KEY UPDATE
-             setCode = COALESCE(VALUES(setCode), setCode),
-             answers = VALUES(answers),
-             score = VALUES(score),
-             maxScore = VALUES(maxScore),
-             passed = VALUES(passed),
-             timeTakenSecs = VALUES(timeTakenSecs),
-             status = 'SUBMITTED',
-             submittedAt = NOW()`,
-          [id, userId, quizId, finalSetCode, answersJson, safeScore, safeMaxScore, passedVal, safeTimeTaken]
-        );
-        return { id, userId, quizId, setCode: finalSetCode, score: safeScore, maxScore: safeMaxScore, passed, timeTakenSecs: safeTimeTaken, submittedAt: now };
-      } catch (err: any) {
-        console.error('[LmsDB] submitQuizAttempt MySQL error:', err);
-        if (err && (err.code === 'ER_NO_REFERENCED_ROW_2' || err.errno === 1452 || String(err.message).includes('foreign key constraint'))) {
-          try {
-            await mysqlPool.query(
-              `INSERT IGNORE INTO users (id, fullName, email, mobile, passwordHash, role, isEmailVerified, isActive)
-               VALUES (?, ?, ?, ?, ?, 'student', 1, 1)`,
-              [userId, 'Student User', `${userId}@finalattempt.com`, '9876543210', '$2b$10$34jXxZaMx7fRqxmuqE1b9u7b5y1g8nbm890xKxqvKOgwSdZE/MPrm']
-            );
-            await mysqlPool.query(
-              `INSERT INTO lms_quiz_attempts (id, userId, quizId, setCode, answers, score, maxScore, passed, timeTakenSecs, status, submittedAt)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'SUBMITTED', NOW())
-               ON DUPLICATE KEY UPDATE
-                 setCode = COALESCE(VALUES(setCode), setCode),
-                 answers = VALUES(answers),
-                 score = VALUES(score),
-                 maxScore = VALUES(maxScore),
-                 passed = VALUES(passed),
-                 timeTakenSecs = VALUES(timeTakenSecs),
-                 status = 'SUBMITTED',
-                 submittedAt = NOW()`,
-              [id, userId, quizId, finalSetCode, answersJson, safeScore, safeMaxScore, passedVal, safeTimeTaken]
-            );
-            return { id, userId, quizId, setCode: finalSetCode, score: safeScore, maxScore: safeMaxScore, passed, timeTakenSecs: safeTimeTaken, submittedAt: now };
-          } catch (retryErr) {
-            console.error('[LmsDB] submitQuizAttempt retry error:', retryErr);
-          }
-        }
-      }
+      const [update]: any = await mysqlPool.query(
+        "UPDATE lms_quiz_attempts SET ? WHERE id = ? AND userId = ? AND status = 'IN_PROGRESS'",
+        [{ ...fields, answers: JSON.stringify(answers) }, attemptId, userId]
+      );
+      return update.affectedRows > 0 ? { id: attemptId } : null;
     }
+    const attempt = lmsLocalAttempts.find(a => a.id === attemptId && a.userId === userId && a.status === 'IN_PROGRESS');
+    if (!attempt) return null;
+    Object.assign(attempt, fields, { answers });
+    db.saveLocalData();
+    return { id: attemptId };
+  }
 
-    return { id, userId, quizId, setCode: finalSetCode, score: safeScore, maxScore: safeMaxScore, passed, timeTakenSecs: safeTimeTaken, submittedAt: now };
+  /**
+   * Submits attempts whose time ran out, with the answers saved until then. The grace period leaves room
+   * for the submit the student's own page sends when its clock reaches zero.
+   */
+  async finishOverdueQuizAttempts(filter: { userId?: string; quizId?: string }, graceMs = QUIZ_SUBMIT_GRACE_MS): Promise<void> {
+    const deadline = new Date(Date.now() - graceMs);
+    let overdue: any[];
+    if (mysqlPool) {
+      const where = ["status = 'IN_PROGRESS'", 'isActivated = 1', 'expiresAt < ?'];
+      const params: any[] = [deadline];
+      if (filter.userId) { where.push('userId = ?'); params.push(filter.userId); }
+      if (filter.quizId) { where.push('quizId = ?'); params.push(filter.quizId); }
+      const [rows]: any = await mysqlPool.query(`SELECT * FROM lms_quiz_attempts WHERE ${where.join(' AND ')}`, params);
+      overdue = rows;
+    } else {
+      overdue = lmsLocalAttempts.filter(a => a.status === 'IN_PROGRESS' && a.isActivated && new Date(a.expiresAt) < deadline
+        && (!filter.userId || a.userId === filter.userId) && (!filter.quizId || a.quizId === filter.quizId));
+    }
+    for (const attempt of overdue) {
+      const quiz = await this.getQuizById(attempt.quizId);
+      if (!quiz) continue;
+      const startedAt = new Date(attempt.startedAt);
+      const expiresAt = new Date(attempt.expiresAt);
+      const submitted = (await this.getQuizAttempts(attempt.userId, attempt.quizId)).filter(a => a.status === 'SUBMITTED');
+      if (submitted.some(a => new Date(a.submittedAt) >= startedAt)) {
+        // The same sitting was already submitted from another tab
+        if (mysqlPool) await mysqlPool.query("UPDATE lms_quiz_attempts SET status = 'EXPIRED' WHERE id = ?", [attempt.id]);
+        else attempt.status = 'EXPIRED';
+        continue;
+      }
+      const questions = await this.getQuestionsByQuizId(attempt.quizId);
+      const saved = typeof attempt.answers === 'string' ? JSON.parse(attempt.answers || '{}') : attempt.answers;
+      const answers = cleanAnswers(questions, saved);
+      const result = scoreQuiz(questions, answers, quiz.passingScore);
+      await this.submitQuizAttempt(attempt.userId, attempt.quizId, answers, result, (expiresAt.getTime() - startedAt.getTime()) / 1000, attempt.id, expiresAt);
+    }
   }
 
   async getQuizAttempts(userId: string, quizId: string): Promise<any[]> {
@@ -8469,15 +8369,15 @@ class LmsDB {
         const [rows]: any = await mysqlPool.query(
           'SELECT * FROM lms_quiz_attempts WHERE userId = ? AND quizId = ? ORDER BY submittedAt DESC', [userId, quizId]
         );
-        if (rows && rows.length > 0) {
-          return rows.map((r: any) => ({ ...r, passed: !!r.passed, answers: typeof r.answers === 'string' ? JSON.parse(r.answers) : r.answers }));
-        }
+        return rows.map((r: any) => ({ ...r, passed: !!r.passed, answers: typeof r.answers === 'string' ? JSON.parse(r.answers) : r.answers }));
       } catch (err) { console.error('[LmsDB] getQuizAttempts MySQL error:', err); }
     }
     return lmsLocalAttempts.filter(a => a.userId === userId && a.quizId === quizId);
   }
 
+  /** The tests a student has submitted. One that is only open, or was abandoned, is not an attempt. */
   async getAllStudentQuizAttempts(userId: string): Promise<any[]> {
+    await this.finishOverdueQuizAttempts({ userId });
     if (mysqlPool) {
       try {
         const [rows]: any = await mysqlPool.query(
@@ -8486,11 +8386,11 @@ class LmsDB {
            JOIN lms_quizzes q ON q.id = a.quizId
            LEFT JOIN TestSeries ts ON ts.id = q.courseId
            LEFT JOIN Exam ex ON ex.id = ts.examId
-           WHERE a.userId = ?
+           WHERE a.userId = ? AND a.status = 'SUBMITTED'
            ORDER BY a.submittedAt DESC`,
           [userId]
         );
-        if (rows && rows.length > 0) {
+        if (Array.isArray(rows)) {
           return rows.map((r: any) => ({
             ...r,
             passed: !!r.passed,
@@ -8500,7 +8400,7 @@ class LmsDB {
       } catch (err) { console.error('[LmsDB] getAllStudentQuizAttempts MySQL error:', err); }
     }
 
-    const userAttempts = lmsLocalAttempts.filter(a => a.userId === userId);
+    const userAttempts = lmsLocalAttempts.filter(a => a.userId === userId && a.status === 'SUBMITTED');
     return userAttempts.map(att => {
       const q = lmsLocalQuizzes.find(item => item.id === att.quizId);
       return {
@@ -8514,23 +8414,38 @@ class LmsDB {
     });
   }
 
+  /** The ranking of a test: everyone who submitted it, each student once with their best result. */
   async getLeaderboard(quizId: string): Promise<any[]> {
+    await this.finishOverdueQuizAttempts({ quizId });
+    let rows: any[];
     if (mysqlPool) {
-      try {
-        const [rows]: any = await mysqlPool.query(
-          `SELECT a.userId, a.score, a.maxScore, a.timeTakenSecs, a.setCode, a.submittedAt, u.fullName,
-                  (SELECT COUNT(*) FROM lms_quiz_attempts WHERE quizId = ?) AS totalParticipants
-           FROM lms_quiz_attempts a
-           JOIN users u ON u.id = a.userId
-           WHERE a.quizId = ?
-           ORDER BY a.score DESC, a.timeTakenSecs ASC
-           LIMIT 100`,
-          [quizId, quizId]
-        );
-        return rows;
-      } catch (err) { console.error('[LmsDB] getLeaderboard MySQL error:', err); }
+      [rows] = await mysqlPool.query(
+        `SELECT a.userId, a.score, a.maxScore, a.timeTakenSecs, a.setCode, a.submittedAt, u.fullName
+         FROM lms_quiz_attempts a
+         JOIN users u ON u.id = a.userId
+         WHERE a.quizId = ? AND a.status = 'SUBMITTED'
+         ORDER BY a.score DESC, a.timeTakenSecs ASC, a.submittedAt ASC`,
+        [quizId]
+      ) as any;
+    } else {
+      const users: any[] = (db.localStore as any).users || [];
+      rows = lmsLocalAttempts
+        .filter(a => a.quizId === quizId && a.status === 'SUBMITTED')
+        .map(a => ({ ...a, fullName: users.find(u => u.id === a.userId)?.fullName || 'Student' }))
+        .sort((a, b) => b.score - a.score || a.timeTakenSecs - b.timeTakenSecs);
     }
-    return [];
+    const seen = new Set<string>();
+    const best = rows.filter(r => !seen.has(r.userId) && seen.add(r.userId));
+    return best.map((r, index) => ({
+      userId: r.userId,
+      fullName: r.fullName,
+      score: r.score,
+      maxScore: r.maxScore,
+      timeTakenSecs: r.timeTakenSecs,
+      submittedAt: r.submittedAt,
+      rank: index + 1,
+      totalParticipants: best.length
+    }));
   }
 
   // ── Analytics & Performance Metrics ────────────────────────────────────────
@@ -8557,7 +8472,7 @@ class LmsDB {
                     COUNT(id) as attemptsCount,
                     SUM(passed) as passesCount
              FROM lms_quiz_attempts
-             WHERE userId = ?
+             WHERE userId = ? AND status = 'SUBMITTED'
              GROUP BY quizId`,
             [userId]
           );

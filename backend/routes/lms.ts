@@ -788,29 +788,7 @@ router.delete('/lessons/:lessonId', authenticateAdminLms, async (req: Request, r
 router.get('/courses/:courseId/quizzes', async (req: Request, res: Response) => {
   try {
     const courseId = req.params.courseId as string;
-    const includeUnpublished = req.query.includeUnpublished === 'true' || req.query.admin === 'true';
-    let enrolled = false;
-    let isAdminOrFaculty = includeUnpublished;
-    let isStaff = false; // proven by the login, unlike includeUnpublished
-
-    const authHeader = req.headers.authorization;
-    if (authHeader && authHeader.startsWith('Bearer ')) {
-      const token = authHeader.split(' ')[1];
-      try {
-        const { verifyAccessToken } = await import('../services/jwt');
-        const payload = verifyAccessToken(token);
-        if (payload.role === 'admin' || payload.role === 'faculty') {
-          enrolled = true;
-          isAdminOrFaculty = true;
-          isStaff = true;
-        } else {
-          enrolled = await lmsDB.isEnrolled(payload.userId, courseId);
-        }
-      } catch {
-        enrolled = false;
-      }
-    }
-
+    const isStaff = isStaffRequest(req);
     let list = await lmsDB.getQuizzesByCourseId(courseId);
     if (!isStaff) {
       list = list.map(withoutPdfLinks);
@@ -818,15 +796,8 @@ router.get('/courses/:courseId/quizzes', async (req: Request, res: Response) => 
       list = list.map((q: any) => (q.hasPdf ? { ...q, pdfOnly: !withQuestions.has(q.id) } : q));
     }
 
-    // If Admin/Faculty or explicitly requesting all drafts, return full quiz list
-    if (isAdminOrFaculty) {
-      res.json({ success: true, data: list });
-      return;
-    }
-
-    // Public / Student request: return published quizzes so mock test lists render cleanly
-    const published = list.filter((q: any) => q.isPublished !== false);
-    res.json({ success: true, data: published });
+    // Drafts are for staff only
+    res.json({ success: true, data: isStaff ? list : list.filter((q: any) => q.isPublished !== false && q.isPublished !== 0) });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -846,7 +817,10 @@ router.post('/courses/:courseId/quizzes', authenticateAdminLms, async (req, res)
 router.put('/quizzes/:quizId', authenticateAdminLms, async (req, res) => {
   try {
     const quizId = String(req.params.quizId);
-    await lmsDB.updateQuiz(quizId, req.body);
+    if (!(await lmsDB.updateQuiz(quizId, req.body))) {
+      res.status(404).json({ success: false, error: 'Quiz not found.' });
+      return;
+    }
     res.json({ success: true, message: 'Quiz updated successfully' });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
@@ -902,7 +876,10 @@ router.post('/quizzes/:quizId/questions', authenticateAdminLms, async (req, res)
 router.put('/questions/:questionId', authenticateAdminLms, async (req, res) => {
   try {
     const questionId = String(req.params.questionId);
-    await lmsDB.updateQuestion(questionId, req.body);
+    if (!(await lmsDB.updateQuestion(questionId, req.body))) {
+      res.status(404).json({ success: false, error: 'Question not found.' });
+      return;
+    }
     res.json({ success: true, message: 'Question updated successfully', data: req.body });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });

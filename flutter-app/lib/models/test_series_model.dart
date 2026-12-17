@@ -207,32 +207,10 @@ class TestQuiz {
     this.individualPrice,
   });
 
-  static int extractTestNumber(String text) {
-    if (text.isEmpty) return 9999;
-    // Matches: 'टेस्ट- 8', 'टेस्ट - 8', 'टेस्ट 8', 'Test 8', 'Test-8', 'Mini Test-8', 'Quiz 8', etc.
-    final match = RegExp(r'(?:test|tests|quiz|मि​नी|मिनी|टेस्ट|\b)\s*[-:–—]?\s*(\d+)', caseSensitive: false).firstMatch(text);
-    if (match != null) {
-      return int.tryParse(match.group(1)!) ?? 9999;
-    }
-    // Also fallback to any first standalone number
-    final anyNum = RegExp(r'(\d+)').firstMatch(text);
-    if (anyNum != null) {
-      return int.tryParse(anyNum.group(1)!) ?? 9999;
-    }
-    return 9999;
-  }
-
   factory TestQuiz.fromJson(Map<String, dynamic> json) {
     final title = json['title'] ?? '';
-    // Always prioritize natural test number from title (e.g. 'टेस्ट- 8' -> 8, 'TEST-34' -> 34)
-    // because backend API often sends createdAt-based sequence_number (1, 2, 3...) which scrambles the order!
-    final extractedFromTitle = extractTestNumber(title);
-    final parsedSeq = json['sequence_number'] ?? json['sequenceNumber'];
-    final rawSeq = parsedSeq != null ? int.tryParse(parsedSeq.toString()) : null;
-
-    final seq = (extractedFromTitle < 9999)
-        ? extractedFromTitle
-        : (rawSeq ?? 9999);
+    // The server numbers the tests, the same way for the app, the website and the packages
+    final seq = int.tryParse('${json['sequence_number'] ?? json['sequenceNumber']}') ?? 9999;
 
     return TestQuiz(
       id: json['id'] ?? '',
@@ -377,6 +355,9 @@ class TestResultSummary {
   final int unattemptedCount;
   final double accuracyPercentage;
   final int timeTakenSeconds;
+  final bool resultsHidden; // the admin publishes scores later
+  final bool solutionsHidden; // the admin publishes answers later
+  final bool hasRanking; // daily quizzes are not ranked
 
   TestResultSummary({
     required this.quizId,
@@ -389,5 +370,46 @@ class TestResultSummary {
     required this.unattemptedCount,
     required this.accuracyPercentage,
     required this.timeTakenSeconds,
+    this.resultsHidden = false,
+    this.solutionsHidden = false,
+    this.hasRanking = true,
   });
+}
+
+/// One student's place in the ranking of a test
+class TestRank {
+  final int rank;
+  final int totalParticipants;
+  final String name;
+  final double score;
+  final double maxScore;
+  final int timeTakenSeconds;
+  final bool isMe;
+
+  TestRank({
+    required this.rank,
+    required this.totalParticipants,
+    required this.name,
+    required this.score,
+    required this.maxScore,
+    required this.timeTakenSeconds,
+    this.isMe = false,
+  });
+
+  /// The share of the other students ranked below, or null when there is nobody to compare with
+  double? get percentile =>
+      totalParticipants > 1 ? (totalParticipants - rank) / (totalParticipants - 1) * 100 : null;
+
+  factory TestRank.fromJson(Map<String, dynamic> json) {
+    double number(String key) => double.tryParse('${json[key]}') ?? 0;
+    return TestRank(
+      rank: number('rank').toInt(),
+      totalParticipants: number('totalParticipants').toInt(),
+      name: json['fullName']?.toString() ?? 'Student',
+      score: number('score'),
+      maxScore: number('maxScore'),
+      timeTakenSeconds: number('timeTakenSecs').round(),
+      isMe: json['isMe'] == true,
+    );
+  }
 }

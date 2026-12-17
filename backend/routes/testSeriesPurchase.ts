@@ -1,6 +1,6 @@
 import { Router, Response, Request } from 'express';
 import crypto from 'crypto';
-import { authenticate, optionalAuth, AuthRequest } from '../middleware/auth';
+import { authenticate, optionalAuth, isStaffRequest, AuthRequest } from '../middleware/auth';
 import { requireAdmin } from '../middleware/role';
 import { prisma } from '../prisma';
 import { EntitlementService } from '../services/entitlementService';
@@ -32,13 +32,21 @@ router.get('/:seriesId/plans', optionalAuth, async (req: AuthRequest, res: Respo
     } catch (_) {}
     targetIds = Array.from(new Set(targetIds.filter(Boolean)));
 
-    const plans = await prisma.test_series_plans.findMany({
-      where: {
-        series_id: { in: targetIds },
-        is_active: true
-      },
+    const savedPlans = await prisma.test_series_plans.findMany({
+      where: { series_id: { in: targetIds } },
       orderBy: { sequence_start_number: 'asc' }
     });
+    let plans = savedPlans.filter(p => p.is_active);
+    if (req.query.all === '1') {
+      // Switched-off packages too: all of them for staff, for students only those they own
+      if (isStaffRequest(req)) {
+        plans = savedPlans;
+      } else if (req.user) {
+        const owned = await EntitlementService.getUserEntitlements(req.user.userId);
+        plans = savedPlans.filter(p => p.is_active || owned.some((e: any) =>
+          e.status === 'ACTIVE' && targetIds.includes(e.series_id) && e.entitlement_type === p.plan_code));
+      }
+    }
 
     // Deduplicate by plan_code, preferring most recently updated record
     const planMap = new Map<string, any>();
@@ -53,8 +61,9 @@ router.get('/:seriesId/plans', optionalAuth, async (req: AuthRequest, res: Respo
       }
     });
 
-    // If no custom plans were configured in database for this series, generate authoritative dynamic plan from the test series entity
-    if (planMap.size === 0 && resolvedTs) {
+    // A series that never had a package of its own is sold as one, at the price of the series.
+    // Once there is a saved one, also a switched-off one, only the saved ones count.
+    if (savedPlans.length === 0 && resolvedTs) {
       const price = Number(resolvedTs.price) || 0;
       const disc = resolvedTs.discountedPrice !== undefined && resolvedTs.discountedPrice !== null ? Number(resolvedTs.discountedPrice) : null;
       planMap.set('FULL', {
@@ -65,9 +74,10 @@ router.get('/:seriesId/plans', optionalAuth, async (req: AuthRequest, res: Respo
         description: resolvedTs.description || 'Full Test Series Pass',
         sequence_start_number: 1,
         sequence_end_number: Number(resolvedTs.totalTests) || 40,
-        price: price > 0 ? price : (disc || 499),
-        discounted_price: disc,
-        is_active: true
+        price,
+        discounted_price: price > 0 ? disc : null,
+        is_active: true,
+        is_auto: true
       });
     }
 
@@ -228,7 +238,8 @@ router.post('/plans/admin', authenticate, requireAdmin, async (req: AuthRequest,
 
 /**
  * DELETE /api/test-series/plans/admin/:planId
- * Admin endpoint to delete a test series package plan
+ * Admin endpoint to delete a package of one series. It is only switched off when students own it (their
+ * access is read from it) or when it is the last one (else the series would be sold at its own price again).
  */
 router.delete('/plans/admin/:planId', authenticate, requireAdmin, async (req: AuthRequest, res: Response) => {
   try {
@@ -238,21 +249,38 @@ router.delete('/plans/admin/:planId', authenticate, requireAdmin, async (req: Au
       return;
     }
 
-    const plan = await (prisma.test_series_plans as any).findUnique({ where: { id: planId } });
-    if (plan) {
-      await (prisma.test_series_plans as any).deleteMany({
-        where: {
-          OR: [
-            { id: planId },
-            { plan_code: plan.plan_code }
-          ]
-        }
-      });
-    } else {
-      await (prisma.test_series_plans as any).deleteMany({ where: { plan_code: planId } });
+    const plan = await prisma.test_series_plans.findUnique({ where: { id: planId } });
+    if (!plan) {
+      res.status(404).json({ success: false, error: 'This package does not exist any more. Reload the page.' });
+      return;
     }
 
-    res.json({ success: true, message: 'Plan deleted successfully' });
+    const owners = await prisma.user_entitlements.count({
+      where: { series_id: plan.series_id, entitlement_type: plan.plan_code, status: 'ACTIVE' }
+    });
+    const others = await prisma.test_series_plans.count({ where: { series_id: plan.series_id, id: { not: plan.id } } });
+    // Somebody may be paying for it right now
+    const open = await prisma.order_items.count({
+      where: { plan_id: plan.id, orders: { status: { in: ['CREATED', 'PENDING'] }, created_at: { gt: new Date(Date.now() - 60 * 60 * 1000) } } }
+    });
+    const hidden = owners > 0 || others === 0 || open > 0;
+    if (hidden) {
+      await prisma.test_series_plans.update({ where: { id: plan.id }, data: { is_active: false } });
+    } else {
+      await prisma.test_series_plans.delete({ where: { id: plan.id } });
+    }
+
+    await AuditLogService.log({
+      adminId: req.user!.userId,
+      action: 'PLAN_ACTIVATION_CHANGE',
+      entityType: 'PLAN',
+      entityId: plan.id,
+      seriesId: plan.series_id,
+      oldValue: { code: plan.plan_code, price: plan.price, boundary: plan.sequence_end_number, active: plan.is_active },
+      newValue: { active: false, deleted: !hidden }
+    });
+
+    res.json({ success: true, data: { hidden, owners } });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -621,6 +649,30 @@ router.get('/entitlements', authenticate, async (req: AuthRequest, res: Response
 
     const entitlements = await EntitlementService.getUserEntitlements(userId, seriesId);
     res.json({ success: true, data: entitlements });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+/**
+ * GET /api/test-series-purchase/my-tests
+ * Ids of the tests that the student's purchases open
+ */
+router.get('/my-tests', authenticate, async (req: AuthRequest, res: Response) => {
+  try {
+    res.json({ success: true, data: await EntitlementService.getPurchasedQuizIds(req.user!.userId) });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+/**
+ * GET /api/test-series-purchase/my-packages
+ * The student's purchases, for their dashboard
+ */
+router.get('/my-packages', authenticate, async (req: AuthRequest, res: Response) => {
+  try {
+    res.json({ success: true, data: await EntitlementService.getPurchasedPackages(req.user!.userId) });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
   }

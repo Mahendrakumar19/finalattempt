@@ -12,7 +12,6 @@ import { sanitizeAndRepairQuestion, renderFormattedQuestionText } from '@/utils/
 import FormattedExplanation from '@/components/FormattedExplanation';
 import { ProctoringMonitor } from '@/components/lms/ProctoringMonitor';
 import { db, SiteSettings } from '@/services/db';
-import QuizPdfLinks from '@/components/lms/QuizPdfLinks';
 
 interface QuizInfo {
   id?: string;
@@ -33,10 +32,9 @@ interface QuizInfo {
 
 interface QuizSession {
   id?: string;
-  setCode?: string;
   savedAnswers?: Record<string, string>;
   isActivated?: boolean;
-  expiresAt?: string;
+  secsLeft?: number;
 }
 
 interface QuizQuestion {
@@ -79,12 +77,20 @@ interface QuizResults {
   maxScore?: number | string;
   percentage?: number | string;
   passed?: boolean;
+  correctCount?: number;
+  incorrectCount?: number;
+  unansweredCount?: number;
+  timeTakenSecs?: number;
   details?: QuizDetail[];
+  /** The admin publishes scores later */
+  resultsHidden?: boolean;
+  /** The admin publishes answers and explanations later */
+  solutionsHidden?: boolean;
   quiz?: QuizInfo;
 }
 
 interface LeaderboardEntry {
-  userId?: string;
+  isMe?: boolean;
   userName?: string;
   fullName?: string;
   score?: number | string;
@@ -92,15 +98,20 @@ interface LeaderboardEntry {
   totalParticipants?: number | string;
   timeTakenSecs?: number;
   avatarUrl?: string;
-  setCode?: string;
 }
+
+/** 0 is a real setting: no negative marking. */
+const negativeMarksOf = (q?: { negativeMarks?: number | string } | null) => Number(q?.negativeMarks ?? 0.33);
+
+/** Review marks and visited questions live in the browser, so a refresh keeps them. Answers are on the server. */
+const progressKey = (attemptId: string) => `cbt_progress_${attemptId}`;
 
 interface QuizEngineProps {
   quizId: string;
 }
 
 export default function QuizEngine({ quizId }: QuizEngineProps) {
-  const { accessToken, user } = useAuth();
+  const { accessToken } = useAuth();
   const { locale } = useTranslation();
   const router = useRouter();
 
@@ -123,6 +134,8 @@ export default function QuizEngine({ quizId }: QuizEngineProps) {
   const [isPaused, setIsPaused] = useState(false);
   const [fullscreenExitCount, setFullscreenExitCount] = useState(0);
   const [isConfirmSubmitOpen, setIsConfirmSubmitOpen] = useState(false);
+  const [showPurchaseModal, setShowPurchaseModal] = useState(false);
+  const [submitError, setSubmitError] = useState('');
 
   // CBT intro-screen independent dark/light toggle
   // (independent of the site's global theme — avoids dark: variant conflicts)
@@ -136,11 +149,12 @@ export default function QuizEngine({ quizId }: QuizEngineProps) {
   const endTimeRef = useRef<number | null>(null);
   const startTimeRef = useRef<number | null>(null);
   const hasAutoSubmittedRef = useRef<boolean>(false);
+  // Answers are saved one after the other, so a cleared answer never arrives before the one it clears
+  const saveQueueRef = useRef<Promise<unknown>>(Promise.resolve());
 
   // Result states
   const [results, setResults] = useState<QuizResults | null>(null);
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
-  const [showPurchaseModal, setShowPurchaseModal] = useState(false);
   const [siteSettings, setSiteSettings] = useState<SiteSettings | null>(null);
 
   // Synchronize language from locale context on load
@@ -209,20 +223,7 @@ export default function QuizEngine({ quizId }: QuizEngineProps) {
           }
 
           const quizDuration = Number(quizObj?.timeLimitMins || quizObj?.durationMinutes || quizObj?.durationMins || 60);
-          if (res.data.session?.isActivated && res.data.session?.expiresAt) {
-            const exp = new Date(res.data.session.expiresAt).getTime();
-            const now = Date.now();
-            const secsLeft = Math.floor((exp - now) / 1000);
-            if (secsLeft > 0) {
-              setTimeLeft(secsLeft);
-              endTimeRef.current = exp;
-              startTimeRef.current = exp - (quizDuration * 60 * 1000);
-            } else {
-              setTimeLeft(0);
-            }
-          } else {
-            setTimeLeft(quizDuration * 60);
-          }
+          setTimeLeft(res.data.session?.secsLeft ?? quizDuration * 60);
         } else {
           setError(res.error || 'Failed to load quiz details.');
         }
@@ -240,8 +241,8 @@ export default function QuizEngine({ quizId }: QuizEngineProps) {
   const isCameraProctoringEnabled = Boolean(quizInfo?.enableProctoring ?? ff.cbtCameraProctoring);
   const isFullscreenEnforced = Boolean(quizInfo?.requireFullscreen ?? ff.cbtFullscreenEnforcement);
   const isTabSwitchWarningEnabled = Boolean(quizInfo?.detectTabSwitch ?? ff.cbtTabSwitchWarning);
-  const isInstantResultsEnabled = ff.cbtShowInstantResults !== false;
-  const isSolutionReviewEnabled = ff.cbtAllowSolutionReview !== false;
+  const isInstantResultsEnabled = !results?.resultsHidden;
+  const isSolutionReviewEnabled = isInstantResultsEnabled && !results?.solutionsHidden;
   const isBilingualEnabled = ff.cbtBilingualToggle !== false;
 
   // Listen to browser Fullscreen Change events (document.fullscreenElement)
@@ -266,6 +267,7 @@ export default function QuizEngine({ quizId }: QuizEngineProps) {
   const executeFinalSubmit = useCallback(async () => {
     if (!accessToken) return;
     setLoading(true);
+    setSubmitError('');
     try {
       if (document.fullscreenElement) {
         await document.exitFullscreen().catch(() => {});
@@ -275,19 +277,24 @@ export default function QuizEngine({ quizId }: QuizEngineProps) {
     try {
       const res = await submitQuizAnswers(
         quizId,
-        { answers: selectedAnswers, timeTakenSecs: timeTaken, attemptId: session?.id, setCode: session?.setCode },
+        { answers: selectedAnswers, timeTakenSecs: timeTaken, attemptId: session?.id },
         accessToken
       );
-      if (res.success && res.data) {
-        setResults(res.data);
+      // Already submitted in another tab: show that result
+      const saved = res.success ? res : res.code === 'ALREADY_SUBMITTED' ? await getMyQuizResult(quizId, accessToken) : res;
+      if (saved.success && saved.data) {
+        setResults(saved.data);
         setQuizState('result');
         setIsConfirmSubmitOpen(false);
-        setTimeout(() => setShowPurchaseModal(true), 600);
+        if (session?.id) localStorage.removeItem(progressKey(session.id));
       } else {
-        setError(res.error || 'Submission failed.');
+        // Stay on the test with the answers, so that nothing is lost and the student can try again
+        setSubmitError(saved.error || 'Submission failed.');
+        setIsConfirmSubmitOpen(true);
       }
     } catch {
-      setError('Failed to submit answers.');
+      setSubmitError('Failed to submit answers.');
+      setIsConfirmSubmitOpen(true);
     } finally {
       setLoading(false);
     }
@@ -339,30 +346,30 @@ export default function QuizEngine({ quizId }: QuizEngineProps) {
   const enterFullscreenAndStart = async () => {
     setFullscreenError(null);
     hasAutoSubmittedRef.current = false;
-    let initialSecs = timeLeft > 0 ? timeLeft : (Number(quizInfo?.timeLimitMins || 60) * 60);
+    if (!accessToken) return;
 
-    try {
-      if (accessToken) {
-        const res = await beginQuizSession(quizId, accessToken);
-        if (res.success && res.data) {
-          if (res.data.session) setSession(res.data.session);
-          if (res.data.secsLeft && res.data.secsLeft > 0) {
-            initialSecs = res.data.secsLeft;
-          }
-        }
-      }
-    } catch (e) {
-      console.error('Error activating quiz timer session:', e);
+    const res = await beginQuizSession(quizId, accessToken);
+    if (!res.success || !res.data) {
+      if (res.code === 'ALREADY_SUBMITTED') setError(res.error || 'Already submitted');
+      else setFullscreenError(res.error || 'The test could not be started. Please try again.');
+      return;
     }
-
+    const { session: attempt, secsLeft, durationMins } = res.data;
     const now = Date.now();
-    endTimeRef.current = now + (initialSecs * 1000);
-    startTimeRef.current = now;
-    setTimeLeft(initialSecs);
-    setTimeTaken(0);
+    endTimeRef.current = now + secsLeft * 1000;
+    startTimeRef.current = endTimeRef.current - durationMins * 60 * 1000;
+    setSession(attempt);
+    setSelectedAnswers(attempt.savedAnswers || {});
+    setTimeLeft(secsLeft);
+    try {
+      const progress = JSON.parse(localStorage.getItem(progressKey(attempt.id)) || '{}');
+      setMarkedForReview(progress.marked || {});
+      setVisitedQuestions(progress.visited || {});
+      if (progress.index > 0 && progress.index < questions.length) setCurrentIndex(progress.index);
+    } catch {}
 
     try {
-      if (document.documentElement && typeof document.documentElement.requestFullscreen === 'function' && !document.fullscreenElement) {
+      if (isFullscreenEnforced && typeof document.documentElement.requestFullscreen === 'function' && !document.fullscreenElement) {
         await document.documentElement.requestFullscreen().catch(() => {});
       }
     } catch {} finally {
@@ -386,6 +393,14 @@ export default function QuizEngine({ quizId }: QuizEngineProps) {
     }
   }, [currentIndex, quizState, questions, visitedQuestions]);
 
+  // Keep review marks, visited questions and the current question for a refresh
+  useEffect(() => {
+    if (quizState !== 'active' || !session?.id) return;
+    try {
+      localStorage.setItem(progressKey(session.id), JSON.stringify({ marked: markedForReview, visited: visitedQuestions, index: currentIndex }));
+    } catch {}
+  }, [quizState, session, markedForReview, visitedQuestions, currentIndex]);
+
   // Re-enter Fullscreen from warning overlay
   const reEnterFullscreen = async () => {
     try {
@@ -399,48 +414,44 @@ export default function QuizEngine({ quizId }: QuizEngineProps) {
     }
   };
 
-  const handleSelectOption = async (option: string) => {
-    const q = questions[currentIndex];
-    if (!q) return;
-    const qId = q.id;
-
-    setSelectedAnswers(prev => ({
-      ...prev,
-      [qId]: option
-    }));
-
-    if (accessToken && session?.id) {
-      try {
-        await saveQuizProgress(quizId, session.id, qId, option, accessToken);
-      } catch (e) {
-        console.error('Answer auto-save error:', e);
-      }
-    }
+  const saveAnswer = (questionId: string, option: string | null) => {
+    const attemptId = session?.id;
+    if (!accessToken || !attemptId) return;
+    saveQueueRef.current = saveQueueRef.current
+      .then(() => saveQuizProgress(quizId, attemptId, questionId, option, accessToken))
+      .catch(e => console.error('Answer auto-save error:', e));
   };
 
-  const toggleMarkForReview = () => {
+  const handleSelectOption = (option: string) => {
     const q = questions[currentIndex];
-    if (!q) return;
-    setMarkedForReview(prev => ({
-      ...prev,
-      [q.id]: !prev[q.id]
-    }));
+    if (!q || selectedAnswers[q.id] === option) return;
+    setSelectedAnswers(prev => ({ ...prev, [q.id]: option }));
+    saveAnswer(q.id, option);
   };
 
   const clearResponse = () => {
     const q = questions[currentIndex];
-    if (!q) return;
+    if (!q || !selectedAnswers[q.id]) return;
     setSelectedAnswers(prev => {
       const next = { ...prev };
       delete next[q.id];
       return next;
     });
+    saveAnswer(q.id, null);
   };
 
   const handleNext = () => {
     if (currentIndex < questions.length - 1) {
       setCurrentIndex(currentIndex + 1);
     }
+  };
+
+  const toggleMarkForReview = () => {
+    const q = questions[currentIndex];
+    if (!q) return;
+    const marking = !markedForReview[q.id];
+    setMarkedForReview(prev => ({ ...prev, [q.id]: marking }));
+    if (marking) handleNext();
   };
 
   const handlePrev = () => {
@@ -458,6 +469,10 @@ export default function QuizEngine({ quizId }: QuizEngineProps) {
         setLeaderboard(res.data);
         setError('');
         setQuizState('leaderboard');
+      } else if (res.code === 'RESULTS_HIDDEN') {
+        setResults({ resultsHidden: true });
+        setError('');
+        setQuizState('result');
       }
     } catch (err) {
       console.error(err);
@@ -607,7 +622,7 @@ export default function QuizEngine({ quizId }: QuizEngineProps) {
                   EXAM INSTRUCTIONS & CAUTION
                 </h1>
                 <p className="text-xs font-bold mt-1" style={{ color: cbtDark ? '#A3A3A3' : '#525252' }}>
-                  {quizInfo?.title} {session?.setCode ? `[${session.setCode}]` : ''}
+                  {quizInfo?.title}
                 </p>
               </div>
 
@@ -658,7 +673,7 @@ export default function QuizEngine({ quizId }: QuizEngineProps) {
               <div>
                 <p className="text-[10px] uppercase font-bold" style={{ color: cbtDark ? '#A3A3A3' : '#64748B' }}>Marking Scheme</p>
                 <p className="text-lg font-black mt-0.5" style={{ color: cbtDark ? '#FFFFFF' : '#0F172A' }}>
-                  +{questions[0]?.marks || 1.0} / -{questions[0]?.negativeMarks || 0.33}
+                  +{Number(questions[0]?.marks) || 1} / -{negativeMarksOf(questions[0])}
                 </p>
               </div>
             </div>
@@ -679,7 +694,11 @@ export default function QuizEngine({ quizId }: QuizEngineProps) {
                 className="text-xs space-y-2 list-disc list-inside font-semibold leading-relaxed"
                 style={{ color: cbtDark ? '#F3F4F6' : '#1E293B' }}
               >
-                <li>The timer will <strong>NOT</strong> start until you click &quot;{isFullscreenEnforced ? 'START EXAM (FULLSCREEN)' : 'START EXAMINATION NOW'}&quot; below.</li>
+                {session?.isActivated ? (
+                  <li>You have already started this test and <strong>the timer is running</strong>. Your saved answers will be there when you continue.</li>
+                ) : (
+                  <li>The timer will <strong>NOT</strong> start until you click &quot;{isFullscreenEnforced ? 'START EXAM (FULLSCREEN)' : 'START EXAMINATION NOW'}&quot; below.</li>
+                )}
                 <li>All selected answers are continuously auto-saved to the server during the attempt.</li>
                 <li>The test will automatically submit when the allotted timer expires.</li>
                 {isFullscreenEnforced && (
@@ -743,7 +762,7 @@ export default function QuizEngine({ quizId }: QuizEngineProps) {
               className="w-full py-4 bg-amber-500 hover:bg-amber-600 text-black font-black text-sm uppercase tracking-widest rounded-2xl disabled:opacity-30 disabled:pointer-events-none transition-all flex items-center justify-center gap-2 cursor-pointer shadow-lg"
             >
               {isFullscreenEnforced ? <Maximize2 className="w-4 h-4" /> : <Play className="w-4 h-4 fill-black" />}
-              <span>{isFullscreenEnforced ? 'START EXAM (FULLSCREEN)' : 'START EXAMINATION NOW'}</span>
+              <span>{session?.isActivated ? 'CONTINUE TEST' : isFullscreenEnforced ? 'START EXAM (FULLSCREEN)' : 'START EXAMINATION NOW'}</span>
             </button>
           </div>
         </div>
@@ -807,7 +826,7 @@ export default function QuizEngine({ quizId }: QuizEngineProps) {
               </span>
               <div className="h-4 w-px hidden sm:block shrink-0" style={{ backgroundColor: cbtDark ? '#404040' : '#E5E7EB' }} />
               <h2 className="font-bold text-xs sm:text-sm truncate max-w-[130px] xs:max-w-[200px] sm:max-w-none" style={{ color: cbtDark ? '#E5E5E5' : '#111827' }}>
-                {quizInfo?.title} {session?.setCode ? `(${session.setCode})` : ''}
+                {quizInfo?.title}
               </h2>
             </div>
 
@@ -973,7 +992,7 @@ export default function QuizEngine({ quizId }: QuizEngineProps) {
                       color: cbtDark ? '#34D399' : '#047857',
                     }}
                   >
-                    Marks: +{currentQ?.marks || 1.0}
+                    Marks: +{Number(currentQ?.marks) || 1}
                   </span>
                   <span
                     className={`px-2.5 py-1 rounded-md font-bold border transition-colors shadow-2xs ${activeLang === 'hi' ? 'cbt-devanagari-text' : ''}`}
@@ -983,7 +1002,7 @@ export default function QuizEngine({ quizId }: QuizEngineProps) {
                       color: cbtDark ? '#FB7185' : '#BE123C',
                     }}
                   >
-                    Negative: -{currentQ?.negativeMarks || 0.33}
+                    Negative: -{negativeMarksOf(currentQ)}
                   </span>
                 </div>
               </div>
@@ -1395,6 +1414,12 @@ export default function QuizEngine({ quizId }: QuizEngineProps) {
               Are you sure you want to finalize and submit your examination? Once submitted, you cannot change your answers.
             </p>
 
+            {submitError && (
+              <p role="alert" className="p-3 rounded-xl border border-red-400 bg-red-500/20 text-xs font-bold">
+                Your test is not submitted yet: {submitError} Your answers are still here. Please try again.
+              </p>
+            )}
+
             <div className="flex gap-3">
               <button
                 onClick={() => setIsConfirmSubmitOpen(false)}
@@ -1404,9 +1429,10 @@ export default function QuizEngine({ quizId }: QuizEngineProps) {
               </button>
               <button
                 onClick={executeFinalSubmit}
-                className="flex-1 py-3 bg-white text-black font-black text-xs rounded-xl cursor-pointer uppercase"
+                disabled={loading}
+                className="flex-1 py-3 bg-white text-black font-black text-xs rounded-xl cursor-pointer uppercase disabled:opacity-60"
               >
-                CONFIRM & SUBMIT
+                {loading ? 'SUBMITTING…' : submitError ? 'TRY AGAIN' : 'CONFIRM & SUBMIT'}
               </button>
             </div>
           </div>
@@ -1415,9 +1441,12 @@ export default function QuizEngine({ quizId }: QuizEngineProps) {
 
       {/* ── 5. RESULTS SUMMARY SCREEN ── */}
       {quizState === 'result' && (() => {
-        const correctCount  = results?.details?.filter((d: QuizDetail) => d.isCorrect).length ?? 0;
-        const incorrectCount = results?.details?.filter((d: QuizDetail) => !d.isCorrect && d.studentAnswer).length ?? 0;
-        const unattemptedCount = results?.details?.filter((d: QuizDetail) => !d.studentAnswer).length ?? 0;
+        const correctCount = results?.correctCount ?? 0;
+        const incorrectCount = results?.incorrectCount ?? 0;
+        const unattemptedCount = results?.unansweredCount ?? 0;
+        const answeredCount = correctCount + incorrectCount;
+        const accuracy = answeredCount > 0 ? (correctCount / answeredCount) * 100 : 0;
+        const secsTaken = results?.timeTakenSecs ?? timeTaken;
         const scorePercent = (Number(results?.percentage) || 0);
         const passed = !!results?.passed;
 
@@ -1495,14 +1524,13 @@ export default function QuizEngine({ quizId }: QuizEngineProps) {
                       {quizInfo?.title || 'CBT Mock Examination'}
                     </h1>
                     <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs font-semibold" style={{ color: textSec }}>
-                      {session?.setCode && <span>Set: <strong style={{ color: text }}>{session.setCode}</strong></span>}
-                      <span>Time Taken: <strong style={{ color: text }} className="font-mono">{formatTime(timeTaken)}</strong></span>
+                      {secsTaken > 0 && <span>Time Taken: <strong style={{ color: text }} className="font-mono">{formatTime(secsTaken)}</strong></span>}
                     </div>
                   </div>
 
                   {/* Pass / Fail status badge & Purchase Offer Banner */}
                   <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                    <div
+                    {isInstantResultsEnabled && <div
                       className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-black uppercase tracking-wider"
                       style={{
                         backgroundColor: passed ? successBg : errorBg,
@@ -1511,7 +1539,7 @@ export default function QuizEngine({ quizId }: QuizEngineProps) {
                       }}
                     >
                       {passed ? '✓ QUALIFIED' : '✕ NOT CLEARED'}
-                    </div>
+                    </div>}
 
                     <button
                       type="button"
@@ -1523,8 +1551,6 @@ export default function QuizEngine({ quizId }: QuizEngineProps) {
                       <ArrowRight className="w-4 h-4" />
                     </button>
                   </div>
-
-                  {(quizInfo?.hasPdf || results?.quiz?.hasPdf) && <QuizPdfLinks quizId={quizId} accessToken={accessToken} />}
 
                   {/* Score progress bar or pending evaluation note */}
                   {!isInstantResultsEnabled ? (
@@ -1558,13 +1584,13 @@ export default function QuizEngine({ quizId }: QuizEngineProps) {
                   )}
 
                   {/* Stats grid */}
-                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 pt-1">
+                  {isInstantResultsEnabled && <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 pt-1">
                     {[
                       { label: 'Correct',      value: correctCount,      color: successText },
                       { label: 'Incorrect',    value: incorrectCount,    color: errorText },
                       { label: 'Unattempted',  value: unattemptedCount,  color: textSec },
-                      { label: 'Accuracy',     value: `${scorePercent.toFixed(1)}%`, color: text },
-                      { label: 'Time Taken',   value: formatTime(timeTaken), color: text, mono: true },
+                      { label: 'Accuracy',     value: `${accuracy.toFixed(1)}%`, color: text },
+                      { label: 'Time Taken',   value: formatTime(secsTaken), color: text, mono: true },
                     ].map(s => (
                       <div
                         key={s.label}
@@ -1577,7 +1603,7 @@ export default function QuizEngine({ quizId }: QuizEngineProps) {
                         </p>
                       </div>
                     ))}
-                  </div>
+                  </div>}
                 </div>
 
                 {/* ── DETAILED SOLUTIONS (Controlled by SuperAdmin CMS) ── */}
@@ -1770,13 +1796,13 @@ export default function QuizEngine({ quizId }: QuizEngineProps) {
                 <div
                   className="flex flex-col sm:flex-row gap-3 pt-4 pb-8"
                 >
-                  <button
+                  {isInstantResultsEnabled && <button
                     onClick={loadLeaderboard}
                     className="flex-1 py-3.5 rounded-xl font-black text-xs uppercase tracking-widest cursor-pointer transition-colors"
                     style={{ border: `2px solid ${accent}`, color: accent, backgroundColor: 'transparent' }}
                   >
                     View Leaderboard
-                  </button>
+                  </button>}
                   <button
                     onClick={() => router.push('/student/prelims')}
                     className="flex-1 py-3.5 rounded-xl font-black text-xs uppercase tracking-widest cursor-pointer transition-colors"
@@ -1812,9 +1838,8 @@ export default function QuizEngine({ quizId }: QuizEngineProps) {
         const errorText   = cbtDark ? '#F87171' : '#B91C1C';
 
         // Identify current user
-        const currentUserId = user?.id || '';
-        const myEntry = leaderboard.find((item: LeaderboardEntry) => item.userId === currentUserId);
-        const myRank  = myEntry ? leaderboard.findIndex((item: LeaderboardEntry) => item.userId === currentUserId) + 1 : null;
+        const myEntry = leaderboard.find((item: LeaderboardEntry) => item.isMe);
+        const myRank  = myEntry ? leaderboard.findIndex((item: LeaderboardEntry) => item.isMe) + 1 : null;
         const totalParticipants = leaderboard[0]?.totalParticipants ? Number(leaderboard[0].totalParticipants) : leaderboard.length;
 
         const medalColors: Record<number, { bg: string; text: string; label: string }> = {
@@ -1850,7 +1875,7 @@ export default function QuizEngine({ quizId }: QuizEngineProps) {
                 <span className="text-xs font-black uppercase tracking-widest" style={{ color: textSec }}>Official Quiz Leaderboard</span>
               </div>
               <button
-                onClick={() => setQuizState('result')}
+                onClick={() => (results ? setQuizState('result') : loadMyResult())}
                 className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-black uppercase cursor-pointer"
                 style={{ backgroundColor: text, color: bg }}
               >
@@ -1889,8 +1914,8 @@ export default function QuizEngine({ quizId }: QuizEngineProps) {
                     },
                     {
                       icon: Timer, iconColor: 'text-blue-500', label: 'Time Taken',
-                      value: fmtTime(timeTaken),
-                      sub: 'HH:MM'
+                      value: fmtTime(Number(myEntry?.timeTakenSecs) || 0),
+                      sub: 'MM:SS'
                     },
                   ].map(card => {
                     const Icon = card.icon;
@@ -1919,7 +1944,7 @@ export default function QuizEngine({ quizId }: QuizEngineProps) {
                     <span>Rank</span>
                     <span>Student</span>
                     <span className="text-center">Score</span>
-                    <span className="text-center">Accuracy</span>
+                    <span className="text-center">Marks %</span>
                     <span className="text-right">Time Taken</span>
                   </div>
 
@@ -1930,7 +1955,7 @@ export default function QuizEngine({ quizId }: QuizEngineProps) {
                     const maxSc = Number(item.maxScore) || Number(results?.maxScore) || 1;
                     const sc    = Number(item.score) || 0;
                     const acc   = maxSc > 0 ? (sc / maxSc) * 100 : 0;
-                    const isMe  = item.userId === currentUserId;
+                    const isMe  = item.isMe;
                     return (
                       <div
                         key={index}
@@ -1964,7 +1989,6 @@ export default function QuizEngine({ quizId }: QuizEngineProps) {
                             <p className="text-sm font-bold" style={{ color: isMe ? accent : text }}>
                               {isMe ? 'You' : item.fullName}
                             </p>
-                            {item.setCode && <p className="text-[10px]" style={{ color: textSec }}>SET-{item.setCode}</p>}
                           </div>
                         </div>
                         {/* Score */}
@@ -2010,7 +2034,6 @@ export default function QuizEngine({ quizId }: QuizEngineProps) {
                             </div>
                             <div>
                               <p className="text-sm font-bold" style={{ color: accent }}>You</p>
-                              {myEntry.setCode && <p className="text-[10px]" style={{ color: textSec }}>SET-{myEntry.setCode}</p>}
                             </div>
                           </div>
                           <div className="text-center">
@@ -2021,7 +2044,7 @@ export default function QuizEngine({ quizId }: QuizEngineProps) {
                             <p className="text-sm font-semibold" style={{ color: textSec }}>{acc.toFixed(1)}%</p>
                           </div>
                           <div className="text-right">
-                            <p className="text-sm font-mono font-semibold" style={{ color: textSec }}>{fmtTime(timeTaken)}</p>
+                            <p className="text-sm font-mono font-semibold" style={{ color: textSec }}>{fmtTime(Number(myEntry.timeTakenSecs) || 0)}</p>
                           </div>
                         </div>
                       </>

@@ -1,6 +1,8 @@
 import { prisma } from '../prisma';
 import { OrderStatus, ItemType } from '@prisma/client';
 
+import { PACKAGE_TIERS, extraPackageCovers } from './entitlementService';
+
 export type PlanCode = string;
 export type EntitlementType = string;
 
@@ -86,15 +88,15 @@ export class TestSeriesOrderService {
     const canonicalSeriesId = series.id;
 
     // 1. Fetch configured plans for this series
-    let activePlans = await prisma.test_series_plans.findMany({
+    const savedPlans = await prisma.test_series_plans.findMany({
       where: {
         OR: [
           { series_id: canonicalSeriesId },
           { series_id: seriesId }
-        ],
-        is_active: true
+        ]
       }
     });
+    let activePlans = savedPlans.filter(p => p.is_active);
 
     // ── Default fallback plans when admin hasn't configured plans yet ──────────
     // Determine dynamic price based on the actual test series entity
@@ -111,7 +113,7 @@ export class TestSeriesOrderService {
     const finalFullPrice = dynamicDiscounted !== null && dynamicDiscounted > 0 ? dynamicDiscounted : dynamicPrice;
     const isMains = (foundTestSeries?.category || '').toLowerCase().includes('mains');
 
-    // 4 Cumulative Package Tiers: MINI, HALF, FULL, COMPLETE
+    // The same single package that GET /:seriesId/plans shows for such a series
     const FALLBACK_PLANS: Array<{
       id: string; series_id: string; plan_code: PlanCode;
       title: string; description: string | null;
@@ -120,36 +122,15 @@ export class TestSeriesOrderService {
       created_at: Date; updated_at: Date;
     }> = [
       {
-        id: `${canonicalSeriesId}-mini-default`, series_id: canonicalSeriesId,
-        plan_code: 'MINI' as PlanCode, title: 'MINI Package', description: null,
-        sequence_start_number: 1, sequence_end_number: 10,
-        price: isMains ? finalFullPrice : 299, discounted_price: isMains ? dynamicDiscounted : null, is_active: true,
-        created_at: new Date(), updated_at: new Date()
-      },
-      {
-        id: `${canonicalSeriesId}-half-default`, series_id: canonicalSeriesId,
-        plan_code: 'HALF' as PlanCode, title: 'HALF Package', description: null,
-        sequence_start_number: 1, sequence_end_number: 20,
-        price: isMains ? finalFullPrice : 499, discounted_price: isMains ? dynamicDiscounted : null, is_active: true,
-        created_at: new Date(), updated_at: new Date()
-      },
-      {
         id: `${canonicalSeriesId}-full-default`, series_id: canonicalSeriesId,
         plan_code: 'FULL' as PlanCode, title: isMains ? (foundTestSeries?.title || 'FULL Package') : 'FULL Package', description: null,
-        sequence_start_number: 1, sequence_end_number: Number(foundTestSeries?.totalTests) || 30,
-        price: dynamicPrice, discounted_price: dynamicDiscounted, is_active: true,
-        created_at: new Date(), updated_at: new Date()
-      },
-      {
-        id: `${canonicalSeriesId}-complete-default`, series_id: canonicalSeriesId,
-        plan_code: 'COMPLETE' as PlanCode, title: 'COMPLETE TEST SERIES', description: null,
         sequence_start_number: 1, sequence_end_number: Number(foundTestSeries?.totalTests) || 40,
         price: dynamicPrice, discounted_price: dynamicDiscounted, is_active: true,
         created_at: new Date(), updated_at: new Date()
-      }
+      },
     ];
 
-    const usingFallbackPlans = activePlans.length === 0;
+    const usingFallbackPlans = savedPlans.length === 0;
     if (usingFallbackPlans) {
       console.info(`[TestSeriesOrderService] No configured plans for series '${canonicalSeriesId}'. Using default fallback plans.`);
       activePlans = (isFreeSeries
@@ -169,9 +150,10 @@ export class TestSeriesOrderService {
       }
     });
 
-    const activePackageEntitlement = activeEntitlements.find(e =>
-      e.entitlement_type !== 'INDIVIDUAL_TEST' && e.entitlement_type !== 'LEGACY_ENROLLMENT'
-    );
+    // Only the built-in packages replace each other. An extra package is bought on top, at its full price.
+    const activePackageEntitlement = activeEntitlements
+      .filter(e => PACKAGE_TIERS.includes(e.entitlement_type))
+      .sort((a, b) => PACKAGE_TIERS.indexOf(b.entitlement_type) - PACKAGE_TIERS.indexOf(a.entitlement_type))[0];
 
     const activeOwnedQuizIds = new Set(
       activeEntitlements
@@ -203,8 +185,16 @@ export class TestSeriesOrderService {
 
       targetPackagePlans.push(plan);
 
+      const isExtraPackage = !PACKAGE_TIERS.includes(planCode);
+      if (isExtraPackage && activeEntitlements.some(e => e.entitlement_type === planCode)) {
+        throw new Error(`You already own ${plan.title}.`);
+      }
+      if (isExtraPackage && activePackageEntitlement?.entitlement_type === 'COMPLETE') {
+        throw new Error('You already own the complete series, which includes all its tests.');
+      }
+
       // Upgrade Validation & Downgrade Prevention
-      if (activePackageEntitlement) {
+      if (activePackageEntitlement && !isExtraPackage) {
         const currentTier = activePackageEntitlement.entitlement_type;
         if (currentTier === planCode) {
           throw new Error(`You already own ${currentTier}.`);
@@ -306,7 +296,7 @@ export class TestSeriesOrderService {
                 id: foundQ.id,
                 title: foundQ.title,
                 courseId: foundQ.courseId || foundQ.seriesId || seriesId,
-                sequence_number: foundQ.sequenceNumber || null,
+                sequence_number: null,
                 is_standalone_purchasable: true,
                 individual_price: foundQ.individualPrice || 49
               } as any;
@@ -338,13 +328,14 @@ export class TestSeriesOrderService {
         }
 
         // Check Overlapping Purchases: If cart ALSO includes a package that covers this quiz sequence number
-        const quizSeq = quiz.sequence_number;
+        const { lmsDB } = await import('../db');
+        const quizSeq = await lmsDB.getTestSequenceNumber(quiz);
         let coveredBySelectedPackage = false;
 
-        if (targetPackagePlans.length > 0 && quizSeq !== null && quizSeq !== undefined) {
-          if (targetPackagePlans.some(tp => quizSeq >= tp.sequence_start_number && quizSeq <= tp.sequence_end_number)) {
-            coveredBySelectedPackage = true;
-          }
+        if (targetPackagePlans.some(tp => (PACKAGE_TIERS.includes(tp.plan_code)
+          ? quizSeq !== null && quizSeq >= tp.sequence_start_number && quizSeq <= tp.sequence_end_number
+          : extraPackageCovers(tp, quizId, quizSeq)))) {
+          coveredBySelectedPackage = true;
         }
 
         // Check if covered by user's existing active package
@@ -366,7 +357,7 @@ export class TestSeriesOrderService {
           quizId: quiz.id,
           itemTitle: `Single Test: ${quiz.title}`,
           unitPrice: price,
-          sequenceNumber: quiz.sequence_number ?? undefined
+          sequenceNumber: quizSeq ?? undefined
         });
 
         grossAmount += price;
@@ -564,7 +555,7 @@ export class TestSeriesOrderService {
                 user_id: order.user_id,
                 series_id: order.series_id,
                 status: 'ACTIVE',
-                entitlement_type: { notIn: ['INDIVIDUAL_TEST', 'LEGACY_ENROLLMENT'] }
+                entitlement_type: { in: PACKAGE_TIERS }
               },
               data: {
                 status: 'SUPERSEDED'

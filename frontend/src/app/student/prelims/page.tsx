@@ -1,7 +1,8 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo, Suspense } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import {
   Award, Timer, Layers, Clock,
   BookOpen, BarChart2, Play, RefreshCw, FileText, Lock
@@ -11,8 +12,8 @@ import { useAuth } from '@/hooks/useAuth';
 import { useTranslation } from '@/context/LocaleContext';
 import StudentPortalShell from '@/components/StudentPortalShell';
 import { db, ExamData, TestSeriesItem } from '@/services/db';
-import { getMyQuizAttempts, getMyEnrollments } from '@/services/auth';
-import QuizPdfLinks from '@/components/lms/QuizPdfLinks';
+import { getMyQuizAttempts, getMyEnrollments, getMyPurchasedTests } from '@/services/auth';
+import PrelimsPdfList, { SeriesPdf } from '@/components/lms/PrelimsPdfList';
 
 interface QuizItem {
   id: string;
@@ -57,32 +58,29 @@ interface AttemptItem {
   passed: boolean;
   timeTakenSecs: number;
   submittedAt: string;
+  /** The admin publishes scores later */
+  resultsHidden?: boolean;
 }
 
-interface TestSeriesMaterial {
-  id: string;
-  seriesId: string;
-  title: string;
-  kind: 'question-paper' | 'explanation';
-  language: 'en' | 'hi';
-  url: string;
-}
-
-export default function StudentPrelimsPage() {
+function StudentPrelims() {
   const { user, accessToken } = useAuth();
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
+  const isHindi = locale === 'hi';
+  const searchParams = useSearchParams();
+  const tab = searchParams.get('tab') === 'pdf' ? 'pdf' : 'tests';
 
   const [exams, setExams] = useState<ExamData[]>([]);
   const [selectedExamId, setSelectedExamId] = useState<string>('ALL');
 
   const [testSeriesList, setTestSeriesList] = useState<TestSeriesItem[]>([]);
-  const [selectedSeriesId, setSelectedSeriesId] = useState<string>('ALL');
+  const [selectedSeriesId, setSelectedSeriesId] = useState<string>(searchParams.get('series') || 'ALL');
 
   const [quizzes, setQuizzes] = useState<QuizItem[]>([]);
-  const [materials, setMaterials] = useState<TestSeriesMaterial[]>([]);
+  const [materials, setMaterials] = useState<SeriesPdf[]>([]);
   const [loadingTests, setLoadingTests] = useState(true);
 
   const [enrolledCourseIds, setEnrolledCourseIds] = useState<Set<string>>(new Set());
+  const [purchasedQuizIds, setPurchasedQuizIds] = useState<string[]>([]);
 
   const [attempts, setAttempts] = useState<AttemptItem[]>([]);
   const [loadingAttempts, setLoadingAttempts] = useState(true);
@@ -95,7 +93,7 @@ export default function StudentPrelimsPage() {
       const targetIds = selectedSeriesId !== 'ALL'
         ? [selectedSeriesId]
         : testSeriesList.map((ts) => ts.id).filter(Boolean);
-      if (targetIds.length === 0) {
+      if (targetIds.length === 0 || !accessToken) {
         if (active) setMaterials([]);
         return;
       }
@@ -103,13 +101,13 @@ export default function StudentPrelimsPage() {
       try {
         const results = await Promise.all(
           targetIds.map((sid) =>
-            fetch(`${backendBase}/api/test-series/${encodeURIComponent(sid)}/materials`)
+            fetch(`${backendBase}/api/test-series/${encodeURIComponent(sid)}/materials`, { headers: { Authorization: `Bearer ${accessToken}` } })
               .then((r) => (r.ok ? r.json() : null))
               .catch(() => null)
           )
         );
         if (!active) return;
-        const merged: TestSeriesMaterial[] = [];
+        const merged: SeriesPdf[] = [];
         results.forEach((res) => {
           if (res?.success && Array.isArray(res.data)) {
             merged.push(...res.data);
@@ -122,7 +120,7 @@ export default function StudentPrelimsPage() {
     };
     loadMaterials();
     return () => { active = false; };
-  }, [selectedSeriesId, testSeriesList]);
+  }, [selectedSeriesId, testSeriesList, accessToken]);
 
   // Load active student enrollments & entitlements
   useEffect(() => {
@@ -158,12 +156,29 @@ export default function StudentPrelimsPage() {
     };
   }, [accessToken]);
 
-  const [analytics, setAnalytics] = useState<{
-    totalAttempts: number;
-    avgScore: number;
-    accuracy: number;
-    passRate: number;
-  }>({ totalAttempts: 0, avgScore: 0, accuracy: 0, passRate: 0 });
+  // Load the tests that the student's packages and single purchases open
+  useEffect(() => {
+    if (!accessToken) return;
+    let ignore = false;
+    getMyPurchasedTests(accessToken)
+      .then(res => { if (!ignore && res.success && res.data) setPurchasedQuizIds(res.data); })
+      .catch(err => console.error('Error loading purchased tests:', err));
+    return () => { ignore = true; };
+  }, [accessToken]);
+
+  const analytics = useMemo(() => {
+    const scored = attempts.filter(a => !a.resultsHidden);
+    const percents = scored.map(a => (a.maxScore > 0 ? (a.score / a.maxScore) * 100 : 0));
+    const totalScore = scored.reduce((sum, a) => sum + a.score, 0);
+    const totalMax = scored.reduce((sum, a) => sum + a.maxScore, 0);
+    return {
+      totalAttempts: attempts.length,
+      hasScores: scored.length > 0,
+      avgScore: scored.length ? totalScore / scored.length : 0,
+      accuracy: totalMax > 0 ? (totalScore / totalMax) * 100 : 0,
+      bestScore: Math.max(0, ...percents)
+    };
+  }, [attempts]);
 
   // Load Exam Hierarchy & Prelims Test Series (strictly exclude Mains)
   useEffect(() => {
@@ -267,21 +282,6 @@ export default function StudentPrelimsPage() {
       const res = await getMyQuizAttempts(accessToken);
       if (res.success && res.data) {
         setAttempts(res.data);
-
-        const list: AttemptItem[] = res.data;
-        if (list.length > 0) {
-          const totalAttempts = list.length;
-          const totalScore = list.reduce((acc: number, item: AttemptItem) => acc + (item.score || 0), 0);
-          const totalMax = list.reduce((acc: number, item: AttemptItem) => acc + (item.maxScore || 150), 0);
-          const passedCount = list.filter((item: AttemptItem) => item.passed).length;
-
-          setAnalytics({
-            totalAttempts,
-            avgScore: totalScore / totalAttempts,
-            accuracy: totalMax > 0 ? (totalScore / totalMax) * 100 : 0,
-            passRate: (passedCount / totalAttempts) * 100
-          });
-        }
       }
     } catch (err) {
       console.error('Error loading attempts:', err);
@@ -304,21 +304,6 @@ export default function StudentPrelimsPage() {
         const res = await getMyQuizAttempts(accessToken);
         if (isMounted && res.success && res.data) {
           setAttempts(res.data);
-
-          const list: AttemptItem[] = res.data;
-          if (list.length > 0) {
-            const totalAttempts = list.length;
-            const totalScore = list.reduce((acc: number, item: AttemptItem) => acc + (item.score || 0), 0);
-            const totalMax = list.reduce((acc: number, item: AttemptItem) => acc + (item.maxScore || 150), 0);
-            const passedCount = list.filter((item: AttemptItem) => item.passed).length;
-
-            setAnalytics({
-              totalAttempts,
-              avgScore: totalScore / totalAttempts,
-              accuracy: totalMax > 0 ? (totalScore / totalMax) * 100 : 0,
-              passRate: (passedCount / totalAttempts) * 100
-            });
-          }
         }
       } catch (err) {
         console.error('Error loading attempts:', err);
@@ -341,6 +326,54 @@ export default function StudentPrelimsPage() {
     if (selectedExamId === 'ALL') return true;
     return s.examId === selectedExamId;
   });
+
+  // Whether the student may open a test, and where to buy it
+  const accessOf = (quiz: QuizItem, idx: number) => {
+    // Staff bypass: Admins, faculty, evaluators have full universal access
+    const isStaff = user?.role === 'admin' || user?.role === 'faculty' || user?.role === 'evaluator';
+
+    // Check if student has valid enrollment/entitlement for this test series or quiz
+    const matchingSeries = testSeriesList.find(ts => 
+      ts.id === quiz.courseId || 
+      ts.slug === quiz.courseId || 
+      quiz.testSeriesId === ts.id ||
+      quiz.seriesId === ts.id
+    );
+    const isEnrolled = Boolean(
+      isStaff ||
+      enrolledCourseIds.has('all') ||
+      (quiz.courseId && enrolledCourseIds.has(quiz.courseId)) ||
+      (quiz.testSeriesId && enrolledCourseIds.has(quiz.testSeriesId)) ||
+      (matchingSeries?.id && enrolledCourseIds.has(matchingSeries.id)) ||
+      (matchingSeries?.slug && enrolledCourseIds.has(matchingSeries.slug)) ||
+      (matchingSeries?.title && enrolledCourseIds.has(matchingSeries.title.toLowerCase().trim()))
+    );
+
+    const prelimsRequireEnrollment = cmsFlags.prelimsRequireEnrollment !== false;
+    const prelimsFreeCount = cmsFlags.prelimsFreeTestsCount !== undefined ? Math.max(0, Number(cmsFlags.prelimsFreeTestsCount)) : 1;
+    const seqNum = quiz.sequence_number || (idx + 1);
+    const isFreeDemo = Boolean(quiz.isFree || (prelimsFreeCount > 0 && seqNum <= prelimsFreeCount));
+    const hasAccess = !prelimsRequireEnrollment || isStaff || isEnrolled || purchasedQuizIds.includes(quiz.id) || isFreeDemo;
+
+    const purchaseUrl = matchingSeries?.slug
+      ? testSeriesPath(matchingSeries.slug)
+      : (quiz.courseId ? testSeriesPath(quiz.courseId) : '/test-series');
+
+    return { seqNum, isFreeDemo, hasAccess, purchaseUrl };
+  };
+
+  // A test without online questions is a PDF only, so it is not in the list of online tests
+  const onlineTests = quizzes.filter(q => !q.pdfOnly);
+  const testPdfs = quizzes
+    .map((q, idx) => ({ q, access: accessOf(q, idx) }))
+    .filter(({ q }) => q.hasPdf)
+    .map(({ q, access }) => ({
+      id: q.id,
+      title: q.title,
+      hasAccess: access.hasAccess || attempts.some(a => a.quizId === q.id),
+      purchaseUrl: access.purchaseUrl
+    }));
+  const purchaseUrlOf = (seriesId: string) => testSeriesPath(testSeriesList.find(ts => ts.id === seriesId)?.slug || seriesId);
 
   const formatTime = (secs: number) => {
     const mins = Math.floor(secs / 60);
@@ -390,18 +423,18 @@ export default function StudentPrelimsPage() {
 
               <div className="p-5 bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl space-y-2">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">{t('prelims.averageScore')}</span>
-                <p className="text-2xl font-black text-amber-500">{(Number(analytics.avgScore) || 0).toFixed(1)} <span className="text-xs text-slate-400 font-normal">{t('prelims.marks')}</span></p>
+                <p className="text-2xl font-black text-amber-500">{analytics.hasScores ? <>{analytics.avgScore.toFixed(1)} <span className="text-xs text-slate-400 font-normal">{t('prelims.marks')}</span></> : '—'}</p>
               </div>
 
               <div className="p-5 bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl space-y-2">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">{t('prelims.accuracy')}</span>
-                <p className="text-2xl font-black text-indigo-500">{(Number(analytics.accuracy) || 0).toFixed(1)}%</p>
+                <p className="text-2xl font-black text-indigo-500">{analytics.hasScores ? `${analytics.accuracy.toFixed(1)}%` : '—'}</p>
               </div>
 
               <div className="p-5 bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl space-y-2">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">{t('prelims.bestScore')}</span>
-                <p className={`text-2xl font-black ${(Number(analytics.passRate) || 0) >= 50 ? 'text-emerald-500' : 'text-amber-500'}`}>
-                  {(Number(analytics.passRate) || 0).toFixed(1)}%
+                <p className={`text-2xl font-black ${analytics.bestScore >= 50 ? 'text-emerald-500' : 'text-amber-500'}`}>
+                  {analytics.hasScores ? `${analytics.bestScore.toFixed(1)}%` : '—'}
                 </p>
               </div>
             </div>
@@ -478,65 +511,42 @@ export default function StudentPrelimsPage() {
             </div>
           </div>
 
+          {/* ── ONLINE TESTS | PDFS ────────────────────────────────────────────── */}
+          <div role="tablist" className="flex gap-2 border-b border-[var(--card-border)]">
+            {([
+              ['tests', `${isHindi ? 'ऑनलाइन टेस्ट' : 'Online Tests'} (${onlineTests.length})`],
+              ['pdf', `${isHindi ? 'PDF: प्रश्न पत्र और व्याख्या' : 'PDFs: Question Papers & Explanations'} (${materials.length + testPdfs.length})`]
+            ] as const).map(([key, label]) => (
+              <Link
+                key={key}
+                role="tab"
+                aria-selected={tab === key}
+                href={key === 'pdf' ? '/student/prelims?tab=pdf' : '/student/prelims'}
+                scroll={false}
+                className={`px-4 py-3 text-sm font-extrabold border-b-2 -mb-px transition-colors ${
+                  tab === key ? 'border-amber-500 text-amber-600 dark:text-amber-400' : 'border-transparent text-slate-500 hover:text-[var(--text-color)]'
+                }`}
+              >
+                {label}
+              </Link>
+            ))}
+          </div>
+
+          {tab === 'pdf' && (
+            <PrelimsPdfList seriesPdfs={materials} testPdfs={testPdfs} purchaseUrlOf={purchaseUrlOf} accessToken={accessToken} />
+          )}
+
+          {tab === 'tests' && <>
           {/* ── 5. CBT MOCK TESTS LIST ─────────────────────────────────────────── */}
           <div className="space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-heading font-black text-[var(--text-color)]">
-                Prelims CBT Practice Tests ({quizzes.length})
+                Prelims CBT Practice Tests ({onlineTests.length})
               </h2>
               <span className="text-xs font-bold text-slate-400">
                 Pattern: Multiple Choice Questions (MCQ)
               </span>
             </div>
-
-            {/* PRELIMS PDF STUDY MATERIALS (EXCEPT QUIZ) */}
-            {materials.length > 0 && (
-              <div className="space-y-3 mb-6">
-                <h2 className="text-base font-heading font-black text-[var(--text-color)]">
-                  Prelims Question Papers &amp; Explanations (PDF) ({materials.length})
-                </h2>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {materials.map((mat) => (
-                    <div
-                      key={mat.id}
-                      className="p-4 sm:p-5 bg-[var(--card-bg)] border border-[var(--card-border)] hover:border-amber-500/40 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs"
-                    >
-                      <div className="space-y-1 min-w-0">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
-                            {mat.kind === 'explanation' ? 'Explanation PDF' : 'Question Paper PDF'}
-                          </span>
-                          <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-                            {mat.language === 'hi' ? 'हिंदी' : 'English'}
-                          </span>
-                        </div>
-                        <h3 className="text-sm font-heading font-bold text-[var(--text-color)] truncate">
-                          {mat.title}
-                        </h3>
-                      </div>
-
-                      <div className="flex items-center gap-2 shrink-0">
-                        <a
-                          href={mat.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-extrabold transition-colors"
-                        >
-                          View PDF
-                        </a>
-                        <a
-                          href={mat.url}
-                          download
-                          className="px-3.5 py-2 rounded-xl border border-[var(--card-border)] hover:border-amber-500 text-xs font-bold text-[var(--text-color)] transition-colors"
-                        >
-                          Download
-                        </a>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
 
             {loadingTests ? (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -544,45 +554,17 @@ export default function StudentPrelimsPage() {
                   <div key={i} className="h-44 rounded-3xl bg-[var(--card-bg)] border border-[var(--card-border)] animate-pulse" />
                 ))}
               </div>
-            ) : quizzes.length === 0 ? (
+            ) : onlineTests.length === 0 ? (
               <div className="p-12 text-center bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl space-y-3">
                 <FileText className="w-10 h-10 text-slate-400 mx-auto" />
                 <h3 className="text-[var(--text-color)] font-bold text-base">{t('prelims.noTests')}</h3>
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {quizzes.map((quiz, idx) => {
+                {onlineTests.map((quiz, idx) => {
                   const userAttempt = attempts.find(a => a.quizId === quiz.id);
 
-                  // Staff bypass: Admins, faculty, evaluators have full universal access
-                  const isStaff = user?.role === 'admin' || user?.role === 'faculty' || user?.role === 'evaluator';
-
-                  // Check if student has valid enrollment/entitlement for this test series or quiz
-                  const matchingSeries = testSeriesList.find(ts => 
-                    ts.id === quiz.courseId || 
-                    ts.slug === quiz.courseId || 
-                    quiz.testSeriesId === ts.id ||
-                    quiz.seriesId === ts.id
-                  );
-                  const isEnrolled = Boolean(
-                    isStaff ||
-                    enrolledCourseIds.has('all') ||
-                    (quiz.courseId && enrolledCourseIds.has(quiz.courseId)) ||
-                    (quiz.testSeriesId && enrolledCourseIds.has(quiz.testSeriesId)) ||
-                    (matchingSeries?.id && enrolledCourseIds.has(matchingSeries.id)) ||
-                    (matchingSeries?.slug && enrolledCourseIds.has(matchingSeries.slug)) ||
-                    (matchingSeries?.title && enrolledCourseIds.has(matchingSeries.title.toLowerCase().trim()))
-                  );
-
-                  const prelimsRequireEnrollment = cmsFlags.prelimsRequireEnrollment !== false;
-                  const prelimsFreeCount = cmsFlags.prelimsFreeTestsCount !== undefined ? Math.max(0, Number(cmsFlags.prelimsFreeTestsCount)) : 1;
-                  const seqNum = quiz.sequence_number || (idx + 1);
-                  const isFreeDemo = Boolean(quiz.isFree || (prelimsFreeCount > 0 && seqNum <= prelimsFreeCount));
-                  const hasAccess = !prelimsRequireEnrollment || isStaff || isEnrolled || isFreeDemo;
-
-                  const purchaseUrl = matchingSeries?.slug
-                    ? testSeriesPath(matchingSeries.slug)
-                    : (quiz.courseId ? testSeriesPath(quiz.courseId) : '/test-series');
+                  const { seqNum, isFreeDemo, hasAccess, purchaseUrl } = accessOf(quiz, idx);
 
                   return (
                     <div
@@ -595,7 +577,7 @@ export default function StudentPrelimsPage() {
                         <div className="flex items-start justify-between gap-3">
                           <div className="space-y-1">
                             <span className="text-[10px] font-black uppercase tracking-wider text-amber-600 dark:text-amber-400 bg-amber-500/10 px-2.5 py-0.5 rounded-full border border-amber-500/20 inline-block">
-                              Prelims CBT Mock Test #{idx + 1} {isFreeDemo ? '• Free Demo' : ''}
+                              Prelims CBT Mock Test #{seqNum} {isFreeDemo ? '• Free Demo' : ''}
                             </span>
                             <h3 className="text-lg font-heading font-black text-[var(--text-color)] leading-snug">
                               {quiz.title}
@@ -605,12 +587,12 @@ export default function StudentPrelimsPage() {
                           {userAttempt ? (
                             <span
                               className={`px-3 py-1 rounded-full text-[10px] font-black uppercase border shrink-0 ${
-                                userAttempt.passed
+                                userAttempt.passed || userAttempt.resultsHidden
                                   ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
                                   : 'bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/30'
                               }`}
                             >
-                              {userAttempt.passed ? 'PASSED' : 'ATTEMPTED'}
+                              {userAttempt.resultsHidden ? 'SUBMITTED' : userAttempt.passed ? 'PASSED' : 'ATTEMPTED'}
                             </span>
                           ) : !hasAccess ? (
                             <span className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase border bg-amber-500/10 text-amber-600 border-amber-500/30 shrink-0 flex items-center gap-1">
@@ -627,16 +609,14 @@ export default function StudentPrelimsPage() {
 
                         <div className="flex flex-wrap items-center gap-4 text-xs font-bold text-slate-400 pt-1">
                           <span className="flex items-center gap-1"><Timer className="w-3.5 h-3.5 text-amber-500" /> {quiz.timeLimitMins || 60} Mins</span>
-                          <span>Pattern: {quiz.pdfOnly ? 'PDF Paper' : 'CBT MCQ'}</span>
+                          <span>Pattern: CBT MCQ</span>
                         </div>
-
-                        {quiz.hasPdf && (hasAccess || userAttempt) && <QuizPdfLinks quizId={quiz.id} accessToken={accessToken} />}
 
                         {/* Display user attempt score if completed */}
                         {userAttempt && (
                           <div className="p-3 bg-amber-500/5 border border-amber-500/20 rounded-2xl space-y-1 text-xs">
                             <div className="flex items-center justify-between font-black text-amber-600 dark:text-amber-400">
-                              <span>Your Last Score: {(Number(userAttempt.score) || 0).toFixed(2)} / {userAttempt.maxScore || 150} Marks</span>
+                              <span>{userAttempt.resultsHidden ? 'Score will be published later' : `Your Last Score: ${(Number(userAttempt.score) || 0).toFixed(2)} / ${userAttempt.maxScore} Marks`}</span>
                               <span>Time: {formatTime(userAttempt.timeTakenSecs)}</span>
                             </div>
                           </div>
@@ -645,10 +625,10 @@ export default function StudentPrelimsPage() {
 
                       <div className="pt-4 border-t border-[var(--card-border)] flex items-center justify-between gap-3">
                         <span className="text-xs font-semibold text-slate-400">
-                          {userAttempt ? 'Completed' : !hasAccess ? 'Purchase Required' : quiz.pdfOnly ? 'PDF Test' : 'Ready for CBT'}
+                          {userAttempt ? 'Completed' : !hasAccess ? 'Purchase Required' : 'Ready for CBT'}
                         </span>
 
-                        {quiz.pdfOnly && hasAccess ? null : hasAccess || userAttempt ? (
+                        {hasAccess || userAttempt ? (
                           <Link
                             href={`/student/course/cbt/quiz/${quiz.id}`}
                             className="inline-flex items-center gap-1.5 px-5 py-2.5 bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-black rounded-xl transition-all shadow-md cursor-pointer"
@@ -727,7 +707,7 @@ export default function StudentPrelimsPage() {
                     <div className="flex items-center gap-6">
                       <div>
                         <span className="text-[9px] font-bold text-slate-400 uppercase block">Score</span>
-                        <span className="font-black text-amber-500 text-sm">{(Number(att.score) || 0).toFixed(2)} / {att.maxScore || 150}</span>
+                        <span className="font-black text-amber-500 text-sm">{att.resultsHidden ? '—' : `${(Number(att.score) || 0).toFixed(2)} / ${att.maxScore}`}</span>
                       </div>
 
                       <div>
@@ -737,12 +717,12 @@ export default function StudentPrelimsPage() {
 
                       <span
                         className={`px-3 py-1 rounded-full text-[10px] font-black uppercase border shrink-0 ${
-                          att.passed
+                          att.passed || att.resultsHidden
                             ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
                             : 'bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/30'
                         }`}
                       >
-                        {att.passed ? 'PASSED' : 'ATTEMPTED'}
+                        {att.resultsHidden ? 'SUBMITTED' : att.passed ? 'PASSED' : 'ATTEMPTED'}
                       </span>
 
                       <Link
@@ -757,9 +737,17 @@ export default function StudentPrelimsPage() {
               </div>
             )}
           </div>
-
+          </>}
         </div>
       </div>
     </StudentPortalShell>
+  );
+}
+
+export default function StudentPrelimsPage() {
+  return (
+    <Suspense fallback={null}>
+      <StudentPrelims />
+    </Suspense>
   );
 }

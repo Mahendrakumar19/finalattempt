@@ -16,7 +16,8 @@ import { testSeriesPath } from '@/utils/testSeriesSlug';
 import { useAuth } from '@/hooks/useAuth';
 import { useTheme } from '@/context/ThemeContext';
 import { useTranslation } from '@/context/LocaleContext';
-import { getMyEnrollments, getCourseQuizzes } from '@/services/auth';
+import { getMyEnrollments, getCourseQuizzes, getMyPackages, PurchasedPackage } from '@/services/auth';
+import MyPackages from '@/components/lms/MyPackages';
 import MentorshipChat from '@/components/lms/MentorshipChat';
 import PerformanceAnalytics from '@/components/lms/PerformanceAnalytics';
 import StudentPortalShell from '@/components/StudentPortalShell';
@@ -66,6 +67,7 @@ function StudentDashboardContent() {
   const [activeTab, setActiveTab] = useState<DashTab>('Dashboard');
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   const [loadingEnrollments, setLoadingEnrollments] = useState(true);
+  const [packages, setPackages] = useState<PurchasedPackage[]>([]);
   const [allQuizzes, setAllQuizzes] = useState<CourseQuizItem[]>([]);
   const [loadingQuizzes, setLoadingQuizzes] = useState(false);
 
@@ -87,6 +89,16 @@ function StudentDashboardContent() {
   useEffect(() => {
     requireAuth('/auth/login/student');
   }, [requireAuth, isLoading]);
+
+  // Fetch the test series packages the student owns
+  useEffect(() => {
+    if (!accessToken) return;
+    let ignore = false;
+    getMyPackages(accessToken)
+      .then(res => { if (!ignore && res.success && res.data) setPackages(res.data); })
+      .catch(err => console.error('Error loading packages:', err));
+    return () => { ignore = true; };
+  }, [accessToken]);
 
   // Fetch enrollments and test series quizzes from backend / DB
   useEffect(() => {
@@ -483,6 +495,8 @@ function StudentDashboardContent() {
                 );
               })()}
 
+              <MyPackages packages={packages} />
+
               {/* Quick Actions */}
               <div>
                 <h2 className="text-gray-950 dark:text-white font-extrabold text-base sm:text-lg mb-4">{t('student.quickActions')}</h2>
@@ -511,10 +525,12 @@ function StudentDashboardContent() {
 
           {/* ── My Courses Tab ── */}
           {activeTab === 'My Courses' && (
-            <div className="space-y-4">
+            <div className="space-y-8">
+              <MyPackages packages={packages} />
               {(() => {
                 const lectureCourses = enrollments.filter(e => !isTestSeriesItem(e));
-                const displayCourses = lectureCourses.length > 0 ? lectureCourses : enrollments;
+                // A series that is listed above as a package is not repeated here
+                const displayCourses = lectureCourses.length > 0 ? lectureCourses : enrollments.filter(e => !packages.some(p => p.seriesId === e.courseId));
 
                 if (loadingEnrollments) {
                   return (
@@ -525,6 +541,8 @@ function StudentDashboardContent() {
                     </div>
                   );
                 }
+
+                if (displayCourses.length === 0 && packages.length > 0) return null;
 
                 if (displayCourses.length === 0) {
                   return (

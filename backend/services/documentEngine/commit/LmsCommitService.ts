@@ -110,13 +110,13 @@ export class LmsCommitService {
 
           await connection.query(
             `INSERT INTO lms_questions 
-             (id, quizId, questionText, optionA, optionB, optionC, optionD, optionE, correctAnswer, explanation, questionTextHi, optionAHi, optionBHi, optionCHi, optionDHi, optionEHi, explanationHi, marks, negativeMarks, orderIndex)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             (id, quizId, questionText, optionA, optionB, optionC, optionD, optionE, correctAnswer, explanation, questionTextHi, optionAHi, optionBHi, optionCHi, optionDHi, optionEHi, explanationHi, questionImageUrl, marks, negativeMarks, orderIndex)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [
               mapped.id, mapped.quizId, mapped.questionText, mapped.optionA, mapped.optionB,
               mapped.optionC, mapped.optionD, mapped.optionE || null, mapped.correctAnswer, mapped.explanation || null,
               mapped.questionTextHi || null, mapped.optionAHi || null, mapped.optionBHi || null,
-              mapped.optionCHi || null, mapped.optionDHi || null, mapped.optionEHi || null, mapped.explanationHi || null,
+              mapped.optionCHi || null, mapped.optionDHi || null, mapped.optionEHi || null, mapped.explanationHi || null, mapped.questionImageUrl || null,
               1.0, 0.33, mapped.orderIndex
             ]
           );
