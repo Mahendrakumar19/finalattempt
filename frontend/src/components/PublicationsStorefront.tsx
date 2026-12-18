@@ -107,10 +107,13 @@ export default function PublicationsStorefront() {
 
   const resolveUrl = (url?: string) => {
     if (!url) return '';
-    if (url.startsWith('http://') || url.startsWith('https://')) return url;
+    if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:') || url.startsWith('blob:')) return url;
     if (url.startsWith('/api/')) return `${BACKEND_URL}${url}`;
     return `${BACKEND_URL}/${url.replace(/^\//, '')}`;
   };
+
+  const getItemThumb = (item: DownloadItem & { imageUrl?: string; coverImage?: string; cover_image_url?: string }) =>
+    resolveUrl(item.thumbnailUrl || item.imageUrl || item.coverImage || item.cover_image_url);
 
   const downloadItems: DownloadItem[] = pageData?.downloadItems || [];
 
@@ -430,8 +433,8 @@ export default function PublicationsStorefront() {
                     
                     {/* Book Cover Thumbnail */}
                     <div className="relative w-full aspect-[3/4] bg-slate-100 dark:bg-slate-800 rounded-2xl overflow-hidden border border-slate-200 dark:border-white/10 flex items-center justify-center">
-                      {item.thumbnailUrl ? (
-                        <img src={resolveUrl(item.thumbnailUrl)} alt={item.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+                      {getItemThumb(item) ? (
+                        <img src={getItemThumb(item)} alt={item.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
                       ) : (
                         <div className="p-6 text-center space-y-2">
                           <BookOpen className="w-10 h-10 text-amber-600 mx-auto" />
@@ -647,8 +650,8 @@ export default function PublicationsStorefront() {
               <div className="flex flex-col sm:flex-row gap-5 items-start">
                 {/* Thumbnail */}
                 <div className="w-36 h-48 sm:w-40 sm:h-56 bg-slate-100 dark:bg-slate-800 rounded-2xl overflow-hidden border border-slate-200 dark:border-white/10 shrink-0 shadow-md flex items-center justify-center">
-                  {activeDetailModal.thumbnailUrl ? (
-                    <img src={resolveUrl(activeDetailModal.thumbnailUrl)} alt={activeDetailModal.title} className="w-full h-full object-cover" />
+                  {getItemThumb(activeDetailModal) ? (
+                    <img src={getItemThumb(activeDetailModal)} alt={activeDetailModal.title} className="w-full h-full object-cover" />
                   ) : (
                     <BookOpen className="w-12 h-12 text-amber-600" />
                   )}

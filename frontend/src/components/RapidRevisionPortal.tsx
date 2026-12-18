@@ -332,6 +332,9 @@ export default function RapidRevisionPortal({ pageSlug }: { pageSlug?: string } 
     return () => { active = false; };
   }, [pageSlug]);
 
+  // The same portal shows Quick Revision Material, under that page's own name
+  const heading = pageSlug && pageSlug !== 'downloads/rapid-revision' && pageData?.title ? pageData.title : 'Rapid Revision Material (RRM)';
+
   const resolveUrl = (url?: string) => {
     if (!url) return '';
     if (url.includes('localhost:5000') || url.includes('127.0.0.1:5000')) {
@@ -469,7 +472,7 @@ export default function RapidRevisionPortal({ pageSlug }: { pageSlug?: string } 
               <span>{t('nav.downloads', 'Downloads Hub')}</span>
             </Link>
             <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
-            <span className="font-bold text-[var(--text-color)]">Rapid Revision Material (RRM)</span>
+            <span className="font-bold text-[var(--text-color)]">{heading}</span>
           </div>
 
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -479,7 +482,7 @@ export default function RapidRevisionPortal({ pageSlug }: { pageSlug?: string } 
                 <span>RRM • High Yield Revision</span>
               </div>
               <h1 className="text-2xl sm:text-3xl font-heading font-black text-[var(--text-color)] tracking-tight">
-                Rapid Revision Material (RRM)
+                {heading}
               </h1>
               <p className="text-slate-600 dark:text-slate-400 text-xs sm:text-sm mt-0.5 font-medium">
                 High-yield consolidated revision modules, infographics &amp; quick charts for UPSC &amp; State PCS (BPSC, UPPSC)
@@ -487,9 +490,9 @@ export default function RapidRevisionPortal({ pageSlug }: { pageSlug?: string } 
             </div>
 
             <ShareButton
-              title="Rapid Revision Material (RRM) | Final Attempt"
+              title={`${heading} | Final Attempt`}
               text="Download free Rapid Revision Modules (RRM) & subject notes for UPSC & State PCS (BPSC, UPPSC) preparation."
-              url="/downloads/rapid-revision"
+              url={`/${pageSlug || 'downloads/rapid-revision'}`}
               variant="compact"
             />
           </div>
