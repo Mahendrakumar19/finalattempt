@@ -1804,3 +1804,76 @@ html.dark .fa-fig { background: rgba(255, 255, 255, 0.03); border-color: rgba(25
 html.dark .fa-fig > figcaption, html.dark .fa-fig .fa-flow > li::after { color: #FBBF24; }
 html.dark .fa-fig .fa-flow > li { background: rgba(59, 130, 246, 0.14); border-color: rgba(147, 197, 253, 0.35); }
 html.dark .fa-fig .fa-tree > li { background: rgba(255, 255, 255, 0.05); border-color: rgba(255, 255, 255, 0.14); border-top-color: #FBBF24; }
+
+/* Key numbers: a strip of figures with what each one measures */
+.fa-fig .fa-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+  gap: 0.5rem;
+  list-style: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+.fa-fig .fa-stats > li {
+  display: block !important;
+  margin: 0 !important;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid #E2E8F0;
+  border-left: 3px solid #F59E0B;
+  border-radius: 0.5rem;
+  background: #FFFFFF;
+}
+.fa-fig .fa-stats > li > b { display: block; color: #1E3A8A; font-size: 1.0625rem; line-height: 1.3; }
+.fa-fig .fa-stats > li > span { display: block; color: #475569; font-size: 0.8125rem; margin-top: 0.125rem; }
+html.dark .fa-fig .fa-stats > li { background: rgba(255, 255, 255, 0.05); border-color: rgba(255, 255, 255, 0.14); border-left-color: #FBBF24; }
+html.dark .fa-fig .fa-stats > li > b { color: #FBBF24; }
+html.dark .fa-fig .fa-stats > li > span { color: #CBD5E1; }
+
+/* ═══════════════════════════════════════════════════════════
+   NEWS TODAY NOTE PARTS (backend/services/autoNewsAgent.ts)
+   Section headings with an accent bar, a side box of static background
+   and a locator map or portrait beside the first section.
+   ═══════════════════════════════════════════════════════════ */
+.ca-article.prose h2.fa-h {
+  padding-left: 0.625rem;
+  border-left: 4px solid #2563EB;
+  color: #0F172A;
+}
+html.dark .ca-article.prose h2.fa-h { color: #F1F5F9; border-left-color: #60A5FA; }
+
+.fa-pic {
+  margin: 1rem auto;
+  max-width: 22rem;
+  padding: 0.375rem;
+  border: 1px solid #CBD5E1;
+  border-radius: 0.75rem;
+  background: #FFFFFF;
+  break-inside: avoid;
+}
+.fa-pic img { display: block; width: 100%; height: auto; margin: 0 !important; border-radius: 0.5rem; }
+.fa-pic figcaption { margin-top: 0.25rem; color: #64748B; font-size: 0.6875rem !important; line-height: 1.35 !important; text-align: center; }
+@media (min-width: 768px) {
+  .fa-pic { float: right; clear: right; width: 38%; margin: 0.5rem 0 1rem 1.5rem; }
+}
+html.dark .fa-pic { background: rgba(255, 255, 255, 0.04); border-color: rgba(255, 255, 255, 0.14); }
+
+.fa-box {
+  clear: both;
+  margin: 1.5rem 0;
+  padding: 0.875rem 1.125rem;
+  border: 1px solid #CBD5E1;
+  border-radius: 0.75rem;
+  background: #F8FAFC;
+  break-inside: avoid;
+}
+.ca-article.prose .fa-box > h3 {
+  margin: 0 0 0.25rem !important;
+  padding-left: 0.625rem;
+  border-left: 4px solid #2563EB;
+}
+.fa-box > ul { margin-bottom: 0 !important; }
+html.dark .fa-box { background: rgba(255, 255, 255, 0.03); border-color: rgba(255, 255, 255, 0.14); }
+html.dark .ca-article.prose .fa-box > h3 { border-left-color: #60A5FA; }
+
+.ca-article.prose .fa-source { font-size: 0.8125rem !important; color: #64748B; }
+.ca-article.prose .fa-conclusion { clear: both; margin-top: 1rem; }

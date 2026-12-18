@@ -9,7 +9,7 @@ import {
   Calendar as CalendarIcon, ArrowLeft, Clock,
   ChevronRight, ChevronLeft, FileText,
   ListOrdered, ChevronDown, ChevronUp, Tag, X, Menu,
-  Share2, Download, Check
+  Share2, Download, Check, Radio
 } from 'lucide-react';
 import { db, DynamicCurrentAffairEdition, DynamicCurrentAffairArticle } from '@/services/db';
 import PdfLetterhead, { triggerPdfDownload } from '@/components/PdfLetterhead';
@@ -414,10 +414,38 @@ export default function NewsTodayLayout({
   const sidebarTopicActive = !!topicParam && topicArticles.length > 0;
   const sidebarArticles = sidebarTopicActive ? topicArticles : (currentEdition?.articles || []);
 
+  // "News Today" wordmark: our own mark for the daily section (stacked type, live dot, edition line)
+  const renderMasthead = (compact = false) => (
+    <Link
+      href="/current-affairs/daily"
+      aria-label="News Today"
+      className={`group flex items-center gap-3 select-none ${compact ? '' : 'justify-center py-1'}`}
+    >
+      <span className={`relative grid place-items-center rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-md shadow-amber-500/25 ${compact ? 'w-10 h-10' : 'w-12 h-12'} transition-transform group-hover:-rotate-6`}>
+        <Radio className={compact ? 'w-5 h-5' : 'w-6 h-6'} strokeWidth={2.4} />
+        <span className="absolute -top-1 -right-1 flex w-3 h-3">
+          <span className="absolute inline-flex w-full h-full rounded-full bg-red-500 opacity-60 motion-safe:animate-ping" />
+          <span className="relative inline-flex w-3 h-3 rounded-full bg-red-500 ring-2 ring-white dark:ring-slate-900" />
+        </span>
+      </span>
+      <span className="flex flex-col leading-none">
+        {/* strong/small, not span: a site-wide "main span { font-size: inherit }" rule would cancel the sizes */}
+        <strong className={`block font-heading font-black tracking-tight text-slate-900 dark:text-white ${compact ? 'text-xl' : 'text-[1.7rem]'}`}>
+          NEWS <strong className="text-amber-500">TODAY</strong>
+        </strong>
+        <small className={`block mt-1.5 font-bold uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400 ${compact ? 'text-[9px]' : 'text-[10px]'}`}>
+          {locale === 'hi' ? 'दैनिक समसामयिकी' : 'Daily Current Affairs'}
+        </small>
+      </span>
+    </Link>
+  );
+
   // Reusable Left Sidebar Content Renderer
   const renderSidebarContent = () => (
     <div className="space-y-6">
-      
+
+      {renderMasthead()}
+
       {/* 1. DYNAMIC CALENDAR WIDGET */}
       <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-white/10 p-4 sm:p-5 shadow-xs space-y-4 overflow-hidden">
         <div
@@ -698,6 +726,7 @@ export default function NewsTodayLayout({
 
           {/* ════ MAIN ARTICLE CONTENT ════ */}
           <main className="min-w-0 space-y-6">
+            <div className="lg:hidden no-print">{renderMasthead(true)}</div>
 
             {!loading && (!currentEdition || !activeArticle) ? (
               <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-white/10 p-8 sm:p-12 text-center space-y-5 shadow-xs">

@@ -53,12 +53,19 @@ OUTPUT RULES:
 1. Provide ONLY valid JSON. Do not write any conversational intro or outro.
 2. Provide content in both English and Hindi (rich, exam-oriented).
 3. Include Prelims Pointers (facts, constitutional articles, schemes) and Mains Pointers (critical analysis, governance angles).
-4. "content" and "content_hi" must be simple HTML, using single quotes for attributes: start with <blockquote><b>Why in News?</b><ul><li>...</li></ul></blockquote>, then 4 to 5 sections of <h2>Heading</h2><ul><li><b>Key term:</b> 1-2 clear sentences</li></ul>. No inline font sizes or font families.
-5. Where it makes the topic easier to understand, add ONE contextual diagram inside the relevant section, in both languages. Skip it when it would only repeat the bullets. Use exactly one of these layouts and replace the sample text:
+4. "content" and "content_hi" must be simple HTML (300-450 words each), using single quotes for attributes, in the "News Today" style:
+   - Start with <h2 class='fa-h fa-why'>Why in News?</h2> (Hindi: चर्चा में क्यों?) followed by 1-2 short <p> paragraphs saying what happened and why it is in the news.
+   - Then 2 to 4 sections of <h2 class='fa-h'>Heading</h2><ul><li><b>Label:</b> crisp fact of 10-30 words<ul><li>E.g., a concrete example</li></ul></li></ul>, using the standard headings for the kind of news: report ("Key Findings", "Key Concerns", "Recommendations"), scheme ("About ..." with Launched, Ministry, Objective, Beneficiaries, Key Features; then "Achievements", "Challenges"), bill or policy ("Need for ...", "Key Provisions", "Concerns"), judgment ("Key Observations of the Court", "Constitutional Provisions"), bilateral ("Key Outcomes", "Significance of India-X Relations"), and "Way Forward" when there are challenges. Places in news use "Political Features" and "Geographical Features"; personalities use "About Name (years)", "Key Contributions" and a "Values" point.
+   - Almost every point starts with a bold 1-4 word label and a colon. Put key terms, numbers, years, Articles and Acts in <b>bold</b>. Prefer numbers, ranks and named schemes to adjectives; spell out abbreviations once; pack minor items into a last "<b>Others:</b> ..., etc." point.
+   - Close with a 1-2 sentence conclusion paragraph <p class='fa-conclusion'>...</p> (no heading).
+   - Optionally a side box of static background after the sections: ${ARTICLE_FIGURES.box.html}
+   - No inline font sizes or font families.
+5. Where it makes the topic easier to understand, add one or two contextual diagrams (different types) after the sections they explain, in both languages. Skip them when they would only repeat the bullets. Use these layouts and replace the sample text:
    - Process or cause and effect: ${ARTICLE_FIGURES.flowchart.html}
    - Development over the years: ${ARTICLE_FIGURES.timeline.html}
    - Types, components or pillars: ${ARTICLE_FIGURES.classification.html}
    - Side-by-side comparison: ${ARTICLE_FIGURES.comparison.html}
+   - 2-4 headline numbers from the news: ${ARTICLE_FIGURES.stats.html}
 6. Do not invent image or map links. Our team adds maps separately.
 
 JSON FORMAT:

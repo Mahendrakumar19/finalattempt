@@ -1,11 +1,12 @@
 import fs from 'fs';
 import path from 'path';
 import { db, DynamicCurrentAffairEdition, DynamicCurrentAffairArticle } from '../db';
-import { ArticleCoverService, coverImageHtml } from './articleCoverService';
+import { ArticleCoverService, ArticlePicture, coverImageHtml, findContextMap, findPersonPhoto, findPhysicalMap } from './articleCoverService';
 import { VISUAL_PROMPT_JSON, VISUAL_PROMPT_RULES, renderVisualHtml, visualSectionIndex, yearsAreInNote } from './articleVisuals';
 import { readEnvList } from './envConfig';
+import { NEWS_STYLE_GUIDE, boldLeadLabel, styleProblems } from './newsStyle';
 
-interface RawNewsItem {
+export interface RawNewsItem {
   source: string;
   /** PIB | All India Radio | The Hindu | Indian Express */
   sourceGroup: string;
@@ -19,6 +20,8 @@ interface RawNewsItem {
 
 export class AutoNewsAgent {
   private apiKeys: string[] = [];
+  private placeRunning = false;
+  private placeAttempts = { date: '', count: 0 };
 
   constructor() {
     this.apiKeys = this.getApiKeys();
@@ -276,13 +279,186 @@ export class AutoNewsAgent {
   }
 
   /**
+   * Pick one place from the day's headlines, read its Wikipedia article and write a
+   * "Place in News: <Place>" note from those facts, then have the note checked against them.
+   * Returns null when no suitable place (with a Wikipedia article) is in the news.
+   */
+  public async writePlaceInNews(rawFeeds: RawNewsItem[], allEditions: DynamicCurrentAffairEdition[], pubDate: string, idx: number = 0):
+    Promise<{ note: any; items: RawNewsItem[]; category: string; angle: string } | null> {
+    const since = new Date(Date.parse(pubDate) - 45 * 24 * 3600 * 1000).toISOString().slice(0, 10);
+    const recentPlaces = allEditions
+      .filter(e => e.publishDate >= since && e.publishDate <= pubDate)
+      .flatMap(e => (e.articles || []).filter(isPlaceArticle).map(a => a.title.replace(/^place in news\s*:\s*/i, '')))
+      .slice(0, 40);
+    const digest = rawFeeds.slice(0, 140).map((f, i) =>
+      `${i + 1}. [${f.source}${f.hint ? ` | ${f.hint}` : ''}] ${f.title}${f.description ? ` — ${f.description.slice(0, 160)}` : ''}`
+    ).join('\n');
+
+    const pick = this.parseJsonObject(await this.generateGeminiText(`You choose the "Places in News" topic for ${pubDate} for UPSC / BPSC / UPPSC aspirants.
+From the headlines below, pick ONE geographic place that is named in a headline and is in the news today: a country, Indian state or district, region, sea, gulf, strait, river, lake, mountain range or pass, island, national park, tiger reserve or wetland.
+- Prefer places an exam would ask about: conflict zones and chokepoints, India's neighbours and partners, new Ramsar sites or protected areas, places hit by disasters, places in Bihar or Uttar Pradesh.
+- The reason it is in the news must matter for the exam: diplomacy or agreements, conflict or security, disasters or climate, environment and wildlife, economy, trade routes, elections or political change abroad. Never pick a place because of sports, films, celebrities, crime or accidents.
+- Do not pick a city unless nothing else fits. Do not pick: ${recentPlaces.length ? recentPlaces.map(p => `"${p}"`).join(', ') : 'none'}.
+Return ONLY JSON:
+{ "items": [12], "place": "<exact English Wikipedia article title, e.g. Strait of Hormuz, Kyrgyzstan, Wayanad district>", "place_hi": "<the place's name in Hindi, e.g. होर्मुज़ जलडमरूमध्य>", "kind": "country | state | district | region | sea | strait | river | lake | mountain | island | protected area", "category": "NATIONAL | INTERNATIONAL | BIHAR | UP | ARUNACHAL", "angle": "one line: why it is in the news" }
+
+Headlines:
+${digest}`, 800, 45000));
+
+    const name = cleanText(String(pick?.place || ''));
+    if (!name) return null;
+    if (recentPlaces.some(p => p.toLowerCase() === name.toLowerCase())) return null;
+    const wiki = await wikipediaFacts(name);
+    if (!wiki) {
+      console.warn(`[AutoNewsAgent] Places in News: no Wikipedia article for "${name}", skipped.`);
+      return null;
+    }
+    const items = (Array.isArray(pick?.items) ? pick.items : [pick?.items])
+      .map((n: any) => Number(n)).filter((n: number) => n >= 1 && n <= rawFeeds.length)
+      .slice(0, 2).map((n: number) => rawFeeds[n - 1]);
+    const angle = cleanText(String(pick?.angle || '')) || `${wiki.title} in the news`;
+    const kind = cleanText(String(pick?.kind || 'place'));
+
+    let note = await this.writeStoryNote(items, angle, idx, { name: wiki.title, kind, reference: wiki.text });
+    note = await this.checkPlaceFacts(note, wiki.text, items);
+    note.type = 'place';
+    note.map = wiki.title;
+    note.__placeName = wiki.title;
+    note.__reference = { name: `Wikipedia: ${wiki.title}`, url: wiki.url };
+    note.title = `Place in News: ${wiki.title}`;
+    note.title_hi = `चर्चित स्थान: ${cleanText(String(pick?.place_hi || '')) || wiki.title}`;
+    return { note, items, category: String(pick?.category || 'INTERNATIONAL'), angle };
+  }
+
+  /**
+   * Second pass for "Places in News": every fact about the place must be in the reference text or the
+   * news; the model removes or corrects the rest and returns the same JSON. Keeps the draft when the
+   * check does not return a usable note.
+   */
+  private async checkPlaceFacts(note: any, reference: string, items: RawNewsItem[]): Promise<any> {
+    try {
+      const news = items.map(i => `${i.title} — ${i.description}`).join('\n');
+      const checked = this.parseJsonObject(await this.generateGeminiText(`You are the fact-checker of a "Places in News" study note.
+Check every intro line, point, sub-point, box point and diagram item of BOTH "en" and "hi" against the REFERENCE and the NEWS below.
+- Keep a statement only if the REFERENCE or the NEWS supports it. Correct wrong numbers, names, directions and neighbours using the REFERENCE. Delete what neither supports.
+- Do not add new facts, do not change the structure, the bold labels or the field names, and keep "en" and "hi" matching.
+- Return ONLY the corrected JSON, complete, in exactly the same shape.
+
+NOTE:
+${JSON.stringify(note)}
+
+NEWS:
+${news || '(none)'}
+
+REFERENCE:
+${reference}`, 12000, 90000));
+      const block = asNoteBlock(checked?.en);
+      if (block.intro.length && block.sections.length >= 2 && noteWordCount(block) >= ARTICLE_MIN_WORDS / 2) return checked;
+    } catch (err: any) {
+      console.warn('[AutoNewsAgent] Places in News fact-check failed, keeping the draft:', err.message);
+    }
+    return note;
+  }
+
+  /**
+   * Daily scheduler: once today's (IST) edition has articles, add a "Place in News" draft if it has none.
+   * Never creates an edition on its own, and gives up for the day after three failed tries.
+   */
+  public async ensureDailyPlaceInNews(): Promise<{ status: string; date: string; title?: string }> {
+    const date = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+    const edition = await db.getDynamicCurrentAffairsEditionByDate(date, true).catch(() => null);
+    if (!edition || !(edition.articles || []).length) return { status: 'no-edition', date };
+    if ((edition.articles || []).some(isPlaceArticle)) return { status: 'exists', date };
+    if (this.placeAttempts.date !== date) this.placeAttempts = { date, count: 0 };
+    if (this.placeAttempts.count >= 3 || this.placeRunning) return { status: 'skipped', date };
+    this.placeAttempts.count++;
+    const saved = await this.generateDailyEdition(date, true, { onlyPlace: true });
+    const place = (saved.articles || []).find(isPlaceArticle);
+    return { status: place ? 'created' : 'none', date, title: place?.title };
+  }
+
+  /**
+   * Write one story in the house style (bilingual JSON note). One retry when the reply does not
+   * follow the style. Public so the style can be tried on live news without saving anything.
+   */
+  public async writeStoryNote(items: RawNewsItem[], angle: string, idx: number = 0, place?: PlaceBrief): Promise<any> {
+    const sourceTexts = await Promise.all(items.slice(0, 2).map(it => /news\.google\.com/.test(it.link) ? Promise.resolve('') : fetchArticleText(it.link)));
+    const material = items.map((it, i) =>
+      `SOURCE ${i + 1}: ${it.source}\nHeadline: ${it.title}\nBlurb: ${it.description}\nLink: ${it.link}\nText: ${(sourceTexts[i] || '(not available)').slice(0, 5000)}`
+    ).join('\n\n') + (place ? `\n\nREFERENCE (Wikipedia article "${place.name}", for the facts about the place only):\n${place.reference}` : '');
+
+    const writerPrompt = `Write one current-affairs note for UPSC / BPSC / UPPSC aspirants in the Final Attempt "News Today" style, in BOTH English and Hindi.
+Use ONLY facts from the source material below, plus well-established static facts (constitutional provisions, Acts, institutions, earlier schemes). Never invent numbers, dates, names or quotes about the news itself. Exam angle: ${angle || 'general studies'}.
+LENGTH: the English note ("en": intro, all points, conclusion and box together) must be ${ARTICLE_MIN_WORDS}–${ARTICLE_MAX_WORDS} words. The Hindi note covers the same content at similar length.
+
+${NEWS_STYLE_GUIDE}
+${place ? placeRules(place) : ''}
+
+Other fields:
+- type: "place" for a place in news, "personality" for a person in news, otherwise "standard".
+- map: the place whose locator map helps the reader (country, Indian state or district, sea, strait), as its English Wikipedia name (e.g. "Turkey", "Wayanad", "Strait of Hormuz"). Give it for every "place" note and for international, border, disaster or environment news tied to one place; otherwise null.
+- person: for a "personality" note, the person's name as on English Wikipedia; otherwise null.
+- Headings never mention exams (no "UPSC Connect", "Exam Relevance" or "Prelims Facts").
+${VISUAL_PROMPT_RULES}
+
+Return ONLY JSON:
+{
+  "title": "Short exam-style headline in English (no clickbait, max 12 words)",
+  "title_hi": "हिंदी शीर्षक",
+  "summary": "2-sentence English summary",
+  "summary_hi": "2 वाक्यों का हिंदी सारांश",
+  "tags": ["GS2", "Polity", "Prelims"],
+  "kind": "report | scheme | bill | judgment | bilateral | international | science | environment | institution | economy | place | personality",
+  "type": "standard | place | personality",
+  "map": null,
+  "person": null,
+  "imageSearch": "2-4 plain English words to find a real photo of the subject (e.g. 'container port India', 'Supreme Court of India')",
+  "imagePrompt": "one sentence describing a realistic background photo for this news, with no text in it",
+${VISUAL_PROMPT_JSON}
+  "en": {
+    "intro": ["<news peg, 1–2 sentences, key name in **bold**>", "<optional one context sentence>"],
+    "sections": [
+    { "heading": "About <Subject>", "points": ["<plain one-sentence definition with **key term** in bold>", "**<Label>:** <fact with **number** or **name** in bold>", { "text": "**<Label>:** <fact>", "sub": ["E.g., <concrete example>"] }] },
+    { "heading": "<Significance / Key Provisions / Implications for India …>", "points": ["**<Label>:** …", "**Others:** …, …, etc."] },
+    { "heading": "Way Forward", "points": ["**<Label>:** <what should be done>"] }
+    ],
+    "conclusion": ["<1–2 sentence closing paragraph with the key idea in **bold**>"],
+    "box": { "heading": "<Initiatives Taken / About <related body> / Key Judgments>", "points": ["**<Label>:** …"] }
+  },
+  "hi": { "intro": ["…"], "sections": [{ "heading": "…", "points": ["**<लेबल>:** …"] }], "conclusion": ["…"], "box": { "heading": "…", "points": ["…"] } }
+}
+
+Source material:
+${material}`;
+
+    let note = this.parseJsonObject(await this.generateGeminiText(writerPrompt, 12000, 90000));
+    // One retry when the reply does not read like the house style (too short, no bold labels, no data, no conclusion)
+    const firstBlock = asNoteBlock(note?.en);
+    const styleOpts = { requireExample: !place };
+    const problems = [...styleProblems(firstBlock, noteWordCount(firstBlock), ARTICLE_MIN_WORDS, ARTICLE_MAX_WORDS, styleOpts), ...visualProblems(note, firstBlock)];
+    if (problems.length) {
+      console.log(`[AutoNewsAgent] Story ${idx + 1} needs a rewrite: ${problems.join('; ')}`);
+      const retry = await this.generateGeminiText(
+        `${writerPrompt}
+
+IMPORTANT: your previous attempt did not follow the style: ${problems.join('; ')}. Write the complete note again, following every rule above.`,
+        12000, 90000
+      ).then(t => this.parseJsonObject(t)).catch(() => null);
+      const retryBlock = asNoteBlock(retry?.en);
+      const retryProblems = [...styleProblems(retryBlock, noteWordCount(retryBlock), ARTICLE_MIN_WORDS, ARTICLE_MAX_WORDS, styleOpts), ...visualProblems(retry, retryBlock)];
+      if (retry && retryProblems.length < problems.length) note = retry;
+    }
+    return note;
+  }
+
+  /**
    * Build a DRAFT daily edition from today's feeds:
    *  1. pick the most exam-relevant stories (one Gemini call),
    *  2. write each story bilingually in our house structure (one call per story, in parallel),
    *  3. render the HTML ourselves so every article looks like the manually written ones,
    *  4. add the new articles to that date's edition without touching articles already there.
    */
-  public async generateDailyEdition(targetDate?: string, asDraft: boolean = true): Promise<DynamicCurrentAffairEdition> {
+  public async generateDailyEdition(targetDate?: string, asDraft: boolean = true, options: { onlyPlace?: boolean } = {}): Promise<DynamicCurrentAffairEdition> {
     const pubDate = targetDate || new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 
     if (!/^\d{4}-\d{2}-\d{2}$/.test(pubDate)) throw new Error('Date must be in YYYY-MM-DD format.');
@@ -334,7 +510,8 @@ category is exactly one of: NATIONAL, INTERNATIONAL, BIHAR, UP, ARUNACHAL. impor
 Headlines:
 ${digest}`;
 
-    const selection = this.parseJsonObject(await this.generateGeminiText(selectionPrompt, 2500, 45000));
+    // "Places in News" only (the daily scheduler): no story selection, just today's place
+    const selection = options.onlyPlace ? null : this.parseJsonObject(await this.generateGeminiText(selectionPrompt, 2500, 45000));
     const stories: { items: number[]; category: string; importance: string; angle: string }[] =
       (Array.isArray(selection?.stories) ? selection.stories : [])
         .map((s: any) => ({
@@ -346,7 +523,7 @@ ${digest}`;
         .filter((s: { items: number[] }) => s.items.length > 0)
         .slice(0, STORIES_PER_EDITION);
 
-    if (stories.length === 0) {
+    if (stories.length === 0 && !options.onlyPlace) {
       throw new Error('Gemini did not select any exam-relevant story from today\'s feeds. Try again in a while.');
     }
 
@@ -354,61 +531,29 @@ ${digest}`;
     // Two at a time (free-tier keys allow only a few requests per minute), one retry per story
     const written = await mapSettledLimit(stories, 2, async (story, idx) => {
       const items = story.items.map(n => rawFeeds[n - 1]);
-      const sourceTexts = await Promise.all(items.slice(0, 2).map(it => /news\.google\.com/.test(it.link) ? Promise.resolve('') : fetchArticleText(it.link)));
-      const material = items.map((it, i) =>
-        `SOURCE ${i + 1}: ${it.source}\nHeadline: ${it.title}\nBlurb: ${it.description}\nLink: ${it.link}\nText: ${(sourceTexts[i] || '(not available)').slice(0, 5000)}`
-      ).join('\n\n');
-
-      const writerPrompt = `Write one current-affairs note for UPSC / BPSC / UPPSC aspirants in the Final Attempt house style, in BOTH English and Hindi.
-Use ONLY facts from the source material below; do not invent numbers, dates or names. Exam angle: ${story.angle || 'general studies'}.
-
-Rules:
-- LENGTH: the English note ("en": all bullet points together) must be ${ARTICLE_MIN_WORDS}–${ARTICLE_MAX_WORDS} words. This is a full study note, not a brief. The Hindi note must cover the same content at similar length.
-- Write like a good teacher explaining the topic to an aspirant who is reading about it for the first time: what happened, why it happened, how it works, and what it means for India. The reader must understand the issue, not just memorise facts.
-- Explain every technical term the first time it appears (e.g. what "cabotage" or "repo rate" means) in simple words.
-- Connect the news to the static syllabus inside the explanation (constitutional provision, law, earlier scheme, related policy such as Act East, the geography involved) instead of listing trivia.
-- Do NOT write trivia lines such as the minister's name, the date of a cabinet meeting or a bare list of numbers. Use a number only when it helps understanding, and say what it means.
-- Bullet points only, each 1–2 clear sentences (15–30 words). Aim for about 25 bullet points in total. You may wrap a key term in **double asterisks** for bold.
-- If the source text is thin, add well-known static background (the scheme/institution/law, its history, constitutional or legal basis, related ministries, earlier editions) — but never invent numbers, dates or names about the news itself.
-- "en" and "hi" must have the same structure. The Hindi must be natural, fully in Hindi (Devanagari), using standard exam terminology (keep scheme/act names and abbreviations as commonly written).
-- whyInNews: 2–3 points.
-- sections: 4–5 sections in a logical teaching order with headings that fit this topic, for example "Background", "What is the Agreement?", "Key Features", "Why it Matters for India", "Challenges", "Way Forward". 4–5 points each.
-- conclusion: 1–2 points that sum up the significance.
-- Headings describe the subject itself. Never use headings about exams (e.g. "Significance for UPSC", "Exam Relevance", "Prelims Facts", "Mains Perspective").
-${VISUAL_PROMPT_RULES}
-
-Return ONLY JSON:
-{
-  "title": "Short exam-style headline in English (no clickbait, max 10 words)",
-  "title_hi": "हिंदी शीर्षक",
-  "summary": "2-sentence English summary",
-  "summary_hi": "2 वाक्यों का हिंदी सारांश",
-  "tags": ["GS2", "Polity", "Prelims"],
-  "imageSearch": "2-4 plain English words to find a real photo of the subject (e.g. 'container port India', 'Supreme Court of India', 'Ganges river')",
-  "imagePrompt": "one sentence describing a realistic background photo for this news, with no text in it",
-${VISUAL_PROMPT_JSON}
-  "en": { "whyInNews": ["..."], "sections": [{ "heading": "...", "points": ["..."] }], "conclusion": ["..."] },
-  "hi": { "whyInNews": ["..."], "sections": [{ "heading": "...", "points": ["..."] }], "conclusion": ["..."] }
-}
-
-Source material:
-${material}`;
-
-      let note = this.parseJsonObject(await this.generateGeminiText(writerPrompt, 12000, 90000));
-      // One retry when the model writes a short brief instead of a full note
-      const firstWords = noteWordCount(asNoteBlock(note?.en));
-      if (firstWords < ARTICLE_MIN_WORDS - 50) {
-        console.log(`[AutoNewsAgent] Story ${idx + 1} came out at ${firstWords} words, asking for a longer version.`);
-        const longer = await this.generateGeminiText(
-          `${writerPrompt}
-
-IMPORTANT: your previous attempt was only ${firstWords} words. Write the FULL ${ARTICLE_MIN_WORDS}–${ARTICLE_MAX_WORDS} word note this time, with every section complete.`,
-          12000, 90000
-        ).then(t => this.parseJsonObject(t)).catch(() => null);
-        if (longer && noteWordCount(asNoteBlock(longer?.en)) > firstWords) note = longer;
-      }
+      const note = await this.writeStoryNote(items, story.angle, idx);
       return { story, items, note, idx };
     });
+
+    // ── One "Places in News" note a day, written from Wikipedia facts and checked against them ──
+    const hasPlace = (existingEdition?.articles || []).some(isPlaceArticle);
+    if (!hasPlace && !this.placeRunning) {
+      this.placeRunning = true;
+      try {
+        const place = await this.writePlaceInNews(rawFeeds, allEditions, pubDate, stories.length);
+        if (place) {
+          written.push({
+            status: 'fulfilled',
+            value: { story: { items: [], category: place.category, importance: 'MEDIUM', angle: place.angle }, items: place.items, note: place.note, idx: stories.length },
+          });
+        }
+      } catch (err: any) {
+        console.warn('[AutoNewsAgent] Places in News failed:', err.message);
+        written.push({ status: 'rejected', reason: new Error(`Places in News: ${err.message}`) });
+      } finally {
+        this.placeRunning = false;
+      }
+    }
 
     const failures = written.filter(w => w.status === 'rejected').map(w => (w as PromiseRejectedResult).reason?.message || 'unknown error');
     if (failures.length) console.warn(`[AutoNewsAgent] ${failures.length} story write-up(s) failed:`, failures.join(' | '));
@@ -424,7 +569,7 @@ IMPORTANT: your previous attempt was only ${firstWords} words. Write the FULL ${
       const en = asNoteBlock(note?.en);
       const hi = asNoteBlock(note?.hi);
       const title = cleanText(String(note?.title || items[0]?.title || '')).slice(0, 140);
-      if (!title || !en.whyInNews.length) continue;
+      if (!title || !en.intro.length) continue;
       if (existingTitleKeys.has(normaliseTitle(title))) continue;
 
       let slug = slugify(title) || `article-${Date.now()}-${idx}`;
@@ -433,7 +578,8 @@ IMPORTANT: your previous attempt was only ${firstWords} words. Write the FULL ${
 
       const sourceNames = Array.from(new Set(items.map(i => i.sourceGroup)));
       const sourceLinks = items.filter(i => i.link).map(i => ({ name: i.source, url: i.link }));
-      const hasHindi = hi.whyInNews.length > 0;
+      if (note?.__reference) sourceLinks.push(note.__reference);
+      const hasHindi = hi.intro.length > 0;
       const titleHi = cleanText(String(note?.title_hi || '')) || title;
       const summary = cleanText(String(note?.summary || items[0]?.description || ''));
       const summaryHi = cleanText(String(note?.summary_hi || '')) || summary;
@@ -448,8 +594,8 @@ IMPORTANT: your previous attempt was only ${firstWords} words. Write the FULL ${
         title_hi: titleHi,
         summary,
         summary_hi: summaryHi,
-        content: renderNoteHtml(en, 'en', sourceLinks, note?.visual),
-        content_hi: hasHindi ? renderNoteHtml(hi, 'hi', sourceLinks, note?.visual) : renderNoteHtml(en, 'en', sourceLinks, note?.visual),
+        content: renderNoteHtml(en, 'en', sourceLinks, noteVisuals(note)),
+        content_hi: hasHindi ? renderNoteHtml(hi, 'hi', sourceLinks, noteVisuals(note)) : renderNoteHtml(en, 'en', sourceLinks, noteVisuals(note)),
         category: normaliseCategory(story.category, items),
         publishStatus: asDraft ? 'DRAFT' : 'PUBLISHED',
         publishedDate: pubDate,
@@ -457,11 +603,11 @@ IMPORTANT: your previous attempt was only ${firstWords} words. Write the FULL ${
         importance: (['HIGH', 'MEDIUM', 'LOW'].includes(story.importance.toUpperCase()) ? story.importance.toUpperCase() : 'MEDIUM') as 'HIGH' | 'MEDIUM' | 'LOW',
         publish_target: 'both',
         language: 'bilingual',
-        whyInNews: en.whyInNews.join('\n'),
-        keyHighlights: en.sections.map(s => `${s.heading}: ${s.points.join(' ')}`).join('\n'),
+        whyInNews: en.intro.join('\n'),
+        keyHighlights: en.sections.map(s => `${s.heading}: ${s.points.map(p => p.text).join(' ')}`).join('\n'),
         importantFacts: '',
         examRelevance: '',
-        tags: Array.from(new Set([...tags, ...sourceNames])),
+        tags: Array.from(new Set([...(note?.__placeName ? ['Places in News'] : []), ...tags, ...sourceNames])),
         subjects: [],
         exams: ['UPSC CSE', 'BPSC', 'UPPSC', 'State PCS'],
         media: [],
@@ -493,6 +639,25 @@ IMPORTANT: your previous attempt was only ${firstWords} words. Write the FULL ${
         console.warn(`[AutoNewsAgent] Cover image failed for "${art.title}":`, err.message);
       }
     }));
+
+    // Contextual map (places, international, disasters) or a portrait (personalities), floated beside the first section.
+    // One article at a time: Wikimedia Commons refuses bursts of searches.
+    for (const art of newArticles) {
+      const note = noteById.get(String(art.id).split('-')[2]) || {};
+      const person = note.type === 'personality' ? cleanText(String(note.person || '')) : '';
+      const place = cleanText(String(note.map || ''));
+      let picture: ArticlePicture | null = null;
+      try {
+        picture = person ? await findPersonPhoto(person) : null;
+        if (!picture && note.__placeName) picture = await findPhysicalMap(String(note.__placeName));
+        if (!picture && place && !/^null$/i.test(place)) picture = await findContextMap(place);
+      } catch (err: any) {
+        console.warn(`[AutoNewsAgent] Picture for "${art.title}" failed:`, err.message);
+      }
+      if (!picture) continue;
+      art.content = insertPicture(art.content || '', picture);
+      art.content_hi = insertPicture(art.content_hi || '', picture);
+    }
 
     if (newArticles.length === 0) {
       throw new Error(failures.length
@@ -607,8 +772,8 @@ interface FeedDef {
 }
 
 const STORIES_PER_EDITION = 6;
-const ARTICLE_MIN_WORDS = 400;
-const ARTICLE_MAX_WORDS = 500;
+const ARTICLE_MIN_WORDS = 300;
+const ARTICLE_MAX_WORDS = 450;
 
 const NEWS_FEEDS: FeedDef[] = [
   { source: 'PIB', group: 'PIB', url: 'https://pib.gov.in/RssMain.aspx?ModId=6&Lang=1&Regid=3', limit: 20 },
@@ -708,11 +873,16 @@ function normaliseCategory(raw: string, items: RawNewsItem[]): 'NATIONAL' | 'INT
 
 // ─── House-style HTML (matches the manually written articles) ───────────────
 
+interface NotePoint {
+  text: string;
+  sub: string[];
+}
+
 interface NoteBlock {
-  whyInNews: string[];
-  sections: { heading: string; points: string[] }[];
-  prelimsFacts: string[];
-  mains: string[];
+  /** Opening paragraphs: what happened and why it is in the news */
+  intro: string[];
+  sections: { heading: string; points: NotePoint[] }[];
+  box: { heading: string; points: NotePoint[] } | null;
   conclusion: string[];
 }
 
@@ -722,21 +892,138 @@ function toLines(v: any): string[] {
   return [];
 }
 
+/** Points may be plain strings or { text, sub: [...] }. */
+function toPoints(v: any): NotePoint[] {
+  const list = Array.isArray(v) ? v : toLines(v);
+  return list
+    .map((x: any) => (x && typeof x === 'object'
+      ? { text: boldLeadLabel(cleanText(String(x.text ?? x.point ?? ''))), sub: toLines(x.sub ?? x.points).slice(0, 4) }
+      : { text: boldLeadLabel(cleanText(String(x ?? ''))), sub: [] }))
+    .filter((p: NotePoint) => p.text);
+}
+
 function asNoteBlock(v: any): NoteBlock {
+  // Older notes used "whyInNews" for the opening lines
+  const intro = toLines(v?.intro).length ? toLines(v?.intro) : toLines(v?.whyInNews);
+  const boxPoints = toPoints(v?.box?.points);
+  const boxHeading = cleanText(String(v?.box?.heading || ''));
   return {
-    whyInNews: toLines(v?.whyInNews),
+    intro,
     sections: (Array.isArray(v?.sections) ? v.sections : [])
-      .map((s: any) => ({ heading: cleanText(String(s?.heading || '')), points: toLines(s?.points) }))
-      .filter((s: { heading: string; points: string[] }) => s.heading && s.points.length),
-    prelimsFacts: toLines(v?.prelimsFacts),
-    mains: toLines(v?.mains),
+      .map((s: any) => ({ heading: cleanText(String(s?.heading || '')), points: toPoints(s?.points) }))
+      .filter((s: { heading: string; points: NotePoint[] }) => s.heading && s.points.length),
+    box: boxHeading && boxPoints.length ? { heading: boxHeading, points: boxPoints } : null,
     conclusion: toLines(v?.conclusion),
   };
 }
 
+function pointWords(points: NotePoint[]): string[] {
+  return points.flatMap(p => [p.text, ...p.sub]);
+}
+
+function noteText(n: NoteBlock): string {
+  return [
+    ...n.intro,
+    ...n.sections.flatMap(s => [s.heading, ...pointWords(s.points)]),
+    ...(n.box ? [n.box.heading, ...pointWords(n.box.points)] : []),
+    ...n.conclusion,
+  ].join(' ').trim();
+}
+
 function noteWordCount(n: NoteBlock): number {
-  const text = [...n.whyInNews, ...n.sections.flatMap(s => [s.heading, ...s.points]), ...n.prelimsFacts, ...n.mains, ...n.conclusion].join(' ').trim();
+  const text = noteText(n);
   return text ? text.split(/\s+/).length : 0;
+}
+
+/** The writer returns "visuals" (up to two); older replies had a single "visual". */
+function noteVisuals(note: any): any[] {
+  const list = Array.isArray(note?.visuals) ? note.visuals : note?.visual ? [note.visual] : [];
+  return list.filter((v: any) => v && typeof v === 'object').slice(0, 2);
+}
+
+interface PlaceBrief {
+  /** Wikipedia article title of the place */
+  name: string;
+  kind: string;
+  /** Plain text from Wikipedia: the only source for facts about the place */
+  reference: string;
+}
+
+function isPlaceArticle(a: { title?: string; tags?: string[] }): boolean {
+  return /^place in news\b/i.test(String(a?.title || '')) || (Array.isArray(a?.tags) && a.tags.includes('Places in News'));
+}
+
+/** Extra writer rules for a "Place in News" note. */
+function placeRules(place: PlaceBrief): string {
+  const water = /sea|gulf|strait|river|lake|ocean|bay|channel/i.test(place.kind);
+  const protectedArea = /protected|park|reserve|wetland|sanctuary/i.test(place.kind);
+  const sections = protectedArea
+    ? '"About <Name>" (location and state, area, rivers or hills inside it, when it was notified) → "Flora and Fauna" → "Significance" or "Threats"'
+    : water
+      ? '"About <Name>" (location, the countries or states around it, connects what to what, length or area) → "Geographical Features" (origin and mouth or depth, tributaries or islands, climate) → "Strategic / Economic Significance"'
+      : '"Political Features" (location, capital, bordering countries and water bodies, coastline) → "Geographical Features" (major landforms and highest point, major rivers and lakes, climate, natural resources)';
+  return `
+THIS IS A "PLACE IN NEWS" NOTE about ${place.name} (${place.kind}).
+- "type": "place", "kind": "place", "map": "${place.name}". "title": "Place in News: ${place.name}"; "title_hi": "चर्चित स्थान: <Hindi name>".
+- The intro says why the place is in the news today (from the news sources); if there is no news source, say what event brought it into focus only if the REFERENCE says so.
+- Sections: ${sections}. Add "Significance for India" or "India–${place.name} Relations" only when the news or the REFERENCE supports it. No "Way Forward" section.
+- The conclusion sums up why the place matters (strategic, economic or ecological), not the event itself.
+- "E.g." examples are not needed in a place note.
+- Every fact about the place (capital, neighbours, rivers, heights, areas, dates) must come from the REFERENCE text. Do not add any fact that is not in it or in the news. Write in your own words; never copy sentences from the REFERENCE.
+- Directions and neighbours must be exactly as the REFERENCE gives them. When unsure, leave the point out.
+- The map is added by the site; do not describe an image.`;
+}
+
+/**
+ * Intro and the geography-related sections of the place's English Wikipedia article (plain text),
+ * or null when there is no such article. Used only as the fact base; notes are written in our own words.
+ */
+async function wikipediaFacts(title: string): Promise<{ title: string; url: string; text: string } | null> {
+  try {
+    const api = `https://en.wikipedia.org/w/api.php?action=query&prop=extracts|info&inprop=url&explaintext=1&redirects=1&format=json&titles=${encodeURIComponent(title)}`;
+    // Wikimedia refuses browser-like User-Agents from servers (429); it asks bots to name themselves
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 12000);
+    const res = await fetch(api, { headers: { 'User-Agent': 'FinalAttemptNewsBot/1.0 (education site; current affairs notes)' }, signal: ctrl.signal }).finally(() => clearTimeout(timer));
+    if (!res.ok) return null;
+    const data: any = await res.json();
+    const page: any = Object.values(data?.query?.pages || {})[0];
+    const text = String(page?.extract || '');
+    if (!page || page.missing !== undefined || text.length < 400) return null;
+    if (/may refer to:|may also refer to/i.test(text.slice(0, 300))) return null; // disambiguation page
+    const parts = text.split(/\n(?==+ [^=\n]+ =+\n)/);
+    const intro = parts[0].slice(0, 2500);
+    const wanted = /geograph|climate|physical|topograph|hydrolog|river|relief|landform|flora|fauna|biodiversit|administrative|government and politics|politics|economy|demograph|location|course|basin/i;
+    const sections = parts.slice(1)
+      .filter(sec => wanted.test(sec.split('\n')[0]) && !/see also|references|external links|further reading|notes/i.test(sec.split('\n')[0]))
+      .map(sec => sec.slice(0, 1800));
+    let out = intro;
+    for (const sec of sections) {
+      if (out.length + sec.length > 8000) break;
+      out += '\n' + sec;
+    }
+    return { title: String(page.title || title), url: String(page.fullurl || `https://en.wikipedia.org/wiki/${encodeURIComponent(title)}`), text: out };
+  } catch {
+    return null;
+  }
+}
+
+/** A diagram is dropped when its numbers or years are not in the note; tell the writer so it puts them in the points. */
+function visualProblems(note: any, block: NoteBlock): string[] {
+  const text = noteText(block);
+  return noteVisuals(note)
+    .filter(v => {
+      const html = renderVisualHtml(v, 'en');
+      return html && !yearsAreInNote(html, text);
+    })
+    .map(v => `the numbers or years in the "${String(v.type)}" diagram are not written in the points; put each of them in the relevant point`);
+}
+
+/** Map or portrait, floated beside the first section heading (or after the intro when there is none). */
+function insertPicture(html: string, pic: ArticlePicture): string {
+  const figure = `<figure class="fa-pic"><img src="${escapeHtml(pic.url)}" alt="${escapeHtml(pic.alt)}" loading="lazy" /><figcaption>${escapeHtml(pic.credit)}</figcaption></figure>`;
+  const at = html.indexOf('<h2 class="fa-h">');
+  return at >= 0 ? html.slice(0, at) + figure + html.slice(at) : html + figure;
 }
 
 function escapeHtml(s: string): string {
@@ -748,38 +1035,51 @@ function inline(s: string): string {
   return escapeHtml(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
 }
 
+/** HTML of one language of a writer reply (used by the draft generator; exported for previews and tests). */
+export function renderAutoNoteHtml(note: any, lang: 'en' | 'hi', sources: { name: string; url: string }[] = [], picture?: ArticlePicture | null): string {
+  const html = renderNoteHtml(asNoteBlock(note?.[lang]), lang, sources, noteVisuals(note));
+  return picture ? insertPicture(html, picture) : html;
+}
+
 const HEADINGS = {
-  en: { why: 'Why in News?', prelims: 'Key Facts for Prelims', mains: 'Mains Perspective', conclusion: 'Conclusion', source: 'Source' },
-  hi: { why: 'चर्चा में क्यों?', prelims: 'प्रारंभिक परीक्षा के लिए महत्वपूर्ण तथ्य', mains: 'मुख्य परीक्षा दृष्टिकोण', conclusion: 'निष्कर्ष', source: 'स्रोत' },
+  en: { why: 'Why in News?', source: 'Source' },
+  hi: { why: 'चर्चा में क्यों?', source: 'स्रोत' },
 };
 
-function renderNoteHtml(note: NoteBlock, lang: 'en' | 'hi', sources: { name: string; url: string }[], visual?: any): string {
+function renderNoteHtml(note: NoteBlock, lang: 'en' | 'hi', sources: { name: string; url: string }[], visuals: any[] = []): string {
   const h = HEADINGS[lang];
-  const list = (points: string[]) => `<ul>${points.map(p => `<li>${inline(p)}</li>`).join('')}</ul>`;
-  const section = (title: string, points: string[]) =>
-    points.length ? `<h2><font color="#3b82f6">${escapeHtml(title)}</font></h2>${list(points)}` : '';
+  const list = (points: NotePoint[]) =>
+    `<ul>${points.map(p => `<li>${inline(p.text)}${p.sub.length ? `<ul>${p.sub.map(x => `<li>${inline(x)}</li>`).join('')}</ul>` : ''}</li>`).join('')}</ul>`;
+  const section = (title: string, points: NotePoint[]) =>
+    points.length ? `<h2 class="fa-h">${escapeHtml(title)}</h2>${list(points)}` : '';
 
-  const parts: string[] = [];
-  if (note.whyInNews.length) {
-    parts.push(`<blockquote><b><font color="#3b82f6">${h.why}</font></b><br>${list(note.whyInNews)}</blockquote>`);
+  // "Why in News?" right under the title, then the news peg (the map or photo goes beside the first section below it)
+  const parts: string[] = note.intro.length ? [`<h2 class="fa-h fa-why">${h.why}</h2>`, ...note.intro.map(p => `<p>${inline(p)}</p>`)] : [];
+
+  // Figures after the sections they explain; at most one per section, years and numbers must be in the note
+  const text = noteText(note);
+  const figures = new Map<number, string>();
+  for (const v of visuals) {
+    const html = renderVisualHtml(v, lang);
+    const at = visualSectionIndex(v, note.sections.length);
+    if (html && !figures.has(at) && yearsAreInNote(html, text)) figures.set(at, html);
   }
-  const noteText = [...note.whyInNews, ...note.sections.flatMap(s => [s.heading, ...s.points]), ...note.conclusion].join(' ');
-  const rendered = renderVisualHtml(visual, lang);
-  const figure = yearsAreInNote(rendered, noteText) ? rendered : '';
-  // Narrow figures float beside a section, so they go before its bullets; wide ones go after it
-  const floats = figure.includes('fa-fig-side');
-  const figureAt = visualSectionIndex(visual, note.sections.length);
   note.sections.forEach((s, i) => {
-    if (figure && i === figureAt && floats) parts.push(figure);
+    const figure = figures.get(i) || '';
+    // Narrow figures float beside the section, so they go before its bullets; wide ones go after it
+    const floats = figure.includes('fa-fig-side') && i > 0; // the first section already has the map or photo beside it
+    const shown = figure && i === 0 ? figure.replace(' fa-fig-side', '') : figure;
+    if (floats) parts.push(shown);
     parts.push(section(s.heading, s.points));
-    if (figure && i === figureAt && !floats) parts.push(figure);
+    if (shown && !floats) parts.push(shown);
   });
-  parts.push(section(h.conclusion, note.conclusion));
+  if (note.conclusion.length) parts.push(note.conclusion.map(p => `<p class="fa-conclusion">${inline(p)}</p>`).join(''));
+  if (note.box) parts.push(`<aside class="fa-box"><h3>${escapeHtml(note.box.heading)}</h3>${list(note.box.points)}</aside>`);
   if (sources.length) {
     const links = sources
       .map(s => `<a href="${escapeHtml(s.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(s.name)}</a>`)
       .join(', ');
-    parts.push(`<p><i>${h.source}: ${links}</i></p>`);
+    parts.push(`<p class="fa-source"><i>${h.source}: ${links}</i></p>`);
   }
   return parts.filter(Boolean).join('');
 }

@@ -8,23 +8,24 @@
 
 type Lang = 'en' | 'hi';
 
-export const VISUAL_TYPES = ['flowchart', 'timeline', 'classification', 'comparison'] as const;
+export const VISUAL_TYPES = ['flowchart', 'timeline', 'classification', 'comparison', 'stats'] as const;
 export type VisualType = (typeof VISUAL_TYPES)[number];
 
 /** Part of the writer prompt that describes when to add a visual and its JSON shape. */
-export const VISUAL_PROMPT_RULES = `- visual: at most ONE diagram. Roughly half of all notes suit one; use null for the rest. First look for structured material you can explain in the note: how a process or mechanism works step by step, dated milestones, officially named types or components, or two things being compared. If there is none, use null. Never put objectives, benefits, significance, challenges or general statements in a diagram. Choose the type that fits the material; do not default to classification.
+export const VISUAL_PROMPT_RULES = `- visuals: 0–2 diagrams, like the infographics in a good current-affairs magazine. Most notes deserve at least one. Use one only for structured material the note itself explains: how a process works step by step, dated milestones, officially named types or components, two things being compared, or 2–4 headline numbers from the news. Never put objectives, benefits, significance, challenges or general statements in a diagram. Choose the type that fits; do not default to classification. Two visuals must be of different types and go after different sections.
   - "flowchart": a process, procedure or cause-and-effect chain (3–6 items, in order).
   - "timeline": how a law, institution or dispute developed (3–7 items, label = year).
-  - "classification": officially named types, components or initiatives (2–6 items; put concrete facts in points, not praise).
+  - "classification": officially named types, components or measures grouped under 2–4 headings (2–6 items; put concrete facts in points, not praise).
   - "comparison": two or three things side by side (2–4 columns, 2–7 rows).
-  - Keep the text short: label up to 6 words, text/points up to 12 words. Every fact and year must also appear in the note. "en" and "hi" must match item by item.`;
+  - "stats": 2–4 key numbers from the news (label = the number with its unit, e.g. "26 of 163" or "₹2.1 lakh crore"; text = what it measures, up to 10 words).
+  - Keep the text short: label up to 6 words, text/points up to 12 words. Every fact, number and year must also appear in the note. "en" and "hi" must match item by item.`;
 
-export const VISUAL_PROMPT_JSON = `  "visual": null OR {
-    "type": "flowchart | timeline | classification | comparison",
+export const VISUAL_PROMPT_JSON = `  "visuals": [{
+    "type": "flowchart | timeline | classification | comparison | stats",
     "afterSection": 1,
     "en": { "title": "...", "items": [{ "label": "...", "text": "...", "points": ["..."] }], "columns": ["..."], "rows": [["..."]] },
     "hi": { "title": "...", "items": [{ "label": "...", "text": "...", "points": ["..."] }], "columns": ["..."], "rows": [["..."]] }
-  },`;
+  }],`
 
 function clean(v: unknown, max: number): string {
   if (typeof v !== 'string' && typeof v !== 'number') return '';
@@ -69,6 +70,12 @@ export function renderVisualHtml(visual: any, lang: Lang): string {
     .filter(it => it.label)
     .slice(0, 7);
 
+  if (type === 'stats') {
+    const stats = items.filter(it => /\d/.test(it.label) && it.text).slice(0, 4);
+    if (stats.length < 2) return '';
+    return figure(`<ul class="fa-stats">${stats.map(it => `<li><b>${esc(it.label)}</b><span>${esc(it.text)}</span></li>`).join('')}</ul>`, false);
+  }
+
   if (type === 'classification') {
     if (items.length < 2) return '';
     const cards = items.map(it => {
@@ -85,10 +92,17 @@ export function renderVisualHtml(visual: any, lang: Lang): string {
     : figure(`<ol class="fa-flow">${steps}</ol>`, true);
 }
 
-/** True when every year shown in the figure is also in the note, so a diagram cannot introduce dates of its own. */
+/**
+ * True when every year shown in the figure is also in the note, so a diagram cannot introduce dates of its own.
+ * A key-numbers strip is checked for every number, not only years.
+ */
 export function yearsAreInNote(figureHtml: string, noteText: string): boolean {
-  const years = figureHtml.replace(/<[^>]+>/g, ' ').match(/(?<!\d)(?:1[6-9]|20)\d{2}(?!\d)/g) || [];
-  return years.every(y => noteText.includes(y));
+  const text = figureHtml.replace(/<[^>]+>/g, ' ');
+  const pattern = figureHtml.includes('fa-stats') ? /\d+(?:[.,]\d+)*/g : /(?<!\d)(?:1[6-9]|20)\d{2}(?!\d)/g;
+  const numbers = text.match(pattern) || [];
+  const digits = (v: string) => v.replace(/,/g, '');
+  const noteDigits = digits(noteText);
+  return numbers.every(n => noteDigits.includes(digits(n)));
 }
 
 /** Index of the section the visual follows (0-based), clamped to the sections that exist. */

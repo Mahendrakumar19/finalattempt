@@ -21,6 +21,14 @@ export const ARTICLE_FIGURES = {
     label: 'Comparison table',
     html: `<figure class='fa-fig'><figcaption>Comparison</figcaption><table><thead><tr><th>Basis</th><th>A</th><th>B</th></tr></thead><tbody><tr><td>Point</td><td>Detail</td><td>Detail</td></tr><tr><td>Point</td><td>Detail</td><td>Detail</td></tr></tbody></table></figure>`,
   },
+  stats: {
+    label: 'Key numbers',
+    html: `<figure class='fa-fig'><figcaption>Key numbers</figcaption><ul class='fa-stats'><li><b>26 of 163</b><span>What this number measures</span></li><li><b>67 lakh</b><span>What this number measures</span></li></ul></figure>`,
+  },
+  box: {
+    label: 'Info box (About ...)',
+    html: `<aside class='fa-box'><h3>About ...</h3><ul><li><b>Point:</b> Detail</li><li><b>Point:</b> Detail</li></ul></aside>`,
+  },
 } as const;
 
 export type ArticleFigureKind = keyof typeof ARTICLE_FIGURES;

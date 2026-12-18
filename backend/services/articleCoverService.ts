@@ -423,6 +423,158 @@ async function saveImage(filename: string, buffer: Buffer): Promise<string> {
   return `${envBase.replace(/\/+$/, '')}/api/files/${filename}`;
 }
 
+// ─── In-article pictures: contextual map and personality photo ──────────────
+
+export interface ArticlePicture { url: string; alt: string; credit: string }
+
+const MAP_NAME = /map|projection|in its region|locator|location|claims/i;
+// Legends, flags and emblems are found by the same searches but are not maps
+const NOT_A_MAP = /\bkey\b|legend|bathymetr|flag|coat of arms|emblem|seal|logo|stamp/i;
+
+/** Width-to-height ratio within the limits, so a tall legend or a thin strip is never used. */
+function shapeOk(ii: any, minRatio: number, maxRatio: number): boolean {
+  const w = Number(ii.width) || 0, h = Number(ii.height) || 0;
+  return w > 0 && h > 0 && w / h >= minRatio && w / h <= maxRatio;
+}
+
+/** Words of a Commons file name that are not part of the person's name, years or "portrait". */
+function extraNameWords(title: string, name: string): number {
+  const own = new Set(name.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean));
+  const ignore = new Set(['file', 'jpg', 'jpeg', 'png', 'webp', 'portrait', 'photo', 'photograph', 'official', 'cropped', 'crop', 'img', 'dr', 'shri', 'sri', 'prof']);
+  return title.toLowerCase().split(/[^\p{L}\p{N}]+/u)
+    .filter(w => w && !own.has(w) && !ignore.has(w) && !/^\d+$/.test(w) && w.length > 1).length;
+}
+
+/** Freely licensed file from Wikimedia Commons whose name mentions every key word of `subject`. */
+/**
+ * Licences a commercial education site may reuse with credit: public domain, CC0, CC BY and CC BY-SA.
+ * Non-commercial (NC) and no-derivatives (ND) files are never used.
+ */
+export function isReusableLicence(license: string): boolean {
+  const l = license.toLowerCase();
+  if (/\bnc\b|non-?commercial|\bnd\b|no-?deriv/.test(l)) return false;
+  return /^(public domain|pd\b|pd-|cc0|cc by(-sa)?\b|cc-by(-sa)?\b)/.test(l);
+}
+
+const isPublicDomain = (license: string) => /^(public domain|pd\b|pd-|cc0)/i.test(license);
+
+/**
+ * Freely licensed file from Wikimedia Commons whose name mentions every key word of `subject`.
+ * With `preferPublicDomain`, a public-domain match anywhere in the searches wins over an earlier CC BY / BY-SA one.
+ */
+async function commonsFile(
+  queries: string[],
+  subject: string,
+  accept: (title: string, ii: any) => boolean,
+  preferPublicDomain = false,
+): Promise<{ buffer: Buffer; credit: string; title: string } | null> {
+  const words = subject.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(w => w.length >= 3);
+  if (!words.length) return null;
+  const candidates: { title: string; url: string; license: string; artist: string }[] = [];
+  const download = async (c: (typeof candidates)[number]) => {
+    const buf = await fetchBuffer(c.url, 20000);
+    return buf ? { buffer: buf, credit: `${c.artist} / ${c.license}, via Wikimedia Commons`, title: c.title } : null;
+  };
+  for (const q of queries) {
+    try {
+      const api = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(q)}&gsrnamespace=6&gsrlimit=10&prop=imageinfo&iiprop=url|size|mime|extmetadata&iiurlwidth=720&format=json&origin=*`;
+      // Commons answers bursts with 429: pause between searches and retry once after a refusal
+      let data: any = await fetchJson(api, 12000).catch(() => null);
+      if (!data) {
+        await sleep(3000);
+        data = await fetchJson(api, 12000).catch(() => null);
+      }
+      await sleep(700);
+      const pages: any[] = Object.values(data?.query?.pages || {}).sort((a: any, b: any) => (a.index || 0) - (b.index || 0));
+      for (const p of pages) {
+        const ii = p.imageinfo?.[0];
+        const title = String(p.title || '');
+        if (!ii || !/image\/(jpeg|png|webp|svg\+xml)/.test(ii.mime || '')) continue;
+        if (!words.every(w => title.toLowerCase().includes(w))) continue;
+        const meta = ii.extmetadata || {};
+        const license = stripTags(meta.LicenseShortName?.value || '');
+        if (!isReusableLicence(license)) continue;
+        if (!accept(title, ii)) continue;
+        if (candidates.some(c => c.title === title)) continue;
+        const artist = stripTags(meta.Artist?.value || '').replace(/\s*[[(].*$/, '').slice(0, 60) || 'Unknown';
+        const c = { title, url: ii.thumburl || ii.url, license, artist };
+        if (!preferPublicDomain || isPublicDomain(license)) {
+          const got = await download(c);
+          if (got) return got;
+        } else {
+          candidates.push(c);
+        }
+      }
+    } catch (err: any) {
+      console.warn('[ArticlePicture] Wikimedia search failed:', err.message);
+    }
+  }
+  for (const c of candidates) {
+    const got = await download(c);
+    if (got) return got;
+  }
+  return null;
+}
+
+const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+
+/** Commons search terms that require every word of the name in the file name, e.g. intitle:"Madhav" intitle:"Gadgil". */
+function titleWords(name: string): string {
+  return name.replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(w => w.length >= 3).map(w => `intitle:"${w}"`).join(' ');
+}
+
+async function savePicture(prefix: string, name: string, buffer: Buffer): Promise<string> {
+  const webp = await sharp(buffer, { density: 144 }).resize({ width: 720, withoutEnlargement: true }).flatten({ background: '#ffffff' }).webp({ quality: 88 }).toBuffer();
+  return saveImage(`${prefix}-${slugish(name).slice(0, 40)}-${Date.now().toString(36)}.webp`, webp);
+}
+
+/** Locator map of a country, state, district or water body (e.g. "Turkey in its region.svg"). */
+export async function findContextMap(place: string): Promise<ArticlePicture | null> {
+  const p = place.replace(/\s+/g, ' ').trim().slice(0, 60);
+  if (!p) return null;
+  const file = await commonsFile(
+    [`"in its region"`, `"orthographic projection"`, `"in India"`, `locator`, `location map`, `map`].map(t => `${titleWords(p)} intitle:${t.startsWith('"') ? t : `"${t}"`}`),
+    p,
+    // "Turkey in its region.svg", "Bihar in India.png", "Wayanad Locator map.svg"; never a photo that only mentions the place
+    (title, ii) => (MAP_NAME.test(title) || title.toLowerCase().startsWith(`file:${p.toLowerCase()} in `))
+      && !NOT_A_MAP.test(title) && shapeOk(ii, 0.6, 2.4),
+  );
+  if (!file) return null;
+  return { url: await savePicture('ca-map', p, file.buffer), alt: `Map: ${p}`, credit: `Map: ${file.credit}` };
+}
+
+// A relief / physical map, never a sculpture "relief" or a relief-aid photo
+const PHYSICAL_MAP = /relief (location )?map|\(relief\)|relief map|topograph|physical map|physiograph|terrain map|elevation map/i;
+
+/**
+ * Physical (relief) map of a country, state, region or water body for "Places in News", e.g.
+ * "Kyrgyzstan in Asia (relief).svg" or "India Bihar relief map.svg". Public-domain maps are preferred;
+ * CC BY / BY-SA maps are used with their credit. Falls back to a locator map.
+ */
+export async function findPhysicalMap(place: string): Promise<ArticlePicture | null> {
+  const p = place.replace(/\s+/g, ' ').trim().slice(0, 60);
+  if (!p) return null;
+  const file = await commonsFile(
+    [`relief location map`, `relief map`, `(relief)`, `topographic map`, `physical map`].map(t => `${titleWords(p)} intitle:"${t.replace(/[()]/g, '')}"`),
+    p,
+    (title, ii) => PHYSICAL_MAP.test(title) && !NOT_A_MAP.test(title) && shapeOk(ii, 0.6, 2.4),
+    true,
+  );
+  if (file) return { url: await savePicture('ca-physical-map', p, file.buffer), alt: `Physical map: ${p}`, credit: `Map: ${file.credit}` };
+  return findContextMap(p);
+}
+
+/** Portrait of a person in the news (anniversaries, obituaries, awards). */
+export async function findPersonPhoto(name: string): Promise<ArticlePicture | null> {
+  const n = name.replace(/\s+/g, ' ').trim().slice(0, 60);
+  if (!n) return null;
+  const file = await commonsFile([`${titleWords(n)} filetype:bitmap`, `${n} filetype:bitmap`, n], n,
+    // A portrait is named after the person ("Madhav Gadgil.jpg", "C Rajagopalachari 1944.jpg"), not an event they attended
+    (title, ii) => !MAP_NAME.test(title) && (ii.width || 0) >= 200 && extraNameWords(title, n) === 0 && shapeOk(ii, 0.5, 1.5));
+  if (!file) return null;
+  return { url: await savePicture('ca-person', n, file.buffer), alt: n, credit: `Photo: ${file.credit}` };
+}
+
 /** HTML block placed at the top of the article, same markup as a full-width image from the editor. */
 export function coverImageHtml(url: string, alt: string, credit?: string): string {
   const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');

@@ -1610,6 +1610,26 @@ httpServer.listen(PORT, () => {
     setInterval(runDailyQuizAutogen, THIRTY_MINUTES_MS);
   }
 
+  // ── Daily "Places in News" ────────────────────────────────────────────────
+  // Every 30 minutes from 9 am IST: once today's edition has articles, add one "Place in News" DRAFT
+  // (physical map + Wikipedia-checked facts) if it has none. Admin reviews and publishes it.
+  // Set PLACE_IN_NEWS_AUTOGEN=off to disable (e.g. a local backend pointed at the live database).
+  if (String(process.env.PLACE_IN_NEWS_AUTOGEN || '').toLowerCase() !== 'off') {
+    const runPlaceInNews = async () => {
+      const hourIst = Number(new Date().toLocaleString('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', hour12: false }));
+      if (hourIst < 9) return;
+      try {
+        const result = await autoNewsAgent.ensureDailyPlaceInNews();
+        if (result.status === 'created') memoryCache.invalidateTag('current_affairs');
+        if (!['exists', 'no-edition'].includes(result.status)) console.log('[PlacesInNews Scheduler]', JSON.stringify(result));
+      } catch (e: any) {
+        console.error('[PlacesInNews Scheduler] error:', e?.message || e);
+      }
+    };
+    setTimeout(runPlaceInNews, 3 * 60 * 1000);
+    setInterval(runPlaceInNews, THIRTY_MINUTES_MS);
+  }
+
   // ── Hindi Translation Warm-Up Engine ──────────────────────────────────────
   // Pre-translates all dynamic current affairs articles and blogs into Hindi
   // in the background so first-user requests get instant cached responses.
