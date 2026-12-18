@@ -3,17 +3,15 @@
 import { useState, useEffect, useCallback, useMemo, Suspense } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import {
-  Award, Timer, Layers, Clock,
-  BookOpen, BarChart2, Play, RefreshCw, FileText, Lock
-} from 'lucide-react';
+import { Play, FileText, Lock, CheckCircle2, BarChart2 } from 'lucide-react';
 import { testSeriesPath } from '@/utils/testSeriesSlug';
 import { useAuth } from '@/hooks/useAuth';
 import { useTranslation } from '@/context/LocaleContext';
 import StudentPortalShell from '@/components/StudentPortalShell';
-import { db, ExamData, TestSeriesItem } from '@/services/db';
+import { db, TestSeriesItem } from '@/services/db';
 import { getMyQuizAttempts, getMyEnrollments, getMyPurchasedTests } from '@/services/auth';
-import PrelimsPdfList, { SeriesPdf } from '@/components/lms/PrelimsPdfList';
+import { SeriesPdf } from '@/components/lms/PrelimsPdfList';
+import QuizPdfLinks from '@/components/lms/QuizPdfLinks';
 
 interface QuizItem {
   id: string;
@@ -67,13 +65,11 @@ function StudentPrelims() {
   const { t, locale } = useTranslation();
   const isHindi = locale === 'hi';
   const searchParams = useSearchParams();
-  const tab = searchParams.get('tab') === 'pdf' ? 'pdf' : 'tests';
-
-  const [exams, setExams] = useState<ExamData[]>([]);
-  const [selectedExamId, setSelectedExamId] = useState<string>('ALL');
+  // A link may name the series by id or by slug
+  const requestedSeries = searchParams.get('series') || '';
 
   const [testSeriesList, setTestSeriesList] = useState<TestSeriesItem[]>([]);
-  const [selectedSeriesId, setSelectedSeriesId] = useState<string>(searchParams.get('series') || 'ALL');
+  const [chosenSeriesId, setChosenSeriesId] = useState<string>('');
 
   const [quizzes, setQuizzes] = useState<QuizItem[]>([]);
   const [materials, setMaterials] = useState<SeriesPdf[]>([]);
@@ -83,16 +79,29 @@ function StudentPrelims() {
   const [purchasedQuizIds, setPurchasedQuizIds] = useState<string[]>([]);
 
   const [attempts, setAttempts] = useState<AttemptItem[]>([]);
-  const [loadingAttempts, setLoadingAttempts] = useState(true);
   const [cmsFlags, setCmsFlags] = useState<Record<string, unknown>>({});
+
+  const isStaff = user?.role === 'admin' || user?.role === 'faculty' || user?.role === 'evaluator';
+  const ownsSeries = useCallback((ts: TestSeriesItem) => Boolean(
+    enrolledCourseIds.has('all') ||
+    enrolledCourseIds.has(ts.id) ||
+    (ts.slug && enrolledCourseIds.has(ts.slug)) ||
+    (ts.title && enrolledCourseIds.has(ts.title.toLowerCase().trim()))
+  ), [enrolledCourseIds]);
+
+  // The series on screen: the one picked, else the one the link names, else the first one the student owns
+  const selectedSeriesId = useMemo(() => {
+    if (chosenSeriesId) return chosenSeriesId;
+    const named = testSeriesList.find(ts => ts.id === requestedSeries || ts.slug === requestedSeries);
+    return (named || testSeriesList.find(ownsSeries) || testSeriesList[0])?.id || '';
+  }, [chosenSeriesId, requestedSeries, testSeriesList, ownsSeries]);
+  const selectedSeries = testSeriesList.find(ts => ts.id === selectedSeriesId);
 
   // Load Prelims Test Series PDF Materials (Question Papers & Explanations)
   useEffect(() => {
     let active = true;
     const loadMaterials = async () => {
-      const targetIds = selectedSeriesId !== 'ALL'
-        ? [selectedSeriesId]
-        : testSeriesList.map((ts) => ts.id).filter(Boolean);
+      const targetIds = selectedSeriesId ? [selectedSeriesId] : [];
       if (targetIds.length === 0 || !accessToken) {
         if (active) setMaterials([]);
         return;
@@ -120,7 +129,7 @@ function StudentPrelims() {
     };
     loadMaterials();
     return () => { active = false; };
-  }, [selectedSeriesId, testSeriesList, accessToken]);
+  }, [selectedSeriesId, accessToken]);
 
   // Load active student enrollments & entitlements
   useEffect(() => {
@@ -201,23 +210,6 @@ function StudentPrelims() {
           return !isMains && (isPrelims || !cat || cat.includes('test series'));
         });
         setTestSeriesList(prelimsSeries as TestSeriesItem[]);
-
-        const exList = await db.getExamsHierarchy(false);
-        if (exList && Array.isArray(exList)) {
-          const validPrelimsExams = exList.filter(ex => {
-            // For exams with stages, ensure a Prelims stage exists
-            if (ex.hasStages && Array.isArray(ex.stages) && ex.stages.length > 0) {
-              return ex.stages.some(st => 
-                st.slug?.toLowerCase().includes('prelims') || 
-                st.name?.toLowerCase().includes('prelims')
-              );
-            }
-            // For stage-less exams, include if it contains Prelims test series
-            const hasPrelimsSeries = prelimsSeries.some(s => s.examId === ex.id);
-            return hasPrelimsSeries || ex.hasStages === false;
-          });
-          setExams(validPrelimsExams);
-        }
       } catch (err) {
         console.error('Error loading hierarchy:', err);
       }
@@ -229,15 +221,14 @@ function StudentPrelims() {
   useEffect(() => {
     let ignore = false;
     const loadQuizzes = async () => {
-      if (testSeriesList.length === 0) {
-        setLoadingTests(false);
+      if (!selectedSeriesId) {
+        setQuizzes([]);
+        setLoadingTests(testSeriesList.length > 0);
         return;
       }
       setLoadingTests(true);
       try {
-        const seriesToFetch = selectedSeriesId !== 'ALL'
-          ? testSeriesList.filter(s => s.id === selectedSeriesId)
-          : testSeriesList;
+        const seriesToFetch = testSeriesList.filter(s => s.id === selectedSeriesId);
 
         const results = await Promise.all(
           seriesToFetch.map(s => db.getTestSeriesQuizzes(s.id))
@@ -274,28 +265,9 @@ function StudentPrelims() {
     return () => { ignore = true; };
   }, [selectedSeriesId, testSeriesList]);
 
-  // Load Attempt History & Compute Real Analytics
-  const loadAttempts = useCallback(async () => {
-    if (!accessToken) return;
-    setLoadingAttempts(true);
-    try {
-      const res = await getMyQuizAttempts(accessToken);
-      if (res.success && res.data) {
-        setAttempts(res.data);
-      }
-    } catch (err) {
-      console.error('Error loading attempts:', err);
-    } finally {
-      setLoadingAttempts(false);
-    }
-  }, [accessToken]);
-
   useEffect(() => {
     let isMounted = true;
     if (!accessToken) {
-      queueMicrotask(() => {
-        if (isMounted) setLoadingAttempts(false);
-      });
       return;
     }
 
@@ -307,10 +279,6 @@ function StudentPrelims() {
         }
       } catch (err) {
         console.error('Error loading attempts:', err);
-      } finally {
-        if (isMounted) {
-          setLoadingAttempts(false);
-        }
       }
     };
 
@@ -321,17 +289,9 @@ function StudentPrelims() {
     };
   }, [accessToken]);
 
-  // Filter series by selected exam
-  const filteredSeries = testSeriesList.filter(s => {
-    if (selectedExamId === 'ALL') return true;
-    return s.examId === selectedExamId;
-  });
 
   // Whether the student may open a test, and where to buy it
   const accessOf = (quiz: QuizItem, idx: number) => {
-    // Staff bypass: Admins, faculty, evaluators have full universal access
-    const isStaff = user?.role === 'admin' || user?.role === 'faculty' || user?.role === 'evaluator';
-
     // Check if student has valid enrollment/entitlement for this test series or quiz
     const matchingSeries = testSeriesList.find(ts => 
       ts.id === quiz.courseId || 
@@ -362,382 +322,176 @@ function StudentPrelims() {
     return { seqNum, isFreeDemo, hasAccess, purchaseUrl };
   };
 
-  // A test without online questions is a PDF only, so it is not in the list of online tests
-  const onlineTests = quizzes.filter(q => !q.pdfOnly);
-  const testPdfs = quizzes
-    .map((q, idx) => ({ q, access: accessOf(q, idx) }))
-    .filter(({ q }) => q.hasPdf)
-    .map(({ q, access }) => ({
-      id: q.id,
-      title: q.title,
-      hasAccess: access.hasAccess || attempts.some(a => a.quizId === q.id),
-      purchaseUrl: access.purchaseUrl
-    }));
-  const purchaseUrlOf = (seriesId: string) => testSeriesPath(testSeriesList.find(ts => ts.id === seriesId)?.slug || seriesId);
-
   const formatTime = (secs: number) => {
     const mins = Math.floor(secs / 60);
     const remainingSecs = secs % 60;
     return `${mins}m ${remainingSecs < 10 ? '0' : ''}${remainingSecs}s`;
   };
 
+  const seriesOwned = Boolean(isStaff || (selectedSeries && ownsSeries(selectedSeries)));
+  const purchaseUrl = selectedSeries ? testSeriesPath(selectedSeries.slug || selectedSeries.id) : '/test-series';
+  const otherPdfs = materials.filter(m => m.seriesId === selectedSeriesId);
+  const button = 'inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-extrabold transition-colors whitespace-nowrap';
+
   return (
     <StudentPortalShell activeNav="prelims">
-      <div className="min-h-screen bg-[var(--bg-color)] py-10 px-4 sm:px-6 lg:px-8 font-body space-y-10">
-        
-        {/* ── 1. HEADER BANNER ───────────────────────────────────────────────────── */}
-        <div className="max-w-6xl mx-auto space-y-4">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-[var(--card-border)] pb-8">
-            <div className="space-y-1">
-              <span className="px-3.5 py-1 bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 rounded-full text-xs font-black uppercase tracking-widest inline-block">
-                {t('prelims.subtitle')}
-              </span>
-              <h1 className="text-3xl sm:text-4xl font-heading font-black text-[var(--text-color)] tracking-tight">
-                {t('prelims.title')}
-              </h1>
-            </div>
+      <div className="min-h-screen bg-[var(--bg-color)] py-8 px-4 sm:px-6 lg:px-8 font-body">
+        <div className="max-w-5xl mx-auto space-y-6">
 
-            <div className="flex items-center gap-3 shrink-0">
-              <div className="p-4 bg-[var(--card-bg)] border border-[var(--card-border)] rounded-2xl flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-500 flex items-center justify-center font-bold">
-                  <BarChart2 className="w-5 h-5" />
-                </div>
-                <div>
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Total CBT Attempted</span>
-                  <span className="text-base font-black text-[var(--text-color)]">{analytics.totalAttempts} Tests</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div className="max-w-6xl mx-auto space-y-8">
-          
-          {/* ── 2. REAL PERFORMANCE ANALYTICS SUMMARY CARDS ─────────────────────── */}
-          {analytics.totalAttempts > 0 && (
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              <div className="p-5 bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl space-y-2">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">{t('student.testsAttempted')}</span>
-                <p className="text-2xl font-black text-[var(--text-color)]">{analytics.totalAttempts}</p>
-              </div>
-
-              <div className="p-5 bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl space-y-2">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">{t('prelims.averageScore')}</span>
-                <p className="text-2xl font-black text-amber-500">{analytics.hasScores ? <>{analytics.avgScore.toFixed(1)} <span className="text-xs text-slate-400 font-normal">{t('prelims.marks')}</span></> : '—'}</p>
-              </div>
-
-              <div className="p-5 bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl space-y-2">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">{t('prelims.accuracy')}</span>
-                <p className="text-2xl font-black text-indigo-500">{analytics.hasScores ? `${analytics.accuracy.toFixed(1)}%` : '—'}</p>
-              </div>
-
-              <div className="p-5 bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl space-y-2">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">{t('prelims.bestScore')}</span>
-                <p className={`text-2xl font-black ${analytics.bestScore >= 50 ? 'text-emerald-500' : 'text-amber-500'}`}>
-                  {analytics.hasScores ? `${analytics.bestScore.toFixed(1)}%` : '—'}
-                </p>
-              </div>
-            </div>
-          )}
-
-          {/* ── 3. EXAM FILTER TABS ────────────────────────────────────────────── */}
-          <div className="flex items-center gap-2 overflow-x-auto pb-2 border-b border-[var(--card-border)]">
-            <span className="text-xs font-bold text-slate-400 uppercase mr-2 shrink-0">Filter Exam:</span>
-            <button
-              onClick={() => setSelectedExamId('ALL')}
-              className={`px-4 py-2 text-xs font-extrabold rounded-xl border transition-all shrink-0 cursor-pointer ${
-                selectedExamId === 'ALL'
-                  ? 'bg-amber-500 text-slate-950 border-amber-500 shadow-md'
-                  : 'bg-[var(--card-bg)] text-slate-400 border-[var(--card-border)] hover:text-[var(--text-color)]'
-              }`}
-            >
-              All Prelims Exams
-            </button>
-            {exams.map(ex => (
-              <button
-                key={ex.id}
-                onClick={() => setSelectedExamId(ex.id)}
-                className={`px-4 py-2 text-xs font-extrabold rounded-xl border transition-all shrink-0 cursor-pointer ${
-                  selectedExamId === ex.id
-                    ? 'bg-amber-500 text-slate-950 border-amber-500 shadow-md'
-                    : 'bg-[var(--card-bg)] text-slate-400 border-[var(--card-border)] hover:text-[var(--text-color)]'
-                }`}
-              >
-                {ex.name}
-              </button>
-            ))}
+          {/* Title, with a one-line summary of the student's attempts */}
+          <div className="space-y-1">
+            <h1 className="text-2xl sm:text-3xl font-heading font-black text-[var(--text-color)] tracking-tight">
+              {t('prelims.title')}
+            </h1>
+            {analytics.totalAttempts > 0 && (
+              <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-500">
+                <span className="inline-flex items-center gap-1.5"><BarChart2 className="w-4 h-4 text-amber-500" />{isHindi ? 'दिए गए टेस्ट' : 'Tests taken'}: <b className="text-[var(--text-color)]">{analytics.totalAttempts}</b></span>
+                {analytics.hasScores && <>
+                  <span>{isHindi ? 'औसत' : 'Average'}: <b className="text-[var(--text-color)]">{analytics.accuracy.toFixed(0)}%</b></span>
+                  <span>{isHindi ? 'सबसे अच्छा' : 'Best'}: <b className="text-[var(--text-color)]">{analytics.bestScore.toFixed(0)}%</b></span>
+                </>}
+              </p>
+            )}
           </div>
 
-          {/* ── 4. PRELIMS TEST SERIES CARDS SELECTION ─────────────────────────── */}
-          <div className="space-y-3">
-            <h2 className="text-sm font-black uppercase text-amber-600 dark:text-amber-400 tracking-wider">
-              Available Prelims Test Series ({filteredSeries.length})
-            </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-              <button
-                onClick={() => setSelectedSeriesId('ALL')}
-                className={`p-4 text-left rounded-2xl border transition-all cursor-pointer ${
-                  selectedSeriesId === 'ALL'
-                    ? 'bg-amber-500/10 border-amber-500/50 text-[var(--text-color)] shadow-xs'
-                    : 'bg-[var(--card-bg)] border-[var(--card-border)] text-slate-400 hover:border-amber-500/30'
-                }`}
-              >
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-sm text-[var(--text-color)]">All Prelims Series</span>
-                  <Layers className="w-4 h-4 text-amber-500" />
-                </div>
-                <p className="text-[11px] text-slate-500 mt-1">Show CBT tests across all series</p>
-              </button>
-
-              {filteredSeries.map(ts => (
-                <button
-                  key={ts.id}
-                  onClick={() => setSelectedSeriesId(ts.id)}
-                  className={`p-4 text-left rounded-2xl border transition-all cursor-pointer ${
-                    selectedSeriesId === ts.id
-                      ? 'bg-amber-500/10 border-amber-500/50 text-[var(--text-color)] shadow-xs'
-                      : 'bg-[var(--card-bg)] border-[var(--card-border)] text-slate-400 hover:border-amber-500/30'
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-sm text-[var(--text-color)] truncate">{ts.title}</span>
-                    <BookOpen className="w-4 h-4 text-amber-500 shrink-0" />
-                  </div>
-                  <p className="text-[11px] text-slate-500 mt-1 truncate">
-                    {ts.totalTests || 0} CBT Mock Papers
-                  </p>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* ── ONLINE TESTS | PDFS ────────────────────────────────────────────── */}
-          <div role="tablist" className="flex gap-2 border-b border-[var(--card-border)]">
-            {([
-              ['tests', `${isHindi ? 'ऑनलाइन टेस्ट' : 'Online Tests'} (${onlineTests.length})`],
-              ['pdf', `${isHindi ? 'PDF: प्रश्न पत्र और व्याख्या' : 'PDFs: Question Papers & Explanations'} (${materials.length + testPdfs.length})`]
-            ] as const).map(([key, label]) => (
-              <Link
-                key={key}
-                role="tab"
-                aria-selected={tab === key}
-                href={key === 'pdf' ? '/student/prelims?tab=pdf' : '/student/prelims'}
-                scroll={false}
-                className={`px-4 py-3 text-sm font-extrabold border-b-2 -mb-px transition-colors ${
-                  tab === key ? 'border-amber-500 text-amber-600 dark:text-amber-400' : 'border-transparent text-slate-500 hover:text-[var(--text-color)]'
-                }`}
-              >
-                {label}
-              </Link>
-            ))}
-          </div>
-
-          {tab === 'pdf' && (
-            <PrelimsPdfList seriesPdfs={materials} testPdfs={testPdfs} purchaseUrlOf={purchaseUrlOf} accessToken={accessToken} />
-          )}
-
-          {tab === 'tests' && <>
-          {/* ── 5. CBT MOCK TESTS LIST ─────────────────────────────────────────── */}
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-base font-heading font-black text-[var(--text-color)]">
-                Prelims CBT Practice Tests ({onlineTests.length})
-              </h2>
-              <span className="text-xs font-bold text-slate-400">
-                Pattern: Multiple Choice Questions (MCQ)
-              </span>
-            </div>
-
-            {loadingTests ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {[1, 2, 3].map(i => (
-                  <div key={i} className="h-44 rounded-3xl bg-[var(--card-bg)] border border-[var(--card-border)] animate-pulse" />
-                ))}
-              </div>
-            ) : onlineTests.length === 0 ? (
-              <div className="p-12 text-center bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl space-y-3">
-                <FileText className="w-10 h-10 text-slate-400 mx-auto" />
-                <h3 className="text-[var(--text-color)] font-bold text-base">{t('prelims.noTests')}</h3>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {onlineTests.map((quiz, idx) => {
-                  const userAttempt = attempts.find(a => a.quizId === quiz.id);
-
-                  const { seqNum, isFreeDemo, hasAccess, purchaseUrl } = accessOf(quiz, idx);
-
+          {/* Which series: shown only when there is more than one */}
+          {testSeriesList.length > 1 && (
+            <div className="space-y-2">
+              <p className="text-xs font-bold text-slate-500">{isHindi ? 'टेस्ट सीरीज़ चुनें' : 'Choose your test series'}</p>
+              <div className="flex flex-wrap gap-2">
+                {testSeriesList.map(ts => {
+                  const active = ts.id === selectedSeriesId;
                   return (
-                    <div
-                      key={quiz.id || idx}
-                      className={`p-6 bg-[var(--card-bg)] border ${
-                        hasAccess ? 'border-[var(--card-border)] hover:border-amber-500/40' : 'border-amber-500/30 bg-amber-500/[0.02]'
-                      } rounded-3xl transition-all shadow-xs space-y-4 flex flex-col justify-between`}
+                    <button
+                      key={ts.id}
+                      type="button"
+                      onClick={() => setChosenSeriesId(ts.id)}
+                      aria-pressed={active}
+                      className={`max-w-full px-4 py-2 rounded-xl border text-sm font-bold text-left transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-amber-500 border-amber-500 text-slate-950'
+                          : 'bg-[var(--card-bg)] border-[var(--card-border)] text-[var(--text-color)] hover:border-amber-500/50'
+                      }`}
                     >
-                      <div className="space-y-3">
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="space-y-1">
-                            <span className="text-[10px] font-black uppercase tracking-wider text-amber-600 dark:text-amber-400 bg-amber-500/10 px-2.5 py-0.5 rounded-full border border-amber-500/20 inline-block">
-                              Prelims CBT Mock Test #{seqNum} {isFreeDemo ? '• Free Demo' : ''}
-                            </span>
-                            <h3 className="text-lg font-heading font-black text-[var(--text-color)] leading-snug">
-                              {quiz.title}
-                            </h3>
-                          </div>
-
-                          {userAttempt ? (
-                            <span
-                              className={`px-3 py-1 rounded-full text-[10px] font-black uppercase border shrink-0 ${
-                                userAttempt.passed || userAttempt.resultsHidden
-                                  ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
-                                  : 'bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/30'
-                              }`}
-                            >
-                              {userAttempt.resultsHidden ? 'SUBMITTED' : userAttempt.passed ? 'PASSED' : 'ATTEMPTED'}
-                            </span>
-                          ) : !hasAccess ? (
-                            <span className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase border bg-amber-500/10 text-amber-600 border-amber-500/30 shrink-0 flex items-center gap-1">
-                              <Lock className="w-3 h-3" /> Locked
-                            </span>
-                          ) : null}
-                        </div>
-
-                        {quiz.description && (
-                          <p className="text-xs text-slate-500 leading-relaxed line-clamp-2">
-                            {quiz.description}
-                          </p>
-                        )}
-
-                        <div className="flex flex-wrap items-center gap-4 text-xs font-bold text-slate-400 pt-1">
-                          <span className="flex items-center gap-1"><Timer className="w-3.5 h-3.5 text-amber-500" /> {quiz.timeLimitMins || 60} Mins</span>
-                          <span>Pattern: CBT MCQ</span>
-                        </div>
-
-                        {/* Display user attempt score if completed */}
-                        {userAttempt && (
-                          <div className="p-3 bg-amber-500/5 border border-amber-500/20 rounded-2xl space-y-1 text-xs">
-                            <div className="flex items-center justify-between font-black text-amber-600 dark:text-amber-400">
-                              <span>{userAttempt.resultsHidden ? 'Score will be published later' : `Your Last Score: ${(Number(userAttempt.score) || 0).toFixed(2)} / ${userAttempt.maxScore} Marks`}</span>
-                              <span>Time: {formatTime(userAttempt.timeTakenSecs)}</span>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="pt-4 border-t border-[var(--card-border)] flex items-center justify-between gap-3">
-                        <span className="text-xs font-semibold text-slate-400">
-                          {userAttempt ? 'Completed' : !hasAccess ? 'Purchase Required' : 'Ready for CBT'}
-                        </span>
-
-                        {hasAccess || userAttempt ? (
-                          <Link
-                            href={`/student/course/cbt/quiz/${quiz.id}`}
-                            className="inline-flex items-center gap-1.5 px-5 py-2.5 bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-black rounded-xl transition-all shadow-md cursor-pointer"
-                          >
-                            <Play className="w-3.5 h-3.5 fill-slate-950" />
-                            {userAttempt ? 'View Submission' : t('prelims.startTest')}
-                          </Link>
-                        ) : (
-                          <Link
-                            href={purchaseUrl}
-                            className="inline-flex items-center gap-1.5 px-5 py-2.5 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-slate-950 text-xs font-black rounded-xl transition-all shadow-md cursor-pointer"
-                          >
-                            <Lock className="w-3.5 h-3.5" />
-                            Unlock / Purchase Test Series
-                          </Link>
-                        )}
-                      </div>
-                    </div>
+                      <span className="break-words">{ts.title}</span>
+                      {(isStaff || ownsSeries(ts)) && !active && <CheckCircle2 className="inline w-3.5 h-3.5 ml-1.5 -mt-0.5 text-emerald-500" />}
+                    </button>
                   );
                 })}
               </div>
-            )}
-          </div>
-
-          {/* ── 6. ATTEMPT HISTORY SECTION ───────────────────────────────────────── */}
-          <div className="space-y-4 pt-4">
-            <div className="flex items-center justify-between border-b border-[var(--card-border)] pb-3">
-              <h2 className="text-lg font-heading font-black text-[var(--text-color)] flex items-center gap-2">
-                <Clock className="w-5 h-5 text-amber-500" />
-                <span>Prelims CBT Attempt History ({attempts.length})</span>
-              </h2>
-
-              <button
-                onClick={loadAttempts}
-                className="p-2 rounded-xl text-slate-400 hover:text-[var(--text-color)] hover:bg-slate-500/10 cursor-pointer"
-                title="Refresh Attempts History"
-              >
-                <RefreshCw className={`w-4 h-4 ${loadingAttempts ? 'animate-spin' : ''}`} />
-              </button>
             </div>
+          )}
 
-            {loadingAttempts ? (
-              <div className="p-8 text-center text-xs text-slate-400 font-bold space-y-2">
-                <RefreshCw className="w-6 h-6 animate-spin mx-auto text-amber-500" />
-                <p>Loading attempt records…</p>
-              </div>
-            ) : attempts.length === 0 ? (
-              <div className="p-8 text-center space-y-3 bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl">
-                <Award className="w-8 h-8 text-slate-400 mx-auto" />
-                <p className="text-xs text-slate-500 font-medium">
-                  No CBT test attempts submitted yet. Select a mock test above to start your first Prelims attempt.
-                </p>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {attempts.map((att) => (
-                  <div
-                    key={att.id}
-                    className="p-4 rounded-2xl bg-[var(--card-bg)] border border-[var(--card-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs"
+          {/* A series the student has not bought: one clear way to buy it */}
+          {selectedSeries && !seriesOwned && !loadingTests && (
+            <div className="p-4 rounded-2xl border border-amber-500/30 bg-amber-500/5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <p className="text-sm text-[var(--text-color)]">
+                {isHindi
+                  ? 'आपने यह सीरीज़ नहीं खरीदी है। अभी केवल फ्री टेस्ट खुले हैं।'
+                  : 'You have not bought this series yet. Only the free tests are open.'}
+              </p>
+              <Link href={purchaseUrl} className={`${button} bg-amber-500 hover:bg-amber-600 text-slate-950`}>
+                <Lock className="w-3.5 h-3.5" /> {isHindi ? 'सीरीज़ खरीदें' : 'Buy this series'}
+              </Link>
+            </div>
+          )}
+
+          {/* One row per test: everything about it in one place */}
+          {loadingTests ? (
+            <div className="space-y-3">
+              {[1, 2, 3].map(i => <div key={i} className="h-20 rounded-2xl bg-[var(--card-bg)] border border-[var(--card-border)] animate-pulse" />)}
+            </div>
+          ) : quizzes.length === 0 && otherPdfs.length === 0 ? (
+            <div className="p-12 text-center bg-[var(--card-bg)] border border-[var(--card-border)] rounded-2xl space-y-3">
+              <FileText className="w-10 h-10 text-slate-400 mx-auto" />
+              <p className="text-[var(--text-color)] font-bold text-sm">{t('prelims.noTests')}</p>
+            </div>
+          ) : (
+            <ol className="space-y-3">
+              {quizzes.map((quiz, idx) => {
+                const attempt = attempts.find(a => a.quizId === quiz.id);
+                const { seqNum, isFreeDemo, hasAccess } = accessOf(quiz, idx);
+                const open = hasAccess || Boolean(attempt);
+                // An online test's PDFs open after it is submitted, so the button is shown only then
+                const showPdf = quiz.hasPdf && open && (quiz.pdfOnly || Boolean(attempt));
+                const details = [
+                  quiz.pdfOnly ? (isHindi ? 'केवल PDF' : 'PDF only') : `${quiz.timeLimitMins || 60} ${isHindi ? 'मिनट' : 'min'}`,
+                  isFreeDemo && !seriesOwned ? (isHindi ? 'फ्री' : 'Free') : '',
+                ].filter(Boolean).join(' • ');
+
+                let status: React.ReactNode;
+                if (attempt) {
+                  status = attempt.resultsHidden
+                    ? <span className="text-emerald-600 dark:text-emerald-400">{isHindi ? 'सबमिट हो गया • रिज़ल्ट बाद में' : 'Submitted • result coming soon'}</span>
+                    : <span className="text-emerald-600 dark:text-emerald-400">{isHindi ? 'स्कोर' : 'Score'}: <b>{(Number(attempt.score) || 0).toFixed(2)} / {attempt.maxScore}</b> • {formatTime(attempt.timeTakenSecs)}</span>;
+                } else if (!open) {
+                  status = <span className="inline-flex items-center gap-1 text-slate-500"><Lock className="w-3 h-3" />{isHindi ? 'बंद है' : 'Locked'}</span>;
+                }
+
+                return (
+                  <li
+                    key={quiz.id || idx}
+                    className={`p-4 sm:p-5 rounded-2xl border bg-[var(--card-bg)] flex flex-col md:flex-row md:items-center gap-3 md:gap-5 ${
+                      open ? 'border-[var(--card-border)]' : 'border-[var(--card-border)] opacity-75'
+                    }`}
                   >
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2">
-                        <span className="text-[10px] font-bold text-amber-500 uppercase">
-                          {att.examName || 'Prelims Stage'}
-                        </span>
-                        <span className="text-[10px] text-slate-400">•</span>
-                        <span className="text-[10px] text-slate-400 font-mono">
-                          {new Date(att.submittedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
-                        </span>
-                      </div>
-                      <h4 className="font-heading font-extrabold text-sm text-[var(--text-color)]">
-                        {att.quizTitle || 'Prelims Mock Test'}
-                      </h4>
+                    <span className="hidden sm:flex w-10 h-10 shrink-0 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 items-center justify-center text-sm font-black">
+                      {seqNum}
+                    </span>
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <h3 className="text-sm sm:text-base font-bold text-[var(--text-color)] break-words">
+                        <span className="sm:hidden text-amber-600 dark:text-amber-400">{seqNum}. </span>{quiz.title}
+                      </h3>
+                      <p className="text-xs text-slate-500">{details}</p>
+                      {status && <p className="text-xs font-semibold">{status}</p>}
                     </div>
-
-                    <div className="flex items-center gap-6">
-                      <div>
-                        <span className="text-[9px] font-bold text-slate-400 uppercase block">Score</span>
-                        <span className="font-black text-amber-500 text-sm">{att.resultsHidden ? '—' : `${(Number(att.score) || 0).toFixed(2)} / ${att.maxScore}`}</span>
-                      </div>
-
-                      <div>
-                        <span className="text-[9px] font-bold text-slate-400 uppercase block">Time Taken</span>
-                        <span className="font-bold text-[var(--text-color)]">{formatTime(att.timeTakenSecs)}</span>
-                      </div>
-
-                      <span
-                        className={`px-3 py-1 rounded-full text-[10px] font-black uppercase border shrink-0 ${
-                          att.passed || att.resultsHidden
-                            ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
-                            : 'bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/30'
-                        }`}
-                      >
-                        {att.resultsHidden ? 'SUBMITTED' : att.passed ? 'PASSED' : 'ATTEMPTED'}
-                      </span>
-
-                      <Link
-                        href={`/student/course/cbt/quiz/${att.quizId}`}
-                        className="px-3.5 py-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-amber-500 hover:text-slate-950 font-bold rounded-xl text-xs transition-all text-center"
-                      >
-                        Review
-                      </Link>
+                    <div className="flex flex-wrap items-center gap-2 md:justify-end md:shrink-0">
+                      {!quiz.pdfOnly && open && (
+                        <Link
+                          href={`/student/course/cbt/quiz/${quiz.id}`}
+                          className={attempt
+                            ? `${button} border border-[var(--card-border)] text-[var(--text-color)] hover:border-amber-500/50`
+                            : `${button} bg-amber-500 hover:bg-amber-600 text-slate-950`}
+                        >
+                          {attempt ? (isHindi ? 'रिज़ल्ट देखें' : 'View result') : <><Play className="w-3.5 h-3.5 fill-slate-950" />{t('prelims.startTest')}</>}
+                        </Link>
+                      )}
+                      {showPdf && <QuizPdfLinks quizId={quiz.id} accessToken={accessToken} />}
                     </div>
-                  </div>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+
+          {/* PDFs of the series that belong to no single test */}
+          {!loadingTests && otherPdfs.length > 0 && (
+            <div className="space-y-3">
+              <h2 className="text-sm font-bold text-[var(--text-color)]">{isHindi ? 'इस सीरीज़ की अन्य PDF' : 'Other PDFs of this series'}</h2>
+              <ul className="space-y-2">
+                {otherPdfs.map(pdf => (
+                  <li key={pdf.id} className="p-4 rounded-2xl border border-[var(--card-border)] bg-[var(--card-bg)] flex flex-col sm:flex-row sm:items-center gap-3">
+                    <div className="flex items-start gap-3 min-w-0 flex-1">
+                      <FileText className="w-5 h-5 text-amber-500 shrink-0 mt-0.5" />
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-[var(--text-color)] break-words">{pdf.title}</p>
+                        <p className="text-xs text-slate-500">
+                          {pdf.kind === 'explanation' ? (isHindi ? 'व्याख्या' : 'Explanation') : (isHindi ? 'प्रश्न पत्र' : 'Question paper')} • {pdf.language === 'hi' ? 'हिंदी' : 'English'}
+                        </p>
+                      </div>
+                    </div>
+                    {pdf.url ? (
+                      <a href={pdf.url} target="_blank" rel="noopener noreferrer" className={`${button} bg-amber-500 hover:bg-amber-600 text-slate-950`}>
+                        {isHindi ? 'PDF देखें' : 'View PDF'}
+                      </a>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500"><Lock className="w-3 h-3" />{isHindi ? 'बंद है' : 'Locked'}</span>
+                    )}
+                  </li>
                 ))}
-              </div>
-            )}
-          </div>
-          </>}
+              </ul>
+            </div>
+          )}
         </div>
       </div>
     </StudentPortalShell>

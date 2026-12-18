@@ -1423,8 +1423,8 @@ export default function TestSeriesDetailPage() {
                       return;
                     }
                     if (info.isOwned) {
-                      // A test without online questions opens among the student's PDFs
-                      const targetUrl = quiz.pdfOnly ? '/student/prelims?tab=pdf' : `/test-series/program/${slug}/attempt?quiz=${quiz.id}`;
+                      // A test without online questions opens on the student's Prelims page, where its PDFs are
+                      const targetUrl = quiz.pdfOnly ? `/student/prelims?series=${encodeURIComponent(series?.id || slug)}` : `/test-series/program/${slug}/attempt?quiz=${quiz.id}`;
                       let token = accessToken;
                       if (!token && typeof window !== 'undefined') {
                         token = localStorage.getItem('access_token') || localStorage.getItem('token');
