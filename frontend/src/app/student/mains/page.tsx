@@ -62,7 +62,7 @@ export default function StudentMainsPage() {
   const [selectedExamId, setSelectedExamId] = useState<string>('ALL');
 
   const [testSeriesList, setTestSeriesList] = useState<TestSeriesItem[]>([]);
-  const [selectedSeriesId, setSelectedSeriesId] = useState<string>('ALL');
+  const [selectedSeriesId, setSelectedSeriesId] = useState<string>('');
 
   const [mainsTests, setMainsTests] = useState<MainsTestItem[]>([]);
   const [selectedMedium, setSelectedMedium] = useState<'ALL' | 'HINDI' | 'ENGLISH'>('ALL');
@@ -212,50 +212,60 @@ export default function StudentMainsPage() {
           </div>
 
           {/* TEST SERIES SELECTION */}
-          <div className="space-y-3">
-            <h2 className="text-sm font-black uppercase text-amber-600 dark:text-amber-400 tracking-wider">
-              Available Mains Test Series ({filteredSeries.length})
-            </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-              <button
-                onClick={() => setSelectedSeriesId('ALL')}
-                className={`p-4 text-left rounded-2xl border transition-all ${
-                  selectedSeriesId === 'ALL'
-                    ? 'bg-amber-500/10 border-amber-500/50 text-[var(--text-color)] shadow-sm'
-                    : 'bg-[var(--card-bg)] border-[var(--card-border)] text-slate-400 hover:border-amber-500/30'
-                }`}
-              >
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-sm text-[var(--text-color)]">All Mains Series</span>
-                  <Layers className="w-4 h-4 text-amber-500" />
-                </div>
-                <p className="text-[11px] text-slate-500 mt-1">Show tests across all series</p>
-              </button>
-
-              {filteredSeries.map(ts => (
-                <button
-                  key={ts.id}
-                  onClick={() => setSelectedSeriesId(ts.id)}
-                  className={`p-4 text-left rounded-2xl border transition-all ${
-                    selectedSeriesId === ts.id
-                      ? 'bg-amber-500/10 border-amber-500/50 text-[var(--text-color)] shadow-sm'
-                      : 'bg-[var(--card-bg)] border-[var(--card-border)] text-slate-400 hover:border-amber-500/30'
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-sm text-[var(--text-color)] truncate">{ts.title}</span>
-                    <BookOpen className="w-4 h-4 text-amber-500 shrink-0" />
+          {!selectedSeriesId ? (
+            <div className="space-y-4">
+              <h2 className="text-sm font-black uppercase text-amber-600 dark:text-amber-400 tracking-wider">
+                Available Mains Test Series ({filteredSeries.length})
+              </h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                {filteredSeries.map(ts => (
+                  <div
+                    key={ts.id}
+                    onClick={() => setSelectedSeriesId(ts.id)}
+                    className="group p-6 bg-[var(--card-bg)] border border-[var(--card-border)] hover:border-amber-500 rounded-3xl transition-all shadow-xs hover:shadow-lg cursor-pointer flex flex-col justify-between gap-4"
+                  >
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                          {ts.category || 'Mains Test Series'}
+                        </span>
+                        <BookOpen className="w-4 h-4 text-amber-500 shrink-0" />
+                      </div>
+                      <h3 className="text-lg font-heading font-black text-[var(--text-color)] group-hover:text-amber-500 transition-colors leading-snug">
+                        {ts.title}
+                      </h3>
+                      {ts.description && (
+                        <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2">
+                          {ts.description}
+                        </p>
+                      )}
+                    </div>
+                    <div className="pt-3 border-t border-[var(--card-border)] flex items-center justify-between text-xs font-extrabold">
+                      <span className="text-slate-500 dark:text-slate-400">
+                        {ts.totalTests || 0} Mains Tests
+                      </span>
+                      <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400 group-hover:translate-x-1 transition-transform">
+                        Open Test Series →
+                      </span>
+                    </div>
                   </div>
-                  <p className="text-[11px] text-slate-500 mt-1 truncate">
-                    {ts.totalTests || 0} Mains Tests
-                  </p>
-                </button>
-              ))}
+                ))}
+              </div>
             </div>
-          </div>
-
-          {/* MAINS TESTS GRID */}
-          <div className="space-y-4">
+          ) : (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-2 border-b border-[var(--card-border)]">
+                <button
+                  type="button"
+                  onClick={() => setSelectedSeriesId('')}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] hover:border-amber-500 text-xs font-extrabold text-[var(--text-color)] cursor-pointer transition-colors"
+                >
+                  <span>← Back to All Mains Series</span>
+                </button>
+                <h2 className="text-base sm:text-lg font-heading font-black text-amber-600 dark:text-amber-400">
+                  {filteredSeries.find(ts => ts.id === selectedSeriesId)?.title || 'Mains Test Papers'}
+                </h2>
+              </div>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-base font-heading font-black text-[var(--text-color)]">
                 Mains Test Papers ({mainsTests.filter((tst) => {
@@ -529,6 +539,7 @@ export default function StudentMainsPage() {
               </div>
             )}
           </div>
+          )}
 
         </div>
 

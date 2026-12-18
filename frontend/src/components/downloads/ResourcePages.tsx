@@ -116,7 +116,7 @@ export async function ResourcePage({ sectionKey, slug }: { sectionKey: string; s
   const description = plain(resource.description);
 
   return (
-    <main className="min-h-screen bg-[var(--bg-color)] font-body">
+    <div className="min-h-screen bg-[var(--bg-color)] font-body">
       <JsonLd data={{
         '@graph': [
           {
@@ -198,7 +198,7 @@ export async function ResourcePage({ sectionKey, slug }: { sectionKey: string; s
         )}
         <Link href={sectionPath(section.key)} className="inline-block text-sm font-bold text-amber-600 hover:underline">← All of {section.name}</Link>
       </div>
-    </main>
+    </div>
   );
 }
 
@@ -226,7 +226,7 @@ export async function FolderPage({ sectionKey, slug }: { sectionKey: string; slu
   const { section, folder } = found;
   const crumbs = [{ name: 'Downloads', href: '/downloads' }, { name: section.name, href: sectionPath(section.key) }, { name: folder.name }];
   return (
-    <main className="min-h-screen bg-[var(--bg-color)] font-body">
+    <div className="min-h-screen bg-[var(--bg-color)] font-body">
       <JsonLd data={{
         '@graph': [
           {
@@ -248,7 +248,7 @@ export async function FolderPage({ sectionKey, slug }: { sectionKey: string; slu
         <ResourceList sectionKey={section.key} resources={folder.resources} />
         <Link href={sectionPath(section.key)} className="inline-block text-sm font-bold text-amber-600 hover:underline">← All of {section.name}</Link>
       </div>
-    </main>
+    </div>
   );
 }
 

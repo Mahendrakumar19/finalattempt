@@ -2,7 +2,7 @@ import { Metadata } from 'next';
 
 export const metadata: Metadata = {
   // Pages under /downloads name themselves; the site's name follows, as on every other page
-  title: { default: 'Free Study Materials & Notes Downloads — UPSC, BPSC, State PCS | Final Attempt', template: '%s | Final Attempt' },
+  title: { default: 'Free Study Materials & Notes Downloads — UPSC, BPSC, State PCS', template: '%s | Final Attempt' },
   description: 'Download standard NCERT notes, Previous Year Questions (PYQ) with model solutions, topper copies, and value-added mains notes for UPSC, BPSC, and UPPSC.',
   keywords: [
     'UPSC Free Downloads',
