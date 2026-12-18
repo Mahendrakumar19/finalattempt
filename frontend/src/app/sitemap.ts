@@ -1,4 +1,5 @@
 import { MetadataRoute } from 'next';
+import { getAllSections, foldersOf, folderPath, resourcePath } from '@/utils/downloads';
 import { testSeriesPath } from '@/utils/testSeriesSlug';
 
 interface SitemapEntity {
@@ -216,6 +217,25 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
               priority: 0.85,
             });
           }
+        });
+      }
+    }
+  } catch {
+    // Silent fallback
+  }
+
+  try {
+    // Every downloadable file and folder has a page of its own
+    for (const section of await getAllSections()) {
+      for (const folder of foldersOf(section)) {
+        dynamicPaths.push({ url: `${baseUrl}${folderPath(section.key, folder.slug)}`, lastModified: now, changeFrequency: 'weekly', priority: 0.7 });
+      }
+      for (const resource of section.resources) {
+        dynamicPaths.push({
+          url: `${baseUrl}${resourcePath(section.key, resource.slug)}`,
+          lastModified: resource.updatedAt ? new Date(resource.updatedAt) : now,
+          changeFrequency: 'monthly',
+          priority: 0.7,
         });
       }
     }

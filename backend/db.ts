@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import mysql from 'mysql2/promise';
-import { MAX_SLUG_LENGTH, shortSeriesSlug, shortenSlug, slugFromText } from './services/slug';
+import { MAX_SLUG_LENGTH, shortSeriesSlug, shortenSlug, slugFromText, withItemSlugs } from './services/slug';
 import { QUIZ_PDF_FIELDS, cleanPdfUrl } from './services/quizPdfs';
 import { QUIZ_SUBMIT_GRACE_MS, cleanAnswers, negativeMarksOf, scoreQuiz } from './services/quizScoring';
 import { cleanTestNumber, numberTests } from './services/testNumber';
@@ -368,6 +368,8 @@ export interface SiteSettings {
 export interface DownloadItem {
   id: string;
   title: string;
+  /** Address of the file's own page, under its downloads page */
+  slug?: string;
   description?: string;
   size?: string;
   type?: string;          // Category / Vault Section (e.g. "BPSC", "State PCS")
@@ -4623,7 +4625,8 @@ class BackendDB {
     const metaDescription = pageData.metaDescription || '';
     const bannerUrl = pageData.bannerUrl || '';
     const logoUrl = pageData.logoUrl || '';
-    const downloadItems = pageData.downloadItems || [];
+    // Each file keeps the slug of its own page from the day it is saved
+    const downloadItems = withItemSlugs(pageData.downloadItems || []);
     const isPublished = pageData.isPublished !== false ? 1 : 0;
     const now = new Date().toISOString();
 

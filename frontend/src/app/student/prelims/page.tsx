@@ -89,12 +89,15 @@ function StudentPrelims() {
     (ts.title && enrolledCourseIds.has(ts.title.toLowerCase().trim()))
   ), [enrolledCourseIds]);
 
-  // The series on screen: the one picked, else the one the link names, else the first one the student owns
+  // The series on screen: only when explicitly picked or named in URL (?series=...)
   const selectedSeriesId = useMemo(() => {
     if (chosenSeriesId) return chosenSeriesId;
-    const named = testSeriesList.find(ts => ts.id === requestedSeries || ts.slug === requestedSeries);
-    return (named || testSeriesList.find(ownsSeries) || testSeriesList[0])?.id || '';
-  }, [chosenSeriesId, requestedSeries, testSeriesList, ownsSeries]);
+    if (requestedSeries) {
+      const named = testSeriesList.find(ts => ts.id === requestedSeries || ts.slug === requestedSeries);
+      if (named) return named.id;
+    }
+    return '';
+  }, [chosenSeriesId, requestedSeries, testSeriesList]);
   const selectedSeries = testSeriesList.find(ts => ts.id === selectedSeriesId);
 
   // Load Prelims Test Series PDF Materials (Question Papers & Explanations)
@@ -354,35 +357,86 @@ function StudentPrelims() {
             )}
           </div>
 
-          {/* Which series: shown only when there is more than one */}
-          {testSeriesList.length > 1 && (
-            <div className="space-y-2">
-              <p className="text-xs font-bold text-slate-500">{isHindi ? 'टेस्ट सीरीज़ चुनें' : 'Choose your test series'}</p>
-              <div className="flex flex-wrap gap-2">
-                {testSeriesList.map(ts => {
-                  const active = ts.id === selectedSeriesId;
-                  return (
-                    <button
-                      key={ts.id}
-                      type="button"
-                      onClick={() => setChosenSeriesId(ts.id)}
-                      aria-pressed={active}
-                      className={`max-w-full px-4 py-2 rounded-xl border text-sm font-bold text-left transition-colors cursor-pointer ${
-                        active
-                          ? 'bg-amber-500 border-amber-500 text-slate-950'
-                          : 'bg-[var(--card-bg)] border-[var(--card-border)] text-[var(--text-color)] hover:border-amber-500/50'
-                      }`}
-                    >
-                      <span className="break-words">{ts.title}</span>
-                      {(isStaff || ownsSeries(ts)) && !active && <CheckCircle2 className="inline w-3.5 h-3.5 ml-1.5 -mt-0.5 text-emerald-500" />}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
+          {/* ── VIEW 1: FULL TEST SERIES BLOCKS GRID (WHEN NO SERIES IS OPENED) ── */}
+          {!selectedSeriesId ? (
+            <div className="space-y-4">
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                {isHindi ? 'अपनी टेस्ट सीरीज़ चुनें और खोलें' : 'Select a Test Series to view tests'}
+              </p>
+              {testSeriesList.length === 0 ? (
+                <div className="p-12 text-center bg-[var(--card-bg)] border border-[var(--card-border)] rounded-2xl space-y-3">
+                  <FileText className="w-10 h-10 text-slate-400 mx-auto" />
+                  <h3 className="text-[var(--text-color)] font-bold text-base">{t('prelims.noTests')}</h3>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                  {testSeriesList.map((ts) => {
+                    const owned = isStaff || ownsSeries(ts);
+                    return (
+                      <div
+                        key={ts.id}
+                        onClick={() => setChosenSeriesId(ts.id)}
+                        className="group p-6 bg-[var(--card-bg)] border border-[var(--card-border)] hover:border-amber-500 rounded-3xl transition-all shadow-xs hover:shadow-lg cursor-pointer flex flex-col justify-between gap-4"
+                      >
+                        <div className="space-y-3">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                              {ts.category || 'Prelims Test Series'}
+                            </span>
+                            {owned ? (
+                              <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                                <CheckCircle2 className="w-3 h-3" /> {isHindi ? 'नामांकित' : 'Enrolled'}
+                              </span>
+                            ) : (
+                              <span className="text-[10px] font-bold uppercase px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                                {isHindi ? 'फ्री डेमो उपलब्ध' : 'Free Demo'}
+                              </span>
+                            )}
+                          </div>
 
-          {/* A series the student has not bought: one clear way to buy it */}
+                          <h2 className="text-lg font-heading font-black text-[var(--text-color)] group-hover:text-amber-500 transition-colors leading-snug">
+                            {ts.title}
+                          </h2>
+                          {ts.description && (
+                            <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2">
+                              {ts.description}
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="pt-3 border-t border-[var(--card-border)] flex items-center justify-between text-xs font-extrabold">
+                          <span className="text-slate-500 dark:text-slate-400">
+                            {ts.totalTests ? `${ts.totalTests} Tests` : 'Prelims CBT'}
+                          </span>
+                          <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400 group-hover:translate-x-1 transition-transform">
+                            {isHindi ? 'टेस्ट सीरीज़ खोलें →' : 'Open Test Series →'}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          ) : (
+            <>
+              {/* ── VIEW 2: OPENED TEST SERIES HEADER + BACK BUTTON ── */}
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-2 border-b border-[var(--card-border)]">
+                <button
+                  type="button"
+                  onClick={() => setChosenSeriesId('')}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] hover:border-amber-500 text-xs font-extrabold text-[var(--text-color)] cursor-pointer transition-colors"
+                >
+                  <span>← {isHindi ? 'सभी टेस्ट सीरीज़' : 'Back to All Test Series'}</span>
+                </button>
+                {selectedSeries && (
+                  <h2 className="text-base sm:text-lg font-heading font-black text-amber-600 dark:text-amber-400">
+                    {selectedSeries.title}
+                  </h2>
+                )}
+              </div>
+
+              {/* A series the student has not bought: one clear way to buy it */}
           {selectedSeries && !seriesOwned && !loadingTests && (
             <div className="p-4 rounded-2xl border border-amber-500/30 bg-amber-500/5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <p className="text-sm text-[var(--text-color)]">
@@ -407,7 +461,7 @@ function StudentPrelims() {
               <p className="text-[var(--text-color)] font-bold text-sm">{t('prelims.noTests')}</p>
             </div>
           ) : (
-            <ol className="space-y-3">
+            <ol className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
               {quizzes.map((quiz, idx) => {
                 const attempt = attempts.find(a => a.quizId === quiz.id);
                 const { seqNum, isFreeDemo, hasAccess } = accessOf(quiz, idx);
@@ -431,33 +485,61 @@ function StudentPrelims() {
                 return (
                   <li
                     key={quiz.id || idx}
-                    className={`p-4 sm:p-5 rounded-2xl border bg-[var(--card-bg)] flex flex-col md:flex-row md:items-center gap-3 md:gap-5 ${
-                      open ? 'border-[var(--card-border)]' : 'border-[var(--card-border)] opacity-75'
+                    className={`rounded-2xl border bg-[var(--card-bg)] overflow-hidden flex flex-col justify-between shadow-xs hover:shadow-md transition-all ${
+                      open ? 'border-[var(--card-border)]' : 'border-[var(--card-border)] opacity-80'
                     }`}
                   >
-                    <span className="hidden sm:flex w-10 h-10 shrink-0 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 items-center justify-center text-sm font-black">
-                      {seqNum}
-                    </span>
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <h3 className="text-sm sm:text-base font-bold text-[var(--text-color)] break-words">
-                        <span className="sm:hidden text-amber-600 dark:text-amber-400">{seqNum}. </span>{quiz.title}
-                      </h3>
-                      <p className="text-xs text-slate-500">{details}</p>
-                      {status && <p className="text-xs font-semibold">{status}</p>}
+                    <div className="p-5 flex-1 flex flex-col items-center text-center gap-3">
+                      {/* Circular Emblem */}
+                      <div className="w-16 h-16 rounded-full bg-[#FFF6E8] dark:bg-amber-500/15 border border-amber-500/30 flex items-center justify-center shrink-0">
+                        <span className="text-sm font-heading font-black text-[#8B1A2B] dark:text-amber-400">
+                          #{seqNum}
+                        </span>
+                      </div>
+
+                      <div className="space-y-1">
+                        <h3 className="text-sm font-heading font-black uppercase tracking-wide text-[var(--text-color)] leading-snug line-clamp-2">
+                          {quiz.title}
+                        </h3>
+                        <p className="text-xs text-slate-500">{details}</p>
+                        {status && <p className="text-xs font-semibold pt-0.5">{status}</p>}
+                      </div>
+
+                      {/* Compact Pill Action Links */}
+                      <div className="flex flex-wrap items-center justify-center gap-1.5 pt-1">
+                        <span className="px-2.5 py-1 rounded-md border border-[var(--card-border)] text-[10px] font-bold uppercase text-slate-600 dark:text-slate-300">
+                          {quiz.pdfOnly ? 'PDF PAPER' : 'CBT TEST'}
+                        </span>
+                        {isFreeDemo && (
+                          <span className="px-2.5 py-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 text-[10px] font-bold uppercase text-emerald-600 dark:text-emerald-400">
+                            FREE DEMO
+                          </span>
+                        )}
+                        {showPdf && <QuizPdfLinks quizId={quiz.id} accessToken={accessToken} />}
+                      </div>
                     </div>
-                    <div className="flex flex-wrap items-center gap-2 md:justify-end md:shrink-0">
-                      {!quiz.pdfOnly && open && (
-                        <Link
-                          href={`/student/course/cbt/quiz/${quiz.id}`}
-                          className={attempt
-                            ? `${button} border border-[var(--card-border)] text-[var(--text-color)] hover:border-amber-500/50`
-                            : `${button} bg-amber-500 hover:bg-amber-600 text-slate-950`}
-                        >
-                          {attempt ? (isHindi ? 'रिज़ल्ट देखें' : 'View result') : <><Play className="w-3.5 h-3.5 fill-slate-950" />{t('prelims.startTest')}</>}
-                        </Link>
-                      )}
-                      {showPdf && <QuizPdfLinks quizId={quiz.id} accessToken={accessToken} />}
-                    </div>
+
+                    {/* Full-width Bottom Bar */}
+                    {!quiz.pdfOnly && open ? (
+                      <Link
+                        href={`/student/course/cbt/quiz/${quiz.id}`}
+                        className={`w-full py-3 text-center text-xs font-black uppercase tracking-wider transition-colors flex items-center justify-center gap-1.5 ${
+                          attempt
+                            ? 'bg-[#D9536F] hover:bg-[#c44560] text-white'
+                            : 'bg-amber-500 hover:bg-amber-600 text-slate-950'
+                        }`}
+                      >
+                        {attempt ? (isHindi ? 'रिज़ल्ट देखें' : 'RESULT') : <><Play className="w-3.5 h-3.5 fill-slate-950" />{t('prelims.startTest')}</>}
+                      </Link>
+                    ) : !open ? (
+                      <Link
+                        href={purchaseUrl}
+                        className="w-full py-3 text-center text-xs font-black uppercase tracking-wider bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-amber-500 hover:text-slate-950 transition-colors flex items-center justify-center gap-1.5"
+                      >
+                        <Lock className="w-3.5 h-3.5" />
+                        <span>{isHindi ? 'अनलॉक करें' : 'UNLOCK'}</span>
+                      </Link>
+                    ) : null}
                   </li>
                 );
               })}
@@ -491,6 +573,8 @@ function StudentPrelims() {
                 ))}
               </ul>
             </div>
+          )}
+            </>
           )}
         </div>
       </div>

@@ -92,3 +92,27 @@ export function shortSeriesSlug(slug: string): string {
   if (at >= 0 && words.length >= 4) words.splice(at, 2);
   return words.map(word => (word === 'eng' ? 'english' : word)).join('-') || slug;
 }
+
+/** Words that are paths of their own under a downloads section, so no file may use them as its slug */
+const RESERVED_ITEM_SLUGS = new Set(['folder']);
+
+/**
+ * Gives each uploaded file of a downloads page a slug of its own, unique on that page.
+ * A slug already saved is kept, so a link that was shared keeps working when the title is edited.
+ */
+export function withItemSlugs<T extends { slug?: string; title?: string; id?: string }>(items: T[]): T[] {
+  const list = Array.isArray(items) ? items : [];
+  const usable = (slug?: string) => Boolean(slug) && /^[\p{L}\p{M}\p{N}-]+$/u.test(slug!) && !RESERVED_ITEM_SLUGS.has(slug!);
+  const taken = new Set<string>();
+  const slugs = new Map<number, string>();
+  const order = [...list.keys()].sort((a, b) => Number(!usable(list[a].slug)) - Number(!usable(list[b].slug)) || a - b);
+  for (const i of order) {
+    const item = list[i];
+    const base = usable(item.slug) ? item.slug! : slugFromText(item.title || '') || slugFromText(String(item.id || '')) || 'file';
+    let slug = RESERVED_ITEM_SLUGS.has(base) ? `${base}-2` : base;
+    for (let n = 2; taken.has(slug); n++) slug = `${base}-${n}`;
+    taken.add(slug);
+    slugs.set(i, slug);
+  }
+  return list.map((item, i) => ({ ...item, slug: slugs.get(i) }));
+}

@@ -469,7 +469,7 @@ export default function PublicationsStorefront() {
                         onClick={() => setActiveDetailModal(item)}
                         className="font-heading font-black text-base text-slate-900 dark:text-white leading-snug cursor-pointer hover:text-amber-600 dark:hover:text-amber-400 transition-colors"
                       >
-                        {item.title}
+                        {item.slug && pageData?.slug ? <Link href={`/${pageData.slug.startsWith('downloads/') ? '' : 'downloads/'}${pageData.slug}/${item.slug}`} onClick={e => e.stopPropagation()} className="hover:underline">{item.title}</Link> : item.title}
                       </h3>
 
                       {item.description && (

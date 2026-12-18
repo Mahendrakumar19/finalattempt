@@ -1,7 +1,13 @@
-'use client';
-
 import UsefulDocumentsPortal from '@/components/UsefulDocumentsPortal';
+import { SectionDirectory, sectionMetadata } from '@/components/downloads/ResourcePages';
 
-export default function UsefulDocumentsPage() {
-  return <UsefulDocumentsPortal />;
+export const generateMetadata = () => sectionMetadata('useful-documents');
+
+export default function Page() {
+  return (
+    <>
+      <UsefulDocumentsPortal />
+      <SectionDirectory sectionKey="useful-documents" />
+    </>
+  );
 }

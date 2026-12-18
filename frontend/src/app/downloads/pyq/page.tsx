@@ -1,7 +1,13 @@
-'use client';
-
 import PyqPage from '@/app/pyq/page';
+import { SectionDirectory, sectionMetadata } from '@/components/downloads/ResourcePages';
 
-export default function DownloadsPyqPage() {
-  return <PyqPage />;
+export const generateMetadata = () => sectionMetadata('pyq');
+
+export default function Page() {
+  return (
+    <>
+      <PyqPage />
+      <SectionDirectory sectionKey="pyq" />
+    </>
+  );
 }

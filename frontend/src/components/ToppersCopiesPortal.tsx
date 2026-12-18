@@ -234,7 +234,7 @@ export default function ToppersCopiesPortal() {
                 </div>
 
                 <h3 className="font-heading font-extrabold text-base text-slate-900 dark:text-white leading-snug line-clamp-2">
-                  {item.title}
+                  {item.slug && pageData?.slug ? <Link href={`/${pageData.slug.startsWith('downloads/') ? '' : 'downloads/'}${pageData.slug}/${item.slug}`} onClick={e => e.stopPropagation()} className="hover:underline">{item.title}</Link> : item.title}
                 </h3>
 
                 {item.description ? (

@@ -250,7 +250,7 @@ export default function DynamicDownloadPage() {
 
                     <div>
                       <h4 className="font-heading font-black text-base text-[var(--text-color)] group-hover:text-amber-500 transition-colors leading-snug">
-                        {item.title}
+                        {item.slug && page?.slug ? <Link href={`/${page.slug.startsWith('downloads/') ? '' : 'downloads/'}${page.slug}/${item.slug}`} onClick={e => e.stopPropagation()} className="hover:underline">{item.title}</Link> : item.title}
                       </h4>
                       {item.description && (
                         <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 leading-relaxed font-normal">

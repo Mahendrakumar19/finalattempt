@@ -356,7 +356,7 @@ export default function UsefulDocumentsPortal() {
                     </div>
 
                     <h3 className="font-heading font-extrabold text-base text-[var(--text-color)] group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors leading-snug">
-                      {item.title}
+                      {item.slug && pageData?.slug ? <Link href={`/${pageData.slug.startsWith('downloads/') ? '' : 'downloads/'}${pageData.slug}/${item.slug}`} onClick={e => e.stopPropagation()} className="hover:underline">{item.title}</Link> : item.title}
                     </h3>
 
                     {item.description && (
@@ -402,7 +402,7 @@ export default function UsefulDocumentsPortal() {
                     <ShareButton
                       title={item.title}
                       text={item.description || item.title}
-                      url={resolvedFileUrl || `/downloads/useful-documents#${item.id}`}
+                      url={item.slug && pageData?.slug ? `/downloads/useful-documents/${item.slug}` : resolvedFileUrl || '/downloads/useful-documents'}
                     />
                   </div>
 

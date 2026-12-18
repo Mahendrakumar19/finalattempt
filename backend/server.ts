@@ -31,6 +31,7 @@ import testSeriesPurchaseRouter from './routes/testSeriesPurchase';
 import { verifyEmailConnection } from './services/email';
 import { ContentLocalizer, getTargetLang } from './services/contentLocalizer';
 import { memoryCache } from './services/cacheService';
+import { withItemSlugs } from './services/slug';
 import { authenticate, isStaffRequest, AuthRequest } from './middleware/auth';
 import { EntitlementService } from './services/entitlementService';
 import { requireAdmin, requireContentManager, requireCounselor } from './middleware/role';
@@ -417,7 +418,8 @@ app.get('/api/custom-pages', async (req, res) => {
     if (cached) {
       return res.json({ success: true, data: cached });
     }
-    const pages = await db.getCustomPages(publishedOnly);
+    // Files saved before they had slugs get one here, the same one their next save keeps
+    const pages = (await db.getCustomPages(publishedOnly)).map(p => ({ ...p, downloadItems: withItemSlugs(p.downloadItems || []) }));
     memoryCache.set(cacheKey, pages, 600, 'custom_pages');
     res.json({ success: true, data: pages });
   } catch (err: any) {
@@ -433,10 +435,11 @@ app.get(['/api/custom-pages/:slug(*)', '/api/custom-pages/*'], async (req, res) 
     if (cached) {
       return res.json({ success: true, data: cached });
     }
-    const page = await db.getCustomPageBySlug(slug);
-    if (!page) {
+    const found = await db.getCustomPageBySlug(slug);
+    if (!found) {
       return res.status(404).json({ success: false, error: 'Page not found' });
     }
+    const page = { ...found, downloadItems: withItemSlugs(found.downloadItems || []) };
     memoryCache.set(cacheKey, page, 600, 'custom_pages');
     res.json({ success: true, data: page });
   } catch (err: any) {

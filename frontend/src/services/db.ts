@@ -398,6 +398,8 @@ export interface BookOrder {
 export interface DownloadItem {
   id: string;
   title: string;
+  /** Address of the file's own page, under its downloads page */
+  slug?: string;
   description?: string;
   size?: string;
   type?: string;          // Category / Vault Section (e.g. "BPSC", "State PCS")

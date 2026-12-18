@@ -5,7 +5,6 @@ import { useState, useEffect, useRef, useMemo } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { testSeriesPath } from '@/utils/testSeriesSlug';
-import TextType from '@/components/TextType';
 import {
   Users,
   BookOpen,
@@ -450,19 +449,10 @@ export default function Home() {
       <section className="max-w-8xl mx-auto w-full px-1 sm:px-6 lg:px-8 mt-4 sm:mt-6 mb-8 sm:mb-12 relative z-0">
         <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-white/10 p-6 sm:p-10 shadow-md text-center hover-lift relative overflow-hidden group">
           <div className="absolute inset-0 bg-gradient-to-r from-amber-500/5 via-transparent to-amber-500/5 pointer-events-none" />
-          <h1 className="font-inlander text-2xl sm:text-4xl lg:text-6xl font-black uppercase tracking-normal sm:tracking-widest leading-snug overflow-hidden">
-            <TextType
-              as="span"
-              text={[t('home.welcome') || 'Welcome to FINAL ATTEMPT']}
-              typingSpeed={45}
-              loop={false}
-              typeEffect="fade"
-              cursorStyle="bar"
-              cursorColor="#F59E0B"
-              cursorGlide
-              showCursor
-              className="text-wave-gradient font-black inline-block"
-            />
+          <h1 className="font-inlander text-2xl sm:text-4xl lg:text-6xl font-black uppercase tracking-normal sm:tracking-widest leading-snug">
+            <span className="text-wave-gradient font-black block">
+              {t('home.welcome') || 'Welcome to FINAL ATTEMPT'}
+            </span>
           </h1>
           <p className="font-bold text-base sm:text-3xl mt-3 text-[#1E3A8A] dark:text-amber-400">
             {t('home.welcomeDesc')}

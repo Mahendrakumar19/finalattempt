@@ -9,6 +9,7 @@ import Link from 'next/link';
 import { db, CustomPage, DownloadItem } from '@/services/db';
 import { adminHeaders } from '@/utils/adminAuth';
 import { INITIAL_FALLBACK_ITEMS } from './RapidRevisionPortal';
+import { slugFromText } from '@/utils/slug';
 
 function createPageId() {
   return `page-${Date.now()}`;
@@ -588,6 +589,23 @@ export default function NcertStyleResourceCMS({
             />
           </div>
 
+          {/* The file's own page, which Google lists */}
+          <div className="space-y-1">
+            <label className="text-[10px] font-bold text-slate-400 uppercase">Page address (slug)</label>
+            <div className="flex items-center rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-slate-800 overflow-hidden">
+              <span className="pl-3 text-[10px] text-slate-400 whitespace-nowrap">/downloads/{pageSlug}/</span>
+              <input
+                type="text"
+                placeholder={slugFromText(form.title) || 'made-from-the-title'}
+                value={form.slug || ''}
+                onChange={(e) => setForm({ ...form, slug: e.target.value.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-+/, '') })}
+                onBlur={() => setForm(f => ({ ...f, slug: (f.slug || '').replace(/-+$/, '') || undefined }))}
+                className="flex-1 min-w-0 py-2 pr-3 text-xs bg-transparent outline-none text-slate-900 dark:text-white font-bold"
+              />
+            </div>
+            <p className="text-[10px] text-slate-400">Leave empty to make it from the title. Once saved it stays the same, so shared links keep working.</p>
+          </div>
+
           {/* Language & Edition Year */}
           <div className="grid grid-cols-2 gap-2">
             <div className="space-y-1">
@@ -956,6 +974,11 @@ export default function NcertStyleResourceCMS({
                         <td className="p-3 max-w-xs">
                           <div className="font-bold text-slate-900 dark:text-white line-clamp-1">{item.title}</div>
                           {item.description && <div className="text-[10px] text-slate-400 line-clamp-1">{item.description}</div>}
+                          {item.slug && (
+                            <a href={`/downloads/${pageSlug}/${item.slug}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[10px] font-bold text-blue-600 hover:underline break-all">
+                              <ExternalLink className="w-3 h-3 shrink-0" /> /downloads/{pageSlug}/{item.slug}
+                            </a>
+                          )}
                         </td>
                         <td className="p-3">
                           <div className="font-bold text-[10px] text-slate-700 dark:text-slate-300">{item.language || 'English'}</div>

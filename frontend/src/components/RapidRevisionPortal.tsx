@@ -293,7 +293,8 @@ export const INITIAL_FALLBACK_ITEMS: DownloadItem[] = [
   }
 ];
 
-export default function RapidRevisionPortal() {
+/** pageSlug: the admin's downloads page whose files are shown. Without it, Rapid Revision and then Quick Revision are tried. */
+export default function RapidRevisionPortal({ pageSlug }: { pageSlug?: string } = {}) {
   const { t } = useTranslation();
   const [pageData, setPageData] = useState<CustomPage | null>(null);
   const [activeSectionId, setActiveSectionId] = useState<string>('all');
@@ -310,14 +311,14 @@ export default function RapidRevisionPortal() {
     let active = true;
     const fetchPage = async () => {
       try {
-        let data = await db.getCustomPageBySlug('downloads/rapid-revision');
-        if (!data) {
+        let data = await db.getCustomPageBySlug(pageSlug || 'downloads/rapid-revision');
+        if (!data && !pageSlug) {
           data = await db.getCustomPageBySlug('rapid-revision');
         }
-        if (!data) {
+        if (!data && !pageSlug) {
           data = await db.getCustomPageBySlug('downloads/quick-revision-material');
         }
-        if (!data) {
+        if (!data && !pageSlug) {
           data = await db.getCustomPageBySlug('quick-revision-material');
         }
         if (active && data) {
@@ -329,7 +330,7 @@ export default function RapidRevisionPortal() {
     };
     fetchPage();
     return () => { active = false; };
-  }, []);
+  }, [pageSlug]);
 
   const resolveUrl = (url?: string) => {
     if (!url) return '';
@@ -781,7 +782,7 @@ export default function RapidRevisionPortal() {
                         <div className="space-y-2.5 flex-1 min-w-0">
                           {/* Title */}
                           <h4 className="font-heading font-extrabold text-base text-[var(--text-color)] group-hover:text-amber-500 transition-colors line-clamp-2">
-                            {item.title}
+                            {item.slug && pageData?.slug ? <Link href={`/${pageData.slug.startsWith('downloads/') ? '' : 'downloads/'}${pageData.slug}/${item.slug}`} onClick={e => e.stopPropagation()} className="hover:underline">{item.title}</Link> : item.title}
                           </h4>
 
                           {/* Subject / Category subtitle */}

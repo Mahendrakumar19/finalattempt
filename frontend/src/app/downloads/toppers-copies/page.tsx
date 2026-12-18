@@ -1,7 +1,13 @@
-'use client';
-
 import ToppersCopiesPortal from '@/components/ToppersCopiesPortal';
+import { SectionDirectory, sectionMetadata } from '@/components/downloads/ResourcePages';
 
-export default function ToppersCopiesPage() {
-  return <ToppersCopiesPortal />;
+export const generateMetadata = () => sectionMetadata('toppers-copies');
+
+export default function Page() {
+  return (
+    <>
+      <ToppersCopiesPortal />
+      <SectionDirectory sectionKey="toppers-copies" />
+    </>
+  );
 }
