@@ -10,7 +10,7 @@ import ShareButton from '@/components/ShareButton';
 import { 
   Sparkles, Calendar, Clock, HelpCircle, Trophy, Award, ArrowLeft, ArrowRight,
   CheckCircle2, XCircle, AlertCircle, RefreshCw, Bookmark, ChevronRight,
-  Search, Play, Check, BarChart2, User, Share2, Languages, ExternalLink
+  Search, Play, Check, BarChart2, User, Share2, Languages, ExternalLink, Newspaper, History
 } from 'lucide-react';
 
 interface Question {
@@ -41,6 +41,13 @@ interface QuestionDetail extends Question {
   explanation: string;
   explanationHi?: string;
   isCorrect: boolean;
+}
+
+/** The two archive folders: daily current-affairs quizzes and PYQ practice papers. */
+type QuizFolder = 'ca' | 'pyq';
+
+function quizFolderOf(q: { title?: string; category?: string }): QuizFolder {
+  return /\bpyq\b|previous year/i.test(`${q.title || ''} ${q.category || ''}`) || /practice/i.test(q.category || '') ? 'pyq' : 'ca';
 }
 
 interface QuizMeta {
@@ -123,6 +130,7 @@ export default function DailyQuizPortal({ initialSlug }: { initialSlug?: string 
   // Search & Filter
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedDifficulty, setSelectedDifficulty] = useState<string>('ALL');
+  const [quizFolder, setQuizFolder] = useState<QuizFolder | null>(null);
 
   // Player state
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
@@ -369,12 +377,40 @@ export default function DailyQuizPortal({ initialSlug }: { initialSlug?: string 
   // Filtered previous quizzes
   const filteredPreviousQuizzes = useMemo(() => {
     return previousQuizzes.filter(q => {
+      if (quizFolder && quizFolderOf(q) !== quizFolder) return false;
       const matchesSearch = q.title.toLowerCase().includes(searchQuery.toLowerCase()) || 
                             (q.description && q.description.toLowerCase().includes(searchQuery.toLowerCase()));
       const matchesDiff = selectedDifficulty === 'ALL' || q.difficulty === selectedDifficulty;
       return matchesSearch && matchesDiff;
     });
-  }, [previousQuizzes, searchQuery, selectedDifficulty]);
+  }, [previousQuizzes, searchQuery, selectedDifficulty, quizFolder]);
+
+  const quizLabel = (key: string): string => {
+    const hi = locale === 'hi';
+    const labels: Record<string, [string, string]> = {
+      ca: ['Current Affairs Quiz', 'करेंट अफेयर्स क्विज़'],
+      caHint: ['Daily 10-question quizzes from the day\'s current affairs.', 'दिन के करेंट अफेयर्स पर रोज़ 10 प्रश्नों की क्विज़।'],
+      pyq: ['PYQ Practice', 'PYQ अभ्यास'],
+      pyqHint: ['Daily sets of previous year questions with explanations.', 'व्याख्या सहित पिछले वर्षों के प्रश्नों के दैनिक सेट।'],
+      pick: ['Choose a folder to see its quizzes.', 'क्विज़ देखने के लिए फ़ोल्डर चुनें।'],
+      quizzes: ['quizzes', 'क्विज़'],
+      latest: ['latest', 'नवीनतम'],
+      back: ['All folders', 'सभी फ़ोल्डर'],
+    };
+    const pair = labels[key];
+    return pair ? pair[hi ? 1 : 0] : key;
+  };
+
+  // Count and latest date per folder, for the folder boxes
+  const folderStats = useMemo(() => {
+    const stats: Record<QuizFolder, { count: number; latest: string }> = { ca: { count: 0, latest: '' }, pyq: { count: 0, latest: '' } };
+    for (const q of previousQuizzes) {
+      const f = stats[quizFolderOf(q)];
+      f.count++;
+      if (q.publishDate && q.publishDate > f.latest) f.latest = q.publishDate;
+    }
+    return stats;
+  }, [previousQuizzes]);
 
   // Answered count for progress
   const answeredCount = useMemo(() => {
@@ -560,16 +596,30 @@ export default function DailyQuizPortal({ initialSlug }: { initialSlug?: string 
             {/* Previous Daily Quizzes List */}
             <div className="space-y-6">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div>
-                  <h2 className="font-heading font-black text-xl text-[var(--text-color)]">
-                    {t('dailyQuiz.previousQuizzes', 'Previous Daily Quizzes Archive')}
-                  </h2>
-                  <p className="text-xs text-slate-500">
-                    Browse past daily practice sets to reinforce your revision.
-                  </p>
+                <div className="flex items-start gap-3">
+                  {quizFolder && (
+                    <button
+                      type="button"
+                      onClick={() => { setQuizFolder(null); setSearchQuery(''); setSelectedDifficulty('ALL'); }}
+                      className="mt-0.5 p-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-amber-500 hover:text-slate-950 text-[var(--text-color)] transition-colors cursor-pointer"
+                      title={quizLabel('back')}
+                      aria-label={quizLabel('back')}
+                    >
+                      <ArrowLeft className="w-4 h-4" />
+                    </button>
+                  )}
+                  <div>
+                    <h2 className="font-heading font-black text-xl text-[var(--text-color)]">
+                      {quizFolder ? quizLabel(quizFolder) : t('dailyQuiz.previousQuizzes', 'Previous Daily Quizzes Archive')}
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                      {quizFolder ? quizLabel(`${quizFolder}Hint`) : quizLabel('pick')}
+                    </p>
+                  </div>
                 </div>
 
-                {/* Filter Controls */}
+                {/* Filter Controls (inside a folder) */}
+                {quizFolder && (
                 <div className="flex flex-wrap items-center gap-3">
                   <div className="relative">
                     <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -593,7 +643,39 @@ export default function DailyQuizPortal({ initialSlug }: { initialSlug?: string 
                     <option value="HIGH">High Yield</option>
                   </select>
                 </div>
+                )}
               </div>
+
+              {/* Folder boxes: Current Affairs and PYQ, opened before any list */}
+              {!quizFolder && !loadingMeta && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6">
+                  {(['ca', 'pyq'] as QuizFolder[]).map(folder => {
+                    const Icon = folder === 'ca' ? Newspaper : History;
+                    const stat = folderStats[folder];
+                    return (
+                      <button
+                        key={folder}
+                        type="button"
+                        onClick={() => setQuizFolder(folder)}
+                        className="group text-left bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl p-5 sm:p-6 shadow-sm hover:border-amber-500/60 hover:shadow-md transition-all cursor-pointer flex items-center gap-4"
+                      >
+                        <span className={`shrink-0 grid place-items-center w-14 h-14 rounded-2xl ${folder === 'ca' ? 'bg-blue-50 text-[#1E3A8A] dark:bg-blue-500/10 dark:text-blue-300' : 'bg-amber-50 text-amber-600 dark:bg-amber-500/10 dark:text-amber-300'}`}>
+                          <Icon className="w-7 h-7" />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <strong className="block font-heading text-lg text-[var(--text-color)] leading-snug">{quizLabel(folder)}</strong>
+                          <small className="block text-xs text-slate-500 mt-1 leading-snug">{quizLabel(`${folder}Hint`)}</small>
+                          <small className="block text-xs font-bold text-amber-600 dark:text-amber-400 mt-2">
+                            {stat.count} {quizLabel('quizzes')}
+                            {stat.latest ? ` · ${quizLabel('latest')} ${new Date(stat.latest).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : ''}
+                          </small>
+                        </span>
+                        <ChevronRight className="w-5 h-5 shrink-0 text-slate-400 group-hover:text-amber-500 group-hover:translate-x-0.5 transition-all" />
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
 
               {loadingMeta ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -601,7 +683,7 @@ export default function DailyQuizPortal({ initialSlug }: { initialSlug?: string 
                     <div key={i} className="h-48 bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl animate-pulse" />
                   ))}
                 </div>
-              ) : filteredPreviousQuizzes.length === 0 ? (
+              ) : !quizFolder ? null : filteredPreviousQuizzes.length === 0 ? (
                 <div className="bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl p-12 text-center space-y-3">
                   <Search className="w-10 h-10 text-slate-400 mx-auto" />
                   <h3 className="text-base font-heading font-bold text-[var(--text-color)]">{t('dailyQuiz.noQuizzes', 'No Previous Quizzes Available')}</h3>

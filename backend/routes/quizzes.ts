@@ -413,7 +413,7 @@ router.get('/daily/:quizId/start', optionalAuth, async (req: AuthRequest, res: R
         success: true,
         data: {
           quiz,
-          customHtml: quiz.customHtml,
+          customHtml: withResultBridge(String(quiz.customHtml), quiz.slug || resolvedId),
           questions: []
         }
       });
@@ -445,6 +445,47 @@ router.get('/daily/:quizId/start', optionalAuth, async (req: AuthRequest, res: R
   }
 });
 
+/**
+ * Standalone HTML papers (e.g. "Daily PYQ Practice") ask the student's name and mobile number and show the
+ * score, but most never send it anywhere. This adds a small script that, when the paper's own finish()
+ * runs, sends name, mobile, correct / wrong / skipped and time to the same store the admin
+ * "Mock Leaderboard" page reads (test id = the quiz slug). Papers that already post their own result
+ * (they define LEADERBOARD_URL) or have no finish() are left as they are.
+ */
+export function withResultBridge(html: string, testId: string): string {
+  if (!html || /LEADERBOARD_URL/.test(html) || !/function\s+finish\s*\(/.test(html)) return html;
+  const bridge = `<script>/* Final Attempt: save this paper's result */
+(function () {
+  var TEST = ${JSON.stringify(String(testId).slice(0, 120))};
+  if (typeof window.finish !== 'function') return;
+  var original = window.finish, lastAttempt = null;
+  window.finish = function () {
+    var result = original.apply(this, arguments);
+    try {
+      if (typeof ans === 'undefined' || typeof Q === 'undefined' || !Array.isArray(ans)) return result;
+      if (ans === lastAttempt) return result; // one entry per attempt; "try again" starts a new ans array
+      lastAttempt = ans;
+      var c = 0, w = 0, s = 0;
+      ans.forEach(function (a, n) { if (a < 0) s++; else if (Q[n] && a === Q[n].a) c++; else w++; });
+      var entry = {
+        id: Date.now().toString(36) + Math.random().toString(36).slice(2, 10),
+        test: TEST,
+        name: typeof studentName !== 'undefined' ? String(studentName) : '',
+        phone: typeof studentMobile !== 'undefined' ? String(studentMobile) : '',
+        score: c, correct: c, wrong: w, skipped: s,
+        time: typeof secs !== 'undefined' ? Number(secs) || 0 : 0,
+        ts: Date.now()
+      };
+      fetch('/api/public/mock-leaderboard', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(entry), keepalive: true }).catch(function () {});
+    } catch (e) { /* never break the paper */ }
+    return result;
+  };
+})();
+</script>`;
+  const at = html.toLowerCase().lastIndexOf('</body>');
+  return at >= 0 ? html.slice(0, at) + bridge + html.slice(at) : html + bridge;
+}
+
 // Serve standalone HTML directly for a Daily Quiz (for fullscreen / direct open)
 router.get('/daily/:quizId/html', async (req: Request, res: Response) => {
   try {
@@ -454,7 +495,7 @@ router.get('/daily/:quizId/html', async (req: Request, res: Response) => {
       res.status(404).send('HTML Quiz not found.');
       return;
     }
-    const patchedHtml = String(quiz.customHtml).replace(
+    const patchedHtml = withResultBridge(String(quiz.customHtml), quiz.slug || quiz.id || quizIdOrSlug).replace(
       /const\s+LEADERBOARD_URL\s*=\s*["']\s*["']\s*;/,
       'const LEADERBOARD_URL = "/api/public/mock-leaderboard";'
     );
