@@ -467,23 +467,28 @@ async function commonsFile(
   subject: string,
   accept: (title: string, ii: any) => boolean,
   preferPublicDomain = false,
+  /** Maps only: skip an image on a dark or black background (it looks broken on the page) */
+  lightBackground = false,
 ): Promise<{ buffer: Buffer; credit: string; title: string } | null> {
   const words = subject.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(w => w.length >= 3);
   if (!words.length) return null;
   const candidates: { title: string; url: string; license: string; artist: string }[] = [];
   const download = async (c: (typeof candidates)[number]) => {
     const buf = await fetchBuffer(c.url, 20000);
+    if (buf && lightBackground && await hasDarkEdges(buf)) return null;
     return buf ? { buffer: buf, credit: `${c.artist} / ${c.license}, via Wikimedia Commons`, title: c.title } : null;
   };
   for (const q of queries) {
     try {
       const api = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(q)}&gsrnamespace=6&gsrlimit=10&prop=imageinfo&iiprop=url|size|mime|extmetadata&iiurlwidth=720&format=json&origin=*`;
-      // Commons answers bursts with 429: pause between searches and retry once after a refusal
+      // Commons answers bursts with 429: pause between searches and retry with a growing wait after a refusal
       let data: any = await fetchJson(api, 12000).catch(() => null);
-      if (!data) {
-        await sleep(3000);
+      for (const wait of [3000, 8000, 15000]) {
+        if (data) break;
+        await sleep(wait);
         data = await fetchJson(api, 12000).catch(() => null);
       }
+      if (!data) console.warn('[ArticlePicture] Wikimedia did not answer the search:', q);
       await sleep(700);
       const pages: any[] = Object.values(data?.query?.pages || {}).sort((a: any, b: any) => (a.index || 0) - (b.index || 0));
       for (const p of pages) {
@@ -523,6 +528,25 @@ function titleWords(name: string): string {
   return name.replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(w => w.length >= 3).map(w => `intitle:"${w}"`).join(' ');
 }
 
+/** True when the image's outer border is mostly dark (black map backgrounds), judged on a 32×32 copy. */
+async function hasDarkEdges(buffer: Buffer): Promise<boolean> {
+  try {
+    const { data, info } = await sharp(buffer, { density: 72 }).flatten({ background: '#ffffff' }).resize(32, 32, { fit: 'fill' }).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    let dark = 0, total = 0;
+    for (let y = 0; y < info.height; y++) {
+      for (let x = 0; x < info.width; x++) {
+        if (x > 1 && x < info.width - 2 && y > 1 && y < info.height - 2) continue;
+        const i = (y * info.width + x) * info.channels;
+        total++;
+        if ((data[i] + data[i + 1] + data[i + 2]) / 3 < 60) dark++;
+      }
+    }
+    return dark / total > 0.4;
+  } catch {
+    return false;
+  }
+}
+
 async function savePicture(prefix: string, name: string, buffer: Buffer): Promise<string> {
   const webp = await sharp(buffer, { density: 144 }).resize({ width: 720, withoutEnlargement: true }).flatten({ background: '#ffffff' }).webp({ quality: 88 }).toBuffer();
   return saveImage(`${prefix}-${slugish(name).slice(0, 40)}-${Date.now().toString(36)}.webp`, webp);
@@ -538,29 +562,40 @@ export async function findContextMap(place: string): Promise<ArticlePicture | nu
     // "Turkey in its region.svg", "Bihar in India.png", "Wayanad Locator map.svg"; never a photo that only mentions the place
     (title, ii) => (MAP_NAME.test(title) || title.toLowerCase().startsWith(`file:${p.toLowerCase()} in `))
       && !NOT_A_MAP.test(title) && shapeOk(ii, 0.6, 2.4),
+    false,
+    true,
   );
   if (!file) return null;
   return { url: await savePicture('ca-map', p, file.buffer), alt: `Map: ${p}`, credit: `Map: ${file.credit}` };
 }
 
-// A relief / physical map, never a sculpture "relief" or a relief-aid photo
-const PHYSICAL_MAP = /relief (location )?map|\(relief\)|relief map|topograph|physical map|physiograph|terrain map|elevation map/i;
+// Countries whose CIA World Factbook maps draw India's borders (Jammu & Kashmir, Ladakh, Arunachal Pradesh)
+// differently from the official Indian map: never used, a locator map is used instead
+const NO_FOREIGN_BORDER_MAP = /^(india|pakistan|china|people's republic of china)$/i;
 
 /**
- * Physical (relief) map of a country, state, region or water body for "Places in News", e.g.
- * "Kyrgyzstan in Asia (relief).svg" or "India Bihar relief map.svg". Public-domain maps are preferred;
- * CC BY / BY-SA maps are used with their credit. Falls back to a locator map.
+ * Political map for "Places in News": the country with its neighbours, capital and main cities, like an
+ * atlas page. Uses the CIA World Factbook map ("Nepal-CIA WFB Map.png"), which is public domain (a US
+ * government work), so it needs no credit. For a state, sea or strait, `country` names the country whose
+ * map shows it (e.g. Iran for the Strait of Hormuz). Falls back to a locator map.
  */
-export async function findPhysicalMap(place: string): Promise<ArticlePicture | null> {
+export async function findPoliticalMap(place: string, country?: string): Promise<ArticlePicture | null> {
   const p = place.replace(/\s+/g, ' ').trim().slice(0, 60);
   if (!p) return null;
-  const file = await commonsFile(
-    [`relief location map`, `relief map`, `(relief)`, `topographic map`, `physical map`].map(t => `${titleWords(p)} intitle:"${t.replace(/[()]/g, '')}"`),
-    p,
-    (title, ii) => PHYSICAL_MAP.test(title) && !NOT_A_MAP.test(title) && shapeOk(ii, 0.6, 2.4),
-    true,
-  );
-  if (file) return { url: await savePicture('ca-physical-map', p, file.buffer), alt: `Physical map: ${p}`, credit: `Map: ${file.credit}` };
+  for (const c of Array.from(new Set([p, (country || '').replace(/\s+/g, ' ').trim().slice(0, 60)].filter(Boolean)))) {
+    if (NO_FOREIGN_BORDER_MAP.test(c)) continue;
+    const escaped = c.replace(/[.*+?^$()|[\]\\{}]/g, '\\$&');
+    // the English map only ("Nepal-CIA WFB Map.png", "Bangladesh-2024 CIA WFB Map.jpg"), not "-zh" or "PL" copies
+    const exact = new RegExp('^File:' + escaped + '-(\\d{4} )?CIA WFB Map\\.(png|jpe?g|svg)$', 'i');
+    const file = await commonsFile(
+      [`${titleWords(c)} intitle:"CIA" intitle:"WFB" intitle:"Map"`],
+      c,
+      title => exact.test(title),
+      true,
+      true,
+    );
+    if (file) return { url: await savePicture('ca-political-map', c, file.buffer), alt: `Political map: ${c}`, credit: `Map: ${file.credit}` };
+  }
   return findContextMap(p);
 }
 

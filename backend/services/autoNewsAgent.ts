@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { db, DynamicCurrentAffairEdition, DynamicCurrentAffairArticle } from '../db';
-import { ArticleCoverService, ArticlePicture, coverImageHtml, findContextMap, findPersonPhoto, findPhysicalMap } from './articleCoverService';
+import { ArticleCoverService, ArticlePicture, coverImageHtml, findContextMap, findPersonPhoto, findPoliticalMap } from './articleCoverService';
 import { VISUAL_PROMPT_JSON, VISUAL_PROMPT_RULES, renderVisualHtml, visualSectionIndex, yearsAreInNote } from './articleVisuals';
 import { readEnvList } from './envConfig';
 import { NEWS_STYLE_GUIDE, boldLeadLabel, styleProblems } from './newsStyle';
@@ -300,7 +300,7 @@ From the headlines below, pick ONE geographic place that is named in a headline 
 - The reason it is in the news must matter for the exam: diplomacy or agreements, conflict or security, disasters or climate, environment and wildlife, economy, trade routes, elections or political change abroad. Never pick a place because of sports, films, celebrities, crime or accidents.
 - Do not pick a city unless nothing else fits. Do not pick: ${recentPlaces.length ? recentPlaces.map(p => `"${p}"`).join(', ') : 'none'}.
 Return ONLY JSON:
-{ "items": [12], "place": "<exact English Wikipedia article title, e.g. Strait of Hormuz, Kyrgyzstan, Wayanad district>", "place_hi": "<the place's name in Hindi, e.g. होर्मुज़ जलडमरूमध्य>", "kind": "country | state | district | region | sea | strait | river | lake | mountain | island | protected area", "category": "NATIONAL | INTERNATIONAL | BIHAR | UP | ARUNACHAL", "angle": "one line: why it is in the news" }
+{ "items": [12], "place": "<exact English Wikipedia article title, e.g. Strait of Hormuz, Kyrgyzstan, Wayanad district>", "place_hi": "<the place's name in Hindi, e.g. होर्मुज़ जलडमरूमध्य>", "country": "<for a country: the same name; otherwise the country it lies in or borders most, e.g. Iran for Strait of Hormuz, India for Wayanad district>", "kind": "country | state | district | region | sea | strait | river | lake | mountain | island | protected area", "category": "NATIONAL | INTERNATIONAL | BIHAR | UP | ARUNACHAL", "angle": "one line: why it is in the news" }
 
 Headlines:
 ${digest}`, 800, 45000));
@@ -324,6 +324,7 @@ ${digest}`, 800, 45000));
     note.type = 'place';
     note.map = wiki.title;
     note.__placeName = wiki.title;
+    note.__country = cleanText(String(pick?.country || '')) || undefined;
     note.__reference = { name: `Wikipedia: ${wiki.title}`, url: wiki.url };
     note.title = `Place in News: ${wiki.title}`;
     note.title_hi = `चर्चित स्थान: ${cleanText(String(pick?.place_hi || '')) || wiki.title}`;
@@ -649,7 +650,7 @@ ${digest}`;
       let picture: ArticlePicture | null = null;
       try {
         picture = person ? await findPersonPhoto(person) : null;
-        if (!picture && note.__placeName) picture = await findPhysicalMap(String(note.__placeName));
+        if (!picture && note.__placeName) picture = await findPoliticalMap(String(note.__placeName), note.__country ? String(note.__country) : undefined);
         if (!picture && place && !/^null$/i.test(place)) picture = await findContextMap(place);
       } catch (err: any) {
         console.warn(`[AutoNewsAgent] Picture for "${art.title}" failed:`, err.message);
@@ -971,7 +972,7 @@ THIS IS A "PLACE IN NEWS" NOTE about ${place.name} (${place.kind}).
 - "E.g." examples are not needed in a place note.
 - Every fact about the place (capital, neighbours, rivers, heights, areas, dates) must come from the REFERENCE text. Do not add any fact that is not in it or in the news. Write in your own words; never copy sentences from the REFERENCE.
 - Directions and neighbours must be exactly as the REFERENCE gives them. When unsure, leave the point out.
-- The map is added by the site; do not describe an image.`;
+- A political map is added by the site; do not describe an image.`;
 }
 
 /**
@@ -1021,9 +1022,19 @@ function visualProblems(note: any, block: NoteBlock): string[] {
 
 /** Map or portrait, floated beside the first section heading (or after the intro when there is none). */
 function insertPicture(html: string, pic: ArticlePicture): string {
-  const figure = `<figure class="fa-pic"><img src="${escapeHtml(pic.url)}" alt="${escapeHtml(pic.alt)}" loading="lazy" /><figcaption>${escapeHtml(pic.credit)}</figcaption></figure>`;
+  // No caption under the picture. A public-domain map or photo needs no credit; a CC BY / BY-SA one
+  // must be credited, so its credit goes at the end of the article's Source line instead.
+  const figure = `<figure class="fa-pic"><img src="${escapeHtml(pic.url)}" alt="${escapeHtml(pic.alt)}" loading="lazy" /></figure>`;
   const at = html.indexOf('<h2 class="fa-h">');
-  return at >= 0 ? html.slice(0, at) + figure + html.slice(at) : html + figure;
+  let out = at >= 0 ? html.slice(0, at) + figure + html.slice(at) : html + figure;
+  if (!/public domain|\bcc0\b|\bpd\b/i.test(pic.credit)) {
+    const credit = escapeHtml(pic.credit);
+    const source = out.lastIndexOf('</i></p>');
+    out = source >= 0 && out.lastIndexOf('<p class="fa-source">') >= 0
+      ? `${out.slice(0, source)} · ${credit}${out.slice(source)}`
+      : `${out}<p class="fa-source"><i>${credit}</i></p>`;
+  }
+  return out;
 }
 
 function escapeHtml(s: string): string {
