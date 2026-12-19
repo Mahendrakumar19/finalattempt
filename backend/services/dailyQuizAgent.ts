@@ -189,6 +189,10 @@ Write exactly ${count} single-correct multiple-choice questions, bilingual (Engl
 Rules:
 - Every fact in a question, its options and its explanation must come from the articles. Do not invent numbers, names or dates.
 - Spread the questions across the articles. Mix direct factual and statement-based ("Consider the following statements") styles.
+- A statement-based question is written in exactly this form, statements numbered 1. 2. 3. and the closing question as its own last sentence after the last statement:
+  English: "Consider the following statements regarding <topic>: 1. <statement>. 2. <statement>. Which of the statements given above is/are correct?" (or "How many of the above statements are correct?")
+  Hindi: "<विषय> के संबंध में निम्नलिखित कथनों पर विचार कीजिए: 1. <कथन>। 2. <कथन>। उपर्युक्त कथनों में से कौन-सा/से सही है/हैं?"
+  Each statement is one complete sentence; the closing question is never part of a statement. Options for two statements are "1 only", "2 only", "Both 1 and 2", "Neither 1 nor 2".
 - Exactly four distinct options A-D, exactly one correct. Avoid "All of the above" / "None of the above".
 - Explanation: 1-2 short sentences saying why the answer is correct.
 - Hindi fields must be natural Hindi translations of the English fields.

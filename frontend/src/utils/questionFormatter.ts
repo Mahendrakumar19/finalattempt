@@ -318,6 +318,16 @@ export function formatAssertionReasonInText(input: string): string {
 }
 
 /**
+ * The closing question of a statement-based MCQ ("Which of the statements given above is/are correct?",
+ * "How many of the above …", "उपर्युक्त में से …", "ऊपर दिए गए कथनों में से …", "कूट :"), which must sit on its
+ * own line under the statements and never be glued to the last one.
+ */
+const CLOSING_QUESTION = String.raw`(?:Which\s+(?:of\s+the|one\s+of\s+the|among\s+the)\s+(?:statements?|above|following|pairs?|options?)|How\s+many\s+of\s+the\s+(?:above|statements|pairs|following)|Select\s+the\s+correct\s+(?:answer|code|option)|Choose\s+the\s+correct\s+(?:answer|code|option)|Codes?\s*[:\-]|उपर्युक्त में से|उपर्युक्त कथनों में से|ऊपर दिए गए(?: कथनों| युग्मों)? में से|ऊपर दिए गए कथनों|इनमें से कौन|सही शब्दों को|नीचे दिए गए कूट|दिए गए कूट|सही उत्तर चुनिए|कूट\s*[:\-])`;
+const CLOSING_INLINE = new RegExp(String.raw`([^
+])\s+(` + CLOSING_QUESTION + ')', 'gi');
+const CLOSING_LINE = new RegExp('^' + CLOSING_QUESTION, 'i');
+
+/**
  * Automatically splits inline statements written on a single line
  * (e.g. "I. ... II. ... III. ...", "1. ... 2. ... 3. ...", or "A. ... B. ... C. ...")
  * so they appear neatly line-by-line (ऊपर-नीचे).
@@ -348,7 +358,7 @@ export function normalizeInlineNumberedStatements(input: string): string {
   }
 
   // Also separate bottom question line like: 'उपर्युक्त में से कितने...', 'सही शब्दों को विचारानुसार क्रम दीजिए', 'कूट :'
-  text = text.replace(/([^\n])\s+(उपर्युक्त में से|उपर्युक्त कथनों में से|इनमें से कौन|सही शब्दों को|नीचे दिए गए कूट|दिए गए कूट|कूट\s*[:\-])/g, '$1\n$2');
+  text = text.replace(CLOSING_INLINE, '$1\n$2');
 
   return text.trim();
 }
@@ -377,7 +387,8 @@ export function formatStatementOrderingInText(input: string): string {
 
   for (const line of lines) {
     const itemMatch = line.match(/^([1-5]|[IVX]+|[A-D])[\.\)\:\-]\s*(.+)$/i);
-    const isCodeLine = /^(?:कूट\s*[\:\-]|Codes?\s*[\:\-]|नीचे दिए गए कूट|दिए गए कूट|उपर्युक्त में से|सही शब्दों को|इनमें से कौन)/i.test(line);
+    // "Which of the following …" before any statement is the question's opening line, not its closing one
+    const isCodeLine = CLOSING_LINE.test(line) && (numberedItems.length > 0 || /^(?:कूट|Codes?)\s*[:\-]/i.test(line));
 
     if (isCodeLine) {
       codePrompt = (codePrompt ? codePrompt + ' ' : '') + line;

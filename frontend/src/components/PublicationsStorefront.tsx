@@ -84,15 +84,12 @@ export default function PublicationsStorefront() {
 
     if (examsList.length === 0) return null;
     
-    const matchedExam = examsList.find(ex => {
-      const name = (ex.name || '').toLowerCase();
-      const code = (ex.code || '').toLowerCase();
-      const slug = (ex.slug || '').toLowerCase();
-      
-      return catLower.includes(name) || name.includes(catLower) ||
-             (code && (catLower.includes(code) || code.includes(catLower))) ||
-             (slug && (catLower.includes(slug) || slug.includes(catLower)));
-    });
+    // Compare without spaces, hyphens and brackets, so the folder "UPPSC (UP)" finds the exam "UP-PSC"
+    const key = (v?: string) => (v || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const catKey = key(categoryName);
+    const matchedExam = catKey && examsList.find(ex =>
+      [ex.code, ex.slug, ex.name].map(key).some(k => k.length >= 3 && (catKey.includes(k) || k.includes(catKey)))
+    );
 
     if (matchedExam) {
       if (matchedExam.logoUrl) return matchedExam.logoUrl;
@@ -129,6 +126,10 @@ export default function PublicationsStorefront() {
     }
     if (lower.includes('apssb') || lower.includes('staff selection board')) {
       return 'Arunachal Staff Selection Board (APSSB)';
+    }
+    // "UPPSC", "UP-PSC", "UPPCS" and "UPPSC (UP)" are one exam folder
+    if (/^up[\s-]*p[sc]{2}\b|uttar pradesh/i.test(s)) {
+      return 'UPPSC (UP)';
     }
     return s;
   };
