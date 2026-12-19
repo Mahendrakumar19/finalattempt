@@ -435,7 +435,8 @@ ${material}`;
     let note = this.parseJsonObject(await this.generateGeminiText(writerPrompt, 12000, 90000));
     // One retry when the reply does not read like the house style (too short, no bold labels, no data, no conclusion)
     const firstBlock = asNoteBlock(note?.en);
-    const styleOpts = { requireExample: !place };
+    // a place note lists plain facts (capital, neighbours), so it is not held to the example / explanation checks
+    const styleOpts = { requireExample: !place, requireExplained: !place };
     const problems = [...styleProblems(firstBlock, noteWordCount(firstBlock), ARTICLE_MIN_WORDS, ARTICLE_MAX_WORDS, styleOpts), ...visualProblems(note, firstBlock)];
     if (problems.length) {
       console.log(`[AutoNewsAgent] Story ${idx + 1} needs a rewrite: ${problems.join('; ')}`);
@@ -773,8 +774,8 @@ interface FeedDef {
 }
 
 const STORIES_PER_EDITION = 6;
-const ARTICLE_MIN_WORDS = 300;
-const ARTICLE_MAX_WORDS = 450;
+const ARTICLE_MIN_WORDS = 400;
+const ARTICLE_MAX_WORDS = 650;
 
 const NEWS_FEEDS: FeedDef[] = [
   { source: 'PIB', group: 'PIB', url: 'https://pib.gov.in/RssMain.aspx?ModId=6&Lang=1&Regid=3', limit: 20 },
