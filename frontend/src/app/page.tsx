@@ -40,6 +40,9 @@ import NextImage from 'next/image';
 import PromoOverlayModal from '@/components/PromoOverlayModal';
 
 // Lazy-load below-fold heavy component — deferred until viewport scroll
+const FIXED_HERO_BANNER = '/images/home-hero-banner.webp';
+const FIXED_HERO_ALT = 'Final Attempt: Next Generation Platform for Civil Service Exams (UP-PCS, BPSC, Other State PCS). For inquiry call 97099 92093';
+
 const TestimonialCarousel = dynamic(() => import('@/components/TestimonialCarousel'), {
   ssr: false,
   loading: () => <div className="h-40 flex items-center justify-center text-slate-400 text-xs">Loading...</div>
@@ -149,10 +152,13 @@ export default function Home() {
     return `http://127.0.0.1:5000/${url.replace(/^\//, '')}`;
   };
 
+  // The main banner ships with the site (public/images), so it is in the first HTML and shows at once;
+  // the banners set in admin (System Controls → hero images) follow it in the slider as they load.
   const heroImages = useMemo(() => {
-    return heroSettings.heroImageUrl
+    const fromAdmin = heroSettings.heroImageUrl
       ? heroSettings.heroImageUrl.split(',').map(img => resolveUrl(img.trim())).filter(Boolean)
       : [];
+    return [FIXED_HERO_BANNER, ...fromAdmin.filter(url => !url.endsWith(FIXED_HERO_BANNER))];
   }, [heroSettings.heroImageUrl]);
 
   useEffect(() => {
@@ -407,7 +413,7 @@ export default function Home() {
               <img
                 key={idx}
                 src={url}
-                alt={`Hero Banner Slide ${idx + 1}`}
+                alt={idx === 0 ? FIXED_HERO_ALT : `Hero Banner Slide ${idx + 1}`}
                 fetchPriority={idx === 0 ? "high" : "low"}
                 loading={idx === 0 ? "eager" : "lazy"}
                 decoding={idx === 0 ? "sync" : "async"}
@@ -445,18 +451,92 @@ export default function Home() {
         )}
       </section>
 
-      {/* 2. WELCOME BANNER (TYPED ONCE) */}
-      <section className="max-w-8xl mx-auto w-full px-1 sm:px-6 lg:px-8 mt-4 sm:mt-6 mb-8 sm:mb-12 relative z-0">
-        <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-white/10 p-6 sm:p-10 shadow-md text-center hover-lift relative overflow-hidden group">
-          <div className="absolute inset-0 bg-gradient-to-r from-amber-500/5 via-transparent to-amber-500/5 pointer-events-none" />
-          <h1 className="font-inlander text-2xl sm:text-4xl lg:text-6xl font-black uppercase tracking-normal sm:tracking-widest leading-snug">
-            <span className="text-wave-gradient font-black block">
-              {t('home.welcome') || 'Welcome to FINAL ATTEMPT'}
-            </span>
-          </h1>
-          <p className="font-bold text-base sm:text-3xl mt-3 text-[#1E3A8A] dark:text-amber-400">
-            {t('home.welcomeDesc')}
-          </p>
+      {/* 2. WELCOME: who we are, the exams we prepare for, and the four ways into the site */}
+      <section className="max-w-8xl mx-auto w-full px-3 sm:px-6 lg:px-8 mt-5 sm:mt-8 mb-8 sm:mb-12 relative z-0">
+        <div className="relative overflow-hidden rounded-3xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-slate-900 shadow-sm">
+          {/* soft brand wash and a thin amber rule on top, echoing the banner above */}
+          <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#1E3A8A] via-amber-500 to-[#1E3A8A]" />
+          <div className="absolute -top-24 -right-24 w-72 h-72 rounded-full bg-amber-400/10 blur-3xl pointer-events-none" />
+          <div className="absolute -bottom-24 -left-24 w-72 h-72 rounded-full bg-blue-700/10 blur-3xl pointer-events-none" />
+
+          <div className="relative grid lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] gap-6 lg:gap-10 p-5 sm:p-8 lg:p-10 items-center">
+            {/* Left: welcome */}
+            <div className="text-center lg:text-left">
+              <div className="flex flex-wrap justify-center lg:justify-start gap-2 mb-4">
+                {['UP-PCS', 'BPSC', locale === 'hi' ? 'अन्य राज्य PCS' : 'Other State PCS'].map((exam, i) => (
+                  <span
+                    key={exam}
+                    className={`text-xs font-bold px-3 py-1 rounded-full border ${
+                      i === 1
+                        ? 'bg-amber-400 text-slate-900 border-amber-400'
+                        : 'bg-slate-50 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:border-white/10'
+                    }`}
+                  >
+                    {exam}
+                  </span>
+                ))}
+              </div>
+
+              <h1 className="font-heading text-[1.75rem] sm:text-4xl lg:text-[2.75rem] leading-tight tracking-tight text-slate-900 dark:text-white">
+                {locale === 'hi' ? (
+                  <>फाइनल एटेम्पट में <span className="text-amber-500">आपका स्वागत है</span></>
+                ) : (
+                  <>Welcome to <span className="text-[#1E3A8A] dark:text-amber-400">Final</span> <span className="text-amber-500">Attempt</span></>
+                )}
+              </h1>
+
+              <p className="text-base text-slate-600 dark:text-slate-300 mt-3 leading-relaxed max-w-xl mx-auto lg:mx-0">
+                {t('home.welcomeDesc')}{' '}
+                {locale === 'hi'
+                  ? 'मार्गदर्शन, गुणवत्तापूर्ण अध्ययन सामग्री, टेस्ट सीरीज़ और दैनिक करेंट अफेयर्स, सब एक जगह।'
+                  : 'Mentorship, quality study material, test series and daily current affairs, all in one place.'}
+              </p>
+
+              <div className="grid grid-cols-2 sm:flex sm:flex-wrap justify-center lg:justify-start gap-3 mt-6 max-w-sm sm:max-w-none mx-auto lg:mx-0">
+                <Link
+                  href="/courses"
+                  className="inline-flex whitespace-nowrap items-center justify-center gap-1.5 px-3 sm:px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-bold shadow-md shadow-amber-500/20 transition-colors"
+                >
+                  {locale === 'hi' ? 'कोर्स देखें' : 'Explore Courses'}
+                  <ArrowRight className="w-4 h-4" />
+                </Link>
+                <Link
+                  href="/test-series"
+                  className="inline-flex whitespace-nowrap items-center justify-center gap-2 px-3 sm:px-5 py-2.5 rounded-xl border border-[#1E3A8A]/30 dark:border-white/15 text-[#1E3A8A] dark:text-white hover:bg-[#1E3A8A]/5 dark:hover:bg-white/5 text-sm font-bold transition-colors"
+                >
+                  {locale === 'hi' ? 'टेस्ट सीरीज़' : 'Take a Test'}
+                </Link>
+              </div>
+            </div>
+
+            {/* Right: the four ways in */}
+            <div className="grid grid-cols-2 gap-3 sm:gap-4">
+              {[
+                { href: '/courses', icon: GraduationCap, en: ['Courses', 'Foundation & batches'], hi: ['कोर्स', 'फाउंडेशन और बैच'], tone: 'bg-blue-50 text-[#1E3A8A] dark:bg-blue-500/10 dark:text-blue-300' },
+                { href: '/test-series', icon: FileCheck, en: ['Test Series', 'Prelims & Mains mocks'], hi: ['टेस्ट सीरीज़', 'प्रारंभिक व मुख्य मॉक'], tone: 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300' },
+                { href: '/current-affairs/daily', icon: Newspaper, en: ['Current Affairs', 'Daily news notes'], hi: ['करेंट अफेयर्स', 'दैनिक समाचार नोट्स'], tone: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300' },
+                { href: '/downloads', icon: Download, en: ['Free Resources', 'PYQs, NCERT & PDFs'], hi: ['मुफ़्त सामग्री', 'PYQ, NCERT और PDF'], tone: 'bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300' },
+              ].map(({ href, icon: Icon, en, hi, tone }) => {
+                const [label, hint] = locale === 'hi' ? hi : en;
+                return (
+                  <Link
+                    key={href}
+                    href={href}
+                    className="group flex items-center gap-3 p-3 sm:p-4 rounded-2xl border border-slate-200/80 dark:border-white/10 bg-slate-50/60 dark:bg-slate-800/40 hover:bg-white dark:hover:bg-slate-800 hover:border-amber-400/60 hover:shadow-md transition-all"
+                  >
+                    <span className={`shrink-0 grid place-items-center w-10 h-10 sm:w-11 sm:h-11 rounded-xl ${tone}`}>
+                      <Icon className="w-5 h-5" />
+                    </span>
+                    <span className="min-w-0">
+                      <strong className="block text-sm font-bold text-slate-900 dark:text-white leading-snug">{label}</strong>
+                      <small className="hidden sm:block text-xs text-slate-500 dark:text-slate-400 leading-snug mt-0.5">{hint}</small>
+                    </span>
+                    <ChevronRight className="hidden sm:block w-4 h-4 ml-auto shrink-0 text-slate-400 group-hover:text-amber-500 group-hover:translate-x-0.5 transition-all" />
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
         </div>
       </section>
 
