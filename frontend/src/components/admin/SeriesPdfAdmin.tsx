@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { FileText, Folder, Trash2, Upload, X } from 'lucide-react';
 import { adminFetch, adminHeaders } from '@/utils/adminAuth';
-import { groupPdfFolders, guessPdfMeta, type SeriesPdf } from '@/components/lms/PrelimsPdfList';
+import { groupPdfFolders, guessPdfMeta, type SeriesPdf, type SeriesPdfFolder } from '@/components/lms/PrelimsPdfList';
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:5000';
 const INPUT = 'w-full px-4 py-3 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl outline-none text-xs focus:border-amber-500';
@@ -19,6 +19,13 @@ interface PickedFile {
   done?: boolean;
 }
 
+/** The four places of a folder, in the order they are listed */
+const SLOTS: { kind: SeriesPdf['kind']; language: SeriesPdf['language'] }[] = [
+  { kind: 'question-paper', language: 'hi' },
+  { kind: 'question-paper', language: 'en' },
+  { kind: 'explanation', language: 'hi' },
+  { kind: 'explanation', language: 'en' },
+];
 const kindLabel = (kind: SeriesPdf['kind']) => (kind === 'explanation' ? 'Explanation' : 'Question paper');
 const languageLabel = (language: SeriesPdf['language']) => (language === 'hi' ? 'हिंदी' : 'English');
 
@@ -34,6 +41,8 @@ export default function SeriesPdfAdmin({ seriesId }: { seriesId: string }) {
   const [fileInputKey, setFileInputKey] = useState(0); // a new key empties the file box
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
+  /** The folder place being uploaded to from the list, as "title:kind:language" */
+  const [slotBusy, setSlotBusy] = useState<string | null>(null);
 
   const folders = useMemo(() => groupPdfFolders(pdfs ?? []), [pdfs]);
 
@@ -83,6 +92,47 @@ export default function SeriesPdfAdmin({ seriesId }: { seriesId: string }) {
     return new Set([...seen].filter(([, n]) => n > 1).map(([key]) => key));
   }, [picked]);
 
+  /** Uploads one PDF and saves it in a folder of this series */
+  const savePdf = async (file: File, folderTitle: string, kind: SeriesPdf['kind'], language: SeriesPdf['language'], free: boolean) => {
+    const body = new FormData();
+    body.append('file', file);
+    const uploaded = await (await adminFetch(`${BACKEND_URL}/api/upload`, { method: 'POST', body })).json();
+    if (!uploaded.success) throw new Error(`${file.name}: ${uploaded.error || 'upload failed'}`);
+    const result = await (await adminFetch(`${BACKEND_URL}/api/admin/test-series/${encodeURIComponent(seriesId)}/materials`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: folderTitle, kind, language, isFree: free, url: uploaded.url })
+    })).json();
+    if (!result.success) throw new Error(`${file.name}: ${result.error || 'not saved'}`);
+  };
+
+  /** Puts a file in one place of a folder; a PDF already there is replaced once the new one is saved. */
+  const fillSlot = async (folder: SeriesPdfFolder, kind: SeriesPdf['kind'], language: SeriesPdf['language'], current: SeriesPdf | undefined, file: File | undefined) => {
+    const folderTitle = folder.title;
+    if (!file || slotBusy) return;
+    if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') {
+      setMessage('Please choose a PDF file.');
+      return;
+    }
+    const where = `${kindLabel(kind).toLowerCase()} (${languageLabel(language)}) of "${folderTitle}"`;
+    setSlotBusy(`${folderTitle}:${kind}:${language}`);
+    setMessage(`Uploading the ${where}…`);
+    try {
+      // A new file is free when the one it replaces was, or, in an empty place, when the folder's other PDFs are
+      await savePdf(file, folderTitle, kind, language, current ? Boolean(current.isFree) : folder.pdfs.some(p => p.isFree));
+      if (current) {
+        const res = await adminFetch(`${BACKEND_URL}/api/admin/test-series/${encodeURIComponent(seriesId)}/materials/${encodeURIComponent(current.id)}`, { method: 'DELETE' }).catch(() => null);
+        if (!res?.ok) throw new Error('the new file is saved, but the old one could not be removed. Remove the old one by hand');
+      }
+      setMessage(`Saved: the ${where} is now ${file.name}.`);
+    } catch (err) {
+      setMessage(`Not saved: ${err instanceof Error && err.message ? err.message : 'please try again.'}`);
+    } finally {
+      setSlotBusy(null);
+      await load();
+    }
+  };
+
   const add = async (e: React.FormEvent) => {
     e.preventDefault();
     const folderTitle = title.trim().replace(/\s+/g, ' ');
@@ -99,16 +149,7 @@ export default function SeriesPdfAdmin({ seriesId }: { seriesId: string }) {
       for (const [i, item] of list.entries()) {
         if (item.done) continue;
         setMessage(`Uploading ${i + 1} of ${list.length}: ${item.file.name}`);
-        const body = new FormData();
-        body.append('file', item.file);
-        const uploaded = await (await adminFetch(`${BACKEND_URL}/api/upload`, { method: 'POST', body })).json();
-        if (!uploaded.success) throw new Error(`${item.file.name}: ${uploaded.error || 'upload failed'}`);
-        const result = await (await adminFetch(`${BACKEND_URL}/api/admin/test-series/${encodeURIComponent(seriesId)}/materials`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ title: folderTitle, kind: item.kind, language: item.language, isFree, url: uploaded.url })
-        })).json();
-        if (!result.success) throw new Error(`${item.file.name}: ${result.error || 'not saved'}`);
+        await savePdf(item.file, folderTitle, item.kind, item.language, isFree);
         list[i] = { ...item, done: true };
         setPicked([...list]);
         saved++;
@@ -209,24 +250,46 @@ export default function SeriesPdfAdmin({ seriesId }: { seriesId: string }) {
               <div className="flex items-center gap-3">
                 <Folder className="w-5 h-5 text-amber-500 shrink-0" />
                 <p className="text-sm font-bold text-[var(--text-color)] break-words flex-1 min-w-0">{folder.title}</p>
-                <span className="text-xs text-slate-500 shrink-0">{folder.pdfs.length} PDF</span>
+                <span className="text-xs text-slate-500 shrink-0">{new Set(folder.pdfs.map(p => `${p.kind}:${p.language}`)).size} of 4 PDF</span>
                 <button type="button" onClick={() => { setTitle(folder.title); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="text-xs font-bold text-amber-700 dark:text-amber-400 underline cursor-pointer shrink-0">
                   Add to folder
                 </button>
               </div>
               <ul className="space-y-1.5 sm:pl-8">
-                {folder.pdfs.map(pdf => (
-                  <li key={pdf.id} className="flex items-center gap-3 text-xs">
-                    <FileText className="w-4 h-4 text-slate-400 shrink-0" />
-                    <span className="flex-1 min-w-0 text-[var(--text-color)]">
-                      {kindLabel(pdf.kind)} • {languageLabel(pdf.language)} • <span className="text-slate-500">{pdf.isFree ? 'Free' : 'For buyers of the series'}</span>
-                    </span>
-                    <a href={pdf.url} target="_blank" rel="noopener noreferrer" className="font-bold text-blue-600 dark:text-blue-400 underline">View</a>
-                    <button type="button" onClick={() => remove(pdf)} aria-label={`Remove ${kindLabel(pdf.kind)} (${languageLabel(pdf.language)}) of ${pdf.title}`} className="p-1.5 rounded-lg text-red-500 hover:bg-red-500/10 cursor-pointer">
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </li>
-                ))}
+                {SLOTS.map(({ kind, language }) => {
+                  const inSlot = folder.pdfs.filter(p => p.kind === kind && p.language === language);
+                  const current = inSlot[0];
+                  const label = `${kindLabel(kind)} • ${languageLabel(language)}`;
+                  const busy = slotBusy === `${folder.title}:${kind}:${language}`;
+                  const chooser = (
+                    <label className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-xs font-bold cursor-pointer shrink-0 ${current ? 'border-slate-300 dark:border-slate-600 text-[var(--text-color)] hover:bg-slate-500/10' : 'border-amber-500/50 text-amber-700 dark:text-amber-400 hover:bg-amber-500/10'} ${slotBusy ? 'opacity-50 pointer-events-none' : ''}`}>
+                      <Upload className="w-3.5 h-3.5" /> {busy ? 'Uploading…' : current ? 'Change file' : 'Choose file'}
+                      <input type="file" accept="application/pdf,.pdf" className="sr-only" disabled={Boolean(slotBusy)} aria-label={`${current ? 'Change' : 'Choose'} the ${label} PDF of ${folder.title}`}
+                        onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; fillSlot(folder, kind, language, current, file); }} />
+                    </label>
+                  );
+                  return (
+                    <li key={`${kind}:${language}`} className="space-y-1.5">
+                      {(inSlot.length ? inSlot : [undefined]).map((pdf, i) => (
+                        <div key={pdf?.id ?? 'empty'} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
+                          <FileText className={`w-4 h-4 shrink-0 ${pdf ? 'text-slate-400' : 'text-slate-300 dark:text-slate-600'}`} />
+                          <span className={`flex-1 min-w-0 ${pdf ? 'text-[var(--text-color)]' : 'text-slate-400'}`}>
+                            {label}
+                            {pdf ? <> • <span className="text-slate-500">{pdf.isFree ? 'Free' : 'For buyers of the series'}</span></> : <> • <em>not added</em></>}
+                            {i > 0 && <span className="text-red-600 font-bold"> • extra copy, remove one</span>}
+                          </span>
+                          {pdf && <a href={pdf.url} target="_blank" rel="noopener noreferrer" className="font-bold text-blue-600 dark:text-blue-400 underline">View</a>}
+                          {i === 0 && chooser}
+                          {pdf && (
+                            <button type="button" onClick={() => remove(pdf)} aria-label={`Remove ${label} of ${pdf.title}`} className="p-1.5 rounded-lg text-red-500 hover:bg-red-500/10 cursor-pointer">
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </li>
+                  );
+                })}
               </ul>
             </li>
           ))}
