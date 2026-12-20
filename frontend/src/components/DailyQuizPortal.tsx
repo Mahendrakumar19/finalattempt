@@ -847,9 +847,9 @@ export default function DailyQuizPortal({ initialSlug }: { initialSlug?: string 
         {viewMode === 'playing' && activeQuiz && (
           <div className="space-y-6 max-w-4xl mx-auto">
             
-            {/* Top Bar Navigation & Timer */}
-            <div className="bg-[var(--card-bg)] border border-[var(--card-border)] rounded-2xl p-4 sm:p-6 shadow-md flex flex-wrap items-center justify-between gap-4 sticky top-4 z-30 backdrop-blur-md">
-              <div className="flex items-center gap-3">
+            {/* Sticky counter: question number, answered count, language and timer, with one progress segment per question */}
+            <div className="sticky top-[calc(var(--quiz-header-h,64px)+8px)] z-30 rounded-2xl border border-[var(--card-border)] bg-[var(--card-bg)]/95 backdrop-blur-md shadow-md overflow-hidden">
+              <div className="flex items-center gap-2 sm:gap-3 p-2.5 sm:p-3">
                 <button
                   onClick={() => {
                     if (confirm('Are you sure you want to exit the quiz? Your current progress will be lost.')) {
@@ -857,50 +857,69 @@ export default function DailyQuizPortal({ initialSlug }: { initialSlug?: string 
                       setViewMode('landing');
                     }
                   }}
-                  className="p-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors text-slate-500 cursor-pointer"
+                  className="shrink-0 p-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors text-slate-500 cursor-pointer"
                   title="Exit Quiz"
+                  aria-label="Exit Quiz"
                 >
                   <ArrowLeft className="w-5 h-5" />
                 </button>
 
-                <div>
-                  <h3 className="font-heading font-black text-sm sm:text-base text-[var(--text-color)] line-clamp-1">
-                    {activeQuiz.title}
-                  </h3>
-                  <span className="text-[10px] font-bold text-slate-400">
-                    {t('dailyQuiz.questions', 'Question')} {currentQuestionIndex + 1} of {questions.length}
-                  </span>
+                <div className="shrink-0 grid place-items-center min-w-[3.25rem] h-11 px-2 rounded-xl bg-blue-950 text-white leading-none">
+                  <strong className="font-heading font-black text-base tabular-nums">
+                    {currentQuestionIndex + 1}<small className="text-xs font-bold text-blue-200">/{questions.length}</small>
+                  </strong>
                 </div>
-              </div>
 
-              <div className="flex items-center gap-3">
-                {/* Language Toggle */}
+                <div className="min-w-0 flex-1">
+                  <strong className="hidden sm:block font-heading font-black text-base text-[var(--text-color)] truncate">
+                    {activeQuiz.title}
+                  </strong>
+                  <small className="block text-xs font-bold text-slate-500 sm:mt-0.5 truncate">
+                    <b className="text-emerald-600 dark:text-emerald-400">{answeredCount}</b>/{questions.length} {locale === 'hi' ? 'हल किए' : 'answered'}
+                  </small>
+                </div>
+
                 <button
                   type="button"
                   onClick={() => setQuizLang(prev => (prev === 'en' ? 'hi' : 'en'))}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 text-xs font-bold text-amber-600 dark:text-amber-400 transition-all cursor-pointer"
+                  className="shrink-0 flex items-center gap-1.5 h-10 px-2.5 sm:px-3 rounded-xl border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 text-xs font-bold text-amber-700 dark:text-amber-400 transition-all cursor-pointer"
                   title="Switch Language (हिन्दी / English)"
+                  aria-label="Switch Language (हिन्दी / English)"
                 >
                   <Languages className="w-4 h-4" />
-                  <span>{quizLang === 'en' ? 'हिन्दी' : 'English'}</span>
+                  <span className="hidden sm:inline">{quizLang === 'en' ? 'हिन्दी' : 'English'}</span>
                 </button>
 
-                {/* Timer Pill */}
-                <div className={`flex items-center gap-2 px-4 py-2 rounded-xl border text-xs font-mono font-black ${
-                  timeRemaining < 120 ? 'bg-red-500/10 text-red-500 border-red-500/30 animate-pulse' : 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20'
-                }`}>
-                  <Clock className="w-4 h-4" />
+                <div
+                  className={`shrink-0 flex items-center gap-1.5 h-10 px-2.5 sm:px-3.5 rounded-xl border text-sm font-mono font-black tabular-nums ${
+                    timeRemaining < 120
+                      ? 'bg-red-500 text-white border-red-600'
+                      : 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30'
+                  }`}
+                  role="timer"
+                  aria-label="Time left"
+                >
+                  <Clock className={`w-4 h-4 ${timeRemaining < 120 ? 'animate-pulse' : ''}`} />
                   <span>{formatTime(timeRemaining)}</span>
                 </div>
               </div>
-            </div>
 
-            {/* Progress Bar */}
-            <div className="w-full bg-slate-200 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
-              <div
-                className="bg-amber-500 h-full transition-all duration-300"
-                style={{ width: `${((currentQuestionIndex + 1) / questions.length) * 100}%` }}
-              />
+              <div className="flex gap-1 px-2.5 sm:px-3 pb-2.5 sm:pb-3" aria-hidden="true">
+                {questions.map((q, idx) => (
+                  <i
+                    key={q.id}
+                    className={`h-1.5 flex-1 rounded-full transition-colors ${
+                      idx === currentQuestionIndex
+                        ? 'bg-amber-500'
+                        : reviewMarked[q.id]
+                          ? 'bg-purple-500'
+                          : userAnswers[q.id]
+                            ? 'bg-emerald-500'
+                            : 'bg-slate-200 dark:bg-slate-700'
+                    }`}
+                  />
+                ))}
+              </div>
             </div>
 
             {/* Question Palette Strip */}
@@ -953,12 +972,12 @@ export default function DailyQuizPortal({ initialSlug }: { initialSlug?: string 
               <div className="bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl p-6 sm:p-10 shadow-lg space-y-6">
                 
                 {/* Question Header */}
-                <div className="flex items-center justify-between gap-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <span className="text-xs font-black text-amber-600 bg-amber-500/10 px-3 py-1 rounded-xl border border-amber-500/20 uppercase tracking-wider">
-                      {t('dailyQuiz.questions', 'Question')} {currentQuestionIndex + 1}
-                    </span>
-                    <span className="text-[10px] font-bold text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-lg">
+                    <strong className="whitespace-nowrap text-xs font-black text-amber-700 dark:text-amber-400 bg-amber-500/10 px-3 py-1 rounded-xl border border-amber-500/20 uppercase tracking-wider">
+                      {locale === 'hi' ? 'प्रश्न' : 'Q.'} {currentQuestionIndex + 1}
+                    </strong>
+                    <span className="whitespace-nowrap text-xs font-bold text-slate-500 bg-slate-100 dark:bg-slate-800 px-2 py-1 rounded-lg">
                       +{questions[currentQuestionIndex].marks || 1.0} / -{questions[currentQuestionIndex].negativeMarks || 0.33}
                     </span>
                   </div>
@@ -977,7 +996,7 @@ export default function DailyQuizPortal({ initialSlug }: { initialSlug?: string 
                     <button
                       type="button"
                       onClick={() => handleToggleReview(questions[currentQuestionIndex].id)}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                      className={`inline-flex items-center gap-1.5 whitespace-nowrap px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                         reviewMarked[questions[currentQuestionIndex].id]
                           ? 'bg-purple-500 text-white shadow-xs'
                           : 'bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-[var(--text-color)]'

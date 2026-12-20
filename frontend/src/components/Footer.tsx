@@ -8,7 +8,7 @@ import {
   Mail,
   MapPin,
   PhoneCall,
-  TrendingUp,
+  Users,
   ChevronRight,
   Sparkles,
   ArrowRight,
@@ -23,6 +23,53 @@ import {
 import { db } from '@/services/db';
 import { useTranslation } from '@/context/LocaleContext';
 import Image from 'next/image';
+
+/** Total site visits, counted up once when the footer first shows it. */
+function VisitorCounter({ count, label }: { count: number; label: string }) {
+  const [shown, setShown] = useState(count);
+  const [started, setStarted] = useState(false);
+
+  useEffect(() => {
+    // Count up from 85% only the first time; later updates (the increment call) just settle on the new number
+    if (started || typeof window === 'undefined' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setShown(count);
+      return;
+    }
+    setStarted(true);
+    const from = Math.floor(count * 0.85);
+    const startAt = performance.now();
+    let frame = 0;
+    const step = (now: number) => {
+      const p = Math.min(1, (now - startAt) / 1200);
+      const eased = 1 - Math.pow(1 - p, 3);
+      setShown(Math.round(from + (count - from) * eased));
+      if (p < 1) frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [count, started]);
+
+  return (
+    <div className="relative inline-flex items-center gap-3.5 rounded-2xl border border-slate-700/80 bg-gradient-to-br from-slate-900 to-slate-950 py-2.5 pl-2.5 pr-5 shadow-lg shadow-black/20">
+      <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-amber-400 to-amber-600 text-slate-950 shadow-md shadow-amber-500/20">
+        <Users size={20} strokeWidth={2.4} />
+      </span>
+      <span className="flex flex-col leading-none">
+        <small className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-[0.14em] text-slate-400">
+          <span className="relative flex h-1.5 w-1.5">
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75 motion-reduce:hidden" />
+            <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-400" />
+          </span>
+          {label}
+        </small>
+        <strong className="mt-1.5 font-heading text-xl font-black tabular-nums tracking-tight text-white" aria-live="polite">
+          {shown.toLocaleString('en-IN')}
+          <span className="text-amber-400">+</span>
+        </strong>
+      </span>
+    </div>
+  );
+}
 
 export default function Footer() {
   const pathname = usePathname();
@@ -372,35 +419,8 @@ export default function Footer() {
             {/* Visitor Counter & Developer Credits */}
             <div className="flex flex-wrap items-center justify-center gap-4 lg:justify-end">
 
-              {/* Real-time Visitor Counter Badge */}
-              {visitorsCount !== null && (
-                <div className="inline-flex items-center gap-3 rounded-xl border border-amber-500/30 bg-slate-900 px-4 py-2 shadow-lg">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-400 shrink-0">
-                    <TrendingUp size={15} />
-                  </div>
-                  <div className="flex flex-col">
-                    <div className="flex items-center gap-1.5">
-                      <span className="relative flex h-2 w-2">
-                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                        <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
-                      </span>
-                      <span className="text-[10px] font-extrabold uppercase tracking-widest text-slate-300">
-                        {t('footer.liveVisitorCounter')}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-1 mt-0.5 font-mono">
-                      {visitorsCount.toLocaleString('en-IN').split('').map((digit, idx) => (
-                        <span
-                          key={idx}
-                          className={digit === ',' ? 'text-amber-500 font-bold px-0.5' : 'bg-slate-800 border border-slate-700 px-1.5 py-0.5 rounded text-amber-400 text-xs shadow-inner'}
-                        >
-                          {digit}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              )}
+              {/* Website visitor counter */}
+              {visitorsCount !== null && <VisitorCounter count={visitorsCount} label={t('footer.liveVisitorCounter')} />}
 
               {/* Developer Credit */}
               <a
