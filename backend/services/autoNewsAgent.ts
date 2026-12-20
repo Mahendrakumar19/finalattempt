@@ -21,6 +21,7 @@ export interface RawNewsItem {
 export class AutoNewsAgent {
   private apiKeys: string[] = [];
   private placeRunning = false;
+  private alsoRunning = false;
   private placeAttempts = { date: '', count: 0 };
 
   constructor() {
@@ -325,10 +326,77 @@ ${digest}`, 800, 45000));
     note.map = wiki.title;
     note.__placeName = wiki.title;
     note.__country = cleanText(String(pick?.country || '')) || undefined;
+    note.__kind = kind;
     note.__reference = { name: `Wikipedia: ${wiki.title}`, url: wiki.url };
     note.title = `Place in News: ${wiki.title}`;
     note.title_hi = `चर्चित स्थान: ${cleanText(String(pick?.place_hi || '')) || wiki.title}`;
     return { note, items, category: String(pick?.category || 'INTERNATIONAL'), angle };
+  }
+
+  /**
+   * "Also in News" (like the closing section of a daily news digest): 4–6 short prelims notes on the day's
+   * other exam-relevant headlines, each a heading, the news peg and 2–3 facts. One article, both languages.
+   */
+  public async writeAlsoInNews(rawFeeds: RawNewsItem[], recentTitles: string[]): Promise<{ note: any; items: RawNewsItem[] } | null> {
+    if (rawFeeds.length < ALSO_IN_NEWS_MIN) return null;
+    const pool = rawFeeds.slice(0, 140);
+    const digest = pool.map((f, i) =>
+      `${i + 1}. [${f.source}${f.hint ? ` | ${f.hint}` : ''}] ${f.title}${f.description ? ` — ${f.description.slice(0, 160)}` : ''}`
+    ).join('\n');
+    const pick = this.parseJsonObject(await this.generateGeminiText(`You pick the "Also in News" items of a daily current-affairs digest for UPSC / BPSC / UPPSC aspirants.
+From the headlines below, pick ${ALSO_IN_NEWS_MIN} to ${ALSO_IN_NEWS_MAX} DIFFERENT short news items that give a crisp Prelims fact: a new scheme, portal or mission, an index or report ranking, a species, protected area or GI tag, a defence exercise, missile or ship, a space mission, an international body or grouping, a treaty or convention, an Article or Act in the news, an award, a festival or heritage site.
+- Each item must be a separate topic; no crime, accidents, party politics, sports results or celebrities.
+- Do not pick a topic already covered recently: ${recentTitles.length ? recentTitles.slice(0, 40).map(t => `"${t}"`).join('; ') : 'none'}.
+Return ONLY JSON: { "items": [ { "n": 12, "topic": "<the subject in 2-6 words, e.g. Alliance of Sahel States>" } ] }
+
+Headlines:
+${digest}`, 1200, 45000));
+    const chosen = (Array.isArray(pick?.items) ? pick.items : [])
+      .map((x: any) => ({ n: Number(x?.n), topic: cleanText(String(x?.topic || '')) }))
+      .filter((x: { n: number; topic: string }) => x.n >= 1 && x.n <= pool.length && x.topic)
+      .filter((x: { n: number }, i: number, all: { n: number }[]) => all.findIndex(y => y.n === x.n) === i)
+      .slice(0, ALSO_IN_NEWS_MAX);
+    if (chosen.length < ALSO_IN_NEWS_MIN) return null;
+
+    const items: RawNewsItem[] = chosen.map((x: { n: number }) => pool[x.n - 1]);
+    const texts = await Promise.all(items.map(it => /news\.google\.com/.test(it.link) ? Promise.resolve('') : fetchArticleText(it.link).catch(() => '')));
+    const material = items.map((it, i) =>
+      `ITEM ${i + 1} — topic: ${chosen[i].topic}\nSource: ${it.source}\nHeadline: ${it.title}\nBlurb: ${it.description}\nText: ${(texts[i] || '(not available)').slice(0, 2500)}`
+    ).join('\n\n');
+
+    const prompt = `Write the "Also in News" section of the Final Attempt daily current affairs for UPSC / BPSC / UPPSC aspirants, in BOTH English and Hindi.
+It has one short note per item below, in the same order. Each note:
+- "heading": the topic as a crisp noun phrase (e.g. "Alliance of Sahel States", "Tariff-Rate Quotas"), not a news headline.
+- "points": 3 or 4 points, 60–110 words for the note in all:
+  1. The news peg in one plain sentence: what happened, with the key name in **bold** (no label).
+  2–4. Prelims facts, each "**<Label>:** <fact>", e.g. "**Established:** …", "**Members:** …", "**Nodal Ministry:** …", "**Objective:** …", "**Constitutional provision:** Article …", "**Habitat:** …". Put numbers, years and names in **bold**.
+Use ONLY facts from the item's text and well-established static facts (founding year, headquarters, members, Articles, Acts). Never invent numbers, dates or names about the news itself; leave a fact out when unsure.
+The Hindi notes ("hi") cover exactly the same items in the same order, in natural Hindi with Hindi labels (e.g. "**स्थापना:**").
+
+Return ONLY JSON:
+{
+  "imageSearch": "2-4 plain English words for a background photo of the day's news (e.g. 'Indian Parliament building')",
+  "imagePrompt": "one sentence describing a realistic background photo, with no text in it",
+  "en": { "sections": [ { "heading": "…", "points": ["<news peg>", "**<Label>:** …", "**<Label>:** …"] } ] },
+  "hi": { "sections": [ { "heading": "…", "points": ["…", "**<लेबल>:** …"] } ] }
+}
+
+Items:
+${material}`;
+    const note = this.parseJsonObject(await this.generateGeminiText(prompt, 9000, 90000));
+    const en = asNoteBlock(note?.en);
+    if (en.sections.length < ALSO_IN_NEWS_MIN) return null;
+    note.__alsoInNews = true;
+    note.title = 'Also in News';
+    note.title_hi = 'अन्य चर्चित खबरें';
+    note.summary = `Short notes: ${en.sections.map(s => s.heading).join(', ')}.`;
+    note.summary_hi = `संक्षिप्त नोट्स: ${asNoteBlock(note?.hi).sections.map(s => s.heading).join(', ') || en.sections.map(s => s.heading).join(', ')}।`;
+    note.tags = ['Prelims'];
+    note.map = null;
+    note.type = 'standard';
+    // an item without a matching Hindi note would break the side-by-side order: drop "hi" then
+    if (asNoteBlock(note?.hi).sections.length !== en.sections.length) delete note.hi;
+    return { note, items };
   }
 
   /**
@@ -369,13 +437,13 @@ ${reference}`, 12000, 90000));
     const date = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
     const edition = await db.getDynamicCurrentAffairsEditionByDate(date, true).catch(() => null);
     if (!edition || !(edition.articles || []).length) return { status: 'no-edition', date };
-    if ((edition.articles || []).some(isPlaceArticle)) return { status: 'exists', date };
+    if ((edition.articles || []).some(isPlaceArticle) && (edition.articles || []).some(isAlsoInNewsArticle)) return { status: 'exists', date };
     if (this.placeAttempts.date !== date) this.placeAttempts = { date, count: 0 };
     if (this.placeAttempts.count >= 3 || this.placeRunning) return { status: 'skipped', date };
     this.placeAttempts.count++;
     const saved = await this.generateDailyEdition(date, true, { onlyPlace: true });
-    const place = (saved.articles || []).find(isPlaceArticle);
-    return { status: place ? 'created' : 'none', date, title: place?.title };
+    const added = (saved.articles || []).filter(a => isPlaceArticle(a) || isAlsoInNewsArticle(a));
+    return { status: added.length ? 'created' : 'none', date, title: added.map(a => a.title).join(' + ') };
   }
 
   /**
@@ -495,7 +563,8 @@ Below are the headlines for ${pubDate} from PIB, All India Radio, The Hindu and 
 Pick the ${STORIES_PER_EDITION} stories that are MOST useful for these exams (Prelims facts or Mains GS-1/2/3/4 analysis):
 - Prefer: government schemes and policies, PIB releases, constitutional/legal developments, Supreme Court rulings, economy and RBI, international relations and summits, environment and biodiversity, science and technology, defence, reports and indices, Bihar / Uttar Pradesh / Arunachal state developments.
 - Reject: crime, accidents, weather alerts, party politics and blame games, elections gossip, celebrities, sports results, live blogs, opinion with no factual peg.
-- Include at least one INTERNATIONAL story if any is relevant. Include a BIHAR or UP story only if it is genuinely exam-relevant.
+- Include at least one INTERNATIONAL story if any is relevant.
+- STATE SPECIAL (for BPSC, UPPSC and APPSC aspirants): IN ADDITION to the ${STORIES_PER_EDITION} stories, pick ONE story each for Bihar (category BIHAR), Uttar Pradesh (category UP) and Arunachal Pradesh (category ARUNACHAL) when a headline about that state has exam value: a state scheme, policy, law or cabinet decision, budget or economy, infrastructure, culture, heritage or festivals, tribes, environment, wildlife or protected areas, state institutions or appointments. Skip a state when its only headlines are crime, accidents or party politics.
 - Do NOT pick a topic already covered recently: ${recentTitles.length ? recentTitles.map(t => `"${t}"`).join('; ') : 'none'}.
 - If two headlines are the same story, combine them in one entry (list both numbers).
 
@@ -507,7 +576,7 @@ Return ONLY JSON:
     { "items": [3, 41], "category": "NATIONAL", "importance": "HIGH", "angle": "one line: the exam angle to cover" }
   ]
 }
-category is exactly one of: NATIONAL, INTERNATIONAL, BIHAR, UP, ARUNACHAL. importance is HIGH, MEDIUM or LOW.
+category is exactly one of: NATIONAL, INTERNATIONAL, BIHAR, UP, ARUNACHAL (use BIHAR, UP and ARUNACHAL only for the state-special stories). importance is HIGH, MEDIUM or LOW.
 
 Headlines:
 ${digest}`;
@@ -522,8 +591,19 @@ ${digest}`;
           importance: String(s.importance || 'MEDIUM'),
           angle: String(s.angle || ''),
         }))
-        .filter((s: { items: number[] }) => s.items.length > 0)
-        .slice(0, STORIES_PER_EDITION);
+        .filter((s: { items: number[] }) => s.items.length > 0);
+    // the main stories, then at most one state special per state
+    const stateSeen = new Set<string>();
+    const isState = (s: { category: string }) => STATE_SPECIALS.includes(s.category.toUpperCase());
+    stories.splice(0, stories.length, ...[
+      ...stories.filter(s => !isState(s)).slice(0, STORIES_PER_EDITION),
+      ...stories.filter(s => {
+        const c = s.category.toUpperCase();
+        if (!isState(s) || stateSeen.has(c)) return false;
+        stateSeen.add(c);
+        return true;
+      }),
+    ]);
 
     if (stories.length === 0 && !options.onlyPlace) {
       throw new Error('Gemini did not select any exam-relevant story from today\'s feeds. Try again in a while.');
@@ -557,6 +637,27 @@ ${digest}`;
       }
     }
 
+    // ── "Also in News": short prelims notes on other headlines of the day, shown after Places in News ──
+    const hasAlso = (existingEdition?.articles || []).some(isAlsoInNewsArticle);
+    if (!hasAlso && !this.alsoRunning) {
+      this.alsoRunning = true;
+      try {
+        const used = new Set<RawNewsItem>(written.flatMap(w => (w.status === 'fulfilled' ? w.value.items : [])));
+        const also = await this.writeAlsoInNews(rawFeeds.filter(f => !used.has(f)), recentTitles);
+        if (also) {
+          written.push({
+            status: 'fulfilled',
+            value: { story: { items: [], category: 'NATIONAL', importance: 'MEDIUM', angle: 'Also in News' }, items: also.items, note: also.note, idx: stories.length + 1 },
+          });
+        }
+      } catch (err: any) {
+        console.warn('[AutoNewsAgent] Also in News failed:', err.message);
+        written.push({ status: 'rejected', reason: new Error(`Also in News: ${err.message}`) });
+      } finally {
+        this.alsoRunning = false;
+      }
+    }
+
     const failures = written.filter(w => w.status === 'rejected').map(w => (w as PromiseRejectedResult).reason?.message || 'unknown error');
     if (failures.length) console.warn(`[AutoNewsAgent] ${failures.length} story write-up(s) failed:`, failures.join(' | '));
 
@@ -571,17 +672,18 @@ ${digest}`;
       const en = asNoteBlock(note?.en);
       const hi = asNoteBlock(note?.hi);
       const title = cleanText(String(note?.title || items[0]?.title || '')).slice(0, 140);
-      if (!title || !en.intro.length) continue;
+      const isAlso = !!note?.__alsoInNews;
+      if (!title || (!en.intro.length && !isAlso)) continue;
       if (existingTitleKeys.has(normaliseTitle(title))) continue;
 
-      let slug = slugify(title) || `article-${Date.now()}-${idx}`;
+      let slug = (isAlso ? `also-in-news-${pubDate}` : slugify(title)) || `article-${Date.now()}-${idx}`;
       while (usedSlugs.has(slug)) slug = `${slug}-${Math.random().toString(36).slice(2, 5)}`;
       usedSlugs.add(slug);
 
       const sourceNames = Array.from(new Set(items.map(i => i.sourceGroup)));
       const sourceLinks = items.filter(i => i.link).map(i => ({ name: i.source, url: i.link }));
       if (note?.__reference) sourceLinks.push(note.__reference);
-      const hasHindi = hi.intro.length > 0;
+      const hasHindi = hi.intro.length > 0 || (isAlso && hi.sections.length > 0);
       const titleHi = cleanText(String(note?.title_hi || '')) || title;
       const summary = cleanText(String(note?.summary || items[0]?.description || ''));
       const summaryHi = cleanText(String(note?.summary_hi || '')) || summary;
@@ -605,11 +707,11 @@ ${digest}`;
         importance: (['HIGH', 'MEDIUM', 'LOW'].includes(story.importance.toUpperCase()) ? story.importance.toUpperCase() : 'MEDIUM') as 'HIGH' | 'MEDIUM' | 'LOW',
         publish_target: 'both',
         language: 'bilingual',
-        whyInNews: en.intro.join('\n'),
+        whyInNews: isAlso ? en.sections.map(s => s.heading).join('; ') : en.intro.join('\n'),
         keyHighlights: en.sections.map(s => `${s.heading}: ${s.points.map(p => p.text).join(' ')}`).join('\n'),
         importantFacts: '',
         examRelevance: '',
-        tags: Array.from(new Set([...(note?.__placeName ? ['Places in News'] : []), ...tags, ...sourceNames])),
+        tags: Array.from(new Set([...(note?.__placeName ? ['Places in News'] : []), ...(isAlso ? ['Also in News'] : []), ...tags, ...sourceNames])),
         subjects: [],
         exams: ['UPSC CSE', 'BPSC', 'UPPSC', 'State PCS'],
         media: [],
@@ -651,7 +753,7 @@ ${digest}`;
       let picture: ArticlePicture | null = null;
       try {
         picture = person ? await findPersonPhoto(person) : null;
-        if (!picture && note.__placeName) picture = await findPoliticalMap(String(note.__placeName), note.__country ? String(note.__country) : undefined);
+        if (!picture && note.__placeName) picture = await findPoliticalMap(String(note.__placeName), note.__country ? String(note.__country) : undefined, note.__kind ? String(note.__kind) : undefined);
         if (!picture && place && !/^null$/i.test(place)) picture = await findContextMap(place);
       } catch (err: any) {
         console.warn(`[AutoNewsAgent] Picture for "${art.title}" failed:`, err.message);
@@ -795,7 +897,14 @@ const NEWS_FEEDS: FeedDef[] = [
   { source: 'Indian Express (Editorials)', group: 'Indian Express', url: 'https://indianexpress.com/section/opinion/editorials/feed/', limit: 5 },
   { source: 'Indian Express (Patna)', group: 'Indian Express', url: 'https://indianexpress.com/section/cities/patna/feed/', limit: 8, hint: 'Bihar' },
   { source: 'Indian Express (Lucknow)', group: 'Indian Express', url: 'https://indianexpress.com/section/cities/lucknow/feed/', limit: 8, hint: 'Uttar Pradesh' },
+  { source: 'Indian Express (North East)', group: 'Indian Express', url: 'https://indianexpress.com/section/north-east-india/feed/', limit: 8, hint: 'North East incl. Arunachal' },
 ];
+
+/** Besides the main stories: at most one "State Special" story each for Bihar, Uttar Pradesh and Arunachal Pradesh */
+const STATE_SPECIALS = ['BIHAR', 'UP', 'ARUNACHAL'];
+/** "Also in News": short prelims notes on the day's other headlines */
+const ALSO_IN_NEWS_MIN = 4;
+const ALSO_IN_NEWS_MAX = 6;
 
 const BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
 
@@ -953,6 +1062,10 @@ interface PlaceBrief {
 
 function isPlaceArticle(a: { title?: string; tags?: string[] }): boolean {
   return /^place in news\b/i.test(String(a?.title || '')) || (Array.isArray(a?.tags) && a.tags.includes('Places in News'));
+}
+
+function isAlsoInNewsArticle(a: { title?: string; tags?: string[] }): boolean {
+  return /^also in news\b/i.test(String(a?.title || '')) || (Array.isArray(a?.tags) && a.tags.includes('Also in News'));
 }
 
 /** Extra writer rules for a "Place in News" note. */

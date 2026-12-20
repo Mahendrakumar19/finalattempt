@@ -1581,10 +1581,11 @@ async function uniqueArticleSlug(base: string, isTaken: (slug: string) => boolea
   return candidate;
 }
 
-/** Same order, with the day's "Place in News" articles moved to the end. */
+/** Same order, with the day's "Place in News" articles, then "Also in News", moved to the end. */
 function placesInNewsLast<T extends { title?: string; tags?: string[] }>(articles: T[]): T[] {
   const isPlace = (a: T) => /^place in news\b/i.test(String(a?.title || '')) || (Array.isArray(a?.tags) && a.tags.includes('Places in News'));
-  return [...articles.filter(a => !isPlace(a)), ...articles.filter(isPlace)];
+  const isAlso = (a: T) => /^also in news\b/i.test(String(a?.title || '')) || (Array.isArray(a?.tags) && a.tags.includes('Also in News'));
+  return [...articles.filter(a => !isPlace(a) && !isAlso(a)), ...articles.filter(a => isPlace(a) && !isAlso(a)), ...articles.filter(isAlso)];
 }
 
 class BackendDB {
@@ -3435,7 +3436,7 @@ class BackendDB {
     this.articleIdBySlug = new Map([...slugRows.map(r => [r.slug, r.id] as const), ...Array.from(publicSlugs, ([id, slug]) => [slug, id] as const)]);
     resultEditions = resultEditions.map(ed => ({
       ...ed,
-      // "Place in News" always closes the day's list (it is written last, so newest-first would put it on top)
+      // "Place in News" then "Also in News" always close the day's list (they are written last, so newest-first would put them on top)
       articles: placesInNewsLast((ed.articles || []).map(a => ({ ...a, slug: publicSlugs.get(a.id) || a.slug })))
     }));
 

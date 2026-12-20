@@ -1,4 +1,5 @@
 import fs from 'fs';
+import { renderPlaceMap, wikipediaCoordinates } from './placeMap';
 import path from 'path';
 import { execSync } from 'child_process';
 import sharp from 'sharp';
@@ -554,10 +555,31 @@ async function savePicture(prefix: string, name: string, buffer: Buffer): Promis
   return saveImage(`${prefix}-${slugish(name).slice(0, 40)}-${Date.now().toString(36)}.webp`, webp);
 }
 
-/** Public-domain locator map of a country, state, district or water body (e.g. "Turkey in its region.svg"). */
-export async function findContextMap(place: string): Promise<ArticlePicture | null> {
+/**
+ * Our own political map of the place (Natural Earth data, public domain; India's borders as on the official
+ * map of India). Null when the place cannot be located.
+ */
+export async function drawPlaceMap(place: string, kind?: string, country?: string): Promise<ArticlePicture | null> {
   const p = place.replace(/\s+/g, ' ').trim().slice(0, 60);
   if (!p) return null;
+  try {
+    const coords = await wikipediaCoordinates(p, fetchJson);
+    const png = await renderPlaceMap({ name: p, kind, country, ...(coords || {}) });
+    if (!png) return null;
+    // a public-domain source needs no credit line (insertPicture checks for "public domain")
+    return { url: await savePicture('ca-place-map', p, png), alt: `Map: ${p}`, credit: 'Map: Final Attempt, from Natural Earth (public domain)' };
+  } catch (err: any) {
+    console.warn(`[ArticlePicture] Drawing the map of "${p}" failed:`, err.message);
+    return null;
+  }
+}
+
+/** Map of a country, state, district or water body: our own map, else a public-domain locator map from Commons. */
+export async function findContextMap(place: string, kind?: string): Promise<ArticlePicture | null> {
+  const p = place.replace(/\s+/g, ' ').trim().slice(0, 60);
+  if (!p) return null;
+  const drawn = await drawPlaceMap(p, kind);
+  if (drawn) return drawn;
   const file = await commonsFile(
     [`"in its region"`, `"orthographic projection"`, `"in India"`, `locator`, `location map`, `map`].map(t => `${titleWords(p)} intitle:${t.startsWith('"') ? t : `"${t}"`}`),
     p,
@@ -581,9 +603,12 @@ const NO_FOREIGN_BORDER_MAP = /^(india|pakistan|china|people's republic of china
  * government work), so it needs no credit. For a state, sea or strait, `country` names the country whose
  * map shows it (e.g. Iran for the Strait of Hormuz). Falls back to a locator map.
  */
-export async function findPoliticalMap(place: string, country?: string): Promise<ArticlePicture | null> {
+export async function findPoliticalMap(place: string, country?: string, kind?: string): Promise<ArticlePicture | null> {
   const p = place.replace(/\s+/g, ' ').trim().slice(0, 60);
   if (!p) return null;
+  // our own map first: the place in the middle with its neighbours named
+  const drawn = await drawPlaceMap(p, kind, country);
+  if (drawn) return drawn;
   for (const c of Array.from(new Set([p, (country || '').replace(/\s+/g, ' ').trim().slice(0, 60)].filter(Boolean)))) {
     if (NO_FOREIGN_BORDER_MAP.test(c)) continue;
     const escaped = c.replace(/[.*+?^$()|[\]\\{}]/g, '\\$&');
@@ -598,7 +623,7 @@ export async function findPoliticalMap(place: string, country?: string): Promise
     );
     if (file) return { url: await savePicture('ca-political-map', c, file.buffer), alt: `Political map: ${c}`, credit: `Map: ${file.credit}` };
   }
-  return findContextMap(p);
+  return findContextMap(p, kind);
 }
 
 /** Public-domain portrait of a person in the news (anniversaries, obituaries, awards). */
