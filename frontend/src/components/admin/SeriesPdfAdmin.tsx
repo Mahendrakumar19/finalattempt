@@ -1,24 +1,41 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
-import { FileText, Trash2, Upload } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { FileText, Folder, Trash2, Upload, X } from 'lucide-react';
 import { adminFetch, adminHeaders } from '@/utils/adminAuth';
-import type { SeriesPdf } from '@/components/lms/PrelimsPdfList';
+import { groupPdfFolders, guessPdfMeta, type SeriesPdf } from '@/components/lms/PrelimsPdfList';
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:5000';
 const INPUT = 'w-full px-4 py-3 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl outline-none text-xs focus:border-amber-500';
+const SMALL_INPUT = 'px-2.5 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white rounded-lg outline-none text-xs focus:border-amber-500';
+/** A question paper and an explanation, each in Hindi and English */
+const MAX_FILES = 4;
 
-/** The PDFs of a Prelims series that belong to no online test. Students see them under Prelims, in the PDF tab. */
+interface PickedFile {
+  file: File;
+  kind: SeriesPdf['kind'];
+  language: SeriesPdf['language'];
+  /** Set once the file is saved, so a retry after an error skips it */
+  done?: boolean;
+}
+
+const kindLabel = (kind: SeriesPdf['kind']) => (kind === 'explanation' ? 'Explanation' : 'Question paper');
+const languageLabel = (language: SeriesPdf['language']) => (language === 'hi' ? 'हिंदी' : 'English');
+
+/**
+ * The PDFs of a Prelims series that belong to no online test. PDFs with the same title make one folder,
+ * so the question paper and explanation of a test, in Hindi and English, are uploaded together.
+ */
 export default function SeriesPdfAdmin({ seriesId }: { seriesId: string }) {
   const [pdfs, setPdfs] = useState<SeriesPdf[] | null>(null);
   const [title, setTitle] = useState('');
-  const [kind, setKind] = useState<SeriesPdf['kind']>('question-paper');
-  const [language, setLanguage] = useState<SeriesPdf['language']>('hi');
+  const [picked, setPicked] = useState<PickedFile[]>([]);
   const [isFree, setIsFree] = useState(false);
-  const [file, setFile] = useState<File | null>(null);
   const [fileInputKey, setFileInputKey] = useState(0); // a new key empties the file box
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
+
+  const folders = useMemo(() => groupPdfFolders(pdfs ?? []), [pdfs]);
 
   const load = useCallback(async () => {
     try {
@@ -36,36 +53,79 @@ export default function SeriesPdfAdmin({ seriesId }: { seriesId: string }) {
     queueMicrotask(load);
   }, [load]);
 
+  const pickFiles = (list: FileList | null) => {
+    const files = Array.from(list ?? []).filter(file => /\.pdf$/i.test(file.name) || file.type === 'application/pdf');
+    setMessage(files.length > MAX_FILES ? `Only the first ${MAX_FILES} PDFs were taken. Upload the rest in the next folder.` : '');
+    const guesses = files.slice(0, MAX_FILES).map(file => ({ file, ...guessPdfMeta(file.name) }));
+    // A file whose name gives no language gets one its type does not have yet, Hindi first
+    const taken = new Set(guesses.filter(g => g.language).map(g => `${g.kind}:${g.language}`));
+    const chosen: PickedFile[] = guesses.map(({ file, kind, language }) => {
+      const lang = language ?? (['hi', 'en'] as const).find(l => !taken.has(`${kind}:${l}`)) ?? 'hi';
+      taken.add(`${kind}:${lang}`);
+      return { file, kind, language: lang };
+    });
+    setPicked(chosen);
+    const name = guesses.map(g => g.name).find(Boolean);
+    if (!title.trim() && name) setTitle(name);
+  };
+
+  const updatePicked = (index: number, change: Partial<PickedFile>) =>
+    setPicked(list => list.map((item, i) => (i === index ? { ...item, ...change } : item)));
+
+  const clearPicked = () => {
+    setPicked([]);
+    setFileInputKey(key => key + 1);
+  };
+
+  const duplicates = useMemo(() => {
+    const seen = new Map<string, number>();
+    for (const item of picked) seen.set(`${item.kind}:${item.language}`, (seen.get(`${item.kind}:${item.language}`) ?? 0) + 1);
+    return new Set([...seen].filter(([, n]) => n > 1).map(([key]) => key));
+  }, [picked]);
+
   const add = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!file || saving) return;
+    const folderTitle = title.trim().replace(/\s+/g, ' ');
+    if (!folderTitle || picked.length === 0 || saving) return;
+    if (duplicates.size > 0) {
+      setMessage('Two files have the same type and language. Change one of them.');
+      return;
+    }
     setSaving(true);
     setMessage('');
+    const list = [...picked];
+    let saved = 0;
     try {
-      const body = new FormData();
-      body.append('file', file);
-      const uploaded = await (await adminFetch(`${BACKEND_URL}/api/upload`, { method: 'POST', body })).json();
-      if (!uploaded.success) throw new Error(uploaded.error);
-      const saved = await (await adminFetch(`${BACKEND_URL}/api/admin/test-series/${encodeURIComponent(seriesId)}/materials`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title, kind, language, isFree, url: uploaded.url })
-      })).json();
-      if (!saved.success) throw new Error(saved.error);
+      for (const [i, item] of list.entries()) {
+        if (item.done) continue;
+        setMessage(`Uploading ${i + 1} of ${list.length}: ${item.file.name}`);
+        const body = new FormData();
+        body.append('file', item.file);
+        const uploaded = await (await adminFetch(`${BACKEND_URL}/api/upload`, { method: 'POST', body })).json();
+        if (!uploaded.success) throw new Error(`${item.file.name}: ${uploaded.error || 'upload failed'}`);
+        const result = await (await adminFetch(`${BACKEND_URL}/api/admin/test-series/${encodeURIComponent(seriesId)}/materials`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ title: folderTitle, kind: item.kind, language: item.language, isFree, url: uploaded.url })
+        })).json();
+        if (!result.success) throw new Error(`${item.file.name}: ${result.error || 'not saved'}`);
+        list[i] = { ...item, done: true };
+        setPicked([...list]);
+        saved++;
+      }
       setTitle('');
-      setFile(null);
-      setFileInputKey(key => key + 1);
-      setMessage('Saved. Students can see it now.');
-      await load();
+      clearPicked();
+      setMessage(`Saved ${saved} PDF${saved === 1 ? '' : 's'} in the folder "${folderTitle}". Students can see them now.`);
     } catch (err) {
-      setMessage(`Not saved: ${err instanceof Error && err.message ? err.message : 'please try again.'}`);
+      setMessage(`${saved > 0 ? `${saved} saved, then stopped. ` : ''}Not saved: ${err instanceof Error && err.message ? err.message : 'please try again.'} Press the button again to upload the rest.`);
     } finally {
       setSaving(false);
+      await load();
     }
   };
 
   const remove = async (pdf: SeriesPdf) => {
-    if (!confirm(`Remove "${pdf.title}"? Students will not see it any more.`)) return;
+    if (!confirm(`Remove the ${kindLabel(pdf.kind).toLowerCase()} (${languageLabel(pdf.language)}) of "${pdf.title}"? Students will not see it any more.`)) return;
     const res = await adminFetch(`${BACKEND_URL}/api/admin/test-series/${encodeURIComponent(seriesId)}/materials/${encodeURIComponent(pdf.id)}`, { method: 'DELETE' }).catch(() => null);
     if (res?.ok) await load();
     else setMessage('The PDF could not be removed. Please try again.');
@@ -75,40 +135,64 @@ export default function SeriesPdfAdmin({ seriesId }: { seriesId: string }) {
     <div className="space-y-6">
       <form onSubmit={add} className="p-6 bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl space-y-4">
         <div>
-          <h2 className="text-base font-black text-[var(--text-color)]">Add a PDF</h2>
-          <p className="text-xs text-slate-500 mt-1">Question papers and explanations, separate from the online tests. Students see them under Prelims, in the PDF tab.</p>
+          <h2 className="text-base font-black text-[var(--text-color)]">Add PDFs</h2>
+          <p className="text-xs text-slate-500 mt-1">
+            Choose up to {MAX_FILES} PDFs at once: the question paper and explanation, in Hindi and English. They go into one folder with the name below.
+            Uploading again with the same folder name adds to that folder.
+          </p>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs font-bold text-[var(--text-color)]">
           <label className="space-y-1.5 sm:col-span-2">
-            <span className="block">Title</span>
-            <input required maxLength={200} value={title} onChange={e => setTitle(e.target.value)} placeholder="Test 1 (Polity): Question Paper" className={INPUT} />
+            <span className="block">Folder name (test name)</span>
+            <input required maxLength={200} value={title} onChange={e => setTitle(e.target.value)} placeholder="Test 1 (Polity)" list={`pdf-folders-${seriesId}`} className={INPUT} />
+            <datalist id={`pdf-folders-${seriesId}`}>
+              {folders.map(folder => <option key={folder.key} value={folder.title} />)}
+            </datalist>
           </label>
           <label className="space-y-1.5">
-            <span className="block">Type</span>
-            <select value={kind} onChange={e => setKind(e.target.value as SeriesPdf['kind'])} className={INPUT}>
-              <option value="question-paper">Question paper</option>
-              <option value="explanation">Explanation</option>
-            </select>
-          </label>
-          <label className="space-y-1.5">
-            <span className="block">Language</span>
-            <select value={language} onChange={e => setLanguage(e.target.value as SeriesPdf['language'])} className={INPUT}>
-              <option value="hi">हिंदी</option>
-              <option value="en">English</option>
-            </select>
-          </label>
-          <label className="space-y-1.5">
-            <span className="block">PDF file</span>
-            <input key={fileInputKey} required type="file" accept="application/pdf,.pdf" onChange={e => setFile(e.target.files?.[0] ?? null)} className={INPUT} />
+            <span className="block">PDF files (up to {MAX_FILES})</span>
+            <input key={fileInputKey} required={picked.length === 0} type="file" multiple accept="application/pdf,.pdf" onChange={e => pickFiles(e.target.files)} className={INPUT} />
           </label>
           <label className="flex items-center gap-2.5 sm:pt-6 cursor-pointer">
             <input type="checkbox" checked={isFree} onChange={e => setIsFree(e.target.checked)} className="w-4 h-4 accent-amber-500" />
             <span>Free for every logged-in student</span>
           </label>
         </div>
+
+        {picked.length > 0 && (
+          <ul className="space-y-2">
+            {picked.map((item, i) => {
+              const clash = duplicates.has(`${item.kind}:${item.language}`);
+              return (
+                <li key={`${item.file.name}-${i}`} className={`p-3 rounded-xl border flex flex-col sm:flex-row sm:items-center gap-2.5 ${clash ? 'border-red-500/60 bg-red-500/5' : 'border-[var(--card-border)]'}`}>
+                  <div className="flex items-center gap-2 min-w-0 flex-1">
+                    <FileText className="w-4 h-4 text-amber-500 shrink-0" />
+                    <span className="text-xs font-semibold text-[var(--text-color)] break-all">{item.file.name}</span>
+                    {item.done && <span className="text-[10px] font-black text-emerald-600 shrink-0">SAVED</span>}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <select aria-label={`Type of ${item.file.name}`} disabled={saving || item.done} value={item.kind} onChange={e => updatePicked(i, { kind: e.target.value as SeriesPdf['kind'] })} className={SMALL_INPUT}>
+                      <option value="question-paper">Question paper</option>
+                      <option value="explanation">Explanation</option>
+                    </select>
+                    <select aria-label={`Language of ${item.file.name}`} disabled={saving || item.done} value={item.language} onChange={e => updatePicked(i, { language: e.target.value as SeriesPdf['language'] })} className={SMALL_INPUT}>
+                      <option value="hi">हिंदी</option>
+                      <option value="en">English</option>
+                    </select>
+                    <button type="button" disabled={saving} aria-label={`Leave out ${item.file.name}`} onClick={() => setPicked(list => list.filter((_, j) => j !== i))} className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-500/10 cursor-pointer disabled:opacity-50">
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {duplicates.size > 0 && <p className="text-xs font-bold text-red-600">Two files have the same type and language. Change one of them.</p>}
+
         <div className="flex flex-wrap items-center gap-4">
-          <button type="submit" disabled={saving} className="inline-flex items-center gap-2 px-6 py-2.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs rounded-2xl cursor-pointer disabled:opacity-60">
-            <Upload className="w-4 h-4" /> {saving ? 'Uploading…' : 'Upload and save'}
+          <button type="submit" disabled={saving || picked.length === 0} className="inline-flex items-center gap-2 px-6 py-2.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs rounded-2xl cursor-pointer disabled:opacity-60">
+            <Upload className="w-4 h-4" /> {saving ? 'Uploading…' : picked.length > 0 ? `Upload ${picked.length} PDF${picked.length === 1 ? '' : 's'}` : 'Upload PDFs'}
           </button>
           {message && <p role="status" className="text-xs font-bold text-[var(--text-color)]">{message}</p>}
         </div>
@@ -116,23 +200,34 @@ export default function SeriesPdfAdmin({ seriesId }: { seriesId: string }) {
 
       {pdfs === null ? (
         <p className="text-xs text-slate-500">Loading PDFs…</p>
-      ) : pdfs.length === 0 ? (
+      ) : folders.length === 0 ? (
         <p className="p-8 text-center text-sm text-slate-500 bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl">No PDFs in this series yet.</p>
       ) : (
         <ul className="space-y-3">
-          {pdfs.map(pdf => (
-            <li key={pdf.id} className="p-4 bg-[var(--card-bg)] border border-[var(--card-border)] rounded-2xl flex items-center gap-3">
-              <FileText className="w-5 h-5 text-amber-500 shrink-0" />
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-bold text-[var(--text-color)] break-words">{pdf.title}</p>
-                <p className="text-xs text-slate-500">
-                  {pdf.kind === 'explanation' ? 'Explanation' : 'Question paper'} • {pdf.language === 'hi' ? 'हिंदी' : 'English'} • {pdf.isFree ? 'Free' : 'For buyers of the series'}
-                </p>
+          {folders.map(folder => (
+            <li key={folder.key} className="p-4 bg-[var(--card-bg)] border border-[var(--card-border)] rounded-2xl space-y-3">
+              <div className="flex items-center gap-3">
+                <Folder className="w-5 h-5 text-amber-500 shrink-0" />
+                <p className="text-sm font-bold text-[var(--text-color)] break-words flex-1 min-w-0">{folder.title}</p>
+                <span className="text-xs text-slate-500 shrink-0">{folder.pdfs.length} PDF</span>
+                <button type="button" onClick={() => { setTitle(folder.title); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="text-xs font-bold text-amber-700 dark:text-amber-400 underline cursor-pointer shrink-0">
+                  Add to folder
+                </button>
               </div>
-              <a href={pdf.url} target="_blank" rel="noopener noreferrer" className="text-xs font-bold text-blue-600 dark:text-blue-400 underline">View</a>
-              <button type="button" onClick={() => remove(pdf)} aria-label={`Remove ${pdf.title}`} className="p-2 rounded-xl text-red-500 hover:bg-red-500/10 cursor-pointer">
-                <Trash2 className="w-4 h-4" />
-              </button>
+              <ul className="space-y-1.5 sm:pl-8">
+                {folder.pdfs.map(pdf => (
+                  <li key={pdf.id} className="flex items-center gap-3 text-xs">
+                    <FileText className="w-4 h-4 text-slate-400 shrink-0" />
+                    <span className="flex-1 min-w-0 text-[var(--text-color)]">
+                      {kindLabel(pdf.kind)} • {languageLabel(pdf.language)} • <span className="text-slate-500">{pdf.isFree ? 'Free' : 'For buyers of the series'}</span>
+                    </span>
+                    <a href={pdf.url} target="_blank" rel="noopener noreferrer" className="font-bold text-blue-600 dark:text-blue-400 underline">View</a>
+                    <button type="button" onClick={() => remove(pdf)} aria-label={`Remove ${kindLabel(pdf.kind)} (${languageLabel(pdf.language)}) of ${pdf.title}`} className="p-1.5 rounded-lg text-red-500 hover:bg-red-500/10 cursor-pointer">
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
             </li>
           ))}
         </ul>
