@@ -460,13 +460,14 @@ const isPublicDomain = (license: string) => /^(public domain|pd\b|pd-|cc0)/i.tes
 
 /**
  * Freely licensed file from Wikimedia Commons whose name mentions every key word of `subject`.
- * With `preferPublicDomain`, a public-domain match anywhere in the searches wins over an earlier CC BY / BY-SA one.
+ * With `preferPublicDomain`, a public-domain match anywhere in the searches wins over an earlier CC BY / BY-SA one;
+ * with 'only', CC BY / BY-SA files are skipped (pictures inside an article carry no credit line, so they must be public domain).
  */
 async function commonsFile(
   queries: string[],
   subject: string,
   accept: (title: string, ii: any) => boolean,
-  preferPublicDomain = false,
+  preferPublicDomain: boolean | 'only' = false,
   /** Maps only: skip an image on a dark or black background (it looks broken on the page) */
   lightBackground = false,
 ): Promise<{ buffer: Buffer; credit: string; title: string } | null> {
@@ -499,6 +500,7 @@ async function commonsFile(
         const meta = ii.extmetadata || {};
         const license = stripTags(meta.LicenseShortName?.value || '');
         if (!isReusableLicence(license)) continue;
+        if (preferPublicDomain === 'only' && !isPublicDomain(license)) continue;
         if (!accept(title, ii)) continue;
         if (candidates.some(c => c.title === title)) continue;
         const artist = stripTags(meta.Artist?.value || '').replace(/\s*[[(].*$/, '').slice(0, 60) || 'Unknown';
@@ -552,7 +554,7 @@ async function savePicture(prefix: string, name: string, buffer: Buffer): Promis
   return saveImage(`${prefix}-${slugish(name).slice(0, 40)}-${Date.now().toString(36)}.webp`, webp);
 }
 
-/** Locator map of a country, state, district or water body (e.g. "Turkey in its region.svg"). */
+/** Public-domain locator map of a country, state, district or water body (e.g. "Turkey in its region.svg"). */
 export async function findContextMap(place: string): Promise<ArticlePicture | null> {
   const p = place.replace(/\s+/g, ' ').trim().slice(0, 60);
   if (!p) return null;
@@ -562,7 +564,7 @@ export async function findContextMap(place: string): Promise<ArticlePicture | nu
     // "Turkey in its region.svg", "Bihar in India.png", "Wayanad Locator map.svg"; never a photo that only mentions the place
     (title, ii) => (MAP_NAME.test(title) || title.toLowerCase().startsWith(`file:${p.toLowerCase()} in `))
       && !NOT_A_MAP.test(title) && shapeOk(ii, 0.6, 2.4),
-    false,
+    'only',
     true,
   );
   if (!file) return null;
@@ -591,7 +593,7 @@ export async function findPoliticalMap(place: string, country?: string): Promise
       [`${titleWords(c)} intitle:"CIA" intitle:"WFB" intitle:"Map"`],
       c,
       title => exact.test(title),
-      true,
+      'only',
       true,
     );
     if (file) return { url: await savePicture('ca-political-map', c, file.buffer), alt: `Political map: ${c}`, credit: `Map: ${file.credit}` };
@@ -599,13 +601,14 @@ export async function findPoliticalMap(place: string, country?: string): Promise
   return findContextMap(p);
 }
 
-/** Portrait of a person in the news (anniversaries, obituaries, awards). */
+/** Public-domain portrait of a person in the news (anniversaries, obituaries, awards). */
 export async function findPersonPhoto(name: string): Promise<ArticlePicture | null> {
   const n = name.replace(/\s+/g, ' ').trim().slice(0, 60);
   if (!n) return null;
   const file = await commonsFile([`${titleWords(n)} filetype:bitmap`, `${n} filetype:bitmap`, n], n,
     // A portrait is named after the person ("Madhav Gadgil.jpg", "C Rajagopalachari 1944.jpg"), not an event they attended
-    (title, ii) => !MAP_NAME.test(title) && (ii.width || 0) >= 200 && extraNameWords(title, n) === 0 && shapeOk(ii, 0.5, 1.5));
+    (title, ii) => !MAP_NAME.test(title) && (ii.width || 0) >= 200 && extraNameWords(title, n) === 0 && shapeOk(ii, 0.5, 1.5),
+    'only');
   if (!file) return null;
   return { url: await savePicture('ca-person', n, file.buffer), alt: n, credit: `Photo: ${file.credit}` };
 }

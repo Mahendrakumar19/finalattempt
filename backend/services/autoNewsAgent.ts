@@ -1023,19 +1023,12 @@ function visualProblems(note: any, block: NoteBlock): string[] {
 
 /** Map or portrait, floated beside the first section heading (or after the intro when there is none). */
 function insertPicture(html: string, pic: ArticlePicture): string {
-  // No caption under the picture. A public-domain map or photo needs no credit; a CC BY / BY-SA one
-  // must be credited, so its credit goes at the end of the article's Source line instead.
+  // No caption and no credit line: the map and photo finders return public-domain files only, which need no credit.
+  // A CC BY / BY-SA file would have to be credited, so it is never put in an article.
+  if (!/public domain|\bcc0\b|\bpd\b/i.test(pic.credit)) return html;
   const figure = `<figure class="fa-pic"><img src="${escapeHtml(pic.url)}" alt="${escapeHtml(pic.alt)}" loading="lazy" /></figure>`;
   const at = html.indexOf('<h2 class="fa-h">');
-  let out = at >= 0 ? html.slice(0, at) + figure + html.slice(at) : html + figure;
-  if (!/public domain|\bcc0\b|\bpd\b/i.test(pic.credit)) {
-    const credit = escapeHtml(pic.credit);
-    const source = out.lastIndexOf('</i></p>');
-    out = source >= 0 && out.lastIndexOf('<p class="fa-source">') >= 0
-      ? `${out.slice(0, source)} · ${credit}${out.slice(source)}`
-      : `${out}<p class="fa-source"><i>${credit}</i></p>`;
-  }
-  return out;
+  return at >= 0 ? html.slice(0, at) + figure + html.slice(at) : html + figure;
 }
 
 function escapeHtml(s: string): string {

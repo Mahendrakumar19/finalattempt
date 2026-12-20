@@ -368,16 +368,23 @@ export function normalizeInlineNumberedStatements(input: string): string {
  * (e.g. 1. हरियाणा  2. हिमाचल प्रदेश ... कूट / Codes : OR I. ... II. ... OR A. ... B. ...)
  * into authentic numbered item rows.
  */
-export function formatStatementOrderingInText(input: string): string {
-  if (!input || typeof input !== 'string') return '';
-  if (input.includes('statement-ordering-container') || input.includes('assertion-reason-container')) return input;
+export interface NumberedStatements {
+  prompt: string;
+  items: { num: string; text: string }[];
+  closing: string;
+}
 
-  // First normalize any single-line inline statements into clean multiline
+/**
+ * Splits a statement-based question into its opening line, numbered statements and closing question
+ * ("Which of the statements given above …", "कूट :"). Null when the text has fewer than two numbered statements.
+ */
+export function parseNumberedStatements(input: string): NumberedStatements | null {
+  if (!input || typeof input !== 'string') return null;
   const normalized = normalizeInlineNumberedStatements(input);
 
   // Must have numbered statements 1..5, Roman I..V, or Letters A..D
   const hasNumberedItems = /(?:^|\n)\s*(?:[1-5]|[IVX]+|[A-D])\s*[\.\)]\s+[^\n]+(?:\n\s*(?:[1-5]|[IVX]+|[B-D])\s*[\.\)]\s+[^\n]+)+/i.test(normalized);
-  if (!hasNumberedItems) return normalized;
+  if (!hasNumberedItems) return null;
 
   const lines = normalized.split('\n').map(l => l.trim()).filter(Boolean);
   const promptLines: string[] = [];
@@ -419,7 +426,20 @@ export function formatStatementOrderingInText(input: string): string {
     }
   }
 
-  if (numberedItems.length < 2) return normalized;
+  if (numberedItems.length < 2) return null;
+  return { prompt: promptLines.join(' '), items: numberedItems, closing: codePrompt };
+}
+
+export function formatStatementOrderingInText(input: string): string {
+  if (!input || typeof input !== 'string') return '';
+  if (input.includes('statement-ordering-container') || input.includes('assertion-reason-container')) return input;
+
+  // First normalize any single-line inline statements into clean multiline
+  const normalized = normalizeInlineNumberedStatements(input);
+  const parsed = parseNumberedStatements(input);
+  if (!parsed) return normalized;
+  const { prompt, items: numberedItems, closing: codePrompt } = parsed;
+  const promptLines = prompt ? [prompt] : [];
 
   let html = `<div class="statement-ordering-container my-3 space-y-3">`;
   if (promptLines.length > 0) {

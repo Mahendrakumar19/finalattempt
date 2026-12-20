@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo, useCallback } from 'react';
 import Link from 'next/link';
 import { db } from '@/services/db';
 import { useTranslation } from '@/context/LocaleContext';
-import { renderFormattedQuestionText } from '@/utils/questionFormatter';
+import { renderFormattedQuestionText, parseNumberedStatements } from '@/utils/questionFormatter';
 import FormattedExplanation from '@/components/FormattedExplanation';
 import ShareButton from '@/components/ShareButton';
 import { 
@@ -1009,6 +1009,41 @@ export default function DailyQuizPortal({ initialSlug }: { initialSlug?: string 
                     const rawHi = qObj.questionTextHi || '';
                     const primaryRaw = (quizLang === 'hi' && rawHi.trim()) ? rawHi : rawEn;
                     const secondaryRaw = (quizLang === 'hi') ? (rawEn !== rawHi ? rawEn : '') : (rawHi !== rawEn ? rawHi : '');
+
+                    // Statement questions in both languages: each statement with its translation right under it
+                    const pairable = (t: string) => !!t && !t.includes('<') && !renderFormattedQuestionText(t).formatted.includes('match-list-container');
+                    const pri = secondaryRaw && pairable(primaryRaw) && pairable(secondaryRaw) ? parseNumberedStatements(primaryRaw) : null;
+                    const sec = pri ? parseNumberedStatements(secondaryRaw) : null;
+                    if (pri && sec && pri.items.length === sec.items.length) {
+                      const secClass = 'block text-sm sm:text-base font-bold leading-relaxed text-blue-900 dark:text-sky-300';
+                      return (
+                        <div className="space-y-3">
+                          {(pri.prompt || sec.prompt) && (
+                            <div className="space-y-1">
+                              {pri.prompt && <h3 className="text-lg sm:text-xl font-heading font-extrabold text-[var(--text-color)] leading-relaxed">{pri.prompt}</h3>}
+                              {sec.prompt && <strong className={secClass}>{sec.prompt}</strong>}
+                            </div>
+                          )}
+                          <div className="p-3 sm:p-4 rounded-xl border border-blue-900/30 bg-blue-50/30 dark:bg-blue-950/20 divide-y divide-blue-900/10 dark:divide-blue-300/10">
+                            {pri.items.map((item, n) => (
+                              <div key={n} className="flex items-start gap-3 py-2.5 first:pt-0.5 last:pb-0.5">
+                                <strong className="inline-flex items-center justify-center min-w-[1.6rem] h-6 px-1.5 rounded-md text-xs font-black bg-blue-950 text-white shrink-0 mt-0.5">{item.num}</strong>
+                                <div className="min-w-0 space-y-1">
+                                  <strong className="block text-sm sm:text-base font-semibold leading-relaxed text-slate-900 dark:text-blue-50">{item.text}</strong>
+                                  <strong className={secClass}>{sec.items[n].text}</strong>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                          {(pri.closing || sec.closing) && (
+                            <div className="space-y-1">
+                              {pri.closing && <strong className="block text-sm sm:text-base font-extrabold leading-relaxed text-[var(--text-color)]">{pri.closing}</strong>}
+                              {sec.closing && <strong className={secClass}>{sec.closing}</strong>}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    }
 
                     const { isHtml, formatted } = renderFormattedQuestionText(primaryRaw);
                     const { isHtml: isSecHtml, formatted: secFormatted } = renderFormattedQuestionText(secondaryRaw);
