@@ -16,7 +16,7 @@ import { readEnv } from './envConfig';
  *  1. Gemini image model (needs a Gemini key with billing; free-tier keys have 0 image quota)
  *  2. Cloudflare Workers AI FLUX (free daily allowance; CLOUDFLARE_ACCOUNT_ID + CLOUDFLARE_AI_TOKEN)
  *  3. Hugging Face FLUX (HF_TOKEN)
- *  4. A freely licensed photo from Wikimedia Commons (credited under the image)
+ *  4. A public-domain photo from Wikimedia Commons (articles show no picture credits)
  *  5. A plain designed gradient
  */
 
@@ -239,7 +239,8 @@ async function wikimediaBackground(query: string): Promise<{ buffer: Buffer; cre
       if ((ii.width || 0) < 900 || (ii.width || 0) < (ii.height || 0)) continue; // landscape, big enough
       const meta = ii.extmetadata || {};
       const license = stripTags(meta.LicenseShortName?.value || '');
-      if (!/^(cc|public domain|pd)/i.test(license)) continue;
+      // Public domain or CC0 only: a CC BY / BY-SA photo would need a credit, and articles show none
+      if (!/^(cc0|public domain|pd\b|pd-)/i.test(license)) continue;
       // Search ranking is loose: only accept a photo whose file name mentions the topic
       const name = String(p.title || '').toLowerCase();
       if (keywords.length && !keywords.some(k => name.includes(k))) continue;
@@ -638,11 +639,10 @@ export async function findPersonPhoto(name: string): Promise<ArticlePicture | nu
   return { url: await savePicture('ca-person', n, file.buffer), alt: n, credit: `Photo: ${file.credit}` };
 }
 
-/** HTML block placed at the top of the article, same markup as a full-width image from the editor. */
-export function coverImageHtml(url: string, alt: string, credit?: string): string {
+/** HTML block placed at the top of the article, same markup as a full-width image from the editor. No credit line. */
+export function coverImageHtml(url: string, alt: string): string {
   const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  const caption = credit ? `<p style="font-size:11px; color:#64748b; margin-top:6px; font-weight:600; text-align:center;">${esc(credit)}</p>` : '';
-  return `<div class="image-wrap-container" style="margin:1.5rem 0; float:none; clear:both; width:100%; display:block; text-align:center;"><img src="${esc(url)}" alt="${esc(alt)}" style="max-width:100%; height:auto; border-radius:12px; border:1px solid #cbd5e1; box-shadow:0 4px 12px rgba(0,0,0,0.06); width:100%; aspect-ratio:16/9; object-fit:cover;" />${caption}</div>`;
+  return `<div class="image-wrap-container" style="margin:1.5rem 0; float:none; clear:both; width:100%; display:block; text-align:center;"><img src="${esc(url)}" alt="${esc(alt)}" style="max-width:100%; height:auto; border-radius:12px; border:1px solid #cbd5e1; box-shadow:0 4px 12px rgba(0,0,0,0.06); width:100%; aspect-ratio:16/9; object-fit:cover;" /></div>`;
 }
 
 // ─── helpers ────────────────────────────────────────────────────────────────

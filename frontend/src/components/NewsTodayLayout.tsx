@@ -16,6 +16,7 @@ import PdfLetterhead, { triggerPdfDownload } from '@/components/PdfLetterhead';
 import ArticleStudyTools from '@/components/ArticleStudyTools';
 import { toHouseHtml } from '@/utils/houseHtml';
 import { sanitizeArticleHtml } from '@/utils/sanitizeArticleHtml';
+import { stripMediaCredits } from '@/utils/stripMediaCredits';
 
 // Article text only; Hindi falls through to the site-wide Noto Sans Devanagari
 const notoSans = Noto_Sans({
@@ -319,9 +320,9 @@ export default function NewsTodayLayout({
     if (!activeArticle) return '';
     // Older AI drafts were saved as markdown; render them in the same HTML layout as manual articles
     if (isHindiArticle) {
-      return sanitizeArticleHtml(toHouseHtml(activeArticle.content_hi || activeArticle.content || ''));
+      return sanitizeArticleHtml(stripMediaCredits(toHouseHtml(activeArticle.content_hi || activeArticle.content || '')));
     }
-    return sanitizeArticleHtml(toHouseHtml(activeArticle.content_en || activeArticle.content || activeArticle.content_hi || ''));
+    return sanitizeArticleHtml(stripMediaCredits(toHouseHtml(activeArticle.content_en || activeArticle.content || activeArticle.content_hi || '')));
   }, [activeArticle, isHindiArticle]);
 
   // ══════════════════════════════════════════════════════════════════════════

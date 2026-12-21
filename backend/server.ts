@@ -1136,8 +1136,8 @@ app.post('/api/admin/dynamic-current-affairs/cover', authenticate, requireAdmin,
     res.json({
       success: true,
       ...cover,
-      html: coverImageHtml(cover.url, title, cover.credit),
-      html_hi: coverImageHtml(cover.url_hi || cover.url, title_hi || title, cover.credit),
+      html: coverImageHtml(cover.url, title),
+      html_hi: coverImageHtml(cover.url_hi || cover.url, title_hi || title),
     });
   } catch (err: any) {
     console.error('[ArticleCover] Error:', err);

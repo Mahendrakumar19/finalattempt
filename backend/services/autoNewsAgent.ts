@@ -8,7 +8,7 @@ import { NEWS_STYLE_GUIDE, boldLeadLabel, styleProblems } from './newsStyle';
 
 export interface RawNewsItem {
   source: string;
-  /** PIB | All India Radio | The Hindu | Indian Express */
+  /** PIB | All India Radio | The Hindu | Indian Express | Drishti IAS */
   sourceGroup: string;
   /** Feed-level hint passed to the editor prompt, e.g. "Bihar" or "international" */
   hint?: string;
@@ -219,6 +219,7 @@ export class AutoNewsAgent {
         count++;
       }
     }));
+    items.push(...await fetchDrishtiState(date));
     console.log(`[AutoNewsAgent] Archive search for ${date}: ${items.length} headlines.`);
     const seen = new Set<string>();
     return items.filter(i => {
@@ -267,7 +268,12 @@ export class AutoNewsAgent {
     }));
 
     const summary = results.map(r => r.status === 'fulfilled' ? `${r.value.feed.source}:${r.value.count}` : 'failed').join(', ');
-    console.log(`[AutoNewsAgent] Feed items → ${summary}`);
+    // Drishti State PCS pages of today and yesterday (IST)
+    const ist = (t: number) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+    const drishti = (await Promise.all([ist(Date.now()), ist(Date.now() - 24 * 3600 * 1000)].map(d => fetchDrishtiState(d)))).flat()
+      .filter((item, i, all) => all.findIndex(x => x.link === item.link) === i);
+    rawItems.push(...drishti);
+    console.log(`[AutoNewsAgent] Feed items → ${summary}, Drishti State PCS:${drishti.length}`);
 
     // De-duplicate near-identical headlines across sources
     const seen = new Set<string>();
@@ -338,8 +344,9 @@ ${digest}`, 800, 45000));
    * other exam-relevant headlines, each a heading, the news peg and 2–3 facts. One article, both languages.
    */
   public async writeAlsoInNews(rawFeeds: RawNewsItem[], recentTitles: string[]): Promise<{ note: any; items: RawNewsItem[] } | null> {
-    if (rawFeeds.length < ALSO_IN_NEWS_MIN) return null;
-    const pool = rawFeeds.slice(0, 140);
+    // Drishti State PCS items only feed the Bihar and UP state specials, where the note is checked for copied text
+    const pool = rawFeeds.filter(f => f.sourceGroup !== 'Drishti IAS').slice(0, 140);
+    if (pool.length < ALSO_IN_NEWS_MIN) return null;
     const digest = pool.map((f, i) =>
       `${i + 1}. [${f.source}${f.hint ? ` | ${f.hint}` : ''}] ${f.title}${f.description ? ` — ${f.description.slice(0, 160)}` : ''}`
     ).join('\n');
@@ -359,7 +366,7 @@ ${digest}`, 1200, 45000));
     if (chosen.length < ALSO_IN_NEWS_MIN) return null;
 
     const items: RawNewsItem[] = chosen.map((x: { n: number }) => pool[x.n - 1]);
-    const texts = await Promise.all(items.map(it => /news\.google\.com/.test(it.link) ? Promise.resolve('') : fetchArticleText(it.link).catch(() => '')));
+    const texts = await Promise.all(items.map(it => sourceText(it)));
     const material = items.map((it, i) =>
       `ITEM ${i + 1} — topic: ${chosen[i].topic}\nSource: ${it.source}\nHeadline: ${it.title}\nBlurb: ${it.description}\nText: ${(texts[i] || '(not available)').slice(0, 2500)}`
     ).join('\n\n');
@@ -451,7 +458,8 @@ ${reference}`, 12000, 90000));
    * follow the style. Public so the style can be tried on live news without saving anything.
    */
   public async writeStoryNote(items: RawNewsItem[], angle: string, idx: number = 0, place?: PlaceBrief): Promise<any> {
-    const sourceTexts = await Promise.all(items.slice(0, 2).map(it => /news\.google\.com/.test(it.link) ? Promise.resolve('') : fetchArticleText(it.link)));
+    const sourceTexts = await Promise.all(items.slice(0, 2).map(it => sourceText(it)));
+    const coachingTexts = items.slice(0, 2).map((it, i) => (it.sourceGroup === 'Drishti IAS' ? sourceTexts[i] : '')).filter(Boolean);
     const material = items.map((it, i) =>
       `SOURCE ${i + 1}: ${it.source}\nHeadline: ${it.title}\nBlurb: ${it.description}\nLink: ${it.link}\nText: ${(sourceTexts[i] || '(not available)').slice(0, 5000)}`
     ).join('\n\n') + (place ? `\n\nREFERENCE (Wikipedia article "${place.name}", for the facts about the place only):\n${place.reference}` : '');
@@ -462,6 +470,7 @@ LENGTH: the English note ("en": intro, all points, conclusion and box together) 
 
 ${NEWS_STYLE_GUIDE}
 ${place ? placeRules(place) : ''}
+${coachingTexts.length ? OWN_WORDS_RULE : ''}
 
 Other fields:
 - type: "place" for a place in news, "personality" for a person in news, otherwise "standard".
@@ -518,6 +527,23 @@ IMPORTANT: your previous attempt did not follow the style: ${problems.join('; ')
       const retryProblems = [...styleProblems(retryBlock, noteWordCount(retryBlock), ARTICLE_MIN_WORDS, ARTICLE_MAX_WORDS, styleOpts), ...visualProblems(retry, retryBlock)];
       if (retry && retryProblems.length < problems.length) note = retry;
     }
+
+    // A note from a coaching site's text must be in our own words: one rewrite, else the story is dropped
+    if (coachingTexts.length) {
+      const share = copiedShare(noteText(asNoteBlock(note?.en)), coachingTexts.join('\n'));
+      if (share > MAX_COPIED_SHARE) {
+        console.log(`[AutoNewsAgent] Story ${idx + 1} repeats ${Math.round(share * 100)}% of the Drishti text; rewriting.`);
+        const retry = await this.generateGeminiText(
+          `${writerPrompt}
+
+IMPORTANT: your previous attempt copied whole phrases from the coaching-site source. Write the complete note again: same facts, but every sentence, heading and example in your own words and order.`,
+          12000, 90000
+        ).then(t => this.parseJsonObject(t)).catch(() => null);
+        const retryShare = retry ? copiedShare(noteText(asNoteBlock(retry.en)), coachingTexts.join('\n')) : 1;
+        if (retryShare > MAX_COPIED_SHARE) throw new Error(`the note repeats ${Math.round(retryShare * 100)}% of the Drishti text`);
+        note = retry;
+      }
+    }
     return note;
   }
 
@@ -558,7 +584,7 @@ IMPORTANT: your previous attempt did not follow the style: ${problems.join('; ')
     ).join('\n');
 
     const selectionPrompt = `You are the chief current-affairs editor of "Final Attempt", a coaching institute for UPSC CSE, BPSC, UPPSC and other State PCS exams.
-Below are the headlines for ${pubDate} from PIB, All India Radio, The Hindu and Indian Express.
+Below are the headlines for ${pubDate} from PIB, All India Radio, The Hindu and Indian Express, and the Bihar and Uttar Pradesh items of the Drishti IAS State PCS page (use those only for the BIHAR and UP state specials).
 
 Pick the ${STORIES_PER_EDITION} stories that are MOST useful for these exams (Prelims facts or Mains GS-1/2/3/4 analysis):
 - Prefer: government schemes and policies, PIB releases, constitutional/legal developments, Supreme Court rulings, economy and RBI, international relations and summits, environment and biodiversity, science and technology, defence, reports and indices, Bihar / Uttar Pradesh / Arunachal state developments.
@@ -595,6 +621,11 @@ ${digest}`;
     // the main stories, then at most one state special per state
     const stateSeen = new Set<string>();
     const isState = (s: { category: string }) => STATE_SPECIALS.includes(s.category.toUpperCase());
+    // Drishti State PCS items are for the Bihar and UP state specials only
+    for (const s of stories) {
+      if (!['BIHAR', 'UP'].includes(s.category.toUpperCase())) s.items = s.items.filter(n => rawFeeds[n - 1]?.sourceGroup !== 'Drishti IAS');
+    }
+    stories.splice(0, stories.length, ...stories.filter(s => s.items.length > 0));
     stories.splice(0, stories.length, ...[
       ...stories.filter(s => !isState(s)).slice(0, STORIES_PER_EDITION),
       ...stories.filter(s => {
@@ -682,7 +713,7 @@ ${digest}`;
 
       const sourceNames = Array.from(new Set(items.map(i => i.sourceGroup)));
       const sourceLinks = items.filter(i => i.link).map(i => ({ name: i.source, url: i.link }));
-      if (note?.__reference) sourceLinks.push(note.__reference);
+      // The Wikipedia page a Place in News note was checked against is not listed: the Source line names only the news
       const hasHindi = hi.intro.length > 0 || (isAlso && hi.sections.length > 0);
       const titleHi = cleanText(String(note?.title_hi || '')) || title;
       const summary = cleanText(String(note?.summary || items[0]?.description || ''));
@@ -736,8 +767,8 @@ ${digest}`;
           imageSearch: cleanText(String(note.imageSearch || '')),
           imagePrompt: cleanText(String(note.imagePrompt || '')),
         });
-        art.content = coverImageHtml(cover.url, art.title, cover.credit) + (art.content || '');
-        art.content_hi = coverImageHtml(cover.url_hi || cover.url, art.title_hi || art.title, cover.credit) + (art.content_hi || '');
+        art.content = coverImageHtml(cover.url, art.title) + (art.content || '');
+        art.content_hi = coverImageHtml(cover.url_hi || cover.url, art.title_hi || art.title) + (art.content_hi || '');
         art.media = [{ type: 'COVER', url: cover.url }];
       } catch (err: any) {
         console.warn(`[AutoNewsAgent] Cover image failed for "${art.title}":`, err.message);
@@ -865,7 +896,19 @@ async function mapSettledLimit<T, R>(items: T[], limit: number, fn: (item: T, id
 
 // ─── Feeds ──────────────────────────────────────────────────────────────────
 
-type SourceGroup = 'PIB' | 'All India Radio' | 'The Hindu' | 'Indian Express';
+type SourceGroup = 'PIB' | 'All India Radio' | 'The Hindu' | 'Indian Express' | 'Drishti IAS';
+
+/**
+ * Drishti IAS "State PCS" daily pages: Bihar and Uttar Pradesh news for the state specials (they have no
+ * Arunachal Pradesh page). A page also lists other states' and national items; only the state's own are taken.
+ * Their text is a coaching note, so the writer takes facts from it in its own words (see copiedShare).
+ */
+const DRISHTI_STATES = [
+  { slug: 'bihar', hint: 'Bihar' },
+  { slug: 'uttar-pradesh', hint: 'Uttar Pradesh' },
+];
+/** Text of each Drishti item, by link, read from the day page so the article page need not be fetched */
+const drishtiTexts = new Map<string, string>();
 
 interface FeedDef {
   source: string;
@@ -934,6 +977,62 @@ async function fetchArticleText(url: string): Promise<string> {
   } catch {
     return '';
   }
+}
+
+/** Text the writer works from: the Drishti item as read from its day page, else the news page. */
+async function sourceText(item: RawNewsItem): Promise<string> {
+  const stored = drishtiTexts.get(item.link);
+  if (stored) return stored;
+  if (/news\.google\.com/.test(item.link)) return '';
+  return fetchArticleText(item.link).catch(() => '');
+}
+
+/**
+ * The Bihar or Uttar Pradesh items of one day's Drishti State PCS page (date as YYYY-MM-DD). Each item on the
+ * page starts at an anchor, then the state tag, its title linking to the item's own page, "Why in News?" and
+ * "Key Points".
+ */
+async function fetchDrishtiState(date: string): Promise<RawNewsItem[]> {
+  const [y, m, d] = date.split('-');
+  const pubDate = Date.parse(`${date}T12:00:00+05:30`);
+  const pages = await Promise.all(DRISHTI_STATES.map(async state => {
+    const html = await fetchText(`https://www.drishtiias.com/statepcs/${d}-${m}-${y}/${state.slug}`, 15000).catch(() => '');
+    // a day with no items shows another day's page: keep it only when it is dated the asked day ("dated on 19 Dec 2026")
+    const dated = html.match(/State PCS Current Affairs dated on (\d{1,2}) ([A-Za-z]{3})[a-z]* (\d{4})/);
+    const month = dated ? 'JanFebMarAprMayJunJulAugSepOctNovDec'.indexOf(dated[2]) / 3 + 1 : 0;
+    if (!dated || Number(dated[1]) !== Number(d) || month !== Number(m) || dated[3] !== y) return [];
+    const items: RawNewsItem[] = [];
+    for (const block of html.split(/<a id="\d+"><\/a>/).slice(1)) {
+      const tag = block.match(/drishtiias\.com\/tags\/([a-z-]+)"/)?.[1] || '';
+      if (tag !== state.slug) continue;
+      const head = block.match(/<h2>\s*<a href="(https:\/\/www\.drishtiias\.com\/state-pcs-current-affairs\/[^"]+)"[^>]*>([\s\S]*?)<\/a>\s*<\/h2>/);
+      if (!head) continue;
+      const body = block.slice((head.index || 0) + head[0].length).split(/<div class="(?:tags-new|social-share|starRating-end)|<footer|Drishti Learning App/)[0];
+      const lines = Array.from(body.matchAll(/<(p|li|h2)[^>]*>([\s\S]*?)<\/\1>/gi)).map(x => cleanText(x[2])).filter(t => t.length > 2);
+      const text = lines.join('\n').slice(0, 5000);
+      const why = lines.find(t => t.length > 40 && !/^why in news/i.test(t)) || '';
+      if (text.length < 200) continue;
+      drishtiTexts.set(head[1], text);
+      items.push({ source: 'Drishti IAS (State PCS)', sourceGroup: 'Drishti IAS', hint: state.hint, title: cleanText(head[2]), description: why.slice(0, 320), link: head[1], pubDate });
+    }
+    return items;
+  }));
+  return pages.flat();
+}
+
+/** Writer rule when a source is a coaching site's note rather than a news report */
+const OWN_WORDS_RULE = `- A source marked "Drishti IAS" is another coaching institute's note: use only its FACTS (names, numbers, dates, provisions). Do not reuse its sentences, headings, examples or order of points; write everything in your own words and structure.`;
+/** Largest share of the note's 8-word runs that may also appear in a coaching site's source text */
+const MAX_COPIED_SHARE = 0.05;
+
+/** Share of the note's 8-word runs that also appear word for word in the source (0 to 1). */
+export function copiedShare(note: string, source: string): number {
+  const words = (s: string) => s.toLowerCase().replace(/[*_]/g, '').match(/[\p{L}\p{N}]+/gu) || [];
+  const runs = (w: string[]) => Array.from({ length: Math.max(0, w.length - 7) }, (_, i) => w.slice(i, i + 8).join(' '));
+  const mine = runs(words(note));
+  if (mine.length === 0) return 0;
+  const theirs = new Set(runs(words(source)));
+  return mine.filter(r => theirs.has(r)).length / mine.length;
 }
 
 function readTag(xml: string, tag: string): string {
