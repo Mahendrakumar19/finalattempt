@@ -195,7 +195,7 @@ export default function NcertPage() {
         </div>
       </div>
 
-      {/* SUBJECT CARDS VAULT GRID (DRISHTI IAS INSPIRED COLORFUL BOXES) */}
+      {/* SUBJECT CARDS VAULT GRID (COLORFUL BOXES) */}
       {loading ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
           {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
@@ -211,7 +211,7 @@ export default function NcertPage() {
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
           {subjectGroups.map(({ subject, books }, idx) => {
-            // Color palettes for Drishti IAS style colorful boxes
+            // Color palettes for the colorful subject boxes
             const COLOR_SCHEMES = [
               { bg: 'from-amber-500/15 via-amber-500/5 to-transparent', border: 'border-amber-500/30 hover:border-amber-500', text: 'text-amber-600 dark:text-amber-400', badge: 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30', iconBg: 'bg-amber-500 text-slate-950' },
               { bg: 'from-blue-500/15 via-blue-500/5 to-transparent', border: 'border-blue-500/30 hover:border-blue-500', text: 'text-blue-600 dark:text-blue-400', badge: 'bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/30', iconBg: 'bg-blue-500 text-white' },

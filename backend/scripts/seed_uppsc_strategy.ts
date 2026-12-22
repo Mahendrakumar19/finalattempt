@@ -59,7 +59,7 @@ async function seedUppscStrategyToDb() {
   <li><strong>Modern History:</strong> Spectrum — Modern India</li>
   <li><strong>Ancient & Medieval:</strong> NCERT Class 6-12 & R.S. Sharma</li>
   <li><strong>Geography Maps:</strong> Oxford / Orient Blackswan Student Atlas (Daily 20 min)</li>
-  <li><strong>Current Affairs:</strong> Ghatnachakra Monthly / Drishti IAS Magazine</li>
+  <li><strong>Current Affairs:</strong> Ghatnachakra Monthly</li>
   <li><strong>Environment:</strong> Shankar IAS + ISFR State of Forest Report</li>
 </ul>
     `.trim();

@@ -210,7 +210,7 @@ export default function SyllabusStrategyPage() {
   return (
     <div className="min-h-screen bg-white dark:bg-slate-950">
 
-      {/* ── DRISHTI IAS STYLE TOP NAVIGATION HEADER ───────────────────────────────────── */}
+      {/* ── TOP NAVIGATION HEADER ───────────────────────────────────── */}
       <div className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-0 z-30 shadow-xs">
         <div className="max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8">
 
@@ -475,7 +475,7 @@ export default function SyllabusStrategyPage() {
                     {activeSyllabus.fileMedia?.originalName || activeSyllabus.description || `${activeSyllabus.exam?.name} Official Syllabus`}
                   </h2>
 
-                  {/* Drishti IAS Style Action Buttons Bar */}
+                  {/* Action Buttons Bar */}
                   <div className="pt-1 flex flex-wrap items-center gap-2.5">
                     {/* Open in New Tab Button */}
                     <a

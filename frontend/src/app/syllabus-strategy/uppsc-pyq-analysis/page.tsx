@@ -87,7 +87,7 @@ export default function UppscPyqAnalysisPage() {
     },
     {
       subject: 'Current Affairs',
-      resource: 'Ghatnachakra Monthly / Drishti IAS Magazine',
+      resource: 'Ghatnachakra Monthly',
       coverage: '90%+',
       reason: 'Questions come from last 12-18 months events. These publications track news systematically and provide curated summaries. Essential for national events, policies, and appointments.',
       frequency: 'Daily',
