@@ -185,7 +185,15 @@ router.get('/enrollments/check/:courseId', authenticate, async (req: AuthRequest
     }
 
     const enrolled = await lmsDB.isEnrolled(req.user!.userId, courseId);
-    res.json({ success: true, data: { enrolled } });
+    // Paused for an overdue installment: tell the page so it can show "Pay now" instead of "Enroll".
+    let suspension: any = null;
+    if (!enrolled) {
+      try {
+        const { getSuspensionInfo } = await import('../services/installmentService');
+        suspension = await getSuspensionInfo(req.user!.userId, courseId);
+      } catch (_) {}
+    }
+    res.json({ success: true, data: { enrolled, suspended: Boolean(suspension), suspension } });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
   }

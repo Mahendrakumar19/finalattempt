@@ -152,6 +152,12 @@ class AlertNotificationService {
     await this.sendTelegram(text);
     await this.dispatchWebhook('PAYMENT_RECEIVED', payment);
   }
+
+  /** Free-form admin alert (installment reminders, daily summaries). */
+  async notifyAdminText(text: string, event = 'ADMIN_ALERT', payload: any = {}): Promise<void> {
+    await this.sendTelegram(text);
+    await this.dispatchWebhook(event, payload);
+  }
 }
 
 export const alertService = new AlertNotificationService();

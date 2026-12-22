@@ -40,7 +40,9 @@ import {
   Check,
   Loader2,
   Zap,
-  Sliders
+  Sliders,
+  CalendarClock,
+  Receipt,
 } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { useTheme } from '@/context/ThemeContext';
@@ -66,6 +68,8 @@ const PYQsManagerCMS = dynamic(() => import('@/components/PYQsManagerCMS'));
 const NCERTBooksManagerCMS = dynamic(() => import('@/components/NCERTBooksManagerCMS'));
 const NcertStyleResourceCMS = dynamic(() => import('@/components/NcertStyleResourceCMS'));
 const TestSeriesAdmin = dynamic(() => import('@/components/admin/TestSeriesAdmin'));
+const ReceiptsAdmin = dynamic(() => import('@/components/admin/ReceiptsAdmin'));
+const ExamCountdownSetting = dynamic(() => import('@/components/admin/ExamCountdownSetting'));
 const DailyQuizCMS = dynamic(() => import('@/components/DailyQuizCMS'));
 const CustomPagesCMS = dynamic(() => import('@/components/CustomPagesCMS'));
 const MainsEvaluationCMS = dynamic(() => import('@/components/MainsEvaluationCMS'));
@@ -73,10 +77,11 @@ const PromoOverlayModal = dynamic(() => import('@/components/PromoOverlayModal')
 const AdminChatPanel = dynamic(() => import('@/components/admin/AdminChatPanel'));
 const BookOrdersCMS = dynamic(() => import('@/components/admin/BookOrdersCMS'));
 const OffersAndNotificationsCMS = dynamic(() => import('@/components/admin/OffersAndNotificationsCMS'));
+const InstallmentsAdmin = dynamic(() => import('@/components/admin/InstallmentsAdmin'));
 const MockLeaderboardCMS = dynamic(() => import('@/components/admin/MockLeaderboardCMS'));
 const ClaudeCurrentAffairsModal = dynamic(() => import('@/components/admin/ClaudeCurrentAffairsModal').then(m => m.ClaudeCurrentAffairsModal));
 
-type AdminTab = 'Dashboard' | 'Student Chats' | 'Book Orders' | 'Books & Publications' | 'Offers & Notifications' | 'Home' | 'About' | 'Contact' | 'PYQ' | 'NCERT' | 'Publications' | 'Useful Documents' | 'Rapid Revision' | 'Value Addition' | 'Toppers Copies' | 'Quick Revision' | 'Blogs' | 'Paper Results' | 'Users' | 'Courses' | 'Test Series' | 'Daily Quiz' | 'Mains Evaluation' | 'Leads' | 'Media Library' | 'Exams & Syllabus' | 'Current Affairs' | 'System Rules' | 'Super Admin Console';
+type AdminTab = 'Dashboard' | 'Installments' | 'Receipts' | 'Student Chats' | 'Book Orders' | 'Books & Publications' | 'Offers & Notifications' | 'Home' | 'About' | 'Contact' | 'PYQ' | 'NCERT' | 'Publications' | 'Useful Documents' | 'Rapid Revision' | 'Value Addition' | 'Toppers Copies' | 'Quick Revision' | 'Blogs' | 'Paper Results' | 'Users' | 'Courses' | 'Test Series' | 'Daily Quiz' | 'Mains Evaluation' | 'Leads' | 'Media Library' | 'Exams & Syllabus' | 'Current Affairs' | 'System Rules' | 'Super Admin Console';
 
 
 
@@ -759,7 +764,7 @@ export default function AdminPortal() {
       });
       const data = await res.json();
       if (data.success) {
-        alert(`Roll Numbers Assigned! Successfully updated ${data.updatedCount} students.`);
+        alert(`Roll Numbers Assigned! Successfully updated ${data.assignedCount ?? data.updatedCount ?? 0} students.`);
         // Reload users list
         const usersRes = await fetch(`${BACKEND_URL}/api/auth/users`, { headers: getAdminAuthHeaders() });
         const usersData = await usersRes.json();
@@ -1395,9 +1400,11 @@ export default function AdminPortal() {
                   { id: 'Dashboard', icon: LayoutDashboard },
                   { id: 'Books & Publications', icon: BookOpen },
                   { id: 'Offers & Notifications', icon: Bell },
+                  { id: 'Installments', icon: CalendarClock },
                   { id: 'Student Chats', icon: MessageSquare },
                   { id: 'Leads', icon: MessageSquare },
                   { id: 'Users', icon: Users },
+                  { id: 'Receipts', label: 'Payment Receipts', icon: Receipt },
                 ]
               },
               {
@@ -1709,6 +1716,11 @@ export default function AdminPortal() {
         {/* TAB: STUDENT CHATS */}
         {activeTab === 'Student Chats' && (
           <AdminChatPanel adminToken={adminToken || ''} />
+        )}
+
+        {/* TAB: INSTALLMENTS (fees in monthly installments, online + offline payments) */}
+        {activeTab === 'Installments' && (
+          <InstallmentsAdmin />
         )}
 
         {/* TAB: OFFERS & MOBILE NOTIFICATIONS */}
@@ -3047,12 +3059,20 @@ export default function AdminPortal() {
 
         {/* TAB: SYSTEM RULES & CMS CONTROLS */}
         {activeTab === 'System Rules' && (
-          <SystemControlsCMS
-            settings={settings}
-            setSettings={setSettings}
-            getAdminAuthHeaders={getAdminAuthHeaders}
-            backendUrl={BACKEND_URL}
-          />
+          <div className="space-y-6">
+            <ExamCountdownSetting
+              settings={settings}
+              setSettings={setSettings as never}
+              getAdminAuthHeaders={getAdminAuthHeaders}
+              backendUrl={BACKEND_URL}
+            />
+            <SystemControlsCMS
+              settings={settings}
+              setSettings={setSettings}
+              getAdminAuthHeaders={getAdminAuthHeaders}
+              backendUrl={BACKEND_URL}
+            />
+          </div>
         )}
 
         {/* TAB: SUPER ADMIN CONSOLE */}
@@ -6986,6 +7006,11 @@ export default function AdminPortal() {
               </div>
             )}
           </div>
+        )}
+
+        {/* TAB: PAYMENT RECEIPTS */}
+        {activeTab === 'Receipts' && (
+          <ReceiptsAdmin BACKEND_URL={BACKEND_URL} getAdminAuthHeaders={getAdminAuthHeaders} />
         )}
 
         {/* TAB: TEST SERIES */}

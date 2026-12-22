@@ -878,6 +878,7 @@ enum EntitlementStatus {
   EXPIRED
   REVOKED
   SUPERSEDED
+  SUSPENDED
 }
 
 model test_series_plans {

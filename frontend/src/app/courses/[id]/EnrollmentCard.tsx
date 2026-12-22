@@ -7,6 +7,7 @@ import { CheckCircle, ShieldAlert } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { checkEnrollment, createRazorpayOrder, enrollFree, verifyRazorpayPayment } from '@/services/auth';
 import { loadRazorpay } from '@/utils/loadRazorpay';
+import InstallmentOption from '@/components/lms/InstallmentOption';
 
 interface EnrollmentCardProps {
   courseId: string;
@@ -22,6 +23,7 @@ export default function EnrollmentCard({ courseId, fee, originalPrice, discount 
   const [loading, setLoading] = useState(true);
   const [buying, setBuying] = useState(false);
   const [error, setError] = useState('');
+  const [suspended, setSuspended] = useState(false);
 
   // A course is free when its fee has no positive amount (e.g. 0, '₹0', 'Free')
   const feeAmount = parseInt(String(fee ?? '').replace(/[^\d]/g, ''), 10);
@@ -38,6 +40,7 @@ export default function EnrollmentCard({ courseId, fee, originalPrice, discount 
         const res = await checkEnrollment(courseId, accessToken);
         if (res.success && res.data) {
           setIsEnrolled(res.data.enrolled);
+          setSuspended(Boolean((res.data as { suspended?: boolean }).suspended));
         }
       } catch (err) {
         console.error(err);
@@ -153,6 +156,26 @@ export default function EnrollmentCard({ courseId, fee, originalPrice, discount 
     );
   }
 
+  if (suspended) {
+    return (
+      <div className="space-y-4">
+        <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl flex gap-3 text-amber-900 text-xs font-semibold">
+          <ShieldAlert className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+          <div>
+            <p>Access ruka hua hai: kist baki hai</p>
+            <p className="text-[10px] text-amber-700 mt-0.5 font-medium">Payment karte hi access wapas khul jayega. Aapka progress safe hai.</p>
+          </div>
+        </div>
+        <Link
+          href="/student/dashboard#installments"
+          className="w-full inline-flex items-center justify-center px-4 py-3 bg-brand-primary text-white font-bold rounded-xl text-xs hover:bg-slate-800 transition-colors shadow-md text-center"
+        >
+          Pay Now
+        </Link>
+      </div>
+    );
+  }
+
   if (isEnrolled) {
     return (
       <div className="space-y-4">
@@ -239,6 +262,16 @@ export default function EnrollmentCard({ courseId, fee, originalPrice, discount 
             'Login to Enroll'
           )}
         </button>
+        {!isFreeCourse && (
+          <InstallmentOption
+            itemId={courseId}
+            accessToken={accessToken}
+            isAuthenticated={isAuthenticated}
+            user={user}
+            loginHref={`/auth/login/student?redirect=/courses/${courseId}`}
+            onEnrolled={() => setIsEnrolled(true)}
+          />
+        )}
         <Link
           href="/contact?enquiry=general"
           className="w-full inline-flex items-center justify-center px-4 py-3 bg-slate-50 text-slate-700 font-bold border border-slate-200 rounded-xl text-xs hover:bg-slate-100 transition-colors text-center"

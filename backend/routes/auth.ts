@@ -15,7 +15,7 @@ import {
 } from '../services/jwt';
 import { generateOTP, hashOTP, verifyOTPHash, otpExpiry, MAX_OTP_ATTEMPTS } from '../services/otp';
 import { sendOTPEmail } from '../services/email';
-import { authDB } from '../db';
+import { authDB, defaultRollPrefix } from '../db';
 
 const router = Router();
 
@@ -189,7 +189,7 @@ router.post('/register', authLimiter, async (req: Request, res: Response) => {
       success: true,
       data: {
         accessToken,
-        user: { id: user.id, fullName: user.fullName, email: user.email, role: user.role, isEmailVerified: false }
+        user: { id: user.id, fullName: user.fullName, email: user.email, role: user.role, isEmailVerified: false, rollNumber: user.rollNumber || null }
       },
       message: 'Account created. Please verify your email.'
     });
@@ -581,6 +581,7 @@ router.get('/me', authenticate, async (req: AuthRequest, res: Response) => {
         avatarUrl: user.avatarUrl,
         isEmailVerified: user.isEmailVerified,
         targetExam: user.targetExam,
+        rollNumber: user.rollNumber || null,
         createdAt: user.createdAt
       }
     });
@@ -753,36 +754,23 @@ router.put('/users/:id/profile', authenticate, requireAdmin, async (req: AuthReq
 // ─── SUPER ADMIN: Auto-Assign Missing Student Roll Numbers ──────────────────
 router.post('/users/auto-assign-roll-numbers', authenticate, requireAdmin, async (req: AuthRequest, res: Response) => {
   try {
-    const prefix = req.body.prefix || 'FA-2026-';
+    const prefix = String(req.body?.prefix || '').trim() || defaultRollPrefix();
     const users = await authDB.getUsers();
-    const students = users.filter((u: any) => u.role === 'student' || !u.role);
+    const students = users.filter((u: any) => (u.role === 'student' || !u.role) && !String(u.rollNumber || '').trim());
 
-    // Find highest existing roll number with same prefix to avoid collision
-    let counter = 1;
-    const existingNums: number[] = [];
-    students.forEach((s: any) => {
-      const roll = (s as any).rollNumber;
-      if (roll && typeof roll === 'string' && roll.startsWith(prefix)) {
-        const numPart = parseInt(roll.replace(prefix, ''), 10);
-        if (!isNaN(numPart)) existingNums.push(numPart);
-      }
-    });
-    if (existingNums.length > 0) {
-      counter = Math.max(...existingNums) + 1;
-    }
-
+    // Same counter as signup, so bulk-assigned and new-signup numbers never clash
     let assignedCount = 0;
     for (const student of students) {
-      const currentRoll = (student as any).rollNumber;
-      if (!currentRoll || String(currentRoll).trim() === '') {
-        const newRoll = `${prefix}${String(counter).padStart(4, '0')}`;
-        await authDB.updateProfile(student.id, { rollNumber: newRoll });
-        counter++;
-        assignedCount++;
-      }
+      await authDB.assignRollNumber(student.id, prefix);
+      assignedCount++;
     }
 
-    res.json({ success: true, message: `Successfully assigned roll numbers to ${assignedCount} students.`, assignedCount });
+    res.json({
+      success: true,
+      message: `Successfully assigned roll numbers to ${assignedCount} students.`,
+      assignedCount,
+      updatedCount: assignedCount
+    });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
   }

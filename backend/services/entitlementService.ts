@@ -169,6 +169,12 @@ export class EntitlementService {
         }
       });
 
+      // An enrollment paused for an overdue installment does not open anything.
+      const { lmsDB: lmsForSuspension } = await import('../db');
+      if (legacyEnrollment && await lmsForSuspension.isEnrollmentSuspended(userId, [...seriesIdList, 'all'])) {
+        return { allowed: false, source: 'SUSPENDED', reason: 'ACCESS_SUSPENDED: installment overdue.', seriesId, quizId };
+      }
+
       if (legacyEnrollment) {
         return {
           allowed: true,
@@ -265,7 +271,10 @@ export class EntitlementService {
   static async hasSeriesAccess(userId: string, series: { id: string; slug?: string | null }): Promise<boolean> {
     const ids = [series.id, series.slug, 'all'].filter((id): id is string => Boolean(id));
     const enrollment = await prisma.lms_enrollments.findFirst({ where: { userId, courseId: { in: ids } } });
-    if (enrollment) return true;
+    if (enrollment) {
+      const { lmsDB } = await import('../db');
+      if (!(await lmsDB.isEnrollmentSuspended(userId, ids))) return true;
+    }
     const entitlements: any[] = await (prisma as any).user_entitlements.findMany({
       where: { user_id: userId, series_id: { in: ids }, status: 'ACTIVE' }
     });

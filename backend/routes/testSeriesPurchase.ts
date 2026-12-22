@@ -6,6 +6,7 @@ import { prisma } from '../prisma';
 import { EntitlementService } from '../services/entitlementService';
 import { TestSeriesOrderService, RequestedCartItem } from '../services/testSeriesOrderService';
 import { AuditLogService } from '../services/auditLogService';
+import { issueReceiptForTestSeriesOrder } from '../services/receiptService';
 import { razorpay } from '../services/razorpay';
 import { db, lmsDB } from '../db';
 
@@ -529,6 +530,11 @@ router.post('/order/verify', authenticate, async (req: AuthRequest, res: Respons
       'RAZORPAY'
     );
 
+    // Payment receipt + ID card email (once per order; skipped for free/simulated orders)
+    if (gOrderId && !gOrderId.startsWith('order_sim_') && !gOrderId.startsWith('order_ts_')) {
+      issueReceiptForTestSeriesOrder(orderId).catch(() => {});
+    }
+
     res.json({
       success: true,
       message: fulfillment.message,
@@ -597,6 +603,12 @@ router.post('/webhooks/razorpay', async (req: Request, res: Response) => {
       let targetOrderId = notes.orderId;
 
       // Fallback: Lookup order by gateway_order_id
+      // Installment orders are handled by /api/payments/webhook; acknowledge so Razorpay does not retry.
+      if (notes.kind === 'installment') {
+        res.json({ success: true, message: 'Installment payment handled by /api/payments/webhook.' });
+        return;
+      }
+
       if (!targetOrderId && gatewayOrderId) {
         const orderObj = await prisma.orders.findFirst({
           where: { gateway_order_id: gatewayOrderId }
@@ -617,6 +629,7 @@ router.post('/webhooks/razorpay', async (req: Request, res: Response) => {
         paymentId,
         'RAZORPAY_WEBHOOK'
       );
+      issueReceiptForTestSeriesOrder(targetOrderId).catch(() => {});
 
       res.json({
         success: true,

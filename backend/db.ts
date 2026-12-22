@@ -4746,6 +4746,18 @@ interface UserRecord {
   isActive: boolean;
   createdAt?: string;
   lastLoginAt?: string;
+  rollNumber?: string | null;
+}
+
+/** Roll numbers start at 1001 (FA-2026-1001), never 0001. */
+const ROLL_NUMBER_FLOOR = 1000;
+
+/** Default roll-number prefix for new students: FA-<year>- (IST year), or ROLL_NUMBER_PREFIX if set. */
+export function defaultRollPrefix(): string {
+  const fromEnv = (process.env.ROLL_NUMBER_PREFIX || '').trim();
+  if (fromEnv) return fromEnv;
+  const istYear = new Date(Date.now() + 5.5 * 60 * 60 * 1000).getUTCFullYear();
+  return `FA-${istYear}-`;
 }
 
 interface OTPRecord {
@@ -4836,6 +4848,26 @@ async function initializeAuthTables(pool: mysql.Pool) {
     try { await pool.query('ALTER TABLE users ADD COLUMN state VARCHAR(100)'); } catch (_) {}
     try { await pool.query('ALTER TABLE users ADD COLUMN district VARCHAR(100)'); } catch (_) {}
     try { await pool.query("ALTER TABLE users MODIFY COLUMN role VARCHAR(50) DEFAULT 'student'"); } catch (_) {}
+
+    // Roll numbers: one counter row per prefix (e.g. FA-2026-) so two signups never get the same number
+    try { await pool.query('ALTER TABLE users ADD COLUMN rollNumber VARCHAR(50) NULL'); } catch (_) {}
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS roll_number_counters (
+        prefix     VARCHAR(40) PRIMARY KEY,
+        lastNumber INT NOT NULL DEFAULT 0,
+        updatedAt  DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+      )
+    `);
+    // Secret, unguessable token used in the ID card QR (the roll number alone is never enough to look a student up)
+    try { await pool.query('ALTER TABLE users ADD COLUMN idCardToken VARCHAR(64) NULL'); } catch (_) {}
+    try { await pool.query('ALTER TABLE users ADD UNIQUE INDEX uniq_users_idCardToken (idCardToken)'); } catch (_) {}
+    try {
+      await pool.query('ALTER TABLE users ADD UNIQUE INDEX uniq_users_rollNumber (rollNumber)');
+    } catch (e: any) {
+      if (!/Duplicate key name/i.test(String(e?.message))) {
+        console.warn('[AuthDB] Could not make users.rollNumber unique (duplicate roll numbers already exist?):', e?.message || e);
+      }
+    }
 
     // Seed/Ensure default auth users exist in MySQL table
     for (const u of authLocalUsers) {
@@ -5212,13 +5244,89 @@ class AuthDB {
            user.googleId || null, user.role, user.avatarUrl || null, user.isEmailVerified ? 1 : 0,
            user.targetExam || null]
         );
+        await this.assignRollOnCreate(user);
         return user;
       } catch (err) { console.error('[AuthDB] createUser MySQL error:', err); }
     }
     if (!db.localStore.users) db.localStore.users = [];
     db.localStore.users.push(user);
     db.saveLocalData();
+    await this.assignRollOnCreate(user);
     return user;
+  }
+
+  /** New students get a roll number straight away; a failure here must never block signup. */
+  private async assignRollOnCreate(user: UserRecord): Promise<void> {
+    if ((user.role || 'student') !== 'student') return;
+    try {
+      user.rollNumber = await this.assignRollNumber(user.id);
+    } catch (err: any) {
+      console.error('[AuthDB] Roll number allotment failed for new user (admin can auto-assign later):', err?.message || err);
+    }
+  }
+
+  /** Next free number for a prefix, e.g. FA-2026-0042. Atomic in MySQL, so parallel signups get different numbers. */
+  async allocateRollNumber(prefix: string = defaultRollPrefix()): Promise<string> {
+    const format = (n: number) => `${prefix}${String(n).padStart(4, '0')}`;
+    if (mysqlPool) {
+      const conn = await mysqlPool.getConnection();
+      try {
+        const likePrefix = prefix.replace(/[\\%_]/g, (c) => `\\${c}`) + '%';
+        // First use of a prefix: start after the highest number already given out by hand or by the old bulk tool
+        await conn.query(
+          `INSERT IGNORE INTO roll_number_counters (prefix, lastNumber)
+           SELECT ?, COALESCE(MAX(CAST(SUBSTRING(rollNumber, ?) AS UNSIGNED)), 0) FROM users WHERE rollNumber LIKE ?`,
+          [prefix, prefix.length + 1, likePrefix]
+        );
+        // GREATEST keeps numbering above 1000 even if the counter was seeded lower
+        await conn.query(
+          'UPDATE roll_number_counters SET lastNumber = LAST_INSERT_ID(GREATEST(lastNumber, ?) + 1) WHERE prefix = ?',
+          [ROLL_NUMBER_FLOOR, prefix]
+        );
+        const [[row]]: any = await conn.query('SELECT LAST_INSERT_ID() AS n');
+        return format(Number(row.n));
+      } finally {
+        conn.release();
+      }
+    }
+    // Local (no MySQL) fallback: highest existing + 1
+    const used = (db.localStore.users || [])
+      .map((u: any) => String(u.rollNumber || ''))
+      .filter(r => r.startsWith(prefix))
+      .map(r => parseInt(r.slice(prefix.length), 10))
+      .filter(n => !isNaN(n));
+    return format(Math.max(ROLL_NUMBER_FLOOR, ...used) + 1);
+  }
+
+  /**
+   * Gives a student a roll number if they have none. Returns their roll number
+   * (the existing one if already set). Retries if a number was taken by hand meanwhile.
+   */
+  async assignRollNumber(userId: string, prefix: string = defaultRollPrefix()): Promise<string> {
+    if (mysqlPool) {
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const [[current]]: any = await mysqlPool.query('SELECT rollNumber FROM users WHERE id = ? LIMIT 1', [userId]);
+        if (current?.rollNumber && String(current.rollNumber).trim()) return String(current.rollNumber);
+        const roll = await this.allocateRollNumber(prefix);
+        try {
+          const [result]: any = await mysqlPool.query(
+            "UPDATE users SET rollNumber = ? WHERE id = ? AND (rollNumber IS NULL OR rollNumber = '')",
+            [roll, userId]
+          );
+          if (result.affectedRows > 0) return roll;
+        } catch (err: any) {
+          if (err?.code === 'ER_DUP_ENTRY') continue; // number already used by someone, take the next one
+          throw err;
+        }
+      }
+      throw new Error('Could not find a free roll number after 5 tries.');
+    }
+    const u: any = (db.localStore.users || []).find((x: any) => x.id === userId);
+    if (!u) throw new Error('User not found.');
+    if (u.rollNumber) return u.rollNumber;
+    u.rollNumber = await this.allocateRollNumber(prefix);
+    db.saveLocalData();
+    return u.rollNumber;
   }
 
   async findUserByEmail(email: string): Promise<UserRecord | null> {
@@ -6051,6 +6159,31 @@ class LmsDB {
   }
 
   // ── Enrollments ────────────────────────────────────────────────────────────
+  /**
+   * Installment suspension: lms_enrollments.accessStatus (added by migrations/2027_01_installments.sql).
+   * Checked once; until the column exists, enrollments behave as before.
+   */
+  private accessStatusColumn: boolean | null = null;
+  async hasAccessStatusColumn(): Promise<boolean> {
+    if (this.accessStatusColumn !== null || !mysqlPool) return Boolean(this.accessStatusColumn);
+    try {
+      const [rows]: any = await mysqlPool.query(
+        `SELECT COUNT(*) AS n FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'lms_enrollments' AND COLUMN_NAME = 'accessStatus'`);
+      this.accessStatusColumn = Number(rows?.[0]?.n) === 1;
+    } catch (_) {
+      return false;
+    }
+    return this.accessStatusColumn;
+  }
+
+  /** True when the student's enrollment for this item exists but is suspended (installment overdue). */
+  async isEnrollmentSuspended(userId: string, courseIds: string[]): Promise<boolean> {
+    if (!mysqlPool || courseIds.length === 0 || !(await this.hasAccessStatusColumn())) return false;
+    const [rows]: any = await mysqlPool.query(
+      `SELECT 1 FROM lms_enrollments WHERE userId = ? AND courseId IN (?) AND accessStatus = 'suspended' LIMIT 1`, [userId, courseIds]);
+    return rows.length > 0;
+  }
+
   async isEnrolled(userId: string, courseId: string): Promise<boolean> {
     if (!courseId || courseId === 'general-mains-practice' || courseId === 'general' || courseId === 'open') {
       return true;
@@ -6069,7 +6202,7 @@ class LmsDB {
                OR e.courseId IN (SELECT c.slug FROM lms_courses c WHERE c.id = ? OR c.slug = ?)
                OR e.courseId IN (SELECT ts.id FROM TestSeries ts WHERE ts.id = ? OR ts.slug = ?)
                OR e.courseId IN (SELECT ts.slug FROM TestSeries ts WHERE ts.id = ? OR ts.slug = ?)
-             ) AND (e.expiresAt IS NULL OR e.expiresAt > NOW()) LIMIT 1`,
+             ) AND (e.expiresAt IS NULL OR e.expiresAt > NOW())${(await this.hasAccessStatusColumn()) ? " AND e.accessStatus = 'active'" : ''} LIMIT 1`,
             [userId, courseId, courseId, courseId, courseId, courseId, courseId, courseId, courseId, courseId]
           );
           if (rows && rows.length > 0) return true;

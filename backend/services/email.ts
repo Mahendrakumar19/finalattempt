@@ -298,3 +298,63 @@ export async function verifyEmailConnection(): Promise<void> {
     console.warn(`[Email] ⚠️ Zoho SMTP authentication/connection failed: ${cleanMsg}`);
   }
 }
+
+// ─── Generic branded email (installment reminders, receipts, welcome) ─────────
+
+function escapeHtml(s: string): string {
+  return s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
+}
+
+/**
+ * Sends a simple branded email. `lines` are plain-text paragraphs (escaped); an optional button links to `action.url`.
+ */
+export async function sendSimpleEmail(params: {
+  to: string;
+  subject: string;
+  heading: string;
+  lines: string[];
+  action?: { label: string; url: string };
+}): Promise<void> {
+  const transporter = getTransporter();
+  const { name: fromName, email: fromEmail } = getFromDetails();
+  const paragraphs = params.lines
+    .map(l => `<p style="margin:0 0 12px;font-size:14px;line-height:1.6;color:#334155;">${escapeHtml(l)}</p>`)
+    .join('');
+  const button = params.action
+    ? `<p style="margin:20px 0;"><a href="${escapeHtml(params.action.url)}" style="background:#1E3A8A;color:#ffffff;text-decoration:none;padding:12px 22px;border-radius:10px;font-weight:700;font-size:14px;display:inline-block;">${escapeHtml(params.action.label)}</a></p>`
+    : '';
+  const html = `<!DOCTYPE html><html><body style="margin:0;background:#F1F5F9;font-family:Arial,Helvetica,sans-serif;">
+<table width="100%" cellpadding="0" cellspacing="0" style="padding:24px 0;"><tr><td align="center">
+<table width="560" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #E2E8F0;">
+<tr><td style="background:#1E3A8A;padding:18px 32px;color:#ffffff;font-size:18px;font-weight:800;">Final Attempt</td></tr>
+<tr><td style="padding:28px 32px;">
+<h2 style="margin:0 0 16px;font-size:18px;color:#0F172A;">${escapeHtml(params.heading)}</h2>
+${paragraphs}${button}
+</td></tr>
+<tr><td style="background:#F8FAFC;padding:16px 32px;text-align:center;border-top:1px solid #E2E8F0;font-size:11px;color:#94A3B8;">&copy; ${new Date().getFullYear()} Final Attempt · Patna, Bihar</td></tr>
+</table></td></tr></table></body></html>`;
+  const text = [params.heading, '', ...params.lines, params.action ? `${params.action.label}: ${params.action.url}` : ''].join('\n');
+  await transporter.sendMail({ from: `"${fromName}" <${fromEmail}>`, to: params.to, subject: params.subject, html, text });
+}
+
+// ─── Generic send (used by payment receipts) ─────────────────────────────────
+
+export async function sendMail(opts: {
+  to: string;
+  subject: string;
+  html: string;
+  text?: string;
+  attachments?: Array<{ filename: string; content: Buffer; contentType?: string }>;
+}): Promise<void> {
+  const transporter = getTransporter();
+  const { name: fromName, email: fromEmail } = getFromDetails();
+  await transporter.sendMail({
+    from: `"${fromName}" <${fromEmail}>`,
+    to: opts.to,
+    subject: opts.subject,
+    html: opts.html,
+    text: opts.text,
+    attachments: opts.attachments,
+  });
+  console.log(`[Email] sent: ${opts.subject.replace(/₹[\d,.]+/, '₹…')}`);
+}

@@ -28,6 +28,8 @@ import ncertRouter from './routes/ncert';
 import ncertBooksRouter from './routes/ncertBooks';
 import documentImportsRouter from './routes/documentImports';
 import testSeriesPurchaseRouter from './routes/testSeriesPurchase';
+import installmentsRouter from './routes/installments';
+import { startInstallmentCron } from './jobs/installmentCron';
 import { verifyEmailConnection } from './services/email';
 import { ContentLocalizer, getTargetLang } from './services/contentLocalizer';
 import { memoryCache } from './services/cacheService';
@@ -39,6 +41,8 @@ import { verifyAccessToken, TokenPayload } from './services/jwt';
 import { ADMIN_WATCHERS_ROOM, canUseRoom, deleteMessage, editMessage, isChatAdmin, sendMessage } from './services/chatAccess';
 import { autoNewsAgent } from './services/autoNewsAgent';
 import { ArticleCoverService, coverImageHtml } from './services/articleCoverService';
+import { getIdCardData, renderIdCardPng, renderIdCardPortraitPng, verifyByToken } from './services/idCardService';
+import { listReceiptsForUser, getReceiptForUser, receiptView, renderReceiptPng, pngToPdf, resendReceiptEmail, listReceiptsForAdmin } from './services/receiptService';
 import { dailyQuizAgent } from './services/dailyQuizAgent';
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -168,6 +172,7 @@ app.use('/api/ncert-books', ncertBooksRouter);
 app.use('/api/document-imports', documentImportsRouter);
 app.use('/api/test-series-purchase', testSeriesPurchaseRouter);
 app.use('/api/test-series/purchase', testSeriesPurchaseRouter);
+app.use('/api/installments', installmentsRouter);
 
 // Health, status & scanner fallbacks
 app.get('/favicon.ico', (_req, res) => { res.status(204).end(); });
@@ -1295,6 +1300,103 @@ app.post('/api/admin/dynamic-current-affairs/combine/yearly', authenticate, requ
 });
 
 // BLOGS
+// ── Digital Student ID Card ─────────────────────────────────────────────────
+// Card details for the logged-in student (eligible once they have a paid program)
+app.get('/api/id-card/me', authenticate, async (req: AuthRequest, res) => {
+  try {
+    const data = await getIdCardData(req.user!.userId);
+    if (!data) return res.status(404).json({ success: false, error: 'User not found.' });
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ success: true, data });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// The card itself as a PNG (Design 2)
+app.get('/api/id-card/me.png', authenticate, async (req: AuthRequest, res) => {
+  try {
+    const data = await getIdCardData(req.user!.userId);
+    if (!data) return res.status(404).json({ success: false, error: 'User not found.' });
+    if (!data.eligible) return res.status(403).json({ success: false, error: 'ID card is issued after your first paid enrollment.' });
+    const theme = req.query.theme === 'light' ? 'light' : 'dark';
+    // Vertical card by default; ?layout=landscape still gives the horizontal one
+    const png = req.query.layout === 'landscape' ? await renderIdCardPng(data, theme) : await renderIdCardPortraitPng(data, theme);
+    res.setHeader('Content-Type', 'image/png');
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Content-Disposition', `inline; filename="FinalAttempt-ID-${data.rollNumber || 'card'}.png"`);
+    res.send(png);
+  } catch (err: any) {
+    console.error('[IdCard] render failed:', err?.message || err);
+    res.status(500).json({ success: false, error: 'Could not create the ID card.' });
+  }
+});
+
+// ── Payment receipts ────────────────────────────────────────────────────────
+app.get('/api/receipts/my', authenticate, async (req: AuthRequest, res) => {
+  try {
+    const list = await listReceiptsForUser(req.user!.userId);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ success: true, data: list.map(r => ({ receiptNumber: r.receiptNumber, orderId: r.orderId, itemId: r.itemId, itemTitle: r.itemTitle, amountPaise: r.amountPaise, paidAt: r.paidAt })) });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Own receipt only, as PDF or PNG
+app.get('/api/receipts/:receiptNumber.:ext(pdf|png)', authenticate, async (req: AuthRequest, res) => {
+  try {
+    const r = await getReceiptForUser(req.user!.userId, String(req.params.receiptNumber));
+    if (!r) return res.status(404).json({ success: false, error: 'Receipt not found.' });
+    const png = await renderReceiptPng(await receiptView(r));
+    const isPdf = req.params.ext === 'pdf';
+    res.setHeader('Content-Type', isPdf ? 'application/pdf' : 'image/png');
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Content-Disposition', `attachment; filename="${r.receiptNumber}.${isPdf ? 'pdf' : 'png'}"`);
+    res.send(isPdf ? await pngToPdf(png) : png);
+  } catch (err: any) {
+    console.error('[Receipt] download failed:', err?.message || err);
+    res.status(500).json({ success: false, error: 'Could not create the receipt.' });
+  }
+});
+
+// Admin: list / search receipts
+app.get('/api/admin/receipts', authenticate, requireAdmin, async (req: AuthRequest, res) => {
+  try {
+    const data = await listReceiptsForAdmin(String(req.query.q || ''), Number(req.query.limit) || 100);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ success: true, data });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Admin: send a receipt email again
+app.post('/api/admin/receipts/:receiptNumber/resend', authenticate, requireAdmin, async (req: AuthRequest, res) => {
+  try {
+    const result = await resendReceiptEmail(String(req.params.receiptNumber));
+    if (result === 'not_found') return res.status(404).json({ success: false, error: 'Receipt not found.' });
+    if (result !== 'sent') return res.status(502).json({ success: false, error: result });
+    res.json({ success: true });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// What the QR opens. Looked up by the card's secret token only — a roll number is not enough,
+// so nobody can walk through students by guessing sequential roll numbers.
+app.get('/api/id-card/verify/:token', async (req, res) => {
+  try {
+    const result = await verifyByToken(String(req.params.token || ''));
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    if (!result) return res.status(404).json({ success: false, error: 'This ID card could not be verified.' });
+    res.json({ success: true, data: result });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 app.get('/api/blogs', async (req, res) => {
   try {
     const targetLang = getTargetLang(req);
@@ -1572,6 +1674,9 @@ httpServer.listen(PORT, () => {
 
   // Verify Zoho SMTP email connection at startup
   verifyEmailConnection();
+
+  // Installment reminders + suspension (INSTALLMENT_CRON=on on the server only)
+  startInstallmentCron();
 
   const THIRTY_MINUTES_MS = 30 * 60 * 1000;
   setInterval(async () => {

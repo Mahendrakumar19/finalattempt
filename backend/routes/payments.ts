@@ -8,6 +8,7 @@ import { razorpay } from '../services/razorpay';
 import { lmsDB, db } from '../db';
 import { prisma } from '../prisma';
 import { sendBookOrderShippingEmail } from '../services/email';
+import { issueReceipt } from '../services/receiptService';
 
 const router = Router();
 
@@ -306,6 +307,10 @@ router.post(['/verify', '/verify-payment'], optionalAuth, async (req: AuthReques
         }
 
         const notes = order?.notes || {};
+        if (notes.kind === 'installment') {
+          res.status(400).json({ success: false, error: 'Installment payments are confirmed at /api/installments/verify.', code: 'PAY_INSTALLMENT_ORDER' });
+          return;
+        }
         const paidOk = payment?.order_id === orderId && ['captured', 'authorized'].includes(payment?.status);
         const itemOk = String(notes.courseId || '') === String(courseId);
         const userOk = !notes.userId || String(notes.userId) === String(req.user.userId);
@@ -328,6 +333,11 @@ router.post(['/verify', '/verify-payment'], optionalAuth, async (req: AuthReques
         orderId,
         amountPaise: amount
       });
+
+      // Payment receipt + ID card email (once per order; the webhook may report the same payment)
+      if (!isMockOrder) {
+        issueReceipt({ userId: req.user.userId, orderId, paymentId, itemId: String(courseId), itemTitle: courseTitle, amountPaise: amount }).catch(() => {});
+      }
 
       // Instant Telegram / Webhook Alert for Enrollment & Payment
       try {
@@ -384,6 +394,15 @@ router.post('/webhook', async (req, res) => {
     const event = Buffer.isBuffer(req.body) ? JSON.parse(rawBody.toString('utf8')) : req.body;
     const eventType = event?.event;
 
+    // Installment orders have their own ledger; never treat them as a full course purchase.
+    const eventNotes = event?.payload?.payment?.entity?.notes || event?.payload?.order?.entity?.notes || {};
+    if (eventNotes?.kind === 'installment') {
+      const { handleInstallmentWebhook } = await import('../services/installmentService');
+      const result = await handleInstallmentWebhook(event, (req.headers['x-razorpay-event-id'] as string) || null);
+      res.json({ success: true, result });
+      return;
+    }
+
     if (eventType === 'payment.captured' || eventType === 'order.paid') {
       const paymentEntity = event?.payload?.payment?.entity;
       const orderEntity = event?.payload?.order?.entity;
@@ -403,12 +422,13 @@ router.post('/webhook', async (req, res) => {
       }
 
       if (courseId && userId && orderId) {
-        await grantCourseAccessAtomic({
+        const { courseTitle } = await grantCourseAccessAtomic({
           userId,
           courseId,
           orderId,
           amountPaise
         });
+        issueReceipt({ userId, orderId, paymentId: paymentEntity?.id || null, itemId: courseId, itemTitle: courseTitle, amountPaise }).catch(() => {});
       }
     }
 

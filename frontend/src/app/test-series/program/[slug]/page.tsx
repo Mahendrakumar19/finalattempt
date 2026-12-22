@@ -14,6 +14,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useTranslation } from '@/context/LocaleContext';
 import ShareButton from '@/components/ShareButton';
 import { loadRazorpay } from '@/utils/loadRazorpay';
+import InstallmentOption from '@/components/lms/InstallmentOption';
 
 interface QuizItem {
   id: string;
@@ -654,6 +655,20 @@ export default function TestSeriesDetailPage() {
             </div>
           </div>
         </div>
+
+        {/* Whole-series purchase in monthly installments (only shown when the series offers it) */}
+        {highestTier === 'NONE' && (
+          <div className="max-w-xl">
+            <InstallmentOption
+              itemId={series.id}
+              accessToken={accessToken || null}
+              isAuthenticated={Boolean(user && accessToken)}
+              user={user}
+              loginHref={`/auth/login/student?redirect=${encodeURIComponent(typeof window !== 'undefined' ? window.location.pathname : '/test-series')}`}
+              onEnrolled={() => window.location.reload()}
+            />
+          </div>
+        )}
 
         {/* ── SECTION 1: PACKAGE OPTIONS (MINI/HALF/FULL for Prelims | Enrollment card for Mains) ── */}
         {series.category?.toLowerCase().includes('mains') ? (

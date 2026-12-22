@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   LayoutDashboard, BookOpen, FileText, Target, Upload, MessageSquare,
-  TrendingUp, Settings, LogOut, Menu, X, ChevronRight, User
+  TrendingUp, Settings, LogOut, Menu, X, ChevronRight, User, Award,
 } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { useTranslation } from '@/context/LocaleContext';
@@ -13,7 +13,7 @@ import Image from 'next/image';
 
 interface StudentPortalShellProps {
   children: ReactNode;
-  activeNav?: 'dashboard' | 'courses' | 'prelims' | 'mains' | 'upload-mains' | 'resources' | 'mentor' | 'performance';
+  activeNav?: 'dashboard' | 'courses' | 'prelims' | 'mains' | 'upload-mains' | 'resources' | 'mentor' | 'performance' | 'certificates';
 }
 
 export default function StudentPortalShell({ children, activeNav }: StudentPortalShellProps) {
@@ -32,6 +32,7 @@ export default function StudentPortalShell({ children, activeNav }: StudentPorta
     { key: 'resources',    name: t('student.resources'),         icon: BookOpen,        href: '/downloads' },
     { key: 'mentor',       name: t('student.mentorConnect'),     icon: MessageSquare,   href: '/student/dashboard?tab=Mentor+Connect' },
     { key: 'performance',  name: t('student.performance'),       icon: TrendingUp,      href: '/student/dashboard?tab=Performance' },
+    { key: 'certificates', name: t('student.certificates'),      icon: Award,           href: '/student/dashboard?tab=Certificates' },
   ];
 
   return (
