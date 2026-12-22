@@ -1,3 +1,4 @@
+import '../../widgets/empty_state.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -534,7 +535,7 @@ class _TestSeriesDetailScreenState extends ConsumerState<TestSeriesDetailScreen>
         // Test List
         Expanded(
           child: filteredQuizzes.isEmpty
-              ? _buildEmptyQuizState(context)
+              ? _buildEmptyQuizState(context, noTestsYet: quizzes.isEmpty)
               : ListView.builder(
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 120),
                   physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
@@ -1471,28 +1472,19 @@ class _TestSeriesDetailScreenState extends ConsumerState<TestSeriesDetailScreen>
     );
   }
 
-  Widget _buildEmptyQuizState(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(Icons.assignment_outlined, size: 44, color: AppColors.textMuted),
-            const SizedBox(height: 12),
-            Text(
-              'No tests found in this category',
-              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.textPrimaryOf(context)),
-            ),
-            const SizedBox(height: 4),
-            const Text(
-              'Try selecting another filter tab above.',
-              style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-            ),
-          ],
-        ),
-      ),
-    );
+  Widget _buildEmptyQuizState(BuildContext context, {bool noTestsYet = false}) {
+    // A filter with no match and a series with no tests at all need different messages.
+    return noTestsYet
+        ? const EmptyState(
+            icon: Icons.event_note_outlined,
+            title: 'Tests are being added',
+            message: 'Tests for this series will appear here as they are scheduled. Check the Packages & Overview tab for the plan.',
+          )
+        : const EmptyState(
+            icon: Icons.filter_alt_off_outlined,
+            title: 'No tests of this type',
+            message: 'Pick another filter above to see the other tests.',
+          );
   }
 
   Widget _buildErrorState(BuildContext context, String error) {

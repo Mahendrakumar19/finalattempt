@@ -4,6 +4,7 @@ import { ExamStage, CompanyValueType } from '@prisma/client';
 import { authenticate, isStaffRequest } from '../middleware/auth';
 import { requireContentManager } from '../middleware/role';
 import { ContentLocalizer, getTargetLang } from '../services/contentLocalizer';
+import { removeHiddenMentions } from '../services/hiddenSources';
 
 const router = Router();
 
@@ -244,6 +245,9 @@ router.get('/strategy', async (req: Request, res: Response) => {
         return false;
       });
     }
+
+    // Coaching brands are never named on the site
+    list = (list as any[]).map((st: any) => ({ ...st, title: removeHiddenMentions(st.title), content: removeHiddenMentions(st.content), ctaText: removeHiddenMentions(st.ctaText) }));
 
     const localized = await ContentLocalizer.localizeEntityList(
       'strategy_block',

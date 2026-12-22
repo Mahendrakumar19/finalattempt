@@ -36,3 +36,16 @@ export function hideCoachingSources<T extends Record<string, any>>(article: T): 
   if ('content_hi' in out) out.content_hi = stripHiddenSourceLinks(out.content_hi);
   return out as T;
 }
+
+/**
+ * Removes a hidden source named in running text, e.g. "Ghatnachakra Monthly / Drishti IAS Magazine"
+ * becomes "Ghatnachakra Monthly". Used for saved page content (strategy blocks).
+ */
+export function removeHiddenMentions(text: unknown): any {
+  if (typeof text !== 'string' || !HIDDEN.test(text)) return text;
+  const name = String.raw`Drishti(?:\s+IAS)?(?:\s+(?:Magazine|Current\s+Affairs|State\s+PCS))?`;
+  return text
+    .replace(new RegExp(String.raw`\s*(?:\/|,|&|\band\b|\bor\b)\s*${name}`, 'gi'), '')
+    .replace(new RegExp(String.raw`${name}\s*(?:\/|,|&|\band\b|\bor\b)\s*`, 'gi'), '')
+    .replace(new RegExp(`\\s*\\(?${name}\\)?`, 'gi'), '');
+}
