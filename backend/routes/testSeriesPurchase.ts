@@ -449,7 +449,14 @@ router.post('/order/create', authenticate, async (req: AuthRequest, res: Respons
           }
         });
       } catch (e: any) {
-        console.warn('Razorpay order creation fallback:', e.message);
+        // In production a failed gateway order must stop checkout: a simulated order
+        // id would otherwise be accepted later as if it were paid.
+        if (process.env.NODE_ENV === 'production') {
+          console.error('[OrderCreate] Razorpay order creation failed:', e?.message || e);
+          res.status(502).json({ success: false, error: 'Payment gateway is not reachable right now. Please try again in a minute.' });
+          return;
+        }
+        console.warn('Razorpay order creation fallback (dev only):', e.message);
         razorpayOrder = {
           id: `order_sim_${Date.now()}`,
           amount: amountInPaise,
@@ -499,40 +506,85 @@ router.post('/order/create', authenticate, async (req: AuthRequest, res: Respons
  */
 router.post('/order/verify', authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    const { orderId, razorpayPaymentId, razorpayOrderId, razorpaySignature } = req.body;
+    const { orderId, razorpayPaymentId, razorpaySignature } = req.body;
 
     if (!orderId || !razorpayPaymentId) {
       res.status(400).json({ success: false, error: 'orderId and razorpayPaymentId are required.' });
       return;
     }
 
-    const key_secret = process.env.RAZORPAY_KEY_SECRET || '4ViOK1jEPrPtZPYcou4ut48V';
+    // The order must exist and belong to the logged-in student
+    const order: any = await prisma.orders.findUnique({ where: { id: String(orderId) } });
+    if (!order || String(order.user_id) !== String(req.user!.userId)) {
+      res.status(404).json({ success: false, error: 'Order not found.' });
+      return;
+    }
 
-    // Signature Verification for production/test gateway order
-    const gOrderId = razorpayOrderId || '';
-    if (razorpaySignature && gOrderId && !gOrderId.startsWith('order_sim_') && !gOrderId.startsWith('order_ts_')) {
+    // Already paid (for example the webhook got there first): nothing more to check
+    if (String(order.status) === 'PAID') {
+      res.json({ success: true, message: 'Order already fulfilled.', data: order });
+      return;
+    }
+
+    // Always use the gateway order id saved when the order was created, never one from the browser
+    const gOrderId: string = order.gateway_order_id || '';
+    const isSimulated = gOrderId.startsWith('order_sim_') || gOrderId.startsWith('order_ts_');
+    const isProduction = process.env.NODE_ENV === 'production';
+
+    if (!gOrderId || (isSimulated && isProduction)) {
+      res.status(400).json({ success: false, error: 'This order has no valid payment attached.', code: 'PAY_NO_GATEWAY_ORDER' });
+      return;
+    }
+
+    if (!isSimulated) {
+      const key_secret = process.env.RAZORPAY_KEY_SECRET || '4ViOK1jEPrPtZPYcou4ut48V';
+
+      // 1. Signature is required: it proves this payment id belongs to this gateway order
+      if (!razorpaySignature) {
+        res.status(400).json({ success: false, error: 'Payment signature is required for verification.', code: 'PAY_SIGNATURE_REQUIRED' });
+        return;
+      }
       const generatedSignature = crypto
         .createHmac('sha256', key_secret)
         .update(gOrderId + '|' + razorpayPaymentId)
         .digest('hex');
+      const sigOk = generatedSignature.length === String(razorpaySignature).length &&
+        crypto.timingSafeEqual(Buffer.from(generatedSignature), Buffer.from(String(razorpaySignature)));
+      if (!sigOk) {
+        res.status(400).json({ success: false, error: 'Payment signature verification failed.', code: 'PAY_001' });
+        return;
+      }
 
-      if (generatedSignature !== razorpaySignature) {
-        res.status(400).json({ success: false, error: 'Payment signature verification failed.' });
+      // 2. Confirm with Razorpay that the money was actually received for the full amount
+      let payment: any;
+      try {
+        payment = await razorpay.payments.fetch(String(razorpayPaymentId));
+      } catch (fetchErr: any) {
+        console.error('[OrderVerify] Razorpay payment lookup failed:', fetchErr?.error || fetchErr?.message || fetchErr);
+        res.status(502).json({ success: false, error: 'Could not confirm the payment with Razorpay. Please retry.', code: 'PAY_LOOKUP_FAILED' });
+        return;
+      }
+      const expectedPaise = Number(order.net_amount) * 100;
+      const paidOk = payment?.order_id === gOrderId && ['captured', 'authorized'].includes(payment?.status);
+      const amountOk = Number(payment?.amount) >= expectedPaise;
+      if (!paidOk || !amountOk) {
+        console.warn('[OrderVerify] payment/order mismatch', { orderId, gOrderId, paymentId: razorpayPaymentId, paidOk, amountOk });
+        res.status(400).json({ success: false, error: 'This payment does not match the order.', code: 'PAY_ORDER_MISMATCH' });
         return;
       }
     }
 
     // Trigger Idempotent Fulfillment Service
     const fulfillment = await TestSeriesOrderService.fulfillOrder(
-      orderId,
+      order.id,
       gOrderId,
-      razorpayPaymentId,
+      String(razorpayPaymentId),
       'RAZORPAY'
     );
 
-    // Payment receipt + ID card email (once per order; skipped for free/simulated orders)
-    if (gOrderId && !gOrderId.startsWith('order_sim_') && !gOrderId.startsWith('order_ts_')) {
-      issueReceiptForTestSeriesOrder(orderId).catch(() => {});
+    // Payment receipt + ID card email (once per order; skipped for simulated dev orders)
+    if (!isSimulated) {
+      issueReceiptForTestSeriesOrder(order.id).catch(() => {});
     }
 
     res.json({
@@ -541,7 +593,8 @@ router.post('/order/verify', authenticate, async (req: AuthRequest, res: Respons
       data: fulfillment.order
     });
   } catch (err: any) {
-    res.status(500).json({ success: false, error: err.message });
+    console.error('[OrderVerify Error]:', err?.message || err);
+    res.status(500).json({ success: false, error: 'Payment confirmation failed. Please contact support if money was deducted.' });
   }
 });
 
@@ -575,10 +628,8 @@ router.post('/webhooks/razorpay', async (req: Request, res: Response) => {
       .update(rawBodyStr)
       .digest('hex');
 
-    const signatureValid = crypto.timingSafeEqual(
-      Buffer.from(signature),
-      Buffer.from(expectedSignature)
-    );
+    const signatureValid = signature.length === expectedSignature.length &&
+      crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expectedSignature));
 
     if (!signatureValid) {
       console.warn('[Razorpay Webhook] Invalid webhook signature detected.');

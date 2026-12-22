@@ -439,36 +439,58 @@ router.post('/webhook', async (req, res) => {
   }
 });
 
+// Book price comes from the catalogue (custom pages' download items), never from the browser.
+async function findPublicationBook(bookId?: string, bookTitle?: string): Promise<{ id: string; title: string; price: number; editionYear?: string; language?: string } | null> {
+  const pages: any[] = await db.getCustomPages(false).catch(() => []);
+  const items: any[] = pages.flatMap(p => (Array.isArray(p?.downloadItems) ? p.downloadItems : []));
+  const byId = bookId ? items.find(i => String(i?.id) === String(bookId)) : null;
+  const title = String(bookTitle || '').trim().toLowerCase();
+  const found = byId || (title ? items.find(i => String(i?.title || '').trim().toLowerCase() === title) : null);
+  if (!found) return null;
+  const price = Number(found.discountedPrice) > 0 ? Number(found.discountedPrice) : Number(found.price) > 0 ? Number(found.price) : 0;
+  return { id: String(found.id), title: String(found.title), price, editionYear: found.editionYear, language: found.language };
+}
+
+const isSimulatedGatewayOrder = (id: string) => id.startsWith('order_sim_') || id.startsWith('order_ts_');
+
 // Create Razorpay Publication Order (Supports guest or authenticated checkout)
 router.post('/create-publication-order', async (req, res) => {
-  const { bookTitle, price, deliveryFee = 0 } = req.body;
-  if (!bookTitle || price === undefined) {
-    res.status(400).json({ success: false, error: 'bookTitle and price are required.' });
+  const { bookId, bookTitle } = req.body;
+  if (!bookId && !bookTitle) {
+    res.status(400).json({ success: false, error: 'bookId or bookTitle is required.' });
     return;
   }
 
   try {
-    const totalAmountInPaise = Math.round((Number(price) + Number(deliveryFee)) * 100);
-    if (totalAmountInPaise <= 0) {
-      res.status(400).json({ success: false, error: 'Invalid publication pricing.' });
+    const book = await findPublicationBook(bookId, bookTitle);
+    if (!book) {
+      res.status(404).json({ success: false, error: 'This book was not found in the catalogue.' });
+      return;
+    }
+    if (!(book.price > 0)) {
+      res.status(400).json({ success: false, error: 'Price for this book is not set yet. Please contact us on WhatsApp to order.' });
       return;
     }
 
-    const options = {
-      amount: totalAmountInPaise,
-      currency: 'INR',
-      receipt: `pub_order_${Date.now()}`
-    };
+    const deliveryFee = 0; // Free delivery (same as the checkout screens)
+    const totalAmountInPaise = Math.round((book.price + deliveryFee) * 100);
 
-    let order;
+    let order: any;
     try {
-      order = await razorpay.orders.create(options);
-    } catch (e: any) {
-      order = {
-        id: `order_sim_${Date.now()}`,
+      order = await razorpay.orders.create({
         amount: totalAmountInPaise,
-        currency: 'INR'
-      };
+        currency: 'INR',
+        receipt: `pub_order_${Date.now()}`,
+        notes: { kind: 'book', bookId: book.id, bookTitle: book.title.slice(0, 200) },
+      });
+    } catch (e: any) {
+      // Never hand out a simulated order in production: it would later be accepted as paid
+      if (process.env.NODE_ENV === 'production') {
+        console.error('Publication order: Razorpay order creation failed:', e?.message || e);
+        res.status(502).json({ success: false, error: 'Payment gateway is not reachable right now. Please try again in a minute.' });
+        return;
+      }
+      order = { id: `order_sim_${Date.now()}`, amount: totalAmountInPaise, currency: 'INR' };
     }
 
     res.json({
@@ -488,50 +510,91 @@ router.post('/create-publication-order', async (req, res) => {
 
 // Verify Publication Payment Signature and Save Order Details
 router.post('/verify-publication-order', async (req, res) => {
-  const {
-    razorpayPaymentId,
-    razorpayOrderId,
-    razorpaySignature,
-    bookTitle,
-    bookId,
-    editionYear,
-    language,
-    price,
-    deliveryFee,
-    amount,
-    shippingAddress
-  } = req.body;
+  const { razorpayPaymentId, razorpayOrderId, razorpaySignature, bookId, bookTitle, shippingAddress } = req.body;
 
-  if (!bookTitle || !shippingAddress || !shippingAddress.fullName || !shippingAddress.mobile) {
+  if (!shippingAddress || !shippingAddress.fullName || !shippingAddress.mobile) {
     res.status(400).json({ success: false, error: 'Missing shipping address details.' });
+    return;
+  }
+  if (!razorpayOrderId || !razorpayPaymentId) {
+    res.status(400).json({ success: false, error: 'Missing payment details.' });
     return;
   }
 
   try {
-    const key_secret = process.env.RAZORPAY_KEY_SECRET || '4ViOK1jEPrPtZPYcou4ut48V';
-    
-    if (razorpaySignature && razorpayOrderId && !razorpayOrderId.startsWith('order_sim_')) {
-      const generated_signature = crypto
-        .createHmac('sha256', key_secret)
-        .update(razorpayOrderId + '|' + razorpayPaymentId)
-        .digest('hex');
+    const orderId = String(razorpayOrderId);
+    const paymentId = String(razorpayPaymentId);
 
-      if (generated_signature !== razorpaySignature) {
-        res.status(400).json({ success: false, error: 'Payment signature verification failed.' });
+    // One payment = one book order (a replayed verify must not create a second shipment)
+    const existing = (await db.getBookOrders().catch(() => [] as any[])).find((o: any) => o?.orderId === orderId);
+    if (existing) {
+      res.json({ success: true, data: existing, message: 'Publication order already placed.' });
+      return;
+    }
+
+    let book: { id: string; title: string; price: number; editionYear?: string; language?: string } | null = null;
+    let paidRupees = 0;
+
+    if (isSimulatedGatewayOrder(orderId)) {
+      if (process.env.NODE_ENV === 'production') {
+        res.status(400).json({ success: false, error: 'This order has no valid payment attached.', code: 'PAY_NO_GATEWAY_ORDER' });
         return;
       }
+      book = await findPublicationBook(bookId, bookTitle);
+      paidRupees = book?.price || 0;
+    } else {
+      const key_secret = process.env.RAZORPAY_KEY_SECRET || '4ViOK1jEPrPtZPYcou4ut48V';
+      if (!razorpaySignature) {
+        res.status(400).json({ success: false, error: 'Payment signature is required for verification.', code: 'PAY_SIGNATURE_REQUIRED' });
+        return;
+      }
+      const expected = crypto.createHmac('sha256', key_secret).update(orderId + '|' + paymentId).digest('hex');
+      const given = String(razorpaySignature);
+      if (expected.length !== given.length || !crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(given))) {
+        res.status(400).json({ success: false, error: 'Payment signature verification failed.', code: 'PAY_001' });
+        return;
+      }
+
+      // Confirm with Razorpay: money received, for a book order, for the full order amount
+      let order: any;
+      let payment: any;
+      try {
+        [order, payment] = await Promise.all([razorpay.orders.fetch(orderId), razorpay.payments.fetch(paymentId)]);
+      } catch (fetchErr: any) {
+        console.error('Publication verify: Razorpay lookup failed:', fetchErr?.error || fetchErr?.message || fetchErr);
+        res.status(502).json({ success: false, error: 'Could not confirm the payment with Razorpay. Please retry.', code: 'PAY_LOOKUP_FAILED' });
+        return;
+      }
+      const notes = order?.notes || {};
+      const paidOk = payment?.order_id === orderId && ['captured', 'authorized'].includes(payment?.status);
+      const kindOk = notes.kind === 'book';
+      const amountOk = Number(payment?.amount) >= Number(order?.amount) && Number(order?.amount) > 0;
+      if (!paidOk || !kindOk || !amountOk) {
+        console.warn('Publication verify: payment/order mismatch', { orderId, paymentId, paidOk, kindOk, amountOk });
+        res.status(400).json({ success: false, error: 'This payment does not match a book order.', code: 'PAY_ORDER_MISMATCH' });
+        return;
+      }
+      // Book and amount come from the order created on the server, not from the browser
+      book = (await findPublicationBook(notes.bookId, notes.bookTitle)) || { id: String(notes.bookId || ''), title: String(notes.bookTitle || 'FA Publication Book'), price: Number(order.amount) / 100 };
+      paidRupees = Number(order.amount) / 100;
+    }
+
+    if (!book) {
+      res.status(404).json({ success: false, error: 'This book was not found in the catalogue.' });
+      return;
     }
 
     const orderRecord = await db.saveBookOrder({
-      orderId: razorpayOrderId || `ORD-PUB-${Date.now()}`,
-      paymentId: razorpayPaymentId || `PAY-${Date.now()}`,
-      bookId,
-      bookTitle,
-      editionYear,
-      language,
-      price: Number(price) || Number(amount) || 0,
-      deliveryFee: Number(deliveryFee) || 0,
-      totalAmount: Number(amount) || 0,
+      orderId,
+      paymentId,
+      bookId: book.id,
+      bookTitle: book.title,
+      editionYear: book.editionYear || req.body.editionYear,
+      language: book.language || req.body.language,
+      price: paidRupees,
+      deliveryFee: 0,
+      totalAmount: paidRupees,
+      amount: paidRupees,
       shippingAddress,
       paymentStatus: 'PAID',
       deliveryStatus: 'PROCESSING'

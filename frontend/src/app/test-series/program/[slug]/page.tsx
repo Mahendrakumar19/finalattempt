@@ -112,6 +112,42 @@ export default function TestSeriesDetailPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [showCheckoutDrawer, setShowCheckoutDrawer] = useState(false);
 
+  // ── Remember the cart across the login redirect / reload ──────────────────
+  // Checkout sends a logged-out student to the login page with a full page load, which
+  // used to wipe the selection, so they had to choose the package again. The selection
+  // is kept per series in sessionStorage for 30 minutes; ?checkout=1 on the way back
+  // reopens the checkout.
+  const cartKey = `fa_ts_cart_${slug}`;
+  const [cartRestored, setCartRestored] = useState(false);
+  useEffect(() => {
+    if (cartRestored || !series || typeof window === 'undefined') return;
+    queueMicrotask(() => {
+      try {
+        const saved = JSON.parse(sessionStorage.getItem(cartKey) || 'null') as { p?: string[]; q?: string[]; at?: number } | null;
+        if (saved && Date.now() - (saved.at || 0) < 30 * 60 * 1000) {
+          const pkgs = Array.isArray(saved.p) ? saved.p.filter(x => typeof x === 'string') : [];
+          const qids = Array.isArray(saved.q) ? saved.q.filter(x => typeof x === 'string') : [];
+          if (pkgs.length) setSelectedPackages(pkgs);
+          if (qids.length) setSelectedQuizIds(qids);
+          if ((pkgs.length || qids.length) && new URLSearchParams(window.location.search).get('checkout') === '1') {
+            setShowCheckoutDrawer(true);
+          }
+        }
+      } catch { /* bad saved value: ignore */ }
+      setCartRestored(true);
+    });
+  }, [series, cartKey, cartRestored]);
+  useEffect(() => {
+    if (!cartRestored || typeof window === 'undefined') return;
+    try {
+      if (selectedPackages.length || selectedQuizIds.length) {
+        sessionStorage.setItem(cartKey, JSON.stringify({ p: selectedPackages, q: selectedQuizIds, at: Date.now() }));
+      } else {
+        sessionStorage.removeItem(cartKey);
+      }
+    } catch { /* storage full or blocked: selection just isn't remembered */ }
+  }, [selectedPackages, selectedQuizIds, cartKey, cartRestored]);
+
   // ── Load Series, Quizzes, Plans, and User Entitlements ────────────────────
   useEffect(() => {
     async function loadDetail() {
@@ -354,7 +390,8 @@ export default function TestSeriesDetailPage() {
     }
 
     if (!user && !effectiveToken) {
-      window.location.href = `/auth/login/student?redirect=/test-series/program/${slug}`;
+      // Selection is saved in sessionStorage; ?checkout=1 reopens checkout after login
+      window.location.href = `/auth/login/student?redirect=${encodeURIComponent(`/test-series/program/${slug}?checkout=1`)}`;
       return;
     }
 

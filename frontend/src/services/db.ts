@@ -514,11 +514,12 @@ class FinalAttemptDB {
   }
 
   // FA PUBLICATIONS BOOK ORDERING & PAYMENT METHODS
-  public async createPublicationOrder(bookTitle: string, price: number, deliveryFee: number = 0) {
+  public async createPublicationOrder(bookTitle: string, price: number, deliveryFee: number = 0, bookId?: string) {
+    // The server prices the book from the catalogue; price/deliveryFee are informational only
     return this.apiFetch('/api/payments/create-publication-order', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ bookTitle, price, deliveryFee })
+      body: JSON.stringify({ bookId, bookTitle, price, deliveryFee })
     });
   }
 

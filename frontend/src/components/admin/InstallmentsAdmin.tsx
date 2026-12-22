@@ -225,6 +225,7 @@ function PlanDrawer({ planId, onClose }: { planId: string; onClose: () => void }
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [pay, setPay] = useState({ amount: '', method: 'cash', receivedOn: today(), referenceNo: '', note: '' });
+  const [resched, setResched] = useState<{ count: string; firstDueDate: string; note: string } | null>(null);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [tab, setTab] = useState<'installments' | 'payments' | 'reminders' | 'audit'>('installments');
 
@@ -309,6 +310,10 @@ function PlanDrawer({ planId, onClose }: { planId: string; onClose: () => void }
 
             <div className="flex flex-wrap gap-2">
               <button type="button" disabled={busy} className={`${BTN} bg-slate-100 dark:bg-slate-800`} onClick={() => act(`/admin/plans/${planId}/remind`, {}, 'Reminder bhej diya.')}>Reminder bhejo</button>
+              {plan.status !== 'cancelled' && plan.status !== 'completed' && plan.balance > 0 && (
+                <button type="button" disabled={busy} className={`${BTN} bg-violet-100 text-violet-800`}
+                  onClick={() => setResched(r => r ? null : { count: String(plan.installmentCount), firstDueDate: '', note: '' })}>Kist ki ginti badlo</button>
+              )}
               {plan.status === 'pending_first' && !plan.accessOverride && (
                 <button type="button" disabled={busy} className={`${BTN} bg-blue-100 text-blue-800`} onClick={() => { const n = askNote('Pehli kist poori hone se pehle access dena'); if (n) act(`/admin/plans/${planId}/grant-access`, { note: n }, 'Access de diya.'); }}>Abhi access do</button>
               )}
@@ -322,6 +327,46 @@ function PlanDrawer({ planId, onClose }: { planId: string; onClose: () => void }
                 <button type="button" disabled={busy} className={`${BTN} bg-slate-200 text-slate-700`} onClick={() => { const n = askNote('Plan cancel karna (access band ho jayega)'); if (n && window.confirm('Plan cancel karein? Access band ho jayega.')) act(`/admin/plans/${planId}/cancel`, { note: n }, 'Plan cancel ho gaya.'); }}>Cancel plan</button>
               )}
             </div>
+
+            {resched && (() => {
+              const settled = plan.installments.filter(i => i.status === 'paid' || i.status === 'waived').length;
+              const openRows = plan.installments.filter(i => i.status === 'due' || i.status === 'partial');
+              const openTotal = openRows.reduce((s, i) => s + i.amount, 0);
+              const openPaid = openRows.reduce((s, i) => s + i.paidAmount, 0);
+              const n = Number(resched.count);
+              const parts = n - settled;
+              const earliest = openRows.map(i => i.dueDate).sort()[0];
+              const valid = Number.isInteger(n) && parts >= 1 && n <= 36;
+              return (
+                <div className="p-3 rounded-2xl border border-violet-200 bg-violet-50/60 dark:bg-violet-950/20 space-y-2">
+                  <p className="font-black text-violet-900 dark:text-violet-200">Is student ki kist ki ginti badlo</p>
+                  <p className="text-slate-600 dark:text-slate-300">
+                    Abhi {plan.installmentCount} kist. {settled} paid/waived wali waise hi rahengi. Baki {rupees(openTotal)}
+                    {openPaid > 0 ? ` (jisme se ${rupees(openPaid)} pehle aa chuka hai)` : ''} nayi kiston mein baraabar bantega.
+                  </p>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+                    <label className="space-y-1"><span className="text-slate-500">Kul kist (naya)</span>
+                      <input className={INPUT} type="number" min={settled + 1} max={36} value={resched.count} onChange={e => setResched(r => r && ({ ...r, count: e.target.value }))} /></label>
+                    <label className="space-y-1"><span className="text-slate-500">Agli kist ki date (khali = {earliest || '—'})</span>
+                      <input className={INPUT} type="date" value={resched.firstDueDate} onChange={e => setResched(r => r && ({ ...r, firstDueDate: e.target.value }))} /></label>
+                    <label className="space-y-1"><span className="text-slate-500">Reason *</span>
+                      <input className={INPUT} placeholder="e.g. student ne request kiya" value={resched.note} onChange={e => setResched(r => r && ({ ...r, note: e.target.value }))} /></label>
+                  </div>
+                  {valid
+                    ? <p className="text-violet-900 dark:text-violet-200">Nayi {parts} kist: har ek lagbhag <b>{rupees(Math.floor(openTotal / 100 / parts) * 100)}</b>, har mahine, {resched.firstDueDate || earliest} se. Total fees wahi {rupees(plan.totalAmount)}.</p>
+                    : <p className="text-red-600">Kul kist {settled + 1} se 36 ke beech honi chahiye.</p>}
+                  <div className="flex gap-2">
+                    <button type="button" disabled={busy || !valid || resched.note.trim().length < 3} className={`${BTN} bg-violet-700 text-white`}
+                      onClick={async () => {
+                        if (!window.confirm(`${plan.user?.fullName} ka plan ${plan.installmentCount} se ${n} kist mein badlein?`)) return;
+                        const ok = await act(`/admin/plans/${planId}/reschedule`, { installmentCount: n, firstDueDate: resched.firstDueDate || undefined, note: resched.note.trim() }, `Plan ab ${n} kist ka hai.`);
+                        if (ok) setResched(null);
+                      }}>Save</button>
+                    <button type="button" className={`${BTN} bg-slate-100 dark:bg-slate-800`} onClick={() => setResched(null)}>Cancel</button>
+                  </div>
+                </div>
+              );
+            })()}
 
             <div className="flex gap-1 border-b border-slate-200 dark:border-slate-800">
               {(['installments', 'payments', 'reminders', 'audit'] as const).map(t => (
@@ -423,9 +468,9 @@ function PlanDrawer({ planId, onClose }: { planId: string; onClose: () => void }
 // ── Offline enrolment ───────────────────────────────────────────────────────
 
 function EnrolModal({ items, onClose, onDone }: { items: Item[]; onClose: () => void; onDone: (planId: string) => void }) {
-  const offered = useMemo(() => items.filter(i => (i.installmentMonths || 0) >= 2), [items]);
+  const offered = useMemo(() => items.filter(i => i.pricePaise >= 200), [items]);
   const [mode, setMode] = useState<'new' | 'existing'>('new');
-  const [form, setForm] = useState({ fullName: '', email: '', mobile: '', itemId: '', startDate: today(), consentMethod: 'paper_signed', sendWelcomeEmail: true });
+  const [form, setForm] = useState({ fullName: '', email: '', mobile: '', itemId: '', count: '', startDate: today(), consentMethod: 'paper_signed', sendWelcomeEmail: true });
   const [search, setSearch] = useState('');
   const [found, setFound] = useState<{ id: string; fullName: string; email: string; mobile: string | null }[]>([]);
   const [picked, setPicked] = useState<{ id: string; fullName: string; email: string } | null>(null);
@@ -447,12 +492,14 @@ function EnrolModal({ items, onClose, onDone }: { items: Item[]; onClose: () => 
     if (!form.itemId) { setErr('Course / test series chunein.'); return; }
     if (mode === 'new' && (!form.fullName.trim() || !/^\S+@\S+\.\S+$/.test(form.email))) { setErr('Naam aur sahi email zaroori hai.'); return; }
     if (mode === 'existing' && !picked) { setErr('Student chunein.'); return; }
+    const count = Number(form.count || item?.installmentMonths || 0);
+    if (!Number.isInteger(count) || count < 2 || count > 36) { setErr('Kist ki ginti 2 se 36 ke beech daaliye.'); return; }
     setBusy(true);
     const r = await api<{ planId: string; accountCreated: boolean }>('/admin/enrol', {
       method: 'POST',
       body: mode === 'new'
-        ? { fullName: form.fullName, email: form.email, mobile: form.mobile || undefined, itemId: form.itemId, startDate: form.startDate, consentMethod: form.consentMethod, sendWelcomeEmail: form.sendWelcomeEmail }
-        : { userId: picked!.id, itemId: form.itemId, startDate: form.startDate, consentMethod: form.consentMethod },
+        ? { fullName: form.fullName, email: form.email, mobile: form.mobile || undefined, itemId: form.itemId, installmentCount: count, startDate: form.startDate, consentMethod: form.consentMethod, sendWelcomeEmail: form.sendWelcomeEmail }
+        : { userId: picked!.id, itemId: form.itemId, installmentCount: count, startDate: form.startDate, consentMethod: form.consentMethod },
     });
     setBusy(false);
     if (r.success && r.data) onDone(r.data.planId);
@@ -486,12 +533,20 @@ function EnrolModal({ items, onClose, onDone }: { items: Item[]; onClose: () => 
             ))}
           </div>
         )}
-        <select className={INPUT} value={form.itemId} onChange={e => setForm(f => ({ ...f, itemId: e.target.value }))}>
-          <option value="">Course / test series chunein *</option>
-          {offered.map(i => <option key={i.id} value={i.id}>{i.type === 'test_series' ? '[TS] ' : ''}{i.title} — {rupees(i.pricePaise)} / {i.installmentMonths} kist</option>)}
-        </select>
-        {offered.length === 0 && <p className="text-amber-700">Kisi course mein installment on nahi hai. Pehle &ldquo;Course settings&rdquo; mein months set karein.</p>}
-        {item && <p className="text-slate-600 dark:text-slate-300">Har kist lagbhag {rupees(Math.floor(item.pricePaise / 100 / (item.installmentMonths || 1)) * 100)}, aakhri mein bacha hua. Koi extra fee nahi.</p>}
+        <div className="grid grid-cols-[1fr_7rem] gap-2">
+          <select className={INPUT} value={form.itemId} onChange={e => setForm(f => ({ ...f, itemId: e.target.value, count: '' }))}>
+            <option value="">Course / test series chunein *</option>
+            {offered.map(i => <option key={i.id} value={i.id}>{i.type === 'test_series' ? '[TS] ' : ''}{i.title} — {rupees(i.pricePaise)}{i.installmentMonths ? ` / default ${i.installmentMonths} kist` : ''}</option>)}
+          </select>
+          <input className={INPUT} type="number" min={2} max={36} placeholder="Kitni kist *"
+            value={form.count || (item?.installmentMonths ? String(item.installmentMonths) : '')}
+            onChange={e => setForm(f => ({ ...f, count: e.target.value }))} />
+        </div>
+        {item && (() => {
+          const n = Number(form.count || item.installmentMonths || 0);
+          if (!n || n < 2) return <p className="text-amber-700">Is student ke liye kist ki ginti daaliye (2–36).</p>;
+          return <p className="text-slate-600 dark:text-slate-300">{n} kist: har kist lagbhag {rupees(Math.floor(item.pricePaise / 100 / n) * 100)}, aakhri mein bacha hua. Koi extra fee nahi. Ye ginti sirf is student ke liye hai; course ka default nahi badlega.</p>;
+        })()}
         <div className="grid grid-cols-2 gap-2">
           <label className="space-y-1"><span className="text-slate-500">Pehli kist ki date</span><input className={INPUT} type="date" value={form.startDate} onChange={e => setForm(f => ({ ...f, startDate: e.target.value }))} /></label>
           <label className="space-y-1"><span className="text-slate-500">Policy consent</span>

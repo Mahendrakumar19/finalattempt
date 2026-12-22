@@ -4,6 +4,7 @@
 // webhook arriving together (or a double click) can never record a payment twice.
 
 import crypto from 'crypto';
+import { voidInstallmentReceipt } from './receiptService';
 import { v4 as uuidv4 } from 'uuid';
 import type { PoolConnection } from 'mysql2/promise';
 import { mysqlPool, lmsDB } from '../db';
@@ -184,10 +185,19 @@ export async function createPlan(params: {
   createdBy?: string | null;
   startDate?: string | null;
   paymentMode?: 'online' | 'offline';
+  /** Admin only: this student's number of installments instead of the program's default (works even if the program offers none). */
+  installmentCount?: number | null;
 }) {
   const item = await getInstallmentItem(params.itemId);
   if (!item) throw new InstallmentError(404, 'ITEM_NOT_FOUND', 'Course or test series not found.');
-  assertInstallable(item);
+  const months = params.installmentCount ?? null;
+  if (months != null) {
+    if (!params.createdBy) throw new InstallmentError(403, 'FORBIDDEN', 'Only an admin can choose the number of installments.');
+    if (!Number.isInteger(months) || months < 2 || months > 36) throw new InstallmentError(400, 'BAD_COUNT', 'Installments must be between 2 and 36.');
+    if (item.pricePaise < months * 100) throw new InstallmentError(400, 'PRICE_TOO_LOW', `This program is too cheap to split into ${months} installments.`);
+  } else {
+    assertInstallable(item);
+  }
 
   // Already has access through a normal purchase or admin assignment → no plan needed.
   const enrolled = await q(null,
@@ -202,7 +212,15 @@ export async function createPlan(params: {
       `SELECT * FROM installment_plans WHERE user_id = ? AND course_id = ? AND open_flag = 1 FOR UPDATE`,
       [params.userId, item.id]);
     if (open[0]) {
-      if (open[0].status === 'pending_first') return { planId: open[0].id as string, reused: true };
+      if (open[0].status === 'pending_first') {
+        // An admin asking for a different count on an unpaid plan: re-split it instead of failing.
+        if (months != null && Number(open[0].installment_count) !== months) {
+          await respread(conn, open[0], months, null);
+          await audit(conn, params.createdBy!, 'INSTALLMENT_PLAN_RESCHEDULE', 'INSTALLMENT_PLAN', open[0].id, item.id,
+            { installmentCount: open[0].installment_count }, { installmentCount: months, note: 'set at enrolment' });
+        }
+        return { planId: open[0].id as string, reused: true };
+      }
       throw new InstallmentError(409, 'PLAN_EXISTS', 'An installment plan for this program already exists.');
     }
     // A finished plan already gave full access: never sell the same program twice.
@@ -211,7 +229,7 @@ export async function createPlan(params: {
       [params.userId, item.id]);
     if (done[0]) throw new InstallmentError(409, 'ALREADY_ENROLLED', 'You have already paid for this program in full.');
     const start = params.startDate || istToday();
-    const schedule = buildSchedule(item.pricePaise, item.installmentMonths!, start);
+    const schedule = buildSchedule(item.pricePaise, months ?? item.installmentMonths!, start);
     const planId = uuidv4();
     await q(conn,
       `INSERT INTO installment_plans
@@ -276,13 +294,23 @@ async function allocate(conn: PoolConnection, planId: string, paymentId: string,
 
 /** Rebuilds all allocations of a plan from its captured payments (after a void). Caller holds the plan lock. */
 async function reallocateAll(conn: PoolConnection, planId: string) {
+  // Money already sitting on a waived installment stays there (the waiver only covered the rest);
+  // everything else is taken off and placed again, oldest installment first.
+  await q(conn,
+    `DELETE a FROM installment_payment_allocations a
+       JOIN installment_payments p ON p.id = a.payment_id
+       LEFT JOIN installments i ON i.id = a.installment_id
+      WHERE p.plan_id = ? AND (p.status <> 'captured' OR i.id IS NULL OR i.status <> 'waived')`, [planId]);
+  await q(conn,
+    `UPDATE installments SET paid_amount = 0, paid_at = NULL, status = IF(status = 'cancelled', status, 'due')
+      WHERE plan_id = ? AND status <> 'waived'`, [planId]);
+  await q(conn,
+    `UPDATE installments i SET paid_amount = (SELECT COALESCE(SUM(a.amount), 0) FROM installment_payment_allocations a WHERE a.installment_id = i.id)
+      WHERE i.plan_id = ? AND i.status = 'waived'`, [planId]);
   const payments = await q(conn,
-    `SELECT id, amount FROM installment_payments WHERE plan_id = ? AND status = 'captured' ORDER BY captured_at, created_at`, [planId]);
-  await q(conn,
-    `DELETE a FROM installment_payment_allocations a JOIN installment_payments p ON p.id = a.payment_id WHERE p.plan_id = ?`, [planId]);
-  await q(conn,
-    `UPDATE installments SET paid_amount = 0, paid_at = NULL, status = IF(status IN ('waived','cancelled'), status, 'due') WHERE plan_id = ?`, [planId]);
-  for (const p of payments) await allocate(conn, planId, p.id, p.amount);
+    `SELECT p.id, p.amount - COALESCE((SELECT SUM(a.amount) FROM installment_payment_allocations a WHERE a.payment_id = p.id), 0) AS free
+       FROM installment_payments p WHERE p.plan_id = ? AND p.status = 'captured' ORDER BY p.captured_at, p.created_at`, [planId]);
+  for (const p of payments) if (Number(p.free) > 0) await allocate(conn, planId, p.id, Number(p.free));
 }
 
 async function planBalance(conn: PoolConnection | null, planId: string) {
@@ -583,6 +611,7 @@ export async function voidPayment(adminId: string, paymentId: string, reason: st
       { amount: pay.amount, method: pay.method, receiptNo: pay.receipt_no }, { reason });
     return ev;
   });
+  voidInstallmentReceipt(paymentId, reason).catch(() => {});
   notify(events).catch(() => {});
 }
 
@@ -611,6 +640,65 @@ export async function waiveInstallment(adminId: string, installmentId: string, n
     await audit(conn, adminId, 'INSTALLMENT_WAIVE', 'INSTALLMENT', installmentId, null,
       { status: inst.status, owed: inst.amount - inst.paid_amount }, { status: 'waived', note });
     return syncAccess(conn, inst.plan_id, adminId, 'waiver');
+  });
+  notify(events).catch(() => {});
+}
+
+/**
+ * Changes how many installments a plan has, for this one student. Paid and waived installments stay as
+ * they are; everything still unpaid (including part-paid ones) is re-split evenly into the new count, and
+ * money already received is placed again on the new schedule. Due dates start at `firstDueDate`, or at the
+ * earliest unpaid installment's date, and then go month by month. Plan total never changes.
+ */
+async function respread(conn: PoolConnection, plan: any, newCount: number, firstDueDate: string | null) {
+  const insts = await loadInstallments(conn, plan.id, true);
+  const keep = insts.filter(i => i.status === 'paid' || i.status === 'waived');
+  const open = insts.filter(i => i.status === 'due' || i.status === 'partial');
+  if (open.length === 0) throw new InstallmentError(400, 'NOTHING_DUE', 'Nothing is left to pay on this plan.');
+  const parts = newCount - keep.length;
+  if (parts < 1) {
+    throw new InstallmentError(400, 'BAD_COUNT', `${keep.length} installment(s) are already paid or waived, so the plan needs at least ${keep.length + 1}.`);
+  }
+  const openTotal = open.reduce((sum, i) => sum + Number(i.amount), 0);
+  const start = firstDueDate || open.map(i => i.due_date).sort()[0];
+  let rows: { amountPaise: number; dueDate: string }[];
+  try {
+    rows = parts === 1 ? [{ amountPaise: openTotal, dueDate: start }] : buildSchedule(openTotal, parts, start);
+  } catch {
+    throw new InstallmentError(400, 'PRICE_TOO_LOW', `The balance is too small to split into ${parts} installments.`);
+  }
+
+  // Take every allocation off the unpaid rows, drop them, renumber what stays, add the new rows, re-place the money.
+  const openIds = open.map(i => i.id);
+  await q(conn, `DELETE FROM installment_payment_allocations WHERE installment_id IN (?)`, [openIds]);
+  await q(conn, `DELETE FROM installments WHERE id IN (?)`, [openIds]);
+  await q(conn, `UPDATE installments SET seq_no = -seq_no WHERE plan_id = ?`, [plan.id]);
+  let seq = 0;
+  for (const k of [...keep].sort((a, b) => a.seq_no - b.seq_no)) {
+    await q(conn, `UPDATE installments SET seq_no = ? WHERE id = ?`, [++seq, k.id]);
+  }
+  for (const r of rows) {
+    await q(conn, `INSERT INTO installments (id, plan_id, seq_no, amount, due_date) VALUES (?, ?, ?, ?, ?)`,
+      [uuidv4(), plan.id, ++seq, r.amountPaise, r.dueDate]);
+  }
+  await q(conn, `UPDATE installment_plans SET installment_count = ? WHERE id = ?`, [seq, plan.id]);
+  await reallocateAll(conn, plan.id);
+}
+
+export async function reschedulePlan(adminId: string, planId: string, input: { installmentCount: number; firstDueDate?: string | null; note: string }) {
+  const n = input.installmentCount;
+  if (!Number.isInteger(n) || n < 1 || n > 36) throw new InstallmentError(400, 'BAD_COUNT', 'Installments must be between 1 and 36.');
+  if (input.firstDueDate && !/^\d{4}-\d{2}-\d{2}$/.test(input.firstDueDate)) throw new InstallmentError(400, 'BAD_DATE', 'Date must be YYYY-MM-DD.');
+  const events = await withTx(async conn => {
+    const plan = await loadPlan(conn, planId, true);
+    if (!plan) throw new InstallmentError(404, 'PLAN_NOT_FOUND', 'Installment plan not found.');
+    if (plan.status === 'cancelled' || plan.status === 'completed') throw new InstallmentError(400, 'PLAN_CLOSED', `This plan is ${plan.status}.`);
+    const before = (await loadInstallments(conn, planId)).map(i => ({ seq: i.seq_no, amount: i.amount, paid: i.paid_amount, due: i.due_date, status: i.status }));
+    await respread(conn, plan, n, input.firstDueDate || null);
+    const after = (await loadInstallments(conn, planId)).map(i => ({ seq: i.seq_no, amount: i.amount, paid: i.paid_amount, due: i.due_date, status: i.status }));
+    await audit(conn, adminId, 'INSTALLMENT_PLAN_RESCHEDULE', 'INSTALLMENT_PLAN', planId, plan.course_id,
+      { installmentCount: plan.installment_count, schedule: before }, { installmentCount: after.length, schedule: after, note: input.note });
+    return syncAccess(conn, planId, adminId, 'admin_manual');
   });
   notify(events).catch(() => {});
 }

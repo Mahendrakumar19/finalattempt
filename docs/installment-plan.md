@@ -685,6 +685,13 @@ Koi commit nahi kiya, live DB par kuch nahi chalaya. Saari jaankari upar ke sect
 
 **Abhi bhi khule sawal:** pehli kist poori hone par hi access (abhi haan, admin override ke saath); receipt number format (`FA-INST-YYYY-000001`) aur design; kya counselor cash record kar sake (abhi sirf admin); support chat suspension mein khula rahega; doosre session ka `receiptService` (`FA-RCPT-`) se jodna.
 
+### 9.1 Per-student kist ki ginti (23 Dec 2026)
+- **Naya plan:** Admin → Installments → "Add student (offline)" mein "Kitni kist" field hai. Default course ki setting hai, lekin har student ke liye 2–36 kuch bhi rakh sakte hain. Course mein installment band ho tab bhi admin kisi student ko installment de sakta hai. Student khud ginti nahi chun sakta.
+- **Chalta plan:** plan drawer mein "Kist ki ginti badlo" (jaise 2 → 3). Jo kist paid/waived hain wo waise hi rehti hain. Baki poori amount nayi kiston mein baraabar bantti hai, aur jo paisa pehle aa chuka hai (aadhi kist ka bhi) wo naye schedule par apne-aap lag jata hai. Agli kist ki date chun sakte hain (khali = pehli baki kist ki date). Total fees nahi badalti. Reason zaroori hai, aur pehle/baad ka poora schedule audit log mein jata hai.
+- API: `POST /api/installments/admin/plans/:planId/reschedule` {installmentCount, firstDueDate?, note}; `POST /admin/enrol` mein `installmentCount`.
+- Isi kaam mein ek purana bug theek hua: waive hui kist par pehle se jama paisa kisi aur payment ke void hone par hat jata tha, jisse baki amount kam dikhta tha.
+- Local DB par test hua: enrol par 3 kist, unpaid plan dobara 5 mein, student khud ginti nahi chun sakta, bina default wale course par admin se 2 kist, 4→3 (aadhi kist ka paisa sahi jagah), 3→6 nayi date ke saath, kam se kam ginti ka check, waive + void ke baad hisaab barabar.
+
 ## 10. Kya **nahi** kiya gaya
 - Koi commit nahi, live/remote DB par koi query ya migration nahi.
 - Razorpay secret fallback ko chhua nahi (wo aapka kaam hai).

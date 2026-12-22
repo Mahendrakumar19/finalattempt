@@ -3,6 +3,7 @@
 // twice (two pm2 instances, a restart) never sends the same reminder twice.
 
 import { v4 as uuidv4 } from 'uuid';
+import { issueInstallmentReceipt } from './receiptService';
 import { mysqlPool } from '../db';
 import { sendSimpleEmail } from './email';
 import { alertService } from './alertService';
@@ -65,12 +66,9 @@ export async function notify(events: { kind: string; [k: string]: any }[]) {
     if (ev.kind === 'PAYMENT_RECEIVED') {
       const msg = `${rupees(ev.amount)} mil gaye (${ctx.item_title}). Receipt: ${ev.receiptNo}. Ab tak ${rupees(ctx.paid)} jama, baki ${rupees(ctx.balance)}.`;
       await addInAppNotification({ userId: ctx.user_id, audience: 'student', type: 'PAYMENT_RECEIVED', title: 'Payment received', message: msg, actionUrl: DASHBOARD_URL, refId: ev.paymentId });
-      await safeEmail(ctx.email, `[Final Attempt] Payment received — ${rupees(ev.amount)} (${ev.receiptNo})`, 'Payment received', [
-        `Namaste ${name},`,
-        `Humein ${ctx.item_title} ke liye ${rupees(ev.amount)} mil gaye hain. Receipt number: ${ev.receiptNo}.`,
-        `Ab tak jama: ${rupees(ctx.paid)}. Baki: ${rupees(ctx.balance)}.`,
-        `We have received ${rupees(ev.amount)} for ${ctx.item_title}. Paid so far ${rupees(ctx.paid)}, balance ${rupees(ctx.balance)}.`,
-      ], { label: 'View installments', url: DASHBOARD_URL });
+      // The student's mail is the FA-RCPT receipt (PDF + PNG attached), marked as an installment
+      // receipt. It is created once per payment, so a retried notify does not send it twice.
+      await issueInstallmentReceipt(ev.paymentId);
       await addInAppNotification({ userId: null, audience: 'admin', type: 'PAYMENT_RECEIVED', title: `${name}: ${rupees(ev.amount)} received`,
         message: `${ctx.item_title} · ${ev.method} · ${ev.receiptNo} · balance ${rupees(ctx.balance)}`, actionUrl: ADMIN_URL, refId: ev.planId });
       alertService.notifyPaymentSuccess({ studentName: name, studentEmail: ctx.email, courseTitle: `${ctx.item_title} (installment)`, amount: ev.amount, orderId: ev.receiptNo }).catch(() => {});

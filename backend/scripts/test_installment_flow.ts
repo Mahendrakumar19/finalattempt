@@ -142,6 +142,58 @@ async function main() {
   // Second plan for the same course is refused while one is open / already enrolled
   await assert.rejects(svc.createPlan({ userId: studentId, itemId: courseId, consentMethod: 'admin_recorded', createdBy: adminId }));
 
+  // ── Per-student installment count ────────────────────────────────────────
+  // At enrolment: 3 instead of the course default 4
+  const s3 = await svc.findOrCreateOfflineStudent(adminId, { fullName: 'Three Kist', email: `three-${run}@example.test` });
+  const p3: any = await svc.createPlan({ userId: s3.user.id, itemId: courseId, consentMethod: 'admin_recorded', createdBy: adminId, paymentMode: 'offline', installmentCount: 3 });
+  let d3: any = await svc.getPlanForAdmin(p3.planId);
+  assert.deepEqual(d3.installments.map((i: any) => i.amount), [333300, 333300, 333400], 'custom count at enrolment');
+  // Asking again with a different count re-splits the unpaid plan
+  await svc.createPlan({ userId: s3.user.id, itemId: courseId, consentMethod: 'admin_recorded', createdBy: adminId, paymentMode: 'offline', installmentCount: 5 });
+  d3 = await svc.getPlanForAdmin(p3.planId);
+  assert.equal(d3.installments.length, 5);
+  // A student cannot pick the count (no admin)
+  const s4 = await svc.findOrCreateOfflineStudent(adminId, { fullName: 'Online Kid', email: `online-${run}@example.test` });
+  await assert.rejects(svc.createPlan({ userId: s4.user.id, itemId: courseId, consentMethod: 'online_checkbox', installmentCount: 3 }));
+  // A course with no installment default still works for a specific student
+  const course2 = `course2-${run}`;
+  await pool.query(`INSERT INTO lms_courses (id, title, slug, category, fee, duration) VALUES (?, 'No Default', ?, 'gs', 6000, '3 Months')`, [course2, course2]);
+  await assert.rejects(svc.createPlan({ userId: s4.user.id, itemId: course2, consentMethod: 'online_checkbox' }));
+  const p5: any = await svc.createPlan({ userId: s4.user.id, itemId: course2, consentMethod: 'admin_recorded', createdBy: adminId, paymentMode: 'offline', installmentCount: 2 });
+  assert.equal((await svc.getPlanForAdmin(p5.planId) as any).installments.length, 2);
+
+  // Running plan: 4 × 2500, paid 2500 + 500 → change to 3 → [2500 paid, 3750 (500 in), 3750]
+  const s6 = await svc.findOrCreateOfflineStudent(adminId, { fullName: 'Resched Kid', email: `resched-${run}@example.test` });
+  const p6: any = await svc.createPlan({ userId: s6.user.id, itemId: courseId, consentMethod: 'admin_recorded', createdBy: adminId, paymentMode: 'offline' });
+  await svc.addOfflinePayment(adminId, p6.planId, { amountPaise: 300000, method: 'cash' });
+  await svc.reschedulePlan(adminId, p6.planId, { installmentCount: 3, note: 'student asked' });
+  let d6: any = await svc.getPlanForAdmin(p6.planId);
+  assert.deepEqual(d6.installments.map((i: any) => [i.seqNo, i.amount, i.paidAmount, i.status]),
+    [[1, 250000, 250000, 'paid'], [2, 375000, 50000, 'partial'], [3, 375000, 0, 'due']], 'reschedule 4→3: ' + JSON.stringify(d6.installments));
+  assert.equal(d6.installmentCount, 3); assert.equal(d6.balance, 700000);
+  assert.equal(await db.lmsDB.isEnrolled(s6.user.id, courseId), true, 'access lost after reschedule');
+  // Up to 6, with a chosen first due date
+  const firstDue = math.addDays(math.istToday(), 10);
+  await svc.reschedulePlan(adminId, p6.planId, { installmentCount: 6, firstDueDate: firstDue, note: 'more time' });
+  d6 = await svc.getPlanForAdmin(p6.planId);
+  assert.equal(d6.installments.length, 6);
+  assert.equal(d6.installments[1].dueDate, firstDue);
+  assert.equal(d6.installments.slice(1).reduce((s: number, i: any) => s + i.amount, 0), 750000, 'sum after reschedule');
+  assert.equal(d6.installments[1].paidAmount, 50000);
+  // Cannot go below paid installments + 1
+  await assert.rejects(svc.reschedulePlan(adminId, p6.planId, { installmentCount: 1, note: 'too few' }), /at least 2/);
+  // Waived money is kept on a void: waive #2 (500 already on it), then void a later payment
+  await svc.waiveInstallment(adminId, d6.installments[1].id, 'part scholarship');
+  const extra = await svc.addOfflinePayment(adminId, p6.planId, { amountPaise: 10000, method: 'cash' });
+  let before: any = await svc.getPlanForAdmin(p6.planId);
+  await svc.voidPayment(adminId, extra.paymentId, 'mistake');
+  let after: any = await svc.getPlanForAdmin(p6.planId);
+  assert.equal(after.installments[1].status, 'waived');
+  assert.equal(after.installments[1].paidAmount, 50000, 'waived row lost its paid money on void');
+  assert.equal(after.balance, before.balance + 10000, 'balance after void');
+  const sumPaid = after.installments.reduce((s: number, i: any) => s + i.paidAmount, 0);
+  assert.equal(sumPaid, after.paid, 'installment paid amounts != captured payments');
+
   // Reminders: a second student whose installment 2 is due tomorrow
   const s2 = await svc.findOrCreateOfflineStudent(adminId, { fullName: 'Reminder Student', email: `rem-${run}@example.test` });
   const plan2: any = await svc.createPlan({ userId: s2.user.id, itemId: courseId, consentMethod: 'admin_recorded', createdBy: adminId, paymentMode: 'offline' });

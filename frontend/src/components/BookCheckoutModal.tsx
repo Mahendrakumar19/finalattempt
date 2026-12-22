@@ -88,7 +88,7 @@ export default function BookCheckoutModal({ isOpen, onClose, book }: BookCheckou
 
     try {
       // 1. Create Order on Backend
-      const orderRes = await db.createPublicationOrder(book.title, price, deliveryFee);
+      const orderRes = await db.createPublicationOrder(book.title, price, deliveryFee, book.id);
       
       if (!orderRes || !orderRes.success || !orderRes.data) {
         throw new Error(orderRes?.error || 'Failed to initiate publication payment gateway.');

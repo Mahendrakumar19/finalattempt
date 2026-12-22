@@ -42,13 +42,18 @@ import { ADMIN_WATCHERS_ROOM, canUseRoom, deleteMessage, editMessage, isChatAdmi
 import { autoNewsAgent } from './services/autoNewsAgent';
 import { ArticleCoverService, coverImageHtml } from './services/articleCoverService';
 import { getIdCardData, renderIdCardPng, renderIdCardPortraitPng, verifyByToken } from './services/idCardService';
-import { listReceiptsForUser, getReceiptForUser, receiptView, renderReceiptPng, pngToPdf, resendReceiptEmail, listReceiptsForAdmin } from './services/receiptService';
+import { listReceiptsForUser, getReceiptForUser, getReceiptByNumber, receiptView, renderReceiptPng, pngToPdf, resendReceiptEmail, listReceiptsForAdmin } from './services/receiptService';
 import { dailyQuizAgent } from './services/dailyQuizAgent';
 const app = express();
 const PORT = process.env.PORT || 5000;
 
-// Trust reverse proxy header (Render, Heroku, Vercel, etc.)
-app.set('trust proxy', 1);
+// Real client IP behind the proxies. On the VPS a request can pass nginx and then the
+// Next.js /api rewrite (both on this machine), so trusting only 1 hop made every visitor
+// look like 127.0.0.1 and all users shared one rate-limit bucket. 'loopback' trusts every
+// local hop and stops at the first outside address, which is the visitor.
+// Override with TRUST_PROXY (e.g. "1", "2", "loopback, 10.0.0.0/8") if the setup changes.
+const TRUST_PROXY = (process.env.TRUST_PROXY || 'loopback').trim();
+app.set('trust proxy', /^\d+$/.test(TRUST_PROXY) ? Number(TRUST_PROXY) : TRUST_PROXY);
 
 
 // ─── Security middleware ───────────────────────────────────────────────────
@@ -1337,7 +1342,7 @@ app.get('/api/receipts/my', authenticate, async (req: AuthRequest, res) => {
   try {
     const list = await listReceiptsForUser(req.user!.userId);
     res.setHeader('Cache-Control', 'no-store');
-    res.json({ success: true, data: list.map(r => ({ receiptNumber: r.receiptNumber, orderId: r.orderId, itemId: r.itemId, itemTitle: r.itemTitle, amountPaise: r.amountPaise, paidAt: r.paidAt })) });
+    res.json({ success: true, data: list.map(r => ({ receiptNumber: r.receiptNumber, orderId: r.orderId, itemId: r.itemId, itemTitle: r.itemTitle, amountPaise: r.amountPaise, paidAt: r.paidAt, kind: r.kind, status: r.status, method: r.method, installmentNos: r.meta?.installmentNos || [] })) });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -1363,11 +1368,28 @@ app.get('/api/receipts/:receiptNumber.:ext(pdf|png)', authenticate, async (req: 
 // Admin: list / search receipts
 app.get('/api/admin/receipts', authenticate, requireAdmin, async (req: AuthRequest, res) => {
   try {
-    const data = await listReceiptsForAdmin(String(req.query.q || ''), Number(req.query.limit) || 100);
+    const data = await listReceiptsForAdmin(String(req.query.q || ''), Number(req.query.limit) || 100, String(req.query.kind || ''));
     res.setHeader('Cache-Control', 'no-store');
     res.json({ success: true, data });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Admin: open / download any receipt
+app.get('/api/admin/receipts/:receiptNumber.:ext(pdf|png)', authenticate, requireAdmin, async (req: AuthRequest, res) => {
+  try {
+    const r = await getReceiptByNumber(String(req.params.receiptNumber));
+    if (!r) return res.status(404).json({ success: false, error: 'Receipt not found.' });
+    const png = await renderReceiptPng(await receiptView(r));
+    const isPdf = req.params.ext === 'pdf';
+    res.setHeader('Content-Type', isPdf ? 'application/pdf' : 'image/png');
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Content-Disposition', `${req.query.download ? 'attachment' : 'inline'}; filename="${r.receiptNumber}.${isPdf ? 'pdf' : 'png'}"`);
+    res.send(isPdf ? await pngToPdf(png) : png);
+  } catch (err: any) {
+    console.error('[Receipt] admin download failed:', err?.message || err);
+    res.status(500).json({ success: false, error: 'Could not create the receipt.' });
   }
 });
 

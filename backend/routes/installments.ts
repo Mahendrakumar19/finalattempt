@@ -174,6 +174,7 @@ router.post('/admin/enrol', authenticate, requireAdmin, wrap(async (req, res) =>
     startDate: dateStr.optional(),
     consentMethod: z.enum(['paper_signed', 'admin_recorded']).default('admin_recorded'),
     sendWelcomeEmail: z.boolean().default(true),
+    installmentCount: z.coerce.number().int().min(2).max(36).optional(),
   }), req.body);
 
   let user: any;
@@ -190,6 +191,7 @@ router.post('/admin/enrol', authenticate, requireAdmin, wrap(async (req, res) =>
   const { planId, reused } = await svc.createPlan({
     userId: user.id, itemId: body.itemId, consentMethod: body.consentMethod,
     createdBy: req.user!.userId, startDate: body.startDate || istToday(), paymentMode: 'offline',
+    installmentCount: body.installmentCount ?? null,
   });
 
   if (created && body.sendWelcomeEmail) {
@@ -244,6 +246,17 @@ router.post('/admin/installments/:id/due-date', authenticate, requireAdmin, wrap
 router.post('/admin/installments/:id/waive', authenticate, requireAdmin, wrap(async (req, res) => {
   const body = parse(z.object({ note }), req.body);
   await svc.waiveInstallment(req.user!.userId, String(req.params.id), body.note);
+  res.json({ success: true });
+}));
+
+// Change this one student's number of installments (unpaid balance is re-split; paid ones stay).
+router.post('/admin/plans/:planId/reschedule', authenticate, requireAdmin, wrap(async (req, res) => {
+  const body = parse(z.object({
+    installmentCount: z.coerce.number().int().min(1).max(36),
+    firstDueDate: dateStr.optional(),
+    note,
+  }), req.body);
+  await svc.reschedulePlan(req.user!.userId, String(req.params.planId), body);
   res.json({ success: true });
 }));
 

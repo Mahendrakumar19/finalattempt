@@ -12,6 +12,13 @@
       "runtimeExecutable": "npm",
       "runtimeArgs": ["--prefix", "backend", "run", "dev"],
       "port": 5000
+    },
+    {
+      "name": "flutter-web",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["--yes", "serve", "-s", "build/web", "-l", "3000"],
+      "cwd": "flutter-app",
+      "port": 3000
     }
   ]
 }
