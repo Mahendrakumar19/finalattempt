@@ -40,15 +40,10 @@ class _AppShellState extends ConsumerState<AppShell> {
       selectedIdx = 0;
     }
 
-    final isArticleOrSubDetail = matchedLoc.startsWith('/current-affairs/article/') || 
-                                 matchedLoc.startsWith('/blog/') || 
-                                 matchedLoc.startsWith('/downloads/');
-    final hideBottomNav = isArticleOrSubDetail || (
-                          matchedLoc != '/' && 
-                          !matchedLoc.startsWith('/test-series') && 
-                          !matchedLoc.startsWith('/explore') &&
-                          !matchedLoc.startsWith('/chat') &&
-                          !matchedLoc.startsWith('/current-affairs'));
+    // Bottom nav shows only on the tab roots. Every pushed screen (details, lists opened
+    // from Home/Explore, articles, downloads) gets the full height and its own back button.
+    const tabRoots = {'/', '/test-series', '/chat', '/explore'};
+    final hideBottomNav = !tabRoots.contains(matchedLoc);
 
     if (hideBottomNav) {
       return Scaffold(

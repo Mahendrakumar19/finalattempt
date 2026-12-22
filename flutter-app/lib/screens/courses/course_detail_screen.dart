@@ -220,6 +220,69 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen> {
           ),
         ],
       ),
+      // Sticky enroll bar: price stays visible and the action is always one tap away.
+      bottomNavigationBar: courseAsync.valueOrNull == null
+          ? null
+          : Builder(builder: (context) {
+              final course = courseAsync.valueOrNull!;
+              return Container(
+                decoration: BoxDecoration(
+                  color: AppTheme.cardBgOf(context),
+                  border: Border(top: BorderSide(color: AppTheme.borderOf(context))),
+                ),
+                child: SafeArea(
+                  top: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.md, AppSpacing.lg, AppSpacing.md),
+                    child: Row(
+                      children: [
+                        if (!isEnrolled) ...[
+                          Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(course.numericPrice <= 0 ? 'Free course' : 'Course fee', style: AppText.caption.copyWith(color: AppTheme.textMuted)),
+                              Text(course.numericPrice <= 0 ? 'FREE' : course.displayPrice, style: AppText.price.copyWith(color: AppTheme.textPrimaryOf(context))),
+                            ],
+                          ),
+                          const SizedBox(width: AppSpacing.lg),
+                        ],
+                        Expanded(
+                          child: ElevatedButton(
+                          onPressed: _isEnrolling
+                              ? null
+                              : (isEnrolled
+                                  ? () {
+                                      Navigator.of(context).push(
+                                        MaterialPageRoute(
+                                          builder: (_) => CourseViewerScreen(
+                                            courseId: course.id,
+                                            courseTitle: course.title,
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                  : () => _startEnrollment(course)),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: isEnrolled ? const Color(0xFF10B981) : AppColors.primaryBlue,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                          child: _isEnrolling
+                              ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                              : Text(
+                                  isEnrolled ? 'Go to Course Room →' : (course.numericPrice <= 0 ? 'Enroll Free' : 'Enroll Now'),
+                                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+                                ),
+                        ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            }),
       body: courseAsync.when(
         data: (course) {
           if (course == null) {
@@ -287,8 +350,10 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen> {
                       const SizedBox(height: 12),
                       Row(
                         children: [
-                          _InfoChip(icon: Icons.group_rounded, label: '${course.enrolledCount} enrolled'),
-                          const SizedBox(width: 12),
+                          if (course.enrolledCount > 0) ...[
+                            _InfoChip(icon: Icons.group_rounded, label: '${course.enrolledCount} enrolled'),
+                            const SizedBox(width: 12),
+                          ],
                           if (course.duration != null)
                             _InfoChip(icon: Icons.schedule_rounded, label: course.duration!),
                         ],
@@ -329,38 +394,6 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen> {
                               ),
                             ),
                         ],
-                      ),
-                      const SizedBox(height: 16),
-                      SizedBox(
-                        width: double.infinity,
-                        child: ElevatedButton(
-                          onPressed: _isEnrolling
-                              ? null
-                              : (isEnrolled
-                                  ? () {
-                                      Navigator.of(context).push(
-                                        MaterialPageRoute(
-                                          builder: (_) => CourseViewerScreen(
-                                            courseId: course.id,
-                                            courseTitle: course.title,
-                                          ),
-                                        ),
-                                      );
-                                    }
-                                  : () => _startEnrollment(course)),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: isEnrolled ? const Color(0xFF10B981) : Colors.white,
-                            foregroundColor: isEnrolled ? Colors.white : AppColors.primaryBlue,
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                          ),
-                          child: _isEnrolling
-                              ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                              : Text(
-                                  isEnrolled ? 'Go to Course Room →' : (course.numericPrice <= 0 ? 'Enroll Free' : 'Enroll Now (${course.displayPrice})'),
-                                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
-                                ),
-                        ),
                       ),
                     ],
                   ),
@@ -475,9 +508,9 @@ class _InfoChip extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 13, color: AppTheme.textMuted),
+        Icon(icon, size: 13, color: Colors.white.withValues(alpha: 0.8)),
         const SizedBox(width: 4),
-        Text(label, style: const TextStyle(fontSize: 11, color: AppTheme.textMuted, fontWeight: FontWeight.w500)),
+        Text(label, style: TextStyle(fontSize: 11, color: Colors.white.withValues(alpha: 0.85), fontWeight: FontWeight.w500)),
       ],
     );
   }

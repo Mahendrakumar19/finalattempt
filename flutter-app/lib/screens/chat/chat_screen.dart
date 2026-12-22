@@ -200,7 +200,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           ],
         ),
         actions: const [
-          TopHeaderActions(),
+          TopHeaderActions(compact: true),
           SizedBox(width: 8),
         ],
       ),

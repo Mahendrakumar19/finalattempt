@@ -65,7 +65,7 @@ class _CoursesScreenState extends ConsumerState<CoursesScreen> {
           ),
         ),
         actions: const [
-          TopHeaderActions(),
+          TopHeaderActions(compact: true),
           SizedBox(width: 8),
         ],
       ),

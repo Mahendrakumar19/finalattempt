@@ -110,7 +110,7 @@ class _CurrentAffairsScreenState extends ConsumerState<CurrentAffairsScreen> {
               ],
             ),
           ),
-          const TopHeaderActions(),
+          const TopHeaderActions(compact: true),
           const SizedBox(width: 8),
         ],
       ),

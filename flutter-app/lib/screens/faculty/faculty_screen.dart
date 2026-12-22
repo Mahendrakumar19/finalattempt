@@ -1,9 +1,11 @@
+import '../../widgets/app_header.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../../providers/content_providers.dart';
 import '../../core/theme/app_theme.dart';
 import '../../widgets/loading_shimmer.dart';
+import '../../widgets/empty_state.dart';
 
 class FacultyScreen extends ConsumerWidget {
   const FacultyScreen({super.key});
@@ -13,9 +15,11 @@ class FacultyScreen extends ConsumerWidget {
     final facultyAsync = ref.watch(facultyProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Our Faculty')),
+      appBar: const AppHeader(title: 'Our Faculty'),
       body: facultyAsync.when(
-        data: (faculty) => GridView.builder(
+        data: (faculty) => faculty.isEmpty
+            ? const EmptyState(icon: Icons.school_outlined, title: 'Faculty profiles coming soon', message: "We're adding our mentors here. Check back shortly.")
+            : GridView.builder(
           padding: const EdgeInsets.all(16),
           gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: 2,
@@ -52,7 +56,7 @@ class FacultyScreen extends ConsumerWidget {
                     child: Column(
                       children: [
                         Text(f.name, textAlign: TextAlign.center,
-                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Colors.white),
+                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppTheme.textPrimaryCol),
                           maxLines: 2, overflow: TextOverflow.ellipsis,
                         ),
                         if (f.role != null) ...[

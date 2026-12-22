@@ -441,7 +441,7 @@ class _SyllabusStrategyScreenState extends ConsumerState<SyllabusStrategyScreen>
           ),
         ),
         actions: const [
-          TopHeaderActions(),
+          TopHeaderActions(compact: true),
           SizedBox(width: 8),
         ],
         bottom: TabBar(

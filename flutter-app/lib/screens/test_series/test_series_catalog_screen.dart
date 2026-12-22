@@ -65,7 +65,7 @@ class _TestSeriesCatalogScreenState extends ConsumerState<TestSeriesCatalogScree
           ],
         ),
         actions: const [
-          TopHeaderActions(),
+          TopHeaderActions(compact: true),
           SizedBox(width: 8),
         ],
       ),
@@ -238,6 +238,7 @@ class _TestSeriesCatalogScreenState extends ConsumerState<TestSeriesCatalogScree
 
   Widget _buildTestSeriesCard(BuildContext context, TestSeries series) {
     final hasDiscount = series.discountedPrice != null && series.discountedPrice! < series.price;
+    final finalPrice = hasDiscount ? series.discountedPrice! : series.price;
     final cardBg = AppTheme.cardBgOf(context);
     final borderCol = AppTheme.borderOf(context);
     final textPrimary = AppTheme.textPrimaryOf(context);
@@ -364,6 +365,8 @@ class _TestSeriesCatalogScreenState extends ConsumerState<TestSeriesCatalogScree
 
               Text(
                 series.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w700,
@@ -373,31 +376,20 @@ class _TestSeriesCatalogScreenState extends ConsumerState<TestSeriesCatalogScree
               ),
               const SizedBox(height: 12),
 
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: Theme.of(context).brightness == Brightness.dark
-                      ? const Color(0xFF1E293B)
-                      : const Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Row(
+              // One compact facts line instead of a 3-column box: saves ~60px per card.
+              DefaultTextStyle(
+                style: AppText.caption.copyWith(color: AppTheme.textMuted),
+                child: Wrap(
+                  spacing: AppSpacing.md,
+                  runSpacing: AppSpacing.xs,
                   children: [
-                    Expanded(
-                      child: _buildMetric(context, Icons.assignment_outlined, '${series.totalTests}', 'Total Tests'),
-                    ),
-                    _buildVerticalDivider(borderCol),
-                    Expanded(
-                      child: _buildMetric(context, Icons.quiz_outlined, '${series.fullLengthCount}', 'Full Length'),
-                    ),
-                    _buildVerticalDivider(borderCol),
-                    Expanded(
-                      child: _buildMetric(context, Icons.translate, series.language.contains('Bilingual') ? 'Hindi & Eng' : series.language, 'Language'),
-                    ),
+                    _fact(Icons.assignment_outlined, '${series.totalTests} tests'),
+                    if (series.fullLengthCount > 0)
+                      _fact(Icons.quiz_outlined, '${series.fullLengthCount} full length'),
+                    _fact(Icons.translate, series.language.contains('Bilingual') ? 'Hindi & English' : series.language),
                   ],
                 ),
-              ),
-              const SizedBox(height: 14),
+              ),              const SizedBox(height: 14),
 
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -420,7 +412,7 @@ class _TestSeriesCatalogScreenState extends ConsumerState<TestSeriesCatalogScree
                           textBaseline: TextBaseline.alphabetic,
                           children: [
                             Text(
-                              hasDiscount ? '₹${series.discountedPrice!.toInt()}' : '₹${series.price.toInt()}',
+                              finalPrice <= 0 ? 'FREE' : '₹${finalPrice.toInt()}',
                               style: TextStyle(
                                 fontSize: 18,
                                 fontWeight: FontWeight.w800,
@@ -428,9 +420,9 @@ class _TestSeriesCatalogScreenState extends ConsumerState<TestSeriesCatalogScree
                               ),
                             ),
                             const SizedBox(width: 4),
-                            const Text(
-                              'Validity',
-                              style: TextStyle(fontSize: 10, color: AppColors.textSecondary),
+                            Text(
+                              '${series.validityDays} days access',
+                              style: const TextStyle(fontSize: 10, color: AppColors.textSecondary),
                             ),
                           ],
                         ),
@@ -463,47 +455,14 @@ class _TestSeriesCatalogScreenState extends ConsumerState<TestSeriesCatalogScree
     );
   }
 
-  Widget _buildMetric(BuildContext context, IconData icon, String value, String label) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 13, color: AppColors.primaryBlue),
-            const SizedBox(width: 3),
-            Flexible(
-              child: Text(
-                value,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.textPrimaryOf(context),
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 2),
-        Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 10, color: AppColors.textSecondary),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildVerticalDivider(Color borderCol) {
-    return Container(
-      height: 24,
-      width: 1,
-      color: borderCol,
-    );
-  }
+  Widget _fact(IconData icon, String text) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: AppTheme.textMuted),
+          const SizedBox(width: AppSpacing.xs),
+          Text(text),
+        ],
+      );
 
   Widget _buildSkeletonLoading(BuildContext context) {
     final cardBg = AppTheme.cardBgOf(context);

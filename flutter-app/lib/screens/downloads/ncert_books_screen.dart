@@ -1,6 +1,6 @@
+import '../../widgets/app_header.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../providers/downloads_provider.dart';
 import '../../models/downloads_model.dart';
@@ -436,18 +436,7 @@ class _NcertBooksScreenState extends ConsumerState<NcertBooksScreen> {
 
     return Scaffold(
       backgroundColor: AppTheme.bgOf(context),
-      appBar: AppBar(
-        backgroundColor: cardBg,
-        elevation: 0.5,
-        leading: IconButton(
-          icon: Icon(Icons.arrow_back_ios_new, size: 18, color: textPrimary),
-          onPressed: () => Navigator.of(context).canPop() ? context.pop() : context.go('/'),
-        ),
-        title: Text(
-          'NCERT Textbooks (Class 6–12)',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: textPrimary),
-        ),
-      ),
+      appBar: const AppHeader(title: 'NCERT Textbooks'),
       body: booksAsync.when(
         loading: () => ListView.separated(
           padding: const EdgeInsets.all(16),
@@ -683,7 +672,7 @@ class _NcertBooksScreenState extends ConsumerState<NcertBooksScreen> {
                                   ],
                                 ),
                                 Text(
-                                  'Explore &rarr;',
+                                  'Explore →',
                                   style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: subjectColor),
                                 ),
                               ],

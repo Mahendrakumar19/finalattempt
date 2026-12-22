@@ -120,7 +120,7 @@ class _StudentDashboardScreenState extends ConsumerState<StudentDashboardScreen>
             onPressed: () => context.push('/student/profile'),
             icon: Icon(Icons.person_outline_rounded, color: textPrimary, size: 22),
           ),
-          const TopHeaderActions(),
+          const TopHeaderActions(compact: true),
           const SizedBox(width: 8),
         ],
         bottom: PreferredSize(

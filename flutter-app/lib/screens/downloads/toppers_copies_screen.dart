@@ -1,6 +1,6 @@
+import '../../widgets/app_header.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../providers/downloads_provider.dart';
 import '../../core/theme/app_theme.dart';
@@ -44,18 +44,7 @@ class _ToppersCopiesScreenState extends ConsumerState<ToppersCopiesScreen> {
 
     return Scaffold(
       backgroundColor: AppTheme.bgOf(context),
-      appBar: AppBar(
-        backgroundColor: cardBg,
-        elevation: 0.5,
-        leading: IconButton(
-          icon: Icon(Icons.arrow_back_ios_new, size: 18, color: textPrimary),
-          onPressed: () => Navigator.of(context).canPop() ? context.pop() : context.go('/'),
-        ),
-        title: Text(
-          'Toppers\' Answer Copies',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: textPrimary),
-        ),
-      ),
+      appBar: const AppHeader(title: 'Toppers\' Answer Copies'),
       body: Column(
         children: [
           // Search Bar

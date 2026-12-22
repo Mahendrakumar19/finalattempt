@@ -1,9 +1,11 @@
+import '../../widgets/app_header.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../../providers/content_providers.dart';
 import '../../core/theme/app_theme.dart';
 import '../../widgets/loading_shimmer.dart';
+import '../../widgets/empty_state.dart';
 
 class AchieversScreen extends ConsumerWidget {
   const AchieversScreen({super.key});
@@ -13,9 +15,11 @@ class AchieversScreen extends ConsumerWidget {
     final resultsAsync = ref.watch(resultsProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Our Achievers')),
+      appBar: const AppHeader(title: 'Our Achievers'),
       body: resultsAsync.when(
-        data: (results) => GridView.builder(
+        data: (results) => results.isEmpty
+            ? const EmptyState(icon: Icons.emoji_events_outlined, title: 'Results coming soon', message: "Our toppers' stories will appear here soon.")
+            : GridView.builder(
           padding: const EdgeInsets.all(16),
           gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: 2,

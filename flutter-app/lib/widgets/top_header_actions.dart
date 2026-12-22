@@ -8,7 +8,9 @@ import '../providers/notifications_provider.dart';
 import 'notifications_modal.dart';
 
 class TopHeaderActions extends ConsumerWidget {
-  const TopHeaderActions({super.key});
+  /// Compact = bell + avatar only (for inner screens). Theme and language live on Home.
+  final bool compact;
+  const TopHeaderActions({super.key, this.compact = false});
 
   void _showLanguageSelector(BuildContext context, WidgetRef ref, String currentLang) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -124,7 +126,7 @@ class TopHeaderActions extends ConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         // 1. Dark/Light Theme Toggle Button
-        IconButton(
+        if (!compact) IconButton(
           tooltip: isDark ? 'Switch to Light Theme' : 'Switch to Dark Theme',
           icon: AnimatedSwitcher(
             duration: const Duration(milliseconds: 220),
@@ -211,7 +213,7 @@ class TopHeaderActions extends ConsumerWidget {
         const SizedBox(width: 4),
 
         // 2. Language Change Button
-        InkWell(
+        if (!compact) InkWell(
           onTap: () => _showLanguageSelector(context, ref, currentLang),
           borderRadius: BorderRadius.circular(20),
           child: Container(

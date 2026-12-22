@@ -63,7 +63,14 @@ interface StudentAttempt {
   scorePercentage?: number;
   percentage?: number;
   score?: number;
+  maxScore?: number;
+  accuracy?: number | null;
+  correctCount?: number | null;
+  incorrectCount?: number | null;
+  attemptedCount?: number;
+  totalQuestions?: number | null;
   attemptedAt?: string;
+  submittedAt?: string;
   createdAt?: string;
   details?: StudentAttemptDetail[];
 }
@@ -1558,7 +1565,9 @@ export default function TestSeriesDetailPage() {
               const totalAttempts = attempts.length;
               const passedAttempts = attempts.filter((a) => a.passed || (Number(a.scorePercentage) >= 40)).length;
               const avgScore = totalAttempts > 0 ? (attempts.reduce((acc: number, a) => acc + (a.score || 0), 0) / totalAttempts).toFixed(1) : '0';
-              const avgAccuracy = totalAttempts > 0 ? (attempts.reduce((acc: number, a) => acc + (a.scorePercentage || a.percentage || 0), 0) / totalAttempts).toFixed(1) : '0';
+              // Accuracy = correct / attempted (from the backend). Older data without it falls back to marks %.
+              const accOf = (a: StudentAttempt) => (typeof a.accuracy === 'number' ? a.accuracy : (a.scorePercentage || a.percentage || 0));
+              const avgAccuracy = totalAttempts > 0 ? (attempts.reduce((acc: number, a) => acc + accOf(a), 0) / totalAttempts).toFixed(1) : '0';
               const maxScore = totalAttempts > 0 ? Math.max(...attempts.map((a) => a.score || 0)).toFixed(1) : '0';
 
               return (
@@ -1619,14 +1628,19 @@ export default function TestSeriesDetailPage() {
                                     </span>
                                   </div>
                                   <p className="text-[10px] text-slate-400 mt-0.5">
-                                    Attempted on: {new Date(att.attemptedAt || att.createdAt || Date.now()).toLocaleString('en-IN')}
+                                    Attempted on: {(att.submittedAt || att.attemptedAt || att.createdAt) ? new Date((att.submittedAt || att.attemptedAt || att.createdAt) as string).toLocaleString('en-IN') : '—'}
                                   </p>
                                 </div>
 
                                 <div className="flex items-center gap-4">
                                   <div className="text-right">
-                                    <p className="font-mono text-sm font-black text-amber-500">{att.score !== undefined ? Number(att.score).toFixed(1) : 0} Marks</p>
-                                    <p className="text-[10px] text-slate-400">{att.scorePercentage || att.percentage || 0}% Accuracy</p>
+                                    <p className="font-mono text-sm font-black text-amber-500">
+                                      {att.score !== undefined ? Number(att.score).toFixed(1) : 0}{att.maxScore ? ` / ${Number(att.maxScore)}` : ''} Marks
+                                    </p>
+                                    <p className="text-[10px] text-slate-400">
+                                      {typeof att.accuracy === 'number' ? `${att.accuracy}% Accuracy` : `${att.scorePercentage || att.percentage || 0}% Marks`}
+                                      {typeof att.correctCount === 'number' ? ` · ${att.correctCount}✓ ${att.incorrectCount ?? 0}✗ of ${att.attemptedCount ?? 0} attempted` : ''}
+                                    </p>
                                   </div>
                                   {att.details && att.details.length > 0 && (
                                     <button

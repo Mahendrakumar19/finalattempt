@@ -104,23 +104,18 @@ class HomeScreen extends ConsumerWidget {
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
                                       Text(
-                                        '${_getGreeting(loc)}, $userName 👋',
+                                        '${_getGreeting(loc)} 👋',
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: 15,
-                                          fontWeight: FontWeight.bold,
-                                          color: AppTheme.textPrimaryOf(context),
-                                        ),
+                                        style: AppText.caption.copyWith(color: AppTheme.textMuted),
                                       ),
                                       Text(
-                                        loc.tr('ready_prompt'),
+                                        userName,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          fontSize: 11,
-                                          color: AppTheme.textMuted,
-                                          fontWeight: FontWeight.w500,
+                                        style: AppText.sectionTitle.copyWith(
+                                          fontSize: 17,
+                                          color: AppTheme.textPrimaryOf(context),
                                         ),
                                       ),
                                     ],
@@ -678,63 +673,63 @@ class HomeScreen extends ConsumerWidget {
 
     final portalItems = [
       {
-        'title': 'DAILY CURRENT AFFAIRS',
+        'title': 'Current affairs',
         'icon': Icons.newspaper_rounded,
         'color': const Color(0xFFEF4444),
         'path': '/current-affairs',
         'badge': null,
       },
       {
-        'title': 'DAILY LIVE QUIZ',
+        'title': 'Daily quiz',
         'icon': Icons.local_fire_department_rounded,
         'color': const Color(0xFFF59E0B),
         'path': '/test/daily-quiz-today/instructions',
         'badge': 'HOT',
       },
       {
-        'title': 'OFFICIAL PYQ PAPERS',
+        'title': 'PYQ papers',
         'icon': Icons.description_rounded,
         'color': const Color(0xFF3B82F6),
         'path': '/pyq',
         'badge': null,
       },
       {
-        'title': 'NCERT TEXTBOOKS',
+        'title': 'NCERT books',
         'icon': Icons.menu_book_rounded,
         'color': const Color(0xFF10B981),
         'path': '/downloads/ncert',
         'badge': null,
       },
       {
-        'title': 'USEFUL DOCUMENTS',
+        'title': 'Documents',
         'icon': Icons.bolt_rounded,
         'color': const Color(0xFFF59E0B),
         'path': '/downloads/useful-documents',
         'badge': null,
       },
       {
-        'title': 'VALUE ADDED MAINS',
+        'title': 'Mains notes',
         'icon': Icons.lightbulb_rounded,
         'color': const Color(0xFFA855F7),
         'path': '/downloads/value-added-mains',
         'badge': null,
       },
       {
-        'title': 'TOPPERS\' COPIES',
+        'title': 'Toppers\' copies',
         'icon': Icons.fact_check_rounded,
         'color': const Color(0xFF14B8A6),
         'path': '/downloads/toppers-copies',
         'badge': null,
       },
       {
-        'title': 'SYLLABUS & STRATEGY',
+        'title': 'Syllabus',
         'icon': Icons.explore_rounded,
         'color': const Color(0xFF6366F1),
         'path': '/syllabus-strategy',
         'badge': null,
       },
       {
-        'title': 'FA PUBLICATIONS & BOOKS',
+        'title': 'FA books',
         'icon': Icons.menu_book_rounded,
         'assetImage': 'assets/images/favicon.png',
         'color': const Color(0xFFD97706),
@@ -760,7 +755,7 @@ class HomeScreen extends ConsumerWidget {
               ),
               const SizedBox(width: 8),
               Text(
-                'QUICK ACTIONS • PREPARATION PORTAL',
+                'Quick actions',
                 style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w800,
@@ -840,8 +835,8 @@ class HomeScreen extends ConsumerWidget {
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
                                 Container(
-                                  width: 38,
-                                  height: 38,
+                                  width: 44,
+                                  height: 44,
                                   decoration: BoxDecoration(
                                     color: item['assetImage'] != null ? Colors.white : itemColor.withValues(alpha: 0.12),
                                     shape: BoxShape.circle,
@@ -874,10 +869,10 @@ class HomeScreen extends ConsumerWidget {
                                     maxLines: 2,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
-                                      fontSize: 9.5,
-                                      fontWeight: FontWeight.w800,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
                                       color: AppTheme.textPrimaryOf(context),
-                                      height: 1.15,
+                                      height: 1.2,
                                     ),
                                   ),
                                 ),

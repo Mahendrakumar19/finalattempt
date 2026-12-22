@@ -5,6 +5,7 @@ import { ArticleCoverService, ArticlePicture, coverImageHtml, findContextMap, fi
 import { VISUAL_PROMPT_JSON, VISUAL_PROMPT_RULES, renderVisualHtml, visualSectionIndex, yearsAreInNote } from './articleVisuals';
 import { readEnvList } from './envConfig';
 import { NEWS_STYLE_GUIDE, boldLeadLabel, styleProblems } from './newsStyle';
+import { isHiddenSource } from './hiddenSources';
 
 export interface RawNewsItem {
   source: string;
@@ -711,14 +712,15 @@ ${digest}`;
       while (usedSlugs.has(slug)) slug = `${slug}-${Math.random().toString(36).slice(2, 5)}`;
       usedSlugs.add(slug);
 
-      const sourceNames = Array.from(new Set(items.map(i => i.sourceGroup)));
-      const sourceLinks = items.filter(i => i.link).map(i => ({ name: i.source, url: i.link }));
+      // Drishti IAS is background reading only: never named as a source, tag or link on the site
+      const sourceNames = Array.from(new Set(items.map(i => i.sourceGroup))).filter(s => !isHiddenSource(s));
+      const sourceLinks = items.filter(i => i.link && !isHiddenSource(i.source) && !isHiddenSource(i.link)).map(i => ({ name: i.source, url: i.link }));
       // The Wikipedia page a Place in News note was checked against is not listed: the Source line names only the news
       const hasHindi = hi.intro.length > 0 || (isAlso && hi.sections.length > 0);
       const titleHi = cleanText(String(note?.title_hi || '')) || title;
       const summary = cleanText(String(note?.summary || items[0]?.description || ''));
       const summaryHi = cleanText(String(note?.summary_hi || '')) || summary;
-      const tags = Array.isArray(note?.tags) ? note.tags.map((t: any) => cleanText(String(t))).filter(Boolean).slice(0, 8) : [];
+      const tags = Array.isArray(note?.tags) ? note.tags.map((t: any) => cleanText(String(t))).filter((t: string) => t && !isHiddenSource(t)).slice(0, 8) : [];
       const words = noteWordCount(en);
 
       newArticles.push({

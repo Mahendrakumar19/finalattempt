@@ -196,7 +196,7 @@ class StudentProfileScreen extends ConsumerWidget {
           },
         ),
         actions: const [
-          TopHeaderActions(),
+          TopHeaderActions(compact: true),
           SizedBox(width: 8),
         ],
       ),

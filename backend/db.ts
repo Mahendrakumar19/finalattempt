@@ -6,6 +6,7 @@ import { QUIZ_PDF_FIELDS, cleanPdfUrl } from './services/quizPdfs';
 import { QUIZ_SUBMIT_GRACE_MS, cleanAnswers, negativeMarksOf, scoreQuiz } from './services/quizScoring';
 import { cleanTestNumber, numberTests } from './services/testNumber';
 import { initEnv } from './bootstrap';
+import { hideCoachingSources } from './services/hiddenSources';
 
 // Ensure .env is deterministically loaded
 initEnv();
@@ -3437,7 +3438,7 @@ class BackendDB {
     resultEditions = resultEditions.map(ed => ({
       ...ed,
       // "Place in News" then "Also in News" always close the day's list (they are written last, so newest-first would put them on top)
-      articles: placesInNewsLast((ed.articles || []).map(a => ({ ...a, slug: publicSlugs.get(a.id) || a.slug })))
+      articles: placesInNewsLast((ed.articles || []).map(a => hideCoachingSources({ ...a, slug: publicSlugs.get(a.id) || a.slug })))
     }));
 
     this.editionsCache = { data: resultEditions, timestamp: Date.now(), includeDrafts };
@@ -8535,11 +8536,50 @@ class LmsDB {
           [userId]
         );
         if (Array.isArray(rows)) {
-          return rows.map((r: any) => ({
-            ...r,
-            passed: !!r.passed,
-            answers: typeof r.answers === 'string' ? JSON.parse(r.answers) : r.answers
-          }));
+          // The table stores only score / maxScore. Work out the percentages the admin view shows:
+          //   scorePercentage = marks scored out of total marks
+          //   accuracy        = correct answers out of questions attempted
+          const quizIds = [...new Set(rows.map((r: any) => r.quizId).filter(Boolean))];
+          const keyByQuiz = new Map<string, Map<string, string>>();
+          if (quizIds.length) {
+            try {
+              const [qs]: any = await mysqlPool.query('SELECT id, quizId, correctAnswer FROM lms_questions WHERE quizId IN (?)', [quizIds]);
+              for (const q of qs || []) {
+                if (!keyByQuiz.has(q.quizId)) keyByQuiz.set(q.quizId, new Map());
+                keyByQuiz.get(q.quizId)!.set(String(q.id), String(q.correctAnswer || ''));
+              }
+            } catch (e) { console.error('[LmsDB] attempt answer key lookup failed:', e); }
+          }
+          return rows.map((r: any) => {
+            let answers: any = r.answers;
+            try { answers = typeof r.answers === 'string' ? JSON.parse(r.answers) : (r.answers || {}); } catch (_) { answers = {}; }
+            const score = Number(r.score) || 0;
+            const maxScore = Number(r.maxScore) || 0;
+            const key = keyByQuiz.get(r.quizId);
+            let attempted = 0;
+            let correct = 0;
+            if (answers && typeof answers === 'object') {
+              for (const [qid, ans] of Object.entries(answers)) {
+                if (!ans) continue;
+                attempted++;
+                if (key && key.get(String(qid)) === String(ans)) correct++;
+              }
+            }
+            const round1 = (n: number) => Math.round(n * 10) / 10;
+            return {
+              ...r,
+              score,
+              maxScore,
+              passed: !!r.passed,
+              answers,
+              scorePercentage: maxScore > 0 ? round1(Math.max(0, (score / maxScore) * 100)) : 0,
+              totalQuestions: key ? key.size : null,
+              attemptedCount: attempted,
+              correctCount: key ? correct : null,
+              incorrectCount: key ? attempted - correct : null,
+              accuracy: key && attempted > 0 ? round1((correct / attempted) * 100) : null,
+            };
+          });
         }
       } catch (err) { console.error('[LmsDB] getAllStudentQuizAttempts MySQL error:', err); }
     }

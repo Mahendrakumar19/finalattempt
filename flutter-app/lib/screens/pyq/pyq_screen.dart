@@ -288,7 +288,7 @@ class _PYQScreenState extends ConsumerState<PYQScreen> {
           ),
         ),
         actions: const [
-          TopHeaderActions(),
+          TopHeaderActions(compact: true),
           SizedBox(width: 8),
         ],
       ),

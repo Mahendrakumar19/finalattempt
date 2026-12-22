@@ -1,3 +1,4 @@
+import '../../widgets/app_header.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -21,18 +22,10 @@ class _BlogScreenState extends ConsumerState<BlogScreen> {
   Widget build(BuildContext context) {
     final blogsAsync = ref.watch(blogsProvider);
     final cardBg = AppTheme.cardBgOf(context);
-    final textPrimary = AppTheme.textPrimaryOf(context);
 
     return Scaffold(
       backgroundColor: AppTheme.bgOf(context),
-      appBar: AppBar(
-        backgroundColor: cardBg,
-        elevation: 0.5,
-        title: Text(
-          'Articles & Strategy Guides',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: textPrimary),
-        ),
-      ),
+      appBar: const AppHeader(title: 'Articles & Strategy Guides'),
       body: Column(
         children: [
           // Filter Tabs (All, English Medium, हिन्दी माध्यम)

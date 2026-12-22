@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -286,6 +287,11 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                                 TextFormField(
                                   controller: _mobileCtrl,
                                   keyboardType: TextInputType.phone,
+                                  autofillHints: const [AutofillHints.telephoneNumberNational],
+                                  inputFormatters: [
+                                    FilteringTextInputFormatter.digitsOnly,
+                                    LengthLimitingTextInputFormatter(10),
+                                  ],
                                   style: const TextStyle(color: Color(0xFF0F172A), fontSize: 14),
                                   decoration: InputDecoration(
                                     labelText: 'Mobile Number',
@@ -315,7 +321,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                                       borderSide: const BorderSide(color: Color(0xFFEF4444), width: 1.8),
                                     ),
                                   ),
-                                  validator: (v) => (v == null || v.trim().length < 10) ? 'Enter a valid 10-digit mobile number' : null,
+                                  validator: (v) => (v == null || !RegExp(r'^[6-9]\d{9}$').hasMatch(v.trim())) ? 'Enter a valid 10-digit mobile number' : null,
                                 ),
                                 const SizedBox(height: 14),
 
