@@ -30,23 +30,29 @@ export interface MapTarget {
   /** Coordinates of the place (from Wikipedia), needed for anything that is not a country or an Indian state */
   lat?: number;
   lon?: number;
+  /** Outline of the place (province, district, park, lake…) as a GeoJSON Polygon or MultiPolygon, when known */
+  shape?: { type: string; coordinates: any } | null;
 }
 
 const W = 1200;
 const H = 900;
 const FONT = "'Segoe UI','DejaVu Sans',Arial,sans-serif";
 const COLORS = {
-  water: '#bfe1f4',
+  water: '#cfe6f3',
+  grid: '#a8cbe0',
   land: '#f4efe4',
-  focus: '#f7c873',
-  focusEdge: '#b45309',
-  border: '#8b8f97',
-  stateLine: '#b9b0a0',
-  river: '#6fb3e0',
-  label: '#4b4740',
+  focus: '#f59e0b',
+  focusSoft: '#fcd9a0',
+  focusEdge: '#9a3412',
+  border: '#6b6f78',
+  stateLine: '#a8a29e',
+  river: '#5aa7da',
+  label: '#3f3a33',
   focusLabel: '#7c2d12',
   sea: '#1f6fa8',
 };
+// Atlas-style country colours (muted, like a wall map); neighbours get different ones
+const PALETTE = ['#f3e2a9', '#d6e5bd', '#f5d0b9', '#dcd2ea', '#ead9c0', '#f2d4dc', '#e3e8b8'];
 
 // ─── data ────────────────────────────────────────────────────────────────────
 
@@ -238,6 +244,11 @@ class Labels {
   reserve(x: number, y: number, r: number) {
     this.boxes.push([x - r, y - r, x + r, y + r]);
   }
+
+  /** Reserves a rectangle (legend, scale bar, compass). */
+  reserveBox(x0: number, y0: number, x1: number, y1: number) {
+    this.boxes.push([x0, y0, x1, y1]);
+  }
 }
 
 /**
@@ -291,7 +302,9 @@ export async function renderPlaceMap(target: MapTarget): Promise<Buffer | null> 
   let point: Position | null = null;
   let box: number[] | null = null;
 
-  const asCountry = /state|district|sea|strait|river|lake|mountain|island|park|reserve|city/i.test(kind) ? null : findCountry(name);
+  const shape: Feature | null = target.shape && /Polygon/.test(String(target.shape.type)) ? { properties: {}, geometry: target.shape } : null;
+  if (shape) shape.bbox = bboxOf(shape.geometry!);
+  const asCountry = /state|district|province|region|sea|strait|river|lake|mountain|island|park|reserve|city|town/i.test(kind) ? null : findCountry(name);
   const asState = asCountry ? null : findIndianState(name.replace(/\s+district$/i, ''));
   if (asCountry) {
     focusCountry = asCountry;
@@ -299,11 +312,20 @@ export async function renderPlaceMap(target: MapTarget): Promise<Buffer | null> 
   } else if (asState && !/district|city/i.test(kind)) {
     focusState = asState;
     box = mainBbox(asState);
+  } else if (shape) {
+    // a province, district, park or lake with a known outline: frame the outline with its surroundings
+    const b = mainBbox(shape);
+    point = Number.isFinite(target.lat) && Number.isFinite(target.lon) ? [Number(target.lon), Number(target.lat)] : [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
+    const grow = Math.max(1.2, Math.max(b[2] - b[0], b[3] - b[1]) * 0.9);
+    box = [b[0] - grow, b[1] - grow, b[2] + grow, b[3] + grow];
+    focusCountry = countries.find(f => contains(f, point!)) || null;
   } else if (Number.isFinite(target.lat) && Number.isFinite(target.lon)) {
     point = [Number(target.lon), Number(target.lat)];
     // a named sea or gulf has its size in the data; anything else gets a span for its kind
     const sea = layer('seas').find(f => norm(String(f.properties.name || '')) === norm(name));
     let span = (SPAN_BY_KIND.find(([re]) => re.test(kind)) || [null, 6])[1] as number;
+    const indiaF = countries.find(f => f.properties.a3 === 'IND');
+    if (/city|town/i.test(kind) && !(indiaF && contains(indiaF, point))) span = 9;
     if (sea && /sea|gulf|bay|strait|channel/i.test(String(sea.properties.cls || ''))) span = Math.max(4, Math.min(40, Math.max(Number(sea.properties.bw) || 0, Number(sea.properties.bh) || 0) * 0.9));
     box = [point[0] - span / 2, point[1] - span / 2, point[0] + span / 2, point[1] + span / 2];
     focusState = /district|city|town|park|reserve|wetland|sanctuary/i.test(kind) ? states.find(f => contains(f, point!)) || null : null;
@@ -320,15 +342,51 @@ export async function renderPlaceMap(target: MapTarget): Promise<Buffer | null> 
   const span = view.bounds[2] - view.bounds[0];
   const parts: string[] = [`<rect width="${W}" height="${H}" fill="${COLORS.water}"/>`];
 
-  // land
+  // latitude / longitude lines, under the land (they show in the sea, like an atlas)
+  const step = [1, 2, 5, 10, 15, 20, 30].find(s => span / s <= 7) || 30;
+  const grid: string[] = [];
+  const gridLabels: string[] = [];
+  const deg = (v: number, pos: string, neg: string) => `${Math.abs(v)}°${v === 0 ? '' : v > 0 ? pos : neg}`;
+  for (let lon = Math.ceil(view.bounds[0] / step) * step; lon < view.bounds[2]; lon += step) {
+    const x = view.x(lon);
+    grid.push(`M${x.toFixed(1)} 0V${H}`);
+    if (x > 40 && x < W - 90) gridLabels.push(`<text x="${x.toFixed(1)}" y="${H - 10}" font-size="13" font-weight="600" text-anchor="middle" fill="#5b7a8f">${deg(lon, 'E', 'W')}</text>`);
+  }
+  for (let la = Math.ceil(view.bounds[1] / step) * step; la < view.bounds[3]; la += step) {
+    const y = view.y(la);
+    grid.push(`M0 ${y.toFixed(1)}H${W}`);
+    if (y > 30 && y < H - 40) gridLabels.push(`<text x="10" y="${(y - 5).toFixed(1)}" font-size="13" font-weight="600" fill="#5b7a8f">${deg(la, 'N', 'S')}</text>`);
+  }
+  parts.push(`<path d="${grid.join('')}" stroke="${COLORS.grid}" stroke-width="1" stroke-dasharray="2 5" fill="none"/>`);
+
+  // land: each country in its own atlas colour, neighbours different
   const visible = countries.filter(f => overlaps(f.bbox!, view.bounds));
+  const colourOf = new Map<Feature, string>();
+  const bySize = [...visible].sort((a, b) => (b.bbox![2] - b.bbox![0]) * (b.bbox![3] - b.bbox![1]) - (a.bbox![2] - a.bbox![0]) * (a.bbox![3] - a.bbox![1]));
+  for (const f of bySize) {
+    const taken = new Set(bySize.filter(g => g !== f && colourOf.has(g) && overlaps(g.bbox!, f.bbox!)).map(g => colourOf.get(g)));
+    const seed = [...String(f.properties.a3 || f.properties.name)].reduce((n, c) => n + c.charCodeAt(0), 0);
+    let colour = PALETTE[seed % PALETTE.length];
+    for (let i = 0; i < PALETTE.length && taken.has(colour); i++) colour = PALETTE[(seed + i + 1) % PALETTE.length];
+    colourOf.set(f, colour);
+  }
   for (const f of visible) {
     const d = pathOf(f, view);
-    if (d) parts.push(`<path d="${d}" fill="${f === focusCountry ? COLORS.focus : COLORS.land}" stroke="${COLORS.border}" stroke-width="1.3" stroke-linejoin="round"/>`);
+    // the country in the news is solid amber; when a place inside it is in the news, a lighter amber
+    const fill = f === focusCountry ? (point || shape ? COLORS.focusSoft : COLORS.focus) : colourOf.get(f) || COLORS.land;
+    if (d) parts.push(`<path d="${d}" fill="${fill}" stroke="${COLORS.border}" stroke-width="1.3" stroke-linejoin="round"/>`);
   }
 
-  // Indian states, when the map is close enough to read them
-  const showStates = span < 45 && overlaps(countries.find(f => f.properties.a3 === 'IND')?.bbox || [0, 0, 0, 0], view.bounds);
+  // the place's own outline (province, district, park, lake), on top of its country
+  if (shape) {
+    const d = pathOf(shape, view);
+    if (d) parts.push(`<path d="${d}" fill="${COLORS.focus}" fill-opacity="0.9" stroke="${COLORS.focusEdge}" stroke-width="2.6" stroke-linejoin="round"/>`);
+  }
+
+  // Indian states only when the place is in India (otherwise they only crowd the map)
+  const india = countries.find(f => f.properties.a3 === 'IND');
+  const focusInIndia = !!focusState || focusCountry === india || (!!point && !!india && contains(india, point)) || /^india$/i.test(String(target.country || ''));
+  const showStates = focusInIndia && span < 45 && overlaps(india?.bbox || [0, 0, 0, 0], view.bounds);
   if (showStates) {
     for (const f of states.filter(s => overlaps(s.bbox!, view.bounds))) {
       const d = pathOf(f, view);
@@ -351,12 +409,16 @@ export async function renderPlaceMap(target: MapTarget): Promise<Buffer | null> 
   }
 
   // focus outline on top of the neighbours' borders
-  if (focusCountry) {
+  if (focusCountry && !point && !shape) {
     const d = pathOf(focusCountry, view);
     if (d) parts.push(`<path d="${d}" fill="none" stroke="${COLORS.focusEdge}" stroke-width="2.4" stroke-linejoin="round"/>`);
   }
 
   const labels = new Labels();
+  labels.reserveBox(W - 92, 20, W - 8, 104); // compass
+  labels.reserveBox(W - 246, H - 120, W - 8, H - 12); // legend and site name
+  labels.reserveBox(8, H - 104, 330, H - 30); // scale bar
+  if (shape) labels.reserveBox(W / 2 - 150, H - 50, W / 2 + 150, H - 26); // OpenStreetMap credit
   const inView = ([lon, la]: Position) => lon > view.bounds[0] && lon < view.bounds[2] && la > view.bounds[1] && la < view.bounds[3];
 
   // the place itself first, so nothing covers its name (a sea or gulf is named in the water, without a pin)
@@ -365,12 +427,27 @@ export async function renderPlaceMap(target: MapTarget): Promise<Buffer | null> 
     const sea = layer('seas').find(f => norm(String(f.properties.name || '')) === norm(name));
     const at: Position = sea?.geometry && inView(sea.geometry.coordinates) ? sea.geometry.coordinates : point;
     labels.add(name.toUpperCase(), view.x(at[0]), view.y(at[1]), 34, { weight: 800, italic: true, fill: COLORS.sea, spacing: 6, halo: false });
+  } else if (point && shape) {
+    const lp = labelSpots({ ...shape, properties: { lx: point[0], ly: point[1] } }, view)[0] || point;
+    labels.add(name, view.x(lp[0]), view.y(lp[1]) + 9, 26, { weight: 800, fill: COLORS.focusLabel });
   } else if (point) {
     const x = view.x(point[0]), y = view.y(point[1]);
     parts.push(`<circle cx="${x}" cy="${y}" r="13" fill="#dc2626" fill-opacity="0.22"/><circle cx="${x}" cy="${y}" r="7" fill="#dc2626" stroke="#ffffff" stroke-width="2.5"/>`);
     labels.reserve(x, y, 14);
     const placed = labels.add(name, x, y - 22, 26, { weight: 800, fill: '#991b1b' }) || labels.add(name, x, y + 42, 26, { weight: 800, fill: '#991b1b' });
     if (!placed) labels.add(name, x + 16, y + 8, 22, { weight: 800, fill: '#991b1b', anchor: 'start' });
+  }
+
+  // the highlighted Indian state's name before any city can take its place
+  if (focusState) {
+    const p: Position = [Number(focusState.properties.lon), Number(focusState.properties.lat)];
+    const spots = [p, ...labelSpots({ ...focusState, properties: { lx: p[0], ly: p[1] } }, view)];
+    for (const [lon, la] of spots) if (labels.add(String(focusState.properties.name).toUpperCase(), view.x(lon), view.y(la), 28, { weight: 800, fill: COLORS.focusLabel, spacing: 2 })) break;
+  }
+  // nothing else is written across the place's outline
+  if (shape) {
+    const b = mainBbox(shape);
+    labels.reserveBox(view.x(b[0]), view.y(b[3]), view.x(b[2]), view.y(b[1]));
   }
 
   // capitals, then big cities when the map is close in
@@ -397,13 +474,15 @@ export async function renderPlaceMap(target: MapTarget): Promise<Buffer | null> 
     })
     .filter(c => c.w > 50)
     .sort((a, b) => (a.f === focusCountry ? -1 : b.f === focusCountry ? 1 : b.w - a.w));
+  // a country's name never covers the place's own outline
+  const offShape = (p: Position) => !shape || !contains(shape, p);
   for (const { f, w } of countryLabels) {
-    const focus = f === focusCountry;
+    const focus = f === focusCountry && !point && !shape;
     const text = String(f.properties.short || f.properties.name).toUpperCase();
     const size = Math.round(Math.max(15, Math.min(focus ? 38 : 30, w / Math.max(6, text.length) / 1.1)));
     const style = { weight: focus ? 800 : 700, fill: focus ? COLORS.focusLabel : COLORS.label, spacing: size > 20 ? 3 : 1.5 };
     // the country's name never sits on the highlighted state (e.g. "INDIA" across Arunachal Pradesh)
-    for (const [lon, la] of labelSpots(f, view).filter(p => !focusState || !contains(focusState, p))) {
+    for (const [lon, la] of labelSpots(f, view).filter(p => (!focusState || !contains(focusState, p)) && offShape(p))) {
       if (labels.add(text, view.x(lon), view.y(la), size, style)) break;
     }
   }
@@ -414,6 +493,7 @@ export async function renderPlaceMap(target: MapTarget): Promise<Buffer | null> 
       const p: Position = [Number(f.properties.lon), Number(f.properties.lat)];
       if (!inView(p) || !contains(f, p)) continue;
       const focus = f === focusState;
+      if (focus) continue; // already named
       labels.add(focus ? String(f.properties.name).toUpperCase() : String(f.properties.name), view.x(p[0]), view.y(p[1]), focus ? 28 : 15, { weight: focus ? 800 : 600, fill: focus ? COLORS.focusLabel : '#78716c', spacing: focus ? 2 : 0 });
     }
   }
@@ -427,16 +507,117 @@ export async function renderPlaceMap(target: MapTarget): Promise<Buffer | null> 
     labels.add(String(f.properties.name), view.x(lon), view.y(la), own ? 26 : 18, { weight: own ? 800 : 600, italic: true, fill: COLORS.sea, halo: false });
   }
 
-  // north arrow and frame
-  const compass = `<g transform="translate(${W - 52},62)"><path d="M0 -30 L11 8 L0 1 L-11 8 Z" fill="#334155"/><text y="30" font-size="18" font-weight="800" text-anchor="middle" fill="#334155">N</text></g>`;
+  // north arrow, scale bar, legend and frame
+  const compass = `<g transform="translate(${W - 52},62)"><circle r="34" fill="#ffffff" fill-opacity="0.85" stroke="#94a3b8"/><path d="M0 -26 L10 8 L0 2 L-10 8 Z" fill="#1e293b"/><text y="26" font-size="15" font-weight="800" text-anchor="middle" fill="#1e293b">N</text></g>`;
+  const midLat = (view.bounds[1] + view.bounds[3]) / 2;
+  const kmPerPx = ((view.bounds[2] - view.bounds[0]) * 111.32 * Math.cos((midLat * Math.PI) / 180)) / W;
+  const nice = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000].reverse().find(k => k / kmPerPx <= 190) || 1;
+  const barW = nice / kmPerPx;
+  const scale = `<g transform="translate(28,${H - 70})"><rect x="-12" y="-26" width="${(barW + 70).toFixed(0)}" height="50" rx="8" fill="#ffffff" fill-opacity="0.88" stroke="#cbd5e1"/><rect width="${(barW / 2).toFixed(1)}" height="8" fill="#1e293b"/><rect x="${(barW / 2).toFixed(1)}" width="${(barW / 2).toFixed(1)}" height="8" fill="#ffffff" stroke="#1e293b"/><text x="0" y="-8" font-size="13" font-weight="700" fill="#1e293b">0</text><text x="${barW.toFixed(1)}" y="-8" font-size="13" font-weight="700" text-anchor="middle" fill="#1e293b">${nice} km</text><text x="${(barW + 10).toFixed(1)}" y="20" font-size="12" fill="#64748b">approx.</text></g>`;
+  const legend = `<g transform="translate(${W - 238},${H - 96})"><rect width="220" height="76" rx="8" fill="#ffffff" fill-opacity="0.9" stroke="#cbd5e1"/><rect x="14" y="14" width="10" height="10" fill="#b91c1c" stroke="#ffffff" stroke-width="1.5"/><text x="32" y="24" font-size="14" font-weight="600" fill="#1e293b">National capital</text><circle cx="19" cy="42" r="4.5" fill="#ffffff" stroke="#292524" stroke-width="2"/><text x="32" y="47" font-size="14" font-weight="600" fill="#1e293b">City</text><rect x="12" y="56" width="16" height="11" rx="2" fill="${COLORS.focus}" stroke="${COLORS.focusEdge}" stroke-width="1.5"/><text x="32" y="66" font-size="14" font-weight="600" fill="#1e293b">In the news</text></g>`;
+  // OpenStreetMap outlines must be credited; the credit goes on the map itself
+  const osm = shape ? `<text x="${W / 2}" y="${H - 34}" font-size="12" font-weight="600" text-anchor="middle" fill="#334155" stroke="#ffffff" stroke-width="3" paint-order="stroke">Outline © OpenStreetMap contributors</text>` : '';
+  const brand = `<text x="${W - 22}" y="${H - 108}" font-size="14" font-weight="800" letter-spacing="1.5" text-anchor="end" fill="#1e293b" fill-opacity="0.55">FINALATTEMPTIAS.COM</text>`;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="${FONT}">
 ${parts.join('\n')}
 ${cityMarks.join('')}
 ${labels.out.join('\n')}
+${gridLabels.join('')}
 ${compass}
-<rect x="1.5" y="1.5" width="${W - 3}" height="${H - 3}" fill="none" stroke="#64748b" stroke-width="3"/>
+${scale}
+${legend}
+${brand}
+${osm}
+<rect x="1.5" y="1.5" width="${W - 3}" height="${H - 3}" fill="none" stroke="#475569" stroke-width="3"/>
 </svg>`;
   return sharp(Buffer.from(svg)).png().toBuffer();
+}
+
+type FetchJson = (url: string, timeoutMs: number) => Promise<any>;
+
+/**
+ * Where the place is: its coordinates (Wikipedia) and, for a province, district, park, lake and the like,
+ * its outline (OpenStreetMap). A short name can open the wrong article ("Nyala" is an antelope), so the
+ * name is tried with its country too, and coordinates are kept only when they fall in that country.
+ * An outline is never taken from inside a disputed area: the country our (official India) map puts it in
+ * must be the country named for it.
+ */
+export async function locatePlace(name: string, country: string | undefined, kind: string | undefined, fetchJson: FetchJson):
+  Promise<{ lat?: number; lon?: number; shape?: { type: string; coordinates: any } | null }> {
+  const n = name.replace(/\s+/g, ' ').trim();
+  const k = String(kind || '');
+  const homeCountry = findCountry(country) || null;
+  // a sea, strait, gulf or river touches several countries: no country check
+  const isWater = /sea|strait|gulf|bay|ocean|river|channel/i.test(k);
+  const inHome = (lon: number, lat: number) => {
+    if (!homeCountry || isWater) return true;
+    const b = homeCountry.bbox!;
+    return contains(homeCountry, [lon, lat]) || (lon > b[0] - 1.5 && lon < b[2] + 1.5 && lat > b[1] - 1.5 && lat < b[3] + 1.5);
+  };
+  const tries = Array.from(new Set([n, country && !n.toLowerCase().includes(country.toLowerCase()) ? `${n}, ${country}` : '', k && !/country/i.test(k) ? `${n} (${k})` : ''].filter(Boolean)));
+  let coords: { lat: number; lon: number } | null = null;
+  const found = await wikipediaCoordinatesOf(tries, fetchJson); // one request for all the names
+  for (const t of tries) {
+    const c = found.get(t);
+    if (c && inHome(c.lon, c.lat)) { coords = c; break; }
+  }
+
+  // an outline only for places smaller than a country that our data does not already draw
+  let shape: { type: string; coordinates: any } | null = null;
+  const wantsShape = /province|region|district|division|governorate|county|state|oblast|prefecture|park|protected|reserve|sanctuary|wetland|ramsar|lake|island|forest/i.test(k)
+    && !findCountry(n) && !findIndianState(n.replace(/\s+district$/i, ''));
+  if (wantsShape) {
+    try {
+      const q = encodeURIComponent(country && !n.toLowerCase().includes(country.toLowerCase()) ? `${n}, ${country}` : n);
+      const results = await fetchJson(`https://nominatim.openstreetmap.org/search?format=jsonv2&polygon_geojson=1&polygon_threshold=0.003&limit=5&q=${q}`, 15000);
+      for (const r of Array.isArray(results) ? results : []) {
+        const g = r?.geojson;
+        if (!g || !/^(Multi)?Polygon$/.test(String(g.type))) continue;
+        const f: Feature = { properties: {}, geometry: g };
+        const b = (f.bbox = bboxOf(g));
+        const spanDeg = Math.max(b[2] - b[0], b[3] - b[1]);
+        if (spanDeg > 25 || spanDeg < 0.01) continue;
+        const mid: Position = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
+        if (coords && !(coords.lon > b[0] - 0.3 && coords.lon < b[2] + 0.3 && coords.lat > b[1] - 0.3 && coords.lat < b[3] + 0.3)) continue;
+        const povCountry = layer('countries').find(c => contains(c, coords ? [coords.lon, coords.lat] : mid));
+        if (homeCountry && povCountry && povCountry !== homeCountry) continue; // disputed or wrong place
+        if (homeCountry) {
+          const hb = homeCountry.bbox!;
+          if (b[0] < hb[0] - 0.5 || b[1] < hb[1] - 0.5 || b[2] > hb[2] + 0.5 || b[3] > hb[3] + 0.5) continue;
+        }
+        shape = g;
+        if (!coords) coords = { lon: mid[0], lat: mid[1] };
+        break;
+      }
+    } catch {
+      shape = null;
+    }
+  }
+  return { ...(coords || {}), shape };
+}
+
+/** Coordinates of several English Wikipedia articles in one request, keyed by the title asked for. */
+async function wikipediaCoordinatesOf(titles: string[], fetchJson: FetchJson): Promise<Map<string, { lat: number; lon: number }>> {
+  const out = new Map<string, { lat: number; lon: number }>();
+  if (!titles.length) return out;
+  const api = `https://en.wikipedia.org/w/api.php?action=query&prop=coordinates&redirects=1&format=json&titles=${encodeURIComponent(titles.join('|'))}`;
+  let data: any = null;
+  for (let attempt = 0; attempt < 2 && !data; attempt++) {
+    if (attempt) await new Promise(r => setTimeout(r, 3000)); // Wikipedia may ask to slow down
+    try { data = await fetchJson(api, 12000); } catch { data = null; }
+  }
+  const q = data?.query || {};
+  // follow "normalized" (case, underscores) and "redirects" back to the title asked for
+  const back = new Map<string, string>();
+  for (const t of titles) back.set(t, t);
+  for (const n of q.normalized || []) if (back.has(n.from)) back.set(n.to, back.get(n.from)!);
+  for (const r of q.redirects || []) if (back.has(r.from)) back.set(r.to, back.get(r.from)!);
+  for (const page of Object.values(q.pages || {}) as any[]) {
+    const c = page?.coordinates?.[0];
+    const asked = back.get(page?.title);
+    if (asked && c && Number.isFinite(c.lat) && Number.isFinite(c.lon)) out.set(asked, { lat: Number(c.lat), lon: Number(c.lon) });
+  }
+  return out;
 }
 
 /** Latitude and longitude of a place from its English Wikipedia article. */

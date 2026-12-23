@@ -411,8 +411,6 @@ The Hindi notes ("hi") cover exactly the same items in the same order, in natura
 
 Return ONLY JSON:
 {
-  "imageSearch": "2-4 plain English words for a background photo of the day's news (e.g. 'Indian Parliament building')",
-  "imagePrompt": "one sentence describing a realistic background photo, with no text in it",
   "en": { "sections": [ { "heading": "…", "points": ["<news peg>", "**<Label>:** …", "**<Label>:** …"] } ] },
   "hi": { "sections": [ { "heading": "…", "points": ["…", "**<लेबल>:** …"] } ] }
 }
@@ -787,6 +785,8 @@ ${digest}`;
     await Promise.allSettled(newArticles.map(async (art) => {
       const idx = String(art.id).split('-')[2];
       const note = noteById.get(idx) || {};
+      // "Also in News" is a list of short notes: no cover photo
+      if (note.__alsoInNews || /^also-in-news/i.test(String(art.slug || ''))) return;
       try {
         const cover = await coverService.createCover({
           title: art.title,
@@ -1268,7 +1268,9 @@ function insertPicture(html: string, pic: ArticlePicture): string {
   // No caption and no credit line: the map and photo finders return public-domain files only, which need no credit.
   // A CC BY / BY-SA file would have to be credited, so it is never put in an article.
   if (!/public domain|\bcc0\b|\bpd\b/i.test(pic.credit)) return html;
-  const figure = `<figure class="fa-pic"><img src="${escapeHtml(pic.url)}" alt="${escapeHtml(pic.alt)}" loading="lazy" /></figure>`;
+  // a map is shown full width (its names must be readable); a portrait floats beside the text
+  const isMap = /^(political )?map:/i.test(pic.alt);
+  const figure = `<figure class="fa-pic${isMap ? ' fa-map' : ''}"><img src="${escapeHtml(pic.url)}" alt="${escapeHtml(pic.alt)}" loading="lazy" /></figure>`;
   const at = html.indexOf('<h2 class="fa-h">');
   return at >= 0 ? html.slice(0, at) + figure + html.slice(at) : html + figure;
 }

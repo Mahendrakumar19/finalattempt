@@ -394,7 +394,8 @@ export default function NewsTodayLayout({
       if (isAlsoInNews) {
         const firstH2 = htmlWithIds.search(/<h2[\s>]/i);
         if (firstH2 !== -1) {
-          const intro = htmlWithIds.slice(0, firstH2);
+          // no cover photo on "Also in News": it is a list of short notes, not one story
+          const intro = htmlWithIds.slice(0, firstH2).replace(/<div[^>]*class="[^"]*image-wrap-container[^"]*"[^>]*>\s*<img[^>]*>\s*<\/div>/gi, '');
           let rest = htmlWithIds.slice(firstH2);
           // The day's "Source:" line lists every note's links, so it stays below the boxes
           let outro = '';

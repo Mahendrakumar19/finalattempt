@@ -1874,11 +1874,18 @@ html.dark .fa-fig .fa-stats > li > span { color: #CBD5E1; }
    and a locator map or portrait beside the first section.
    ═══════════════════════════════════════════════════════════ */
 .ca-article.prose h2.fa-h {
-  padding-left: 0.625rem;
-  border-left: 4px solid #2563EB;
-  color: #0F172A;
+  padding-left: 0.75rem;
+  border-left: 4px solid #F28C00;
+  color: #1E3A8A !important;
+  font-size: 1.25rem !important;
+  line-height: 1.35 !important;
+  margin-top: 1.6em !important;
+  margin-bottom: 0.5em !important;
 }
-html.dark .ca-article.prose h2.fa-h { color: #F1F5F9; border-left-color: #60A5FA; }
+html.dark .ca-article.prose h2.fa-h { color: #93C5FD !important; border-left-color: #F7B44C; }
+@media (max-width: 639px) {
+  .ca-article.prose h2.fa-h { font-size: 1.125rem !important; }
+}
 
 .fa-pic {
   margin: 1rem auto;
@@ -1895,6 +1902,16 @@ html.dark .ca-article.prose h2.fa-h { color: #F1F5F9; border-left-color: #60A5FA
   .fa-pic { float: right; clear: right; width: 38%; margin: 0.5rem 0 1rem 1.5rem; }
 }
 html.dark .fa-pic { background: rgba(255, 255, 255, 0.04); border-color: rgba(255, 255, 255, 0.14); }
+/* Place maps: full width so the country and city names can be read (older articles matched by the alt text) */
+.fa-pic.fa-map,
+.fa-pic:has(> img[alt^="Map:"]),
+.fa-pic:has(> img[alt^="Political map:"]) {
+  float: none !important;
+  clear: both;
+  width: 100% !important;
+  max-width: 46rem;
+  margin: 1.25rem auto 1.5rem !important;
+}
 
 .fa-box {
   clear: both;
@@ -1943,10 +1960,12 @@ html.dark .ca-article.prose .fa-box > h3 { border-left-color: #60A5FA; }
   user-select: none;
 }
 .dark .ca-article .fa-news-box > summary { background: rgba(255, 255, 255, 0.03); }
+html.dark .ca-article .fa-news-box > summary h2 { color: #93C5FD !important; }
 .ca-article .fa-news-box[open] > summary { border-bottom-color: #F3F4F6; }
 .dark .ca-article .fa-news-box[open] > summary { border-bottom-color: rgba(255, 255, 255, 0.06); }
 .ca-article .fa-news-box > summary::-webkit-details-marker { display: none; }
-.ca-article .fa-news-box > summary h2 {
+.ca-article.prose .fa-news-box > summary h2.fa-h, .ca-article .fa-news-box > summary h2 {
+  color: #1E3A8A !important;
   margin: 0 !important;
   padding: 0 !important;
   border: 0 !important;

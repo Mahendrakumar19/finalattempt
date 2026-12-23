@@ -1,5 +1,5 @@
 import fs from 'fs';
-import { renderPlaceMap, wikipediaCoordinates } from './placeMap';
+import { locatePlace, renderPlaceMap } from './placeMap';
 import path from 'path';
 import { execSync } from 'child_process';
 import sharp from 'sharp';
@@ -551,8 +551,8 @@ async function hasDarkEdges(buffer: Buffer): Promise<boolean> {
   }
 }
 
-async function savePicture(prefix: string, name: string, buffer: Buffer): Promise<string> {
-  const webp = await sharp(buffer, { density: 144 }).resize({ width: 720, withoutEnlargement: true }).flatten({ background: '#ffffff' }).webp({ quality: 88 }).toBuffer();
+async function savePicture(prefix: string, name: string, buffer: Buffer, width = 720): Promise<string> {
+  const webp = await sharp(buffer, { density: 144 }).resize({ width, withoutEnlargement: true }).flatten({ background: '#ffffff' }).webp({ quality: 88 }).toBuffer();
   return saveImage(`${prefix}-${slugish(name).slice(0, 40)}-${Date.now().toString(36)}.webp`, webp);
 }
 
@@ -564,11 +564,15 @@ export async function drawPlaceMap(place: string, kind?: string, country?: strin
   const p = place.replace(/\s+/g, ' ').trim().slice(0, 60);
   if (!p) return null;
   try {
-    const coords = await wikipediaCoordinates(p, fetchJson);
-    const png = await renderPlaceMap({ name: p, kind, country, ...(coords || {}) });
+    const where = await locatePlace(p, country, kind, fetchJson);
+    const png = await renderPlaceMap({ name: p, kind, country, ...where });
     if (!png) return null;
     // a public-domain source needs no credit line (insertPicture checks for "public domain")
-    return { url: await savePicture('ca-place-map', p, png), alt: `Map: ${p}`, credit: 'Map: Final Attempt, from Natural Earth (public domain)' };
+    return {
+      url: await savePicture('ca-place-map', p, png, 1200), // shown full width: keep the names sharp
+      alt: `Map: ${p}`,
+      credit: where.shape ? 'Map: Final Attempt, from Natural Earth (public domain) and © OpenStreetMap contributors' : 'Map: Final Attempt, from Natural Earth (public domain)',
+    };
   } catch (err: any) {
     console.warn(`[ArticlePicture] Drawing the map of "${p}" failed:`, err.message);
     return null;
