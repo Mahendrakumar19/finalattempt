@@ -1,5 +1,13 @@
 @import "tailwindcss";
 
+/* Form fields in a flex row (input + "Upload" button, etc.) can shrink instead of pushing the
+   button off small screens. In the base layer, so any min-w-* utility class still wins. */
+@layer base {
+  :where(input, select, textarea) {
+    min-width: 0;
+  }
+}
+
 @custom-variant dark (&:where(.dark, .dark *));
 
 /* ═══════════════════════════════════════════════════════════

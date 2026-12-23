@@ -1513,7 +1513,7 @@ export default function AdminPortal() {
       </aside>
 
       {/* MAIN MAIN PANEL */}
-      <main className="flex-grow p-6 sm:p-10 space-y-8 overflow-y-auto max-h-screen relative">
+      <main className="flex-grow min-w-0 p-4 sm:p-6 lg:p-10 space-y-8 overflow-y-auto max-h-screen relative">
         {/* TOP STATUS */}
         <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4">
           <div className="flex items-center gap-3">
@@ -1531,10 +1531,10 @@ export default function AdminPortal() {
             </div>
           </div>
 
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-4 min-w-0">
             {/* Feature Connected Page Dropdown */}
-            <div className="flex items-center gap-2 bg-[var(--card-bg)] border border-[var(--card-border)] px-3 py-1.5 rounded-2xl shadow-xs">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Connected Page(s):</span>
+            <div className="flex items-center gap-2 min-w-0 max-w-full bg-[var(--card-bg)] border border-[var(--card-border)] px-3 py-1.5 rounded-2xl shadow-xs">
+              <span className="hidden md:inline shrink-0 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Connected Page(s):</span>
               <select
                 onChange={(e) => {
                   const targetTab = e.target.value as AdminTab;
@@ -1542,7 +1542,7 @@ export default function AdminPortal() {
                     setActiveTab(targetTab);
                   }
                 }}
-                className="bg-transparent text-xs font-bold text-slate-900 dark:text-white outline-none cursor-pointer"
+                className="bg-transparent text-xs font-bold text-slate-900 dark:text-white outline-none cursor-pointer min-w-0 max-w-[13rem] sm:max-w-[18rem] truncate"
               >
                 {activeTab === 'Home' && (
                   <>
@@ -2190,9 +2190,9 @@ export default function AdminPortal() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
                   {/* Left: Settings Form */}
-                  <div className="lg:col-span-7 space-y-4">
+                  <div className="xl:col-span-7 space-y-4">
                     {/* Enable / Disable Switch */}
                     <div className="flex items-center justify-between p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 rounded-2xl">
                       <div>
@@ -2329,7 +2329,7 @@ export default function AdminPortal() {
                   </div>
 
                   {/* Right: Live Poster Card Preview */}
-                  <div className="lg:col-span-5 bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-white/10 space-y-3">
+                  <div className="xl:col-span-5 bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-white/10 space-y-3">
                     <div className="flex items-center justify-between text-xs font-bold text-slate-700 dark:text-slate-200">
                       <span>Live Poster Preview</span>
                       {settings.promoBanner?.imageUrl && (
@@ -3160,7 +3160,7 @@ export default function AdminPortal() {
                     Assign sequential IDs (e.g. <span className="font-mono font-bold text-amber-600 dark:text-amber-400">{rollPrefix}0001</span> onwards) to every student who currently has no roll number. Existing roll numbers are never overwritten.
                   </p>
                 </div>
-                <div className="flex items-center gap-3 w-full md:w-auto">
+                <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
                   <div className="space-y-0.5">
                     <span className="text-[9px] font-bold uppercase text-slate-400 block">Roll Prefix</span>
                     <input
@@ -3851,7 +3851,7 @@ export default function AdminPortal() {
                   Create, update, and manage published articles, strategy posts, and BPSC preparation guides for `/blog`.
                 </p>
               </div>
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3">
                 <a
                   href="/blog"
                   target="_blank"
@@ -4244,7 +4244,7 @@ export default function AdminPortal() {
             </div>
 
             {/* Role Filter Tabs */}
-            <div className="flex items-center gap-2 border-b border-slate-200 pb-2">
+            <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-2">
               {[
                 { id: 'all', label: 'All Accounts', icon: Users, count: usersList.length },
                 { id: 'student', label: 'Students', icon: GraduationCap, count: usersList.filter(u => u.role === 'student' || !u.role).length },

@@ -524,10 +524,10 @@ export default function NcertStyleResourceCMS({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-8 items-start">
 
         {/* Form Panel: Add / Edit Document Item */}
-        <form onSubmit={handleSaveItem} className="lg:col-span-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 p-6 rounded-3xl space-y-4 shadow-xs">
+        <form onSubmit={handleSaveItem} className="xl:col-span-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 p-6 rounded-3xl space-y-4 shadow-xs">
           <h4 className="font-heading font-black text-sm text-slate-900 dark:text-white">
             {form.id ? 'Edit Study Document' : `Add New ${pageTitle} Material`}
           </h4>
@@ -843,7 +843,7 @@ export default function NcertStyleResourceCMS({
         </form>
 
         {/* List & Table Panel */}
-        <div className="lg:col-span-8 space-y-6">
+        <div className="xl:col-span-8 space-y-6">
 
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 rounded-3xl p-6 space-y-4 shadow-xs">
             {/* Table Filters */}
@@ -853,7 +853,7 @@ export default function NcertStyleResourceCMS({
                   {pageTitle} Materials Vault ({filteredItems.length})
                 </h4>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <input
                     type="text"
                     placeholder="Search materials…"

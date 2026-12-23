@@ -106,7 +106,7 @@ export default function InstallmentsAdmin() {
     return (
       <div className="p-6 rounded-2xl border border-amber-300 bg-amber-50 text-amber-900 text-sm space-y-2">
         <p className="font-black">Installment system abhi set up nahi hai</p>
-        <p>Server par ek baar <code className="px-1 bg-white rounded">backend/migrations/2027_01_installments.sql</code> chalana hai (DB backup ke baad). Uske baad ye page kaam karega.</p>
+        <p>Server par ek baar <code className="px-1 bg-white rounded break-all">backend/migrations/2027_01_installments.sql</code> chalana hai (DB backup ke baad). Uske baad ye page kaam karega.</p>
       </div>
     );
   }

@@ -975,10 +975,10 @@ export default function DailyQuizCMS({}: DailyQuizCMSProps = {}) {
       </div>
 
       {/* ── Grid: Quiz Sets List (Left) & Question Manager (Right) ────────── */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-8 items-start">
         
         {/* Left Column: Daily Sets Selector & Search (4 Cols) */}
-        <div className="lg:col-span-4 space-y-4">
+        <div className="xl:col-span-4 space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <BookOpen className="w-4 h-4 text-amber-500" />
@@ -1154,7 +1154,7 @@ export default function DailyQuizCMS({}: DailyQuizCMSProps = {}) {
         </div>
 
         {/* Right Column: Full Question Manager & Bank for Selected Quiz (8 Cols) */}
-        <div className="lg:col-span-8 space-y-4">
+        <div className="xl:col-span-8 space-y-4">
           {selectedQuizId && currentSelectedQuiz ? (
             <div className="bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl p-6 sm:p-8 space-y-6 shadow-md">
               

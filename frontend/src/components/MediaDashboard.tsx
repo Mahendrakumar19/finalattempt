@@ -260,10 +260,10 @@ export default function MediaDashboard() {
   };
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start min-h-[70vh]">
+    <div className="grid grid-cols-1 xl:grid-cols-12 gap-8 items-start min-h-[70vh]">
       
       {/* Sidebar Filters */}
-      <div className="lg:col-span-3 bg-white dark:bg-slate-900/40 p-6 rounded-3xl border border-slate-200 dark:border-white/[0.06] shadow-xs space-y-6">
+      <div className="xl:col-span-3 bg-white dark:bg-slate-900/40 p-6 rounded-3xl border border-slate-200 dark:border-white/[0.06] shadow-xs space-y-6">
         <div className="space-y-2">
           <span className="text-[10px] font-bold text-amber-500 bg-amber-500/10 border border-amber-500/20 px-3 py-1.5 rounded-xl uppercase tracking-widest block w-fit">
             Directories
@@ -310,7 +310,7 @@ export default function MediaDashboard() {
       </div>
 
       {/* Main Files Area */}
-      <div className={`${selectedItem ? 'lg:col-span-6' : 'lg:col-span-9'} bg-white dark:bg-slate-900/40 p-6 sm:p-8 rounded-3xl border border-slate-200 dark:border-white/[0.06] shadow-xs space-y-6`}>
+      <div className={`${selectedItem ? 'xl:col-span-6' : 'xl:col-span-9'} bg-white dark:bg-slate-900/40 p-6 sm:p-8 rounded-3xl border border-slate-200 dark:border-white/[0.06] shadow-xs space-y-6`}>
         
         {/* Toolbar */}
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-slate-100 dark:border-white/[0.04] pb-6">
@@ -502,7 +502,7 @@ export default function MediaDashboard() {
 
       {/* Details Inspector Sidebar */}
       {selectedItem && (
-        <div className="lg:col-span-3 bg-white dark:bg-slate-900/40 p-6 rounded-3xl border border-slate-200 dark:border-white/[0.06] shadow-xs space-y-6">
+        <div className="xl:col-span-3 bg-white dark:bg-slate-900/40 p-6 rounded-3xl border border-slate-200 dark:border-white/[0.06] shadow-xs space-y-6">
           <div className="flex justify-between items-center border-b border-slate-100 dark:border-white/[0.04] pb-4">
             <h3 className="font-heading font-black text-slate-900 dark:text-white text-sm">Asset Details</h3>
             <button onClick={() => setSelectedItem(null)} className="p-1 text-slate-400 hover:bg-slate-100 rounded-lg">

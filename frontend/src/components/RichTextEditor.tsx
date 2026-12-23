@@ -733,7 +733,7 @@ export default function RichTextEditor({ value, onChange, label = 'Rich Text Edi
       </button>
 
       {/* Table Width Resizer Selector */}
-      <div className="flex items-center gap-1 rounded bg-amber-500/10 dark:bg-amber-500/15 border border-amber-500/20 dark:border-amber-500/30 px-2 py-0.5 text-[10px]">
+      <div className="flex flex-wrap items-center gap-1 max-w-full rounded bg-amber-500/10 dark:bg-amber-500/15 border border-amber-500/20 dark:border-amber-500/30 px-2 py-0.5 text-[10px]">
         <Scaling className="h-3 w-3 text-amber-600 dark:text-amber-400" />
         <span className="font-bold text-amber-700 dark:text-amber-400 uppercase">Width:</span>
         <select
@@ -755,7 +755,7 @@ export default function RichTextEditor({ value, onChange, label = 'Rich Text Edi
       <div className="h-4 w-[1px] bg-slate-300 dark:bg-slate-700 mx-1" />
 
       {/* Container Component Insertion Controls */}
-      <div className="flex items-center gap-1">
+      <div className="flex flex-wrap items-center gap-1 max-w-full">
         <button
           type="button"
           onClick={() => insertCalloutBox('summary')}
@@ -821,7 +821,7 @@ export default function RichTextEditor({ value, onChange, label = 'Rich Text Edi
       <div className="h-4 w-[1px] bg-slate-300 dark:bg-slate-700 mx-1" />
 
       {/* Font Family Selector */}
-      <div className="flex items-center gap-1 rounded bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-2 py-0.5">
+      <div className="flex flex-wrap items-center gap-1 max-w-full rounded bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-2 py-0.5">
         <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase">Font:</span>
         <select
           onChange={(e) => execCmd('fontName', e.target.value)}
@@ -838,7 +838,7 @@ export default function RichTextEditor({ value, onChange, label = 'Rich Text Edi
       </div>
 
       {/* Text Color Picker */}
-      <div className="flex items-center gap-1 rounded bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-2 py-0.5">
+      <div className="flex flex-wrap items-center gap-1 max-w-full rounded bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-2 py-0.5">
         <Paintbrush className="h-3 w-3 text-slate-500 dark:text-slate-400" />
         <select
           onChange={(e) => execCmd('foreColor', e.target.value)}

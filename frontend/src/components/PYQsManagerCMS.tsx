@@ -141,10 +141,10 @@ export default function PYQsManagerCMS() {
   };
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+    <div className="grid grid-cols-1 xl:grid-cols-12 gap-8 items-start">
       
       {/* Form panel */}
-      <form onSubmit={handleSave} className="lg:col-span-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 rounded-3xl space-y-4 shadow-xs">
+      <form onSubmit={handleSave} className="xl:col-span-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 rounded-3xl space-y-4 shadow-xs">
         <h4 className="font-heading font-black text-sm text-slate-900 dark:text-white">{form.id ? 'Edit PYQ Booklet' : 'Add PYQ Booklet'}</h4>
 
         <div className="space-y-1">
@@ -272,7 +272,7 @@ export default function PYQsManagerCMS() {
       </form>
 
       {/* List panel */}
-      <div className="lg:col-span-8 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl overflow-hidden shadow-xs">
+      <div className="xl:col-span-8 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl overflow-hidden shadow-xs">
         <table className="w-full text-left text-xs border-collapse">
           <thead>
             <tr className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 font-bold text-slate-600 dark:text-slate-300">

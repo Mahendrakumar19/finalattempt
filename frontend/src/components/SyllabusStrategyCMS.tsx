@@ -327,7 +327,7 @@ export default function SyllabusStrategyCMS({ defaultTab = 'exams' }: { defaultT
     <div className="space-y-6">
       
       {/* Sub Navigation */}
-      <div className="flex bg-slate-100 dark:bg-slate-900/60 p-1 border border-slate-200 dark:border-white/10 rounded-2xl w-fit text-xs font-bold text-slate-600 dark:text-slate-300">
+      <div className="flex flex-wrap bg-slate-100 dark:bg-slate-900/60 p-1 border border-slate-200 dark:border-white/10 rounded-2xl w-fit max-w-full text-xs font-bold text-slate-600 dark:text-slate-300">
         {[
           { id: 'exams' as const, label: 'Exams Directory', icon: GraduationCap },
           { id: 'syllabus' as const, label: 'Syllabus Files', icon: FileText },
@@ -349,8 +349,8 @@ export default function SyllabusStrategyCMS({ defaultTab = 'exams' }: { defaultT
 
       {/* Tab Content: EXAMS */}
       {activeSubTab === 'exams' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          <form onSubmit={handleSaveExam} className="lg:col-span-4 bg-white border p-6 rounded-3xl space-y-4">
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-8 items-start">
+          <form onSubmit={handleSaveExam} className="xl:col-span-4 bg-white border p-6 rounded-3xl space-y-4">
             <h4 className="font-heading font-black text-sm text-slate-900">{examForm.id ? 'Edit Exam' : 'Create Exam'}</h4>
             
             <div className="space-y-1">
@@ -456,7 +456,7 @@ export default function SyllabusStrategyCMS({ defaultTab = 'exams' }: { defaultT
             <button type="submit" className="w-full btn-primary text-xs py-2.5">Save Exam</button>
           </form>
 
-          <div className="lg:col-span-8 bg-white border rounded-3xl overflow-hidden shadow-xs">
+          <div className="xl:col-span-8 bg-white border rounded-3xl overflow-hidden shadow-xs">
             <table className="w-full text-left text-xs border-collapse">
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-200 font-bold text-slate-600">
@@ -500,8 +500,8 @@ export default function SyllabusStrategyCMS({ defaultTab = 'exams' }: { defaultT
 
       {/* Tab Content: SYLLABUS */}
       {activeSubTab === 'syllabus' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          <form onSubmit={handleSaveSyllabus} className="lg:col-span-5 bg-white border p-6 rounded-3xl space-y-4">
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-8 items-start">
+          <form onSubmit={handleSaveSyllabus} className="xl:col-span-5 bg-white border p-6 rounded-3xl space-y-4">
             <h4 className="font-heading font-black text-sm text-slate-900">{syllabusForm.id ? 'Edit Syllabus Entry' : 'Add Syllabus Entry'}</h4>
 
             <div className="space-y-1">
@@ -696,7 +696,7 @@ export default function SyllabusStrategyCMS({ defaultTab = 'exams' }: { defaultT
             <button type="submit" className="w-full btn-primary text-xs py-2.5">Save Syllabus</button>
           </form>
 
-          <div className="lg:col-span-7 space-y-3">
+          <div className="xl:col-span-7 space-y-3">
             <div className="flex items-center justify-between px-1">
               <h4 className="font-heading font-black text-sm text-slate-900 flex items-center gap-2">
                 <span>Existing Syllabus Entries</span>
@@ -819,8 +819,8 @@ export default function SyllabusStrategyCMS({ defaultTab = 'exams' }: { defaultT
 
       {/* Tab Content: STRATEGY */}
       {activeSubTab === 'strategy' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          <form onSubmit={handleSaveStrategy} className="lg:col-span-5 bg-white border p-6 rounded-3xl space-y-4">
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-8 items-start">
+          <form onSubmit={handleSaveStrategy} className="xl:col-span-5 bg-white border p-6 rounded-3xl space-y-4">
             <h4 className="font-heading font-black text-sm text-slate-900">{strategyForm.id ? 'Edit Strategy Block' : 'Add Strategy Block'}</h4>
 
             <div className="space-y-1">
@@ -968,7 +968,7 @@ export default function SyllabusStrategyCMS({ defaultTab = 'exams' }: { defaultT
             <button type="submit" className="w-full btn-primary text-xs py-2.5">Save Strategy Block</button>
           </form>
 
-          <div className="lg:col-span-7 space-y-3">
+          <div className="xl:col-span-7 space-y-3">
             <div className="flex items-center justify-between px-1">
               <h4 className="font-heading font-black text-sm text-slate-900 flex items-center gap-2">
                 <span>Existing Strategy Blocks</span>
