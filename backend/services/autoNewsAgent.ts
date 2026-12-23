@@ -171,18 +171,46 @@ export class AutoNewsAgent {
     return geminiResponseText;
   }
 
-  /** Strip code fences and surrounding prose, then JSON.parse the outermost object. */
+  /**
+   * Strip code fences and surrounding prose, then JSON.parse the outermost object.
+   * AI models sometimes return slightly broken JSON (a missing comma between items,
+   * a trailing comma, a raw line break or quote inside a string, or a reply cut off
+   * at the token limit). If the plain parse fails, the text is repaired and parsed again.
+   */
   public parseJsonObject(text: string): any {
-    let cleaned = text.trim();
-    if (cleaned.startsWith('```')) {
-      cleaned = cleaned.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '').trim();
+    const raw = String(text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '').trim();
+    const firstBrace = raw.indexOf('{');
+    const lastBrace = raw.lastIndexOf('}');
+    const tail = firstBrace !== -1 ? raw.substring(firstBrace) : raw;
+    const cleaned = firstBrace !== -1 && lastBrace > firstBrace ? raw.substring(firstBrace, lastBrace + 1) : tail;
+    try {
+      return JSON.parse(cleaned);
+    } catch (firstErr) {
+      // Also try the whole tail, in case the reply was cut off after the last complete '}'
+      for (const candidate of [cleaned, tail]) {
+        try {
+          const parsed = JSON.parse(repairJson(candidate));
+          console.warn('[AutoNewsAgent] AI returned broken JSON; repaired it automatically.');
+          return parsed;
+        } catch (_) { /* try next */ }
+      }
+      throw firstErr;
     }
-    const firstBrace = cleaned.indexOf('{');
-    const lastBrace = cleaned.lastIndexOf('}');
-    if (firstBrace !== -1 && lastBrace !== -1) {
-      cleaned = cleaned.substring(firstBrace, lastBrace + 1);
+  }
+
+  /** Generate text and parse it as JSON; if the JSON is broken beyond repair, ask the model once more. */
+  public async generateJson(prompt: string, maxOutputTokens: number, timeoutMs: number): Promise<any> {
+    const first = await this.generateGeminiText(prompt, maxOutputTokens, timeoutMs);
+    try {
+      return this.parseJsonObject(first);
+    } catch (err: any) {
+      console.warn('[AutoNewsAgent] Could not parse AI JSON, asking once more:', err?.message);
+      const retry = await this.generateGeminiText(
+        `${prompt}\n\nIMPORTANT: Your previous reply was not valid JSON (${String(err?.message || '').slice(0, 120)}). Reply again with ONLY one valid JSON object: a comma between all items, double quotes inside text escaped as \\", no trailing commas, no text outside the JSON.`,
+        maxOutputTokens, timeoutMs
+      );
+      return this.parseJsonObject(retry);
     }
-    return JSON.parse(cleaned);
   }
 
   /**
@@ -302,7 +330,7 @@ export class AutoNewsAgent {
       `${i + 1}. [${f.source}${f.hint ? ` | ${f.hint}` : ''}] ${f.title}${f.description ? ` — ${f.description.slice(0, 160)}` : ''}`
     ).join('\n');
 
-    const pick = this.parseJsonObject(await this.generateGeminiText(`You choose the "Places in News" topic for ${pubDate} for UPSC / BPSC / UPPSC aspirants.
+    const pick = await this.generateJson(`You choose the "Places in News" topic for ${pubDate} for UPSC / BPSC / UPPSC aspirants.
 From the headlines below, pick ONE geographic place that is named in a headline and is in the news today: a country, Indian state or district, region, sea, gulf, strait, river, lake, mountain range or pass, island, national park, tiger reserve or wetland.
 - Prefer places an exam would ask about: conflict zones and chokepoints, India's neighbours and partners, new Ramsar sites or protected areas, places hit by disasters, places in Bihar or Uttar Pradesh.
 - The reason it is in the news must matter for the exam: diplomacy or agreements, conflict or security, disasters or climate, environment and wildlife, economy, trade routes, elections or political change abroad. Never pick a place because of sports, films, celebrities, crime or accidents.
@@ -311,7 +339,7 @@ Return ONLY JSON:
 { "items": [12], "place": "<exact English Wikipedia article title, e.g. Strait of Hormuz, Kyrgyzstan, Wayanad district>", "place_hi": "<the place's name in Hindi, e.g. होर्मुज़ जलडमरूमध्य>", "country": "<for a country: the same name; otherwise the country it lies in or borders most, e.g. Iran for Strait of Hormuz, India for Wayanad district>", "kind": "country | state | district | region | sea | strait | river | lake | mountain | island | protected area", "category": "NATIONAL | INTERNATIONAL | BIHAR | UP | ARUNACHAL", "angle": "one line: why it is in the news" }
 
 Headlines:
-${digest}`, 800, 45000));
+${digest}`, 800, 45000);
 
     const name = cleanText(String(pick?.place || ''));
     if (!name) return null;
@@ -351,14 +379,14 @@ ${digest}`, 800, 45000));
     const digest = pool.map((f, i) =>
       `${i + 1}. [${f.source}${f.hint ? ` | ${f.hint}` : ''}] ${f.title}${f.description ? ` — ${f.description.slice(0, 160)}` : ''}`
     ).join('\n');
-    const pick = this.parseJsonObject(await this.generateGeminiText(`You pick the "Also in News" items of a daily current-affairs digest for UPSC / BPSC / UPPSC aspirants.
+    const pick = await this.generateJson(`You pick the "Also in News" items of a daily current-affairs digest for UPSC / BPSC / UPPSC aspirants.
 From the headlines below, pick ${ALSO_IN_NEWS_MIN} to ${ALSO_IN_NEWS_MAX} DIFFERENT short news items that give a crisp Prelims fact: a new scheme, portal or mission, an index or report ranking, a species, protected area or GI tag, a defence exercise, missile or ship, a space mission, an international body or grouping, a treaty or convention, an Article or Act in the news, an award, a festival or heritage site.
 - Each item must be a separate topic; no crime, accidents, party politics, sports results or celebrities.
 - Do not pick a topic already covered recently: ${recentTitles.length ? recentTitles.slice(0, 40).map(t => `"${t}"`).join('; ') : 'none'}.
 Return ONLY JSON: { "items": [ { "n": 12, "topic": "<the subject in 2-6 words, e.g. Alliance of Sahel States>" } ] }
 
 Headlines:
-${digest}`, 1200, 45000));
+${digest}`, 1200, 45000);
     const chosen = (Array.isArray(pick?.items) ? pick.items : [])
       .map((x: any) => ({ n: Number(x?.n), topic: cleanText(String(x?.topic || '')) }))
       .filter((x: { n: number; topic: string }) => x.n >= 1 && x.n <= pool.length && x.topic)
@@ -391,7 +419,7 @@ Return ONLY JSON:
 
 Items:
 ${material}`;
-    const note = this.parseJsonObject(await this.generateGeminiText(prompt, 9000, 90000));
+    const note = await this.generateJson(prompt, 9000, 90000);
     const en = asNoteBlock(note?.en);
     if (en.sections.length < ALSO_IN_NEWS_MIN) return null;
     note.__alsoInNews = true;
@@ -415,7 +443,7 @@ ${material}`;
   private async checkPlaceFacts(note: any, reference: string, items: RawNewsItem[]): Promise<any> {
     try {
       const news = items.map(i => `${i.title} — ${i.description}`).join('\n');
-      const checked = this.parseJsonObject(await this.generateGeminiText(`You are the fact-checker of a "Places in News" study note.
+      const checked = await this.generateJson(`You are the fact-checker of a "Places in News" study note.
 Check every intro line, point, sub-point, box point and diagram item of BOTH "en" and "hi" against the REFERENCE and the NEWS below.
 - Keep a statement only if the REFERENCE or the NEWS supports it. Correct wrong numbers, names, directions and neighbours using the REFERENCE. Delete what neither supports.
 - Do not add new facts, do not change the structure, the bold labels or the field names, and keep "en" and "hi" matching.
@@ -428,7 +456,7 @@ NEWS:
 ${news || '(none)'}
 
 REFERENCE:
-${reference}`, 12000, 90000));
+${reference}`, 12000, 90000);
       const block = asNoteBlock(checked?.en);
       if (block.intro.length && block.sections.length >= 2 && noteWordCount(block) >= ARTICLE_MIN_WORDS / 2) return checked;
     } catch (err: any) {
@@ -510,7 +538,7 @@ ${VISUAL_PROMPT_JSON}
 Source material:
 ${material}`;
 
-    let note = this.parseJsonObject(await this.generateGeminiText(writerPrompt, 12000, 90000));
+    let note = await this.generateJson(writerPrompt, 12000, 90000);
     // One retry when the reply does not read like the house style (too short, no bold labels, no data, no conclusion)
     const firstBlock = asNoteBlock(note?.en);
     // a place note lists plain facts (capital, neighbours), so it is not held to the example / explanation checks
@@ -609,7 +637,7 @@ Headlines:
 ${digest}`;
 
     // "Places in News" only (the daily scheduler): no story selection, just today's place
-    const selection = options.onlyPlace ? null : this.parseJsonObject(await this.generateGeminiText(selectionPrompt, 2500, 45000));
+    const selection = options.onlyPlace ? null : await this.generateJson(selectionPrompt, 2500, 45000);
     const stories: { items: number[]; category: string; importance: string; angle: string }[] =
       (Array.isArray(selection?.stories) ? selection.stories : [])
         .map((s: any) => ({
@@ -1304,3 +1332,59 @@ function renderNoteHtml(note: NoteBlock, lang: 'en' | 'hi', sources: { name: str
 }
 
 export const autoNewsAgent = new AutoNewsAgent();
+
+/**
+ * Best-effort repair of almost-valid JSON from an AI model: raw line breaks / tabs
+ * inside strings, unescaped quotes inside text, trailing commas, a missing comma
+ * between two items, and strings or brackets left open when the reply was cut off.
+ */
+export function repairJson(input: string): string {
+  let out = '';
+  let inStr = false;
+  let esc = false;
+  const stack: string[] = [];
+  let lastSig = ''; // last non-space character written outside strings
+  const s = input;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (inStr) {
+      if (esc) { out += ch; esc = false; continue; }
+      if (ch === '\\') { out += ch; esc = true; continue; }
+      if (ch === '"') {
+        // A real closing quote is followed by , : } ] (or a line break and the next key)
+        let k = i + 1;
+        while (k < s.length && /[ \t]/.test(s[k])) k++;
+        const next = s[k];
+        if (next !== undefined && !',:}]\r\n'.includes(next)) {
+          out += '\\"';
+          continue;
+        }
+        inStr = false; out += ch; lastSig = '"'; continue;
+      }
+      if (ch === '\n') { out += '\\n'; continue; }
+      if (ch === '\r') continue;
+      if (ch === '\t') { out += '\\t'; continue; }
+      out += ch;
+      continue;
+    }
+    if (/\s/.test(ch)) { out += ch; continue; }
+    // Missing comma: a value ended and the next value / key starts straight away
+    const startsValue = ch === '"' || ch === '{' || ch === '[' || /[-0-9tfn]/.test(ch);
+    const prevEndsValue = lastSig === '"' || lastSig === '}' || lastSig === ']' || /[0-9el]/.test(lastSig);
+    if (startsValue && prevEndsValue && stack.length) out = out.replace(/\s*$/, '') + ',';
+    if (ch === '"') { inStr = true; out += ch; lastSig = '"'; continue; }
+    if (ch === '{' || ch === '[') { stack.push(ch === '{' ? '}' : ']'); out += ch; lastSig = ch; continue; }
+    if (ch === '}' || ch === ']') {
+      out = out.replace(/,\s*$/, ''); // trailing comma
+      if (stack.length && stack[stack.length - 1] === ch) stack.pop();
+      out += ch; lastSig = ch; continue;
+    }
+    out += ch;
+    lastSig = ch;
+  }
+  // Reply cut off: close the open string, drop a dangling comma / key, close brackets
+  if (inStr) { if (esc) out = out.slice(0, -1); out += '"'; }
+  out = out.replace(/,\s*$/, '').replace(/,\s*"[^"]*"\s*$/, '').replace(/:\s*$/, ': null');
+  while (stack.length) out += stack.pop();
+  return out;
+}

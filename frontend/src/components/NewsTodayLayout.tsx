@@ -147,13 +147,15 @@ export default function NewsTodayLayout({
         const initialDate = currentDateStr;
         let resolvedEdition: DynamicCurrentAffairEdition | null = null;
 
+        // The editions list (calendar dots) loads alongside; a page for a date does not wait for it
+        const listPromise = db.getDynamicCurrentAffairsEditions(false).catch(() => [] as DynamicCurrentAffairEdition[]);
+        listPromise.then(l => { if (!cancelled) setEditions(l || []); });
+
         if (initialDate) {
-          resolvedEdition = await db.getDynamicCurrentAffairsEditionByDate(initialDate, false);
+          resolvedEdition = await db.getDynamicCurrentAffairsEditionByDate(initialDate, false).catch(() => null);
         }
 
-        // Fetch full editions list for calendar & active edition fallback
-        const list = await db.getDynamicCurrentAffairsEditions(false).catch(() => []);
-        setEditions(list || []);
+        const list = !initialDate || !resolvedEdition ? await listPromise : [];
 
         if (!initialDate && !resolvedEdition && list && list.length > 0) {
           const sorted = [...list].filter(e => e && e.publishDate).sort((a, b) => b.publishDate.localeCompare(a.publishDate));
@@ -207,7 +209,9 @@ export default function NewsTodayLayout({
         setLoading(false);
       }
     }
+    let cancelled = false;
     loadData();
+    return () => { cancelled = true; };
   }, [currentDateStr, currentArticleSlug, locale, topicParam]);
 
   // Set of dates that have published editions (YYYY-MM-DD)

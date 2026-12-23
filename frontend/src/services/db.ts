@@ -1196,13 +1196,14 @@ class FinalAttemptDB {
   // Dynamic Current Affairs API calls
   public async getDynamicCurrentAffairsEditions(includeDrafts: boolean = false): Promise<DynamicCurrentAffairEdition[]> {
     const locale = this.getLocale();
-    const cacheKey = `ca_editions_${includeDrafts}_${locale}`;
+    // Public pages only need dates, titles and categories: ask for the light list (the full one is several MB)
+    const cacheKey = `ca_editions_${includeDrafts}_${locale}${includeDrafts ? '' : '_lite'}`;
     if (!includeDrafts) {
       const cached = this.getCachedData<DynamicCurrentAffairEdition[]>(cacheKey, 30000);
       if (cached && Array.isArray(cached) && cached.length > 0) return cached;
     }
 
-    const data = await this.apiFetch(`/api/dynamic-current-affairs/editions?includeDrafts=${includeDrafts}${includeDrafts ? `&_t=${Date.now()}` : ''}`);
+    const data = await this.apiFetch(`/api/dynamic-current-affairs/editions?includeDrafts=${includeDrafts}${includeDrafts ? `&_t=${Date.now()}` : '&lite=1'}`);
     let result: DynamicCurrentAffairEdition[] = Array.isArray(data)
       ? data
       : (data && data.success && Array.isArray(data.data) ? data.data : []);

@@ -925,7 +925,9 @@ app.get('/api/dynamic-current-affairs/editions', requireAdminForDrafts, async (r
     // The admin edits what it receives: localising here put Hindi text into the English fields
     const targetLang = includeDrafts ? 'en' : getTargetLang(req);
     const targetFilter = req.query.target === 'hindi' || req.query.target === 'english' ? req.query.target : undefined;
-    const cacheKey = `ca:editions:${targetLang}:${includeDrafts}:${targetFilter || 'all'}`;
+    // ?lite=1: only what a calendar / list needs (no article bodies). The full list is several MB.
+    const lite = req.query.lite === '1' || req.query.lite === 'true';
+    const cacheKey = `ca:editions:${targetLang}:${includeDrafts}:${targetFilter || 'all'}${lite ? ':lite' : ''}`;
 
     if (!includeDrafts) {
       const cached = memoryCache.get(cacheKey);
@@ -969,11 +971,26 @@ app.get('/api/dynamic-current-affairs/editions', requireAdminForDrafts, async (r
       return ed;
     }));
 
+    const LITE_ARTICLE_KEYS = ['id', 'slug', 'title', 'title_hi', 'summary', 'summary_hi', 'category', 'publishStatus',
+      'publishedDate', 'readingTime', 'importance', 'publish_target', 'language', 'editionId'];
+    const result = lite
+      ? localized.map((ed: any) => ({
+          id: ed.id, publishDate: ed.publishDate, title: ed.title, title_hi: ed.title_hi,
+          summary: ed.summary, summary_hi: ed.summary_hi, publish_target: ed.publish_target,
+          createdAt: ed.createdAt, updatedAt: ed.updatedAt,
+          articles: (ed.articles || []).map((a: any) => {
+            const o: any = {};
+            for (const k of LITE_ARTICLE_KEYS) if (a[k] !== undefined) o[k] = a[k];
+            return o;
+          }),
+        }))
+      : localized;
+
     if (!includeDrafts) {
-      memoryCache.set(cacheKey, localized, 300, 'current_affairs');
+      memoryCache.set(cacheKey, result, 300, 'current_affairs');
     }
 
-    res.json({ success: true, data: localized });
+    res.json({ success: true, data: result });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
   }

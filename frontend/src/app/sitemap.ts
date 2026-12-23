@@ -94,7 +94,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   try {
     // Dynamic current affairs articles
-    const caRes = await safeFetch('/api/dynamic-current-affairs/editions');
+    const caRes = await safeFetch('/api/dynamic-current-affairs/editions?lite=1');
     if (caRes && caRes.ok) {
       const caData = await caRes.json();
       const editions = Array.isArray(caData) ? caData : (caData?.data || []);
