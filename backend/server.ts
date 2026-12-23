@@ -981,6 +981,12 @@ app.get('/api/dynamic-current-affairs/editions', requireAdminForDrafts, async (r
           articles: (ed.articles || []).map((a: any) => {
             const o: any = {};
             for (const k of LITE_ARTICLE_KEYS) if (a[k] !== undefined) o[k] = a[k];
+            // cards (Highlights, home page) need the cover picture: its URL only, not the article body
+            const html = String(a.content || a.content_en || a.content_hi || '');
+            const img = a.media?.[0]?.url || a.imageUrl || a.coverImage || a.thumbnail || (html.match(/<img[^>]+src=["']([^"']+)["']/i)?.[1] ?? '');
+            if (img && !/^data:/i.test(img)) o.imageUrl = img;
+            const imgHi = String(a.content_hi || '').match(/<img[^>]+src=["']([^"']+)["']/i)?.[1] ?? '';
+            if (imgHi && imgHi !== img && !/^data:/i.test(imgHi)) o.imageUrl_hi = imgHi; // cover with the Hindi title
             return o;
           }),
         }))

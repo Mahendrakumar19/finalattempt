@@ -24,8 +24,8 @@ function resolveMediaUrl(url?: string): string {
   return `${BACKEND_URL}/${url.replace(/^\//, '')}`;
 }
 
-function extractArticleImage(art: { media?: Array<{ url?: string }>; content?: string; content_hi?: string; imageUrl?: string; coverImage?: string; thumbnail?: string }): string {
-  const direct = art.media?.[0]?.url || art.imageUrl || art.coverImage || art.thumbnail || '';
+function extractArticleImage(art: { media?: Array<{ url?: string }>; content?: string; content_hi?: string; imageUrl?: string; imageUrl_hi?: string; coverImage?: string; thumbnail?: string }): string {
+  const direct = art.imageUrl_hi || art.media?.[0]?.url || art.imageUrl || art.coverImage || art.thumbnail || '';
   if (direct) return resolveMediaUrl(direct);
   const html = art.content_hi || art.content || '';
   const match = html.match(/<img[^>]+src=["']([^"']+)["']/i);
