@@ -41,6 +41,7 @@ export interface SiteSettings {
   heroSubtitle: string;
   tagline: string;
   heroImageUrl?: string;
+  heroMobileImageUrl?: string;
   visitorsCount?: number;
   contactTitle?: string;
   contactSubtitle?: string;

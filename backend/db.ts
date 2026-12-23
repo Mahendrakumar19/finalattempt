@@ -345,6 +345,8 @@ export interface SiteSettings {
   heroSubtitle: string;
   tagline: string;
   heroImageUrl?: string;
+  /** Phone-shaped banners (comma-separated, same order as heroImageUrl); used on phones and in the app */
+  heroMobileImageUrl?: string;
   visitorsCount?: number;
   contactTitle?: string;
   contactSubtitle?: string;
@@ -538,6 +540,7 @@ async function initializeMySQLTables(pool: mysql.Pool) {
     `);
     const settingsCols = [
       { name: 'heroImageUrl', def: 'TEXT NULL' },
+      { name: 'heroMobileImageUrl', def: 'TEXT NULL' },
       { name: 'visitorsCount', def: 'INT DEFAULT 0' },
       { name: 'featureFlags', def: 'LONGTEXT NULL' },
       { name: 'promoBanner', def: 'LONGTEXT NULL' },
@@ -1823,13 +1826,14 @@ class BackendDB {
         const flagsJson = JSON.stringify(mergedFlags);
 
         await mysqlPool.query(
-          `INSERT INTO settings (id, heroTitle, heroSubtitle, tagline, heroImageUrl, contactTitle, contactSubtitle, contactAddress, contactPhone, contactEmail, contactHours, whatsappLink, telegramLink, googleMapUrl, aboutTitle, aboutSubtitle, aboutMission, aboutVision, aboutValues, aboutMethodology, announcements, featureFlags, promoBanner)
-           VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `INSERT INTO settings (id, heroTitle, heroSubtitle, tagline, heroImageUrl, heroMobileImageUrl, contactTitle, contactSubtitle, contactAddress, contactPhone, contactEmail, contactHours, whatsappLink, telegramLink, googleMapUrl, aboutTitle, aboutSubtitle, aboutMission, aboutVision, aboutValues, aboutMethodology, announcements, featureFlags, promoBanner)
+           VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON DUPLICATE KEY UPDATE
            heroTitle = VALUES(heroTitle),
            heroSubtitle = VALUES(heroSubtitle),
            tagline = VALUES(tagline),
            heroImageUrl = VALUES(heroImageUrl),
+           heroMobileImageUrl = VALUES(heroMobileImageUrl),
            contactTitle = VALUES(contactTitle),
            contactSubtitle = VALUES(contactSubtitle),
            contactAddress = VALUES(contactAddress),
@@ -1849,7 +1853,7 @@ class BackendDB {
            featureFlags = VALUES(featureFlags),
            promoBanner = VALUES(promoBanner)`,
           [
-            mergedSettings.heroTitle || '', mergedSettings.heroSubtitle || '', mergedSettings.tagline || '', mergedSettings.heroImageUrl || null,
+            mergedSettings.heroTitle || '', mergedSettings.heroSubtitle || '', mergedSettings.tagline || '', mergedSettings.heroImageUrl || null, mergedSettings.heroMobileImageUrl || null,
             mergedSettings.contactTitle || null, mergedSettings.contactSubtitle || null, mergedSettings.contactAddress || null,
             mergedSettings.contactPhone || null, mergedSettings.contactEmail || null, mergedSettings.contactHours || null,
             mergedSettings.whatsappLink || null, mergedSettings.telegramLink || null, mergedSettings.googleMapUrl || null,

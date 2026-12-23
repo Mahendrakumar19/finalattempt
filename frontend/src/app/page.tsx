@@ -1,7 +1,7 @@
 /* eslint-disable @next/next/no-img-element */
 'use client';
 
-import { useState, useEffect, useRef, useMemo } from 'react';
+import { useState, useEffect, useRef, useMemo, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { testSeriesPath } from '@/utils/testSeriesSlug';
@@ -41,6 +41,17 @@ import PromoOverlayModal from '@/components/PromoOverlayModal';
 
 // Lazy-load below-fold heavy component — deferred until viewport scroll
 const FIXED_HERO_BANNER = '/images/home-hero-banner.webp';
+const MOBILE_HERO_CACHE_KEY = 'fa-hero-mobile';
+const PHONE_QUERY = '(max-width: 639px)';
+const subscribePhone = (cb: () => void) => {
+  const mq = window.matchMedia(PHONE_QUERY);
+  mq.addEventListener('change', cb);
+  return () => mq.removeEventListener('change', cb);
+};
+const noopSubscribe = () => () => {};
+const readCachedMobileHero = () => {
+  try { return localStorage.getItem(MOBILE_HERO_CACHE_KEY) || ''; } catch { return ''; }
+};
 const FIXED_HERO_ALT = 'Final Attempt: Next Generation Platform for Civil Service Exams (UP-PCS, BPSC, Other State PCS). For inquiry call 97099 92093';
 
 const TestimonialCarousel = dynamic(() => import('@/components/TestimonialCarousel'), {
@@ -119,7 +130,8 @@ export default function Home() {
     heroTitle: 'The Next Generation Mentorship & Learning Platform',
     heroSubtitle: 'Empowering aspirants through personalized mentorship, high-quality content, strategic preparation, an innovative AI-powered learning ecosystem and continuous performance tracking - everything designed with one goal: to help make this attempt your final attempt."Let\'s Make Your Attempt Final with FINAL ATTEMPT "',
     tagline: 'Welcome to FINAL ATTEMPT',
-    heroImageUrl: ''
+    heroImageUrl: '',
+    heroMobileImageUrl: undefined as string | undefined // undefined until settings load
   });
   const [promoBanner, setPromoBanner] = useState<PromoBannerConfig | null>(null);
   const [liveCourses, setLiveCourses] = useState<Course[]>([]);
@@ -161,13 +173,24 @@ export default function Home() {
     return [FIXED_HERO_BANNER, ...fromAdmin.filter(url => !url.endsWith(FIXED_HERO_BANNER))];
   }, [heroSettings.heroImageUrl]);
 
+  // Phones get the phone-shaped banners set in admin (4:3), so their text can be read; the wide
+  // banners shrink to a thin strip there. With none set, phones keep the wide banners.
+  const isPhone = useSyncExternalStore(subscribePhone, () => window.matchMedia(PHONE_QUERY).matches, () => false);
+  // Last visit's phone banners, so a phone does not flash the wide banner while settings load
+  const cachedMobileHero = useSyncExternalStore(noopSubscribe, readCachedMobileHero, () => '');
+  const mobileHeroImages = useMemo(() => (heroSettings.heroMobileImageUrl ?? cachedMobileHero)
+    .split(',').map(img => resolveUrl(img.trim())).filter(Boolean), [heroSettings.heroMobileImageUrl, cachedMobileHero]);
+  const usePhoneBanners = isPhone && mobileHeroImages.length > 0;
+  const shownHeroImages = usePhoneBanners ? mobileHeroImages : heroImages;
+  const shownIndex = shownHeroImages.length ? activeImageIndex % shownHeroImages.length : 0;
+
   useEffect(() => {
-    if (heroImages.length <= 1) return;
+    if (shownHeroImages.length <= 1) return;
     const interval = setInterval(() => {
-      setActiveImageIndex((prev) => (prev + 1) % heroImages.length);
+      setActiveImageIndex((prev) => (prev + 1) % shownHeroImages.length);
     }, 5000);
     return () => clearInterval(interval);
-  }, [heroImages.length]);
+  }, [shownHeroImages.length]);
 
   // Instant background preloader for hero carousel images
   useEffect(() => {
@@ -209,8 +232,13 @@ export default function Home() {
             heroTitle: s.heroTitle || prev.heroTitle,
             heroSubtitle: s.heroSubtitle || prev.heroSubtitle,
             tagline: s.tagline || prev.tagline,
-            heroImageUrl: s.heroImageUrl || ''
+            heroImageUrl: s.heroImageUrl || '',
+            // Only a real server answer carries this key; the offline fallback must not wipe the cached phone banners
+            heroMobileImageUrl: 'heroMobileImageUrl' in s ? (s.heroMobileImageUrl || '') : prev.heroMobileImageUrl
           }));
+          if ('heroMobileImageUrl' in s) {
+            try { localStorage.setItem(MOBILE_HERO_CACHE_KEY, s.heroMobileImageUrl || ''); } catch { /* storage blocked */ }
+          }
           const rawPromo = s.promoBanner || (s.featureFlags as Record<string, unknown> | undefined)?.promoBanner;
           if (rawPromo) {
             try {
@@ -401,19 +429,19 @@ export default function Home() {
 
       {/* 1. HERO BANNER SLIDER (FULL BLEED EDGE-TO-EDGE NO MARGINS) */}
       <section className="relative w-full overflow-hidden bg-[var(--bg-color)]">
-        {heroImages[0] && (
+        {heroImages[0] && !usePhoneBanners && (
           <link rel="preload" as="image" href={heroImages[0]} fetchPriority="high" />
         )}
-        {heroImages.length > 0 && (
-          <div className="relative w-full aspect-[3840/1326] overflow-hidden bg-slate-950 shadow-md">
+        {shownHeroImages.length > 0 && (
+          <div className={`relative w-full ${usePhoneBanners ? 'aspect-[4/3]' : 'aspect-[3840/1326]'} overflow-hidden bg-slate-950 shadow-md`}>
             {/* Shimmer Placeholder Skeleton */}
             <div className="absolute inset-0 bg-gradient-to-r from-slate-950 via-slate-900 to-slate-950 animate-pulse pointer-events-none" />
 
-            {heroImages.map((url, idx) => (
+            {shownHeroImages.map((url, idx) => (
               <img
-                key={idx}
+                key={url}
                 src={url}
-                alt={idx === 0 ? FIXED_HERO_ALT : `Hero Banner Slide ${idx + 1}`}
+                alt={idx === 0 && !usePhoneBanners ? FIXED_HERO_ALT : `Hero Banner Slide ${idx + 1}`}
                 fetchPriority={idx === 0 ? "high" : "low"}
                 loading={idx === 0 ? "eager" : "lazy"}
                 decoding={idx === 0 ? "sync" : "async"}
@@ -426,22 +454,22 @@ export default function Home() {
                   }
                 }}
                 className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-700 ease-in-out ${
-                  idx === activeImageIndex ? 'opacity-100 z-10' : 'opacity-0 z-0'
+                  idx === shownIndex ? 'opacity-100 z-10' : 'opacity-0 z-0'
                 }`}
               />
             ))}
 
             {/* Slider Indicator Dots */}
-            {heroImages.length > 1 && (
-              <div className="absolute inset-x-0 bottom-3 sm:bottom-4 z-20 flex items-center justify-center gap-2">
-                {heroImages.map((_, idx) => (
+            {shownHeroImages.length > 1 && (
+              <div className="absolute inset-x-0 bottom-1 sm:bottom-4 z-20 flex items-center justify-center gap-1.5 sm:gap-2">
+                {shownHeroImages.map((_, idx) => (
                   <button
                     key={idx}
                     type="button"
                     onClick={() => setActiveImageIndex(idx)}
                     aria-label={`Go to hero slide ${idx + 1}`}
-                    className={`h-2 rounded-full transition-all cursor-pointer ${
-                      idx === activeImageIndex ? 'w-6 sm:w-8 bg-amber-500 shadow-md' : 'w-2 bg-white/70 hover:bg-white'
+                    className={`h-1.5 sm:h-2 rounded-full transition-all cursor-pointer ${
+                      idx === shownIndex ? 'w-4 sm:w-8 bg-amber-500 shadow-md' : 'w-1.5 sm:w-2 bg-white/70 hover:bg-white'
                     }`}
                   />
                 ))}
@@ -452,21 +480,21 @@ export default function Home() {
       </section>
 
       {/* 2. WELCOME: who we are, the exams we prepare for, and the four ways into the site */}
-      <section className="max-w-8xl mx-auto w-full px-3 sm:px-6 lg:px-8 mt-5 sm:mt-8 mb-8 sm:mb-12 relative z-0">
+      <section className="max-w-8xl mx-auto w-full px-3 sm:px-6 lg:px-8 mt-3 sm:mt-8 mb-6 sm:mb-12 relative z-0">
         <div className="relative overflow-hidden rounded-3xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-slate-900 shadow-sm">
           {/* soft brand wash and a thin amber rule on top, echoing the banner above */}
           <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#1E3A8A] via-amber-500 to-[#1E3A8A]" />
           <div className="absolute -top-24 -right-24 w-72 h-72 rounded-full bg-amber-400/10 blur-3xl pointer-events-none" />
           <div className="absolute -bottom-24 -left-24 w-72 h-72 rounded-full bg-blue-700/10 blur-3xl pointer-events-none" />
 
-          <div className="relative grid lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] gap-6 lg:gap-10 p-5 sm:p-8 lg:p-10 items-center">
+          <div className="relative grid lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] gap-4 sm:gap-6 lg:gap-10 p-4 sm:p-8 lg:p-10 items-center">
             {/* Left: welcome */}
             <div className="text-center lg:text-left">
-              <div className="flex flex-wrap justify-center lg:justify-start gap-2 mb-4">
+              <div className="flex flex-wrap justify-center lg:justify-start gap-1.5 sm:gap-2 mb-3 sm:mb-4">
                 {['UP-PCS', 'BPSC', locale === 'hi' ? 'अन्य राज्य PCS' : 'Other State PCS'].map((exam, i) => (
                   <span
                     key={exam}
-                    className={`text-xs font-bold px-3 py-1 rounded-full border ${
+                    className={`text-[11px] sm:text-xs font-bold px-2.5 sm:px-3 py-0.5 sm:py-1 rounded-full border ${
                       i === 1
                         ? 'bg-amber-400 text-slate-900 border-amber-400'
                         : 'bg-slate-50 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:border-white/10'
@@ -477,7 +505,7 @@ export default function Home() {
                 ))}
               </div>
 
-              <h1 className="font-heading text-[1.75rem] sm:text-4xl lg:text-[2.75rem] leading-tight tracking-tight text-slate-900 dark:text-white">
+              <h1 className="font-heading text-[1.35rem] sm:text-4xl lg:text-[2.75rem] leading-tight tracking-tight text-slate-900 dark:text-white">
                 {locale === 'hi' ? (
                   <>फाइनल एटेम्पट में <span className="text-amber-500">आपका स्वागत है</span></>
                 ) : (
@@ -485,14 +513,14 @@ export default function Home() {
                 )}
               </h1>
 
-              <p className="text-base text-slate-600 dark:text-slate-300 mt-3 leading-relaxed max-w-xl mx-auto lg:mx-0">
+              <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 mt-2 sm:mt-3 leading-relaxed max-w-xl mx-auto lg:mx-0">
                 {t('home.welcomeDesc')}{' '}
                 {locale === 'hi'
                   ? 'मार्गदर्शन, गुणवत्तापूर्ण अध्ययन सामग्री, टेस्ट सीरीज़ और दैनिक करेंट अफेयर्स, सब एक जगह।'
                   : 'Mentorship, quality study material, test series and daily current affairs, all in one place.'}
               </p>
 
-              <div className="grid grid-cols-2 sm:flex sm:flex-wrap justify-center lg:justify-start gap-3 mt-6 max-w-sm sm:max-w-none mx-auto lg:mx-0">
+              <div className="hidden sm:flex sm:flex-wrap justify-center lg:justify-start gap-3 mt-6 max-w-sm sm:max-w-none mx-auto lg:mx-0">
                 <Link
                   href="/courses"
                   className="inline-flex whitespace-nowrap items-center justify-center gap-1.5 px-3 sm:px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-bold shadow-md shadow-amber-500/20 transition-colors"
@@ -510,7 +538,7 @@ export default function Home() {
             </div>
 
             {/* Right: the four ways in */}
-            <div className="grid grid-cols-2 gap-3 sm:gap-4">
+            <div className="grid grid-cols-2 gap-2.5 sm:gap-4">
               {[
                 { href: '/courses', icon: GraduationCap, en: ['Courses', 'Foundation & batches'], hi: ['कोर्स', 'फाउंडेशन और बैच'], tone: 'bg-blue-50 text-[#1E3A8A] dark:bg-blue-500/10 dark:text-blue-300' },
                 { href: '/test-series', icon: FileCheck, en: ['Test Series', 'Prelims & Mains mocks'], hi: ['टेस्ट सीरीज़', 'प्रारंभिक व मुख्य मॉक'], tone: 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300' },
@@ -522,13 +550,13 @@ export default function Home() {
                   <Link
                     key={href}
                     href={href}
-                    className="group flex items-center gap-3 p-3 sm:p-4 rounded-2xl border border-slate-200/80 dark:border-white/10 bg-slate-50/60 dark:bg-slate-800/40 hover:bg-white dark:hover:bg-slate-800 hover:border-amber-400/60 hover:shadow-md transition-all"
+                    className="group flex items-center gap-2.5 sm:gap-3 p-2.5 sm:p-4 rounded-xl sm:rounded-2xl border border-slate-200/80 dark:border-white/10 bg-slate-50/60 dark:bg-slate-800/40 hover:bg-white dark:hover:bg-slate-800 hover:border-amber-400/60 hover:shadow-md transition-all"
                   >
-                    <span className={`shrink-0 grid place-items-center w-10 h-10 sm:w-11 sm:h-11 rounded-xl ${tone}`}>
-                      <Icon className="w-5 h-5" />
+                    <span className={`shrink-0 grid place-items-center w-8 h-8 sm:w-11 sm:h-11 rounded-lg sm:rounded-xl ${tone}`}>
+                      <Icon className="w-4 h-4 sm:w-5 sm:h-5" />
                     </span>
                     <span className="min-w-0">
-                      <strong className="block text-sm font-bold text-slate-900 dark:text-white leading-snug">{label}</strong>
+                      <strong className="block text-[13px] sm:text-sm font-bold text-slate-900 dark:text-white leading-snug">{label}</strong>
                       <small className="hidden sm:block text-xs text-slate-500 dark:text-slate-400 leading-snug mt-0.5">{hint}</small>
                     </span>
                     <ChevronRight className="hidden sm:block w-4 h-4 ml-auto shrink-0 text-slate-400 group-hover:text-amber-500 group-hover:translate-x-0.5 transition-all" />
@@ -848,7 +876,7 @@ export default function Home() {
         {/* Subtle Ambient Radial Gradients */}
         <div className="absolute top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[700px] h-[350px] bg-gradient-to-r from-amber-500/5 via-blue-500/5 to-transparent blur-[120px] pointer-events-none" />
 
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-16 relative z-10">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8 sm:space-y-16 relative z-10">
 
           {/* Heading */}
           <div className="text-center max-w-5xl mx-auto space-y-4">
@@ -868,7 +896,7 @@ export default function Home() {
           {/* Cards Grid */}
           <div
             ref={pillarsGridRef}
-            className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-7"
+            className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-7"
           >
             {[
               {
@@ -910,11 +938,11 @@ export default function Home() {
             ].map((item, idx) => (
               <div
                 key={idx}
-                className="p-5 sm:p-6 rounded-2xl bg-white dark:bg-[#0F172A] border border-black/10 dark:border-white/10 shadow-sm flex flex-col justify-start space-y-3"
+                className="p-4 sm:p-6 rounded-2xl bg-white dark:bg-[#0F172A] border border-black/10 dark:border-white/10 shadow-sm flex flex-col justify-start space-y-2 sm:space-y-3"
               >
                 {/* Header: Icon + Title Side-by-Side */}
-                <div className="flex items-center gap-3.5">
-                  <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${item.iconBg}`}>
+                <div className="flex items-center gap-3 sm:gap-3.5">
+                  <div className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0 ${item.iconBg}`}>
                     <item.icon className="w-5 h-5" />
                   </div>
 

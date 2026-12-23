@@ -47,6 +47,7 @@ import {
 import dynamic from 'next/dynamic';
 import { useTheme } from '@/context/ThemeContext';
 import SystemControlsCMS from '@/components/admin/SystemControlsCMS';
+import MobileBannerManager from '@/components/admin/MobileBannerManager';
 import { useLocale } from '@/context/LocaleContext';
 import { db, DynamicCurrentAffairEdition, DynamicCurrentAffairArticle, ResultTopper, PromoBannerConfig } from '@/services/db';
 import { extractContentKeywords, resolveAutoTags } from '@/utils/tagGenerator';
@@ -90,6 +91,7 @@ interface SiteSettings {
   heroSubtitle: string;
   tagline: string;
   heroImageUrl?: string;
+  heroMobileImageUrl?: string;
   visitorsCount?: number;
   contactTitle?: string;
   contactSubtitle?: string;
@@ -2119,6 +2121,13 @@ export default function AdminPortal() {
                     </div>
                   </details>
                 </div>
+
+                <MobileBannerManager
+                  value={settings.heroMobileImageUrl}
+                  onChange={(next) => setSettings(prev => ({ ...prev, heroMobileImageUrl: next }))}
+                  backendUrl={BACKEND_URL}
+                  getAuthHeaders={getAdminAuthHeaders}
+                />
               </div>
 
               {/* ── 2. Promotional Overlay Banner (Website Popup Modal) ─────────────────────────── */}
