@@ -109,6 +109,16 @@ export default function NewsTodayLayout({
     }
   };
 
+  // "Also in News" boxes can be folded; a folded <details> is left out of print, so the
+  // PDF (window.print) and Ctrl+P open every box first.
+  useEffect(() => {
+    const openAll = () => {
+      articleBodyRef.current?.querySelectorAll('details.fa-news-box').forEach((d) => { (d as HTMLDetailsElement).open = true; });
+    };
+    window.addEventListener('beforeprint', openAll);
+    return () => window.removeEventListener('beforeprint', openAll);
+  }, []);
+
   const handleDownloadPdf = () => {
     triggerPdfDownload(activeArticle?.title || 'Current Affairs');
   };
@@ -376,15 +386,41 @@ export default function NewsTodayLayout({
         return `<h${levelStr}${cleanAttrs} id="${uniqueId}">${innerHtml}</h${levelStr}>`;
       });
 
+      // "Also in News": each short note (an <h2> and its points) becomes its own box that
+      // the reader can fold. Works for already-published days too, as it is done on display.
+      const isAlsoInNews = /^also-in-news/i.test(String(activeArticle?.slug || ''))
+        || (Array.isArray(activeArticle?.tags) && activeArticle!.tags!.includes('Also in News'));
+      let finalHtml = htmlWithIds;
+      if (isAlsoInNews) {
+        const firstH2 = htmlWithIds.search(/<h2[\s>]/i);
+        if (firstH2 !== -1) {
+          const intro = htmlWithIds.slice(0, firstH2);
+          let rest = htmlWithIds.slice(firstH2);
+          // The day's "Source:" line lists every note's links, so it stays below the boxes
+          let outro = '';
+          const src = rest.match(/<p[^>]*class="[^"]*\bfa-source\b[^"]*"[^>]*>[\s\S]*?<\/p>\s*$/i);
+          if (src) { outro = src[0]; rest = rest.slice(0, rest.length - src[0].length); }
+          const parts = rest.split(/(?=<h2[\s>])/i);
+          const tagLabel = isHindiArticle ? 'परीक्षा उपयोगिता' : 'Exam Connect';
+          const tagValue = isHindiArticle ? 'प्रीलिम्स' : 'Prelims';
+          finalHtml = intro + '<div class="fa-news-boxes">' + parts.map((part) => {
+            const m = part.match(/^(<h2[^>]*>[\s\S]*?<\/h2>)([\s\S]*)$/i);
+            if (!m) return part;
+            return `<details class="fa-news-box" open><summary>${m[1]}<span class="fa-news-chev" aria-hidden="true"></span></summary>`
+              + `<div class="fa-news-body">${m[2]}<p class="fa-news-tag"><strong>${tagLabel}</strong> · ${tagValue}</p></div></details>`;
+          }).join('') + '</div>' + outro;
+        }
+      }
+
       return {
-        processedHtml: htmlWithIds,
+        processedHtml: finalHtml,
         tocItems: items
       };
     } catch (err) {
       console.error('Error parsing headings for dynamic TOC:', err);
       return { processedHtml: rawArticleContent, tocItems: [] };
     }
-  }, [rawArticleContent, activeArticle]);
+  }, [rawArticleContent, activeArticle, isHindiArticle]);
 
   // Selected date formatted dynamically (No hardcoded fallback)
   const activeDateFormatted = useMemo(() => {
