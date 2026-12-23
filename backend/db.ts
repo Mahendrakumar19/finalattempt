@@ -1484,6 +1484,9 @@ if (useRealDB) {
         // Run schema tables setup
         await initializeMySQLTables(tempPool);
         await initializeAuthTables(tempPool);
+        // Every student should have a roll number; give one to anyone still without
+        authDB.assignMissingRollNumbers().catch((e: any) =>
+          console.error('[AuthDB] Startup roll number backfill failed:', e?.message || e));
       })
       .catch((err) => {
         console.error('MySQL connection validation failed. Falling back to local store file:', err.message);
@@ -5171,7 +5174,7 @@ class AuthDB {
   async getUsersWithEnrollments(): Promise<any[]> {
     if (mysqlPool) {
       try {
-        const [users]: any = await mysqlPool.query('SELECT id, fullName, email, mobile, role, targetExam, isEmailVerified, isActive, createdAt, lastLoginAt FROM users ORDER BY createdAt DESC');
+        const [users]: any = await mysqlPool.query('SELECT id, fullName, email, mobile, rollNumber, role, targetExam, isEmailVerified, isActive, createdAt, lastLoginAt FROM users ORDER BY createdAt DESC');
         const [enrollments]: any = await mysqlPool.query(`
           SELECT e.*, c.title as courseTitle, c.category as batchCategory, c.schedule as batchSchedule
           FROM lms_enrollments e
@@ -5301,6 +5304,29 @@ class AuthDB {
       .map(r => parseInt(r.slice(prefix.length), 10))
       .filter(n => !isNaN(n));
     return format(Math.max(ROLL_NUMBER_FLOOR, ...used) + 1);
+  }
+
+  /** Gives every student who has no roll number the next one in line (oldest accounts first). Safe to run again. */
+  async assignMissingRollNumbers(prefix: string = defaultRollPrefix()): Promise<number> {
+    let ids: string[];
+    if (mysqlPool) {
+      const [rows]: any = await mysqlPool.query(
+        "SELECT id FROM users WHERE (role = 'student' OR role IS NULL OR role = '') AND (rollNumber IS NULL OR rollNumber = '') ORDER BY createdAt ASC"
+      );
+      ids = rows.map((r: any) => String(r.id));
+    } else {
+      ids = (db.localStore.users || [])
+        .filter((u: any) => (!u.role || u.role === 'student') && !String(u.rollNumber || '').trim())
+        .map((u: any) => String(u.id));
+    }
+    let assigned = 0;
+    for (const id of ids) {
+      try { await this.assignRollNumber(id, prefix); assigned++; } catch (err: any) {
+        console.error(`[AuthDB] Could not give user ${id} a roll number:`, err?.message || err);
+      }
+    }
+    if (assigned) console.log(`[AuthDB] Gave roll numbers to ${assigned} student(s) who had none.`);
+    return assigned;
   }
 
   /**

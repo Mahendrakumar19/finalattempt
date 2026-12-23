@@ -7162,19 +7162,7 @@ export default function AdminPortal() {
                   </div>
 
                   <div className="space-y-1">
-                    <div className="flex items-center justify-between">
-                      <label className="text-[10px] font-bold text-slate-400 uppercase">Institutional Roll Number</label>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const randomNum = Math.floor(1000 + Math.random() * 9000);
-                          setEditUserForm(prev => ({ ...prev, rollNumber: `FA-2026-${randomNum}` }));
-                        }}
-                        className="text-[9px] font-bold text-amber-600 dark:text-amber-400 hover:underline cursor-pointer"
-                      >
-                        ⚡ Generate Roll
-                      </button>
-                    </div>
+                    <label className="text-[10px] font-bold text-slate-400 uppercase">Institutional Roll Number</label>
                     <input
                       type="text"
                       placeholder="e.g. FA-2026-0001"
