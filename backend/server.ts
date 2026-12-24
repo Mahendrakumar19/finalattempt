@@ -30,7 +30,9 @@ import documentImportsRouter from './routes/documentImports';
 import testSeriesPurchaseRouter from './routes/testSeriesPurchase';
 import installmentsRouter from './routes/installments';
 import progressRouter from './routes/progress';
+import orbitRouter from './routes/orbit';
 import { startInstallmentCron } from './jobs/installmentCron';
+import { startOrbitPdfCron } from './services/orbitPdf';
 import { verifyEmailConnection } from './services/email';
 import { ContentLocalizer, getTargetLang } from './services/contentLocalizer';
 import { memoryCache } from './services/cacheService';
@@ -180,6 +182,7 @@ app.use('/api/test-series-purchase', testSeriesPurchaseRouter);
 app.use('/api/test-series/purchase', testSeriesPurchaseRouter);
 app.use('/api/installments', installmentsRouter);
 app.use('/api/progress', progressRouter);
+app.use('/api/orbit/v1', orbitRouter); // Orbit360 (orbit360.in)
 
 // Health, status & scanner fallbacks
 app.get('/favicon.ico', (_req, res) => { res.status(204).end(); });
@@ -1724,6 +1727,7 @@ httpServer.listen(PORT, () => {
 
   // Installment reminders + suspension (INSTALLMENT_CRON=on on the server only)
   startInstallmentCron();
+  startOrbitPdfCron();
 
   const THIRTY_MINUTES_MS = 30 * 60 * 1000;
   setInterval(async () => {

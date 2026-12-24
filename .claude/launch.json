@@ -14,6 +14,12 @@
       "port": 5000
     },
     {
+      "name": "orbit360",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "orbit360", "run", "dev"],
+      "port": 3100
+    },
+    {
       "name": "flutter-web",
       "runtimeExecutable": "npx",
       "runtimeArgs": ["--yes", "serve", "-s", "build/web", "-l", "3000"],

@@ -1,0 +1,23 @@
+{
+  "name": "orbit360",
+  "version": "0.1.0",
+  "private": true,
+  "description": "orbit360.in: free current affairs for UPSC, BPSC, UPPSC and other State PCS. A Final Attempt initiative.",
+  "scripts": {
+    "dev": "next dev -p 3100",
+    "build": "next build",
+    "start": "next start -p 3100",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "next": "16.2.9",
+    "react": "19.2.4",
+    "react-dom": "19.2.4"
+  },
+  "devDependencies": {
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "typescript": "^5"
+  }
+}

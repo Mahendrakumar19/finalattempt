@@ -79,10 +79,11 @@ const AdminChatPanel = dynamic(() => import('@/components/admin/AdminChatPanel')
 const BookOrdersCMS = dynamic(() => import('@/components/admin/BookOrdersCMS'));
 const OffersAndNotificationsCMS = dynamic(() => import('@/components/admin/OffersAndNotificationsCMS'));
 const InstallmentsAdmin = dynamic(() => import('@/components/admin/InstallmentsAdmin'));
+const OrbitPdfsAdmin = dynamic(() => import('@/components/admin/OrbitPdfsAdmin'));
 const MockLeaderboardCMS = dynamic(() => import('@/components/admin/MockLeaderboardCMS'));
 const ClaudeCurrentAffairsModal = dynamic(() => import('@/components/admin/ClaudeCurrentAffairsModal').then(m => m.ClaudeCurrentAffairsModal));
 
-type AdminTab = 'Dashboard' | 'Installments' | 'Receipts' | 'Student Chats' | 'Book Orders' | 'Books & Publications' | 'Offers & Notifications' | 'Home' | 'About' | 'Contact' | 'PYQ' | 'NCERT' | 'Publications' | 'Useful Documents' | 'Rapid Revision' | 'Value Addition' | 'Toppers Copies' | 'Quick Revision' | 'Blogs' | 'Paper Results' | 'Users' | 'Courses' | 'Test Series' | 'Daily Quiz' | 'Mains Evaluation' | 'Leads' | 'Media Library' | 'Exams & Syllabus' | 'Current Affairs' | 'System Rules' | 'Super Admin Console';
+type AdminTab = 'Dashboard' | 'Installments' | 'Receipts' | 'Student Chats' | 'Book Orders' | 'Books & Publications' | 'Offers & Notifications' | 'Home' | 'About' | 'Contact' | 'PYQ' | 'NCERT' | 'Publications' | 'Useful Documents' | 'Rapid Revision' | 'Value Addition' | 'Toppers Copies' | 'Quick Revision' | 'Blogs' | 'Paper Results' | 'Users' | 'Courses' | 'Test Series' | 'Daily Quiz' | 'Mains Evaluation' | 'Leads' | 'Media Library' | 'Exams & Syllabus' | 'Current Affairs' | 'Orbit360 PDFs' | 'System Rules' | 'Super Admin Console';
 
 
 
@@ -1423,6 +1424,7 @@ export default function AdminPortal() {
                 category: 'Content & Downloads',
                 items: [
                   ...(settings.featureFlags?.currentAffairsFilters !== false ? [{ id: 'Current Affairs', icon: FileText }] : []),
+                  { id: 'Orbit360 PDFs', icon: FileText },
                   { id: 'NCERT', icon: BookOpen },
                   { id: 'PYQ', icon: Layers },
                   { id: 'Rapid Revision', label: 'Rapid Revision (RRM)', icon: Zap },
@@ -1454,7 +1456,7 @@ export default function AdminPortal() {
                 }
                 if (adminRole === 'content_manager') {
                   return [
-                    'Dashboard', 'Current Affairs', 'NCERT', 'PYQ', 'Rapid Revision', 'Quick Revision', 'Toppers Copies',
+                    'Dashboard', 'Current Affairs', 'Orbit360 PDFs', 'NCERT', 'PYQ', 'Rapid Revision', 'Quick Revision', 'Toppers Copies',
                     'Value Addition', 'Useful Documents', 'Blogs', 'Daily Quiz', 'Exams & Syllabus'
                   ].includes(tab.id);
                 }
@@ -1718,6 +1720,11 @@ export default function AdminPortal() {
         {/* TAB: STUDENT CHATS */}
         {activeTab === 'Student Chats' && (
           <AdminChatPanel adminToken={adminToken || ''} />
+        )}
+
+        {/* TAB: ORBIT360 PDFS (draft compilation PDFs waiting for review) */}
+        {activeTab === 'Orbit360 PDFs' && (
+          <OrbitPdfsAdmin />
         )}
 
         {/* TAB: INSTALLMENTS (fees in monthly installments, online + offline payments) */}
