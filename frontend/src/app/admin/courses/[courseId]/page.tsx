@@ -9,6 +9,7 @@ import {
   Copy, Key, RefreshCw, Upload, Search, Download, GraduationCap
 } from 'lucide-react';
 import MediaPicker from '@/components/MediaPicker';
+import QuizQuestionImport from '@/components/admin/QuizQuestionImport';
 import { db, ExamData } from '@/services/db';
 
 interface Lesson {
@@ -121,8 +122,24 @@ interface Assignment {
   dueDate: string;
   maxMarks: number;
   submissionType: 'pdf' | 'text';
-  isPublished: boolean;
+  isPublished: boolean | number;
+  questionPaperUrl?: string;
+  modelAnswerUrl?: string;
 }
+
+interface AssignmentSubmission {
+  id: string;
+  userId: string;
+  fullName?: string;
+  email?: string;
+  submissionUrl?: string;
+  submissionText?: string;
+  submittedAt?: string;
+  grade?: number | null;
+  feedback?: string;
+}
+
+const EMPTY_ASSIGNMENT: Partial<Assignment> = { title: '', description: '', dueDate: '', maxMarks: 100, submissionType: 'pdf', isPublished: true, questionPaperUrl: '', modelAnswerUrl: '' };
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:5000';
 
@@ -207,7 +224,12 @@ export default function CourseEditorPage({ params }: { params: Promise<{ courseI
   const [questions, setQuestions] = useState<Question[]>([]);
 
   // Assignments State
-  const [, setAssignments] = useState<Assignment[]>([]);
+  const [assignments, setAssignments] = useState<Assignment[]>([]);
+  const [openSubmissionsFor, setOpenSubmissionsFor] = useState<string | null>(null);
+  const [submissions, setSubmissions] = useState<AssignmentSubmission[]>([]);
+  const [loadingSubmissions, setLoadingSubmissions] = useState(false);
+  const [uploadingAssignmentFile, setUploadingAssignmentFile] = useState<'' | 'questionPaperUrl' | 'modelAnswerUrl'>('');
+  const [showImportModal, setShowImportModal] = useState(false);
 
   // Modals / Form States
   const [showQuizModal, setShowQuizModal] = useState(false);
@@ -216,7 +238,7 @@ export default function CourseEditorPage({ params }: { params: Promise<{ courseI
   const [questionForm, setQuestionForm] = useState<Partial<Question>>({ questionText: '', optionA: '', optionB: '', optionC: '', optionD: '', correctAnswer: 'A', explanation: '', marks: 1.0, negativeMarks: 0.33 });
   
   const [showAssignmentModal, setShowAssignmentModal] = useState(false);
-  const [assignmentForm, setAssignmentForm] = useState<Partial<Assignment>>({ title: '', description: '', dueDate: '', maxMarks: 100, submissionType: 'pdf' });
+  const [assignmentForm, setAssignmentForm] = useState<Partial<Assignment>>(EMPTY_ASSIGNMENT);
 
   const [showLessonModal, setShowLessonModal] = useState(false);
   const [lessonForm, setLessonForm] = useState({
@@ -829,11 +851,74 @@ export default function CourseEditorPage({ params }: { params: Promise<{ courseI
         headers: { 'Content-Type': 'application/json', ...getAdminAuthHeaders() },
         body: JSON.stringify(assignmentForm)
       });
-      if (res.ok) {
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success !== false) {
         setShowAssignmentModal(false);
+        fetchCourseDetails();
+      } else {
+        alert(data.error || 'Could not save the assignment.');
+      }
+    } catch (err) { console.error(err); alert('Could not save the assignment.'); }
+  };
+
+  const handleDeleteAssignment = async (a: Assignment) => {
+    if (!window.confirm(`Delete "${a.title}"? Student submissions for it will no longer show here.`)) return;
+    try {
+      const res = await fetch(`${BACKEND_URL}/api/lms/assignments/${a.id}`, { method: 'DELETE', headers: getAdminAuthHeaders() });
+      if (res.ok) {
+        if (openSubmissionsFor === a.id) setOpenSubmissionsFor(null);
         fetchCourseDetails();
       }
     } catch (err) { console.error(err); }
+  };
+
+  const handleToggleAssignmentPublished = async (a: Assignment) => {
+    const isPublished = !(a.isPublished !== false && a.isPublished !== 0);
+    setAssignments(prev => prev.map(x => (x.id === a.id ? { ...x, isPublished } : x)));
+    try {
+      const res = await fetch(`${BACKEND_URL}/api/lms/assignments/${a.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', ...getAdminAuthHeaders() },
+        body: JSON.stringify({ isPublished }),
+      });
+      if (!res.ok) throw new Error(String(res.status));
+    } catch {
+      setAssignments(prev => prev.map(x => (x.id === a.id ? { ...x, isPublished: a.isPublished } : x)));
+      alert('Could not change the assignment status.');
+    }
+  };
+
+  const handleToggleSubmissions = async (assignmentId: string) => {
+    if (openSubmissionsFor === assignmentId) {
+      setOpenSubmissionsFor(null);
+      return;
+    }
+    setOpenSubmissionsFor(assignmentId);
+    setSubmissions([]);
+    setLoadingSubmissions(true);
+    try {
+      const res = await fetch(`${BACKEND_URL}/api/lms/assignments/${assignmentId}/submissions`, { headers: getAdminAuthHeaders() });
+      const data = await res.json();
+      if (data.success) setSubmissions(data.data || []);
+    } catch (err) { console.error(err); }
+    finally { setLoadingSubmissions(false); }
+  };
+
+  const handleUploadAssignmentFile = async (field: 'questionPaperUrl' | 'modelAnswerUrl', file: File) => {
+    setUploadingAssignmentFile(field);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('target', 'course_assignment');
+      const res = await fetch(`${BACKEND_URL}/api/upload`, { method: 'POST', headers: getAdminAuthHeaders(), body: formData });
+      const data = await res.json();
+      if (data.success && data.url) setAssignmentForm(prev => ({ ...prev, [field]: data.url }));
+      else alert(data.error || 'Upload failed.');
+    } catch (err: unknown) {
+      alert('Upload failed: ' + (err instanceof Error ? err.message : String(err)));
+    } finally {
+      setUploadingAssignmentFile('');
+    }
   };
 
   if (loading) {
@@ -1859,26 +1944,34 @@ export default function CourseEditorPage({ params }: { params: Promise<{ courseI
             <div className="lg:col-span-2 space-y-4">
               {selectedQuiz ? (
                 <div className="bg-white p-6 rounded-3xl border border-slate-200 space-y-6">
-                  <div className="flex justify-between items-center pb-4 border-b border-slate-100">
-                    <div>
+                  <div className="flex flex-wrap justify-between items-center gap-3 pb-4 border-b border-slate-100">
+                    <div className="min-w-0">
                       <h3 className="font-bold text-sm text-slate-950">{selectedQuiz.title}</h3>
-                      <p className="text-[10px] text-slate-500">Configure Multiple Choice Questions below.</p>
+                      <p className="text-[10px] text-slate-500">{questions.length} question{questions.length === 1 ? '' : 's'} &bull; add one by one or import from a file.</p>
                     </div>
-                    <button
-                      onClick={() => {
-                        setQuestionForm({ questionText: '', optionA: '', optionB: '', optionC: '', optionD: '', correctAnswer: 'A', explanation: '', marks: 1.0, negativeMarks: 0.33 });
-                        setShowQuestionModal(true);
-                      }}
-                      className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold flex items-center gap-1"
-                    >
-                      <Plus className="w-3.5 h-3.5" /> Add Question
-                    </button>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        onClick={() => setShowImportModal(true)}
+                        className="px-3 py-1.5 border border-slate-200 hover:bg-slate-50 text-slate-800 rounded-xl text-xs font-bold flex items-center gap-1"
+                      >
+                        <Upload className="w-3.5 h-3.5" /> Import from File
+                      </button>
+                      <button
+                        onClick={() => {
+                          setQuestionForm({ questionText: '', optionA: '', optionB: '', optionC: '', optionD: '', correctAnswer: 'A', explanation: '', marks: 1.0, negativeMarks: 0.33 });
+                          setShowQuestionModal(true);
+                        }}
+                        className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold flex items-center gap-1"
+                      >
+                        <Plus className="w-3.5 h-3.5" /> Add Question
+                      </button>
+                    </div>
                   </div>
 
                   <div className="space-y-4">
                     {questions.length === 0 ? (
                       <p className="text-center py-10 text-slate-400 text-xs italic">
-                        This quiz has no questions yet. Click &ldquo;Add Question&rdquo; to begin.
+                        This quiz has no questions yet. Click &ldquo;Add Question&rdquo;, or &ldquo;Import from File&rdquo; to bring in a whole paper.
                       </p>
                     ) : (
                       questions.map((q, idx) => (
@@ -1935,6 +2028,117 @@ export default function CourseEditorPage({ params }: { params: Promise<{ courseI
                 </div>
               )}
             </div>
+          </div>
+        )}
+
+        {/* ─────────────────────────────────────────────────────────────────── */}
+        {/* ── TAB 7: ASSIGNMENTS ── */}
+        {/* ─────────────────────────────────────────────────────────────────── */}
+        {activeTab === 'assignments' && (
+          <div className="space-y-4">
+            <div className="bg-white p-5 rounded-3xl border border-slate-200 flex flex-wrap justify-between items-center gap-3">
+              <div className="min-w-0">
+                <h3 className="font-bold text-sm text-slate-900">Assignments</h3>
+                <p className="text-[11px] text-slate-500">Written tasks for students of this course. Drafts stay hidden from students until published.</p>
+              </div>
+              <button
+                onClick={() => { setAssignmentForm(EMPTY_ASSIGNMENT); setShowAssignmentModal(true); }}
+                className="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold flex items-center gap-1.5"
+              >
+                <Plus className="w-3.5 h-3.5" /> Add Assignment
+              </button>
+            </div>
+
+            {assignments.length === 0 ? (
+              <div className="bg-white p-12 rounded-3xl border border-slate-200 text-center">
+                <Inbox className="w-10 h-10 text-slate-300 mx-auto mb-3" />
+                <p className="text-sm font-bold text-slate-700">No assignments yet</p>
+                <p className="text-xs text-slate-400 mt-1">Add one with a question paper and a due date; students see it in their course page.</p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {assignments.map(a => {
+                  const published = a.isPublished !== false && a.isPublished !== 0;
+                  const open = openSubmissionsFor === a.id;
+                  return (
+                    <div key={a.id} className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+                      <div className="p-4 flex flex-wrap items-start justify-between gap-4">
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h4 className="font-bold text-sm text-slate-900 break-words">{a.title}</h4>
+                            <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${published ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>
+                              {published ? 'Published' : 'Draft'}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-slate-500">
+                            {a.maxMarks} marks &bull; Due: {a.dueDate || 'No limit'} &bull; {a.submissionType === 'text' ? 'Typed answer' : 'PDF upload'}
+                          </p>
+                          {a.description && <p className="text-xs text-slate-600 line-clamp-2 whitespace-pre-line">{a.description}</p>}
+                          <div className="flex flex-wrap gap-3 pt-1 text-[11px] font-semibold">
+                            {a.questionPaperUrl && <a href={a.questionPaperUrl} target="_blank" rel="noreferrer" className="text-blue-600 hover:underline inline-flex items-center gap-1"><FileText className="w-3 h-3" /> Question paper</a>}
+                            {a.modelAnswerUrl && <a href={a.modelAnswerUrl} target="_blank" rel="noreferrer" className="text-blue-600 hover:underline inline-flex items-center gap-1"><FileText className="w-3 h-3" /> Model answer</a>}
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5 shrink-0">
+                          <button onClick={() => handleToggleSubmissions(a.id)} className={`px-2.5 py-1.5 border rounded-lg text-[11px] font-bold inline-flex items-center gap-1 ${open ? 'border-amber-400 bg-amber-50 text-amber-800' : 'border-slate-200 hover:bg-slate-50 text-slate-700'}`}>
+                            <Users className="w-3 h-3" /> Submissions
+                          </button>
+                          <button onClick={() => handleToggleAssignmentPublished(a)} className="px-2.5 py-1.5 border border-slate-200 rounded-lg hover:bg-slate-50 text-[11px] font-bold text-slate-700 inline-flex items-center gap-1">
+                            {published ? <><EyeOff className="w-3 h-3" /> Unpublish</> : <><Check className="w-3 h-3" /> Publish</>}
+                          </button>
+                          <button onClick={() => { setAssignmentForm({ ...EMPTY_ASSIGNMENT, ...a, isPublished: published }); setShowAssignmentModal(true); }} className="p-1.5 border border-slate-200 rounded-lg hover:bg-slate-50 text-slate-600" aria-label="Edit assignment">
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                          <button onClick={() => handleDeleteAssignment(a)} className="p-1.5 border border-red-100 rounded-lg hover:bg-red-50 text-red-500" aria-label="Delete assignment">
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+
+                      {open && (
+                        <div className="border-t border-slate-100 bg-slate-50/60 p-4">
+                          {loadingSubmissions ? (
+                            <p className="text-xs text-slate-400">Loading submissions…</p>
+                          ) : submissions.length === 0 ? (
+                            <p className="text-xs text-slate-400">No student has submitted this yet.</p>
+                          ) : (
+                            <div className="overflow-x-auto">
+                              <table className="w-full text-xs">
+                                <thead>
+                                  <tr className="text-left text-[10px] uppercase text-slate-400">
+                                    <th className="py-1.5 pr-3 font-bold">Student</th>
+                                    <th className="py-1.5 pr-3 font-bold">Submitted</th>
+                                    <th className="py-1.5 pr-3 font-bold">Answer</th>
+                                    <th className="py-1.5 font-bold">Grade</th>
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-200">
+                                  {submissions.map(s => (
+                                    <tr key={s.id} className="align-top">
+                                      <td className="py-2 pr-3">
+                                        <p className="font-semibold text-slate-800">{s.fullName || s.userId}</p>
+                                        {s.email && <p className="text-[10px] text-slate-400 break-all">{s.email}</p>}
+                                      </td>
+                                      <td className="py-2 pr-3 text-slate-500 whitespace-nowrap">{s.submittedAt ? new Date(s.submittedAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '—'}</td>
+                                      <td className="py-2 pr-3 max-w-xs">
+                                        {s.submissionUrl && <a href={s.submissionUrl} target="_blank" rel="noreferrer" className="text-blue-600 font-semibold hover:underline">Open file</a>}
+                                        {s.submissionText && <p className="text-slate-600 line-clamp-3 whitespace-pre-line">{s.submissionText}</p>}
+                                        {!s.submissionUrl && !s.submissionText && <span className="text-slate-400">—</span>}
+                                      </td>
+                                      <td className="py-2 text-slate-700 whitespace-nowrap">{s.grade !== null && s.grade !== undefined ? `${s.grade} / ${a.maxMarks}` : 'Not graded'}</td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
 
@@ -2432,30 +2636,31 @@ export default function CourseEditorPage({ params }: { params: Promise<{ courseI
 
       {/* ── Assignment Modal ── */}
       {showAssignmentModal && (
-        <div className="admin-modal fixed inset-0 bg-slate-950/40 z-50 flex items-center justify-center p-4">
-          <form onSubmit={handleSaveAssignment} className="admin-modal-panel w-full max-w-md bg-white rounded-3xl border border-slate-200 p-6 space-y-4 shadow-xl">
+        <div className="admin-modal fixed inset-0 bg-slate-950/40 z-50 flex items-center justify-center p-4 overflow-y-auto">
+          <form onSubmit={handleSaveAssignment} className="admin-modal-panel w-full max-w-lg bg-white rounded-3xl border border-slate-200 p-6 space-y-4 my-8 shadow-xl">
             <h3 className="font-bold text-sm text-slate-900">{assignmentForm.id ? 'Edit Assignment' : 'Add Assignment'}</h3>
             <div className="space-y-1.5">
               <label className="text-[9px] font-bold text-slate-400 uppercase">Assignment Title</label>
               <input 
-                type="text" required value={assignmentForm.title} 
+                type="text" required value={assignmentForm.title || ''} 
                 onChange={(e) => setAssignmentForm({ ...assignmentForm, title: e.target.value })}
                 className="w-full px-4 py-2 border border-slate-200 rounded-xl text-xs outline-none"
               />
             </div>
             <div className="space-y-1.5">
-              <label className="text-[9px] font-bold text-slate-400 uppercase">Description / Instruction Prompt</label>
+              <label className="text-[9px] font-bold text-slate-400 uppercase">Instructions / Question</label>
               <textarea 
-                rows={4} required value={assignmentForm.description || ''} 
+                rows={4} value={assignmentForm.description || ''} 
+                placeholder="What students should write, word limit, how to submit…"
                 onChange={(e) => setAssignmentForm({ ...assignmentForm, description: e.target.value })}
                 className="w-full px-4 py-2 border border-slate-200 rounded-xl text-xs outline-none"
               />
             </div>
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="space-y-1.5">
                 <label className="text-[9px] font-bold text-slate-400 uppercase">Max Marks</label>
                 <input 
-                  type="number" required value={assignmentForm.maxMarks} 
+                  type="number" min={1} required value={assignmentForm.maxMarks ?? 100} 
                   onChange={(e) => setAssignmentForm({ ...assignmentForm, maxMarks: Number(e.target.value) })}
                   className="w-full px-4 py-2 border border-slate-200 rounded-xl text-xs outline-none"
                 />
@@ -2463,18 +2668,72 @@ export default function CourseEditorPage({ params }: { params: Promise<{ courseI
               <div className="space-y-1.5">
                 <label className="text-[9px] font-bold text-slate-400 uppercase">Due Date</label>
                 <input 
-                  type="text" placeholder="e.g. 15th July 2026" required value={assignmentForm.dueDate} 
+                  type="text" placeholder="e.g. 15 July 2026" value={assignmentForm.dueDate || ''} 
                   onChange={(e) => setAssignmentForm({ ...assignmentForm, dueDate: e.target.value })}
                   className="w-full px-4 py-2 border border-slate-200 rounded-xl text-xs outline-none"
                 />
               </div>
+              <div className="space-y-1.5">
+                <label className="text-[9px] font-bold text-slate-400 uppercase">Answer Type</label>
+                <select
+                  value={assignmentForm.submissionType || 'pdf'}
+                  onChange={(e) => setAssignmentForm({ ...assignmentForm, submissionType: e.target.value as 'pdf' | 'text' })}
+                  className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs outline-none bg-white"
+                >
+                  <option value="pdf">PDF upload</option>
+                  <option value="text">Typed answer</option>
+                </select>
+              </div>
             </div>
+            {([['questionPaperUrl', 'Question Paper (PDF, optional)'], ['modelAnswerUrl', 'Model Answer (PDF, optional)']] as const).map(([field, label]) => (
+              <div key={field} className="space-y-1.5">
+                <label className="text-[9px] font-bold text-slate-400 uppercase">{label}</label>
+                <div className="flex flex-wrap gap-2">
+                  <input
+                    type="url" placeholder="https://… or upload" value={assignmentForm[field] || ''}
+                    onChange={(e) => setAssignmentForm({ ...assignmentForm, [field]: e.target.value })}
+                    className="flex-1 min-w-0 px-4 py-2 border border-slate-200 rounded-xl text-xs outline-none"
+                  />
+                  <label className="px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold cursor-pointer hover:bg-slate-50 inline-flex items-center gap-1.5 shrink-0">
+                    <Upload className="w-3.5 h-3.5" /> {uploadingAssignmentFile === field ? 'Uploading…' : 'Upload'}
+                    <input
+                      type="file" accept="application/pdf" className="hidden" disabled={!!uploadingAssignmentFile}
+                      onChange={(e) => { const f = e.target.files?.[0]; if (f) handleUploadAssignmentFile(field, f); e.target.value = ''; }}
+                    />
+                  </label>
+                </div>
+              </div>
+            ))}
+            <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
+              <input
+                type="checkbox" className="w-4 h-4 accent-amber-500"
+                checked={assignmentForm.isPublished !== false && assignmentForm.isPublished !== 0}
+                onChange={(e) => setAssignmentForm({ ...assignmentForm, isPublished: e.target.checked })}
+              />
+              Published (students can see it)
+            </label>
             <div className="flex justify-end gap-2 pt-2">
               <button type="button" onClick={() => setShowAssignmentModal(false)} className="px-4 py-2 border rounded-xl text-xs font-semibold">Cancel</button>
-              <button type="submit" className="px-5 py-2 bg-slate-900 text-white rounded-xl text-xs font-bold">Save Assignment</button>
+              <button type="submit" disabled={!!uploadingAssignmentFile} className="px-5 py-2 bg-slate-900 text-white rounded-xl text-xs font-bold disabled:opacity-50">Save Assignment</button>
             </div>
           </form>
         </div>
+      )}
+
+      {/* ── Import Questions Modal ── */}
+      {showImportModal && selectedQuiz && (
+        <QuizQuestionImport
+          quizId={selectedQuiz.id}
+          quizTitle={selectedQuiz.title}
+          backendUrl={BACKEND_URL}
+          getAuthHeaders={getAdminAuthHeaders}
+          onClose={() => setShowImportModal(false)}
+          onImported={(count) => {
+            setShowImportModal(false);
+            handleSelectQuiz(selectedQuiz);
+            alert(`${count} question${count === 1 ? '' : 's'} added to "${selectedQuiz.title}".`);
+          }}
+        />
       )}
 
       {/* ── Lesson Modal ── */}

@@ -8,8 +8,13 @@ import { requireStudent, requireAdmin } from '../middleware/role';
 import { db, lmsDB } from '../db';
 import { minioStorage } from '../services/minioStorage';
 import { ContentLocalizer, getTargetLang } from '../services/contentLocalizer';
+import multer from 'multer';
+import { AdapterFactory } from '../services/documentEngine/adapters/AdapterFactory';
+import { QnaExtractor } from '../services/documentEngine/extraction/QnaExtractor';
+import { parseQnaText, ParsedQuestion } from '../services/quizImport/qnaTextParser';
 
 const router = Router();
+const quizImportUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 25 * 1024 * 1024 } });
 
 // Helper middleware for Admin / Evaluator Authentication across LMS Admin Routes
 const authenticateAdminLms = (req: AuthRequest, res: Response, next: any) => {
@@ -905,13 +910,132 @@ router.delete('/questions/:questionId', authenticateAdminLms, async (req, res) =
   }
 });
 
+// ─────────────────────────── QUESTION IMPORT ─────────────────────────────────
+// Read questions out of a PDF / Word / text file (or pasted text) for the admin to
+// check before saving. Nothing is written here.
+router.post('/quizzes/:quizId/import/preview', authenticateAdminLms, quizImportUpload.single('file'), async (req: Request & { file?: Express.Multer.File }, res: Response) => {
+  try {
+    let text = typeof req.body?.text === 'string' ? req.body.text : '';
+    let filename = 'Pasted text';
+    if (req.file?.buffer) {
+      filename = req.file.originalname || 'questions';
+      const doc = await AdapterFactory.process(req.file.buffer, { filename, mimeType: req.file.mimetype || 'application/octet-stream' });
+      text = doc.rawText || doc.pages.flatMap(p => p.blocks.map(b => b.text)).join('\n');
+      if (!text.trim()) {
+        res.status(422).json({ success: false, error: 'No text could be read from this file. If it is a scanned PDF, try a clearer copy or a Word file.' });
+        return;
+      }
+    }
+    if (!text.trim()) {
+      res.status(400).json({ success: false, error: 'Upload a file or paste the questions.' });
+      return;
+    }
+
+    const result = parseQnaText(text);
+    let engine = 'qna-split';
+    let questions = result.questions;
+    // Unusual layouts the line reader cannot follow go to the general document engine
+    if (questions.length === 0 && req.file?.buffer) {
+      const doc = await AdapterFactory.process(req.file.buffer, { filename, mimeType: req.file.mimetype || 'application/octet-stream' });
+      const qnas = await QnaExtractor.extractQna(doc);
+      engine = 'document-engine';
+      questions = qnas.map((q, i) => {
+        const textOf = (versions: Array<{ language: string; text: string }> = []) => versions.find(v => v.language === 'en')?.text || versions[0]?.text || '';
+        const opt = (l: string) => textOf(q.options.find(o => (o.label || '').toUpperCase() === l)?.versions);
+        const ans = String(q.answer?.values?.[0] || '').toUpperCase();
+        const correctAnswer = (['A', 'B', 'C', 'D', 'E'].includes(ans) ? ans : '') as ParsedQuestion['correctAnswer'];
+        const warnings: string[] = [];
+        if (!correctAnswer) warnings.push('No answer found');
+        return {
+          number: q.questionNumber || i + 1,
+          questionText: textOf(q.question.versions),
+          optionA: opt('A'), optionB: opt('B'), optionC: opt('C'), optionD: opt('D'), optionE: opt('E'),
+          correctAnswer,
+          explanation: textOf(q.explanation?.versions),
+          answerSource: correctAnswer ? 'answer-section' : 'none',
+          warnings,
+        } as ParsedQuestion;
+      });
+    }
+
+    res.json({
+      success: true,
+      data: {
+        filename,
+        engine,
+        questions,
+        answerSectionHeading: engine === 'qna-split' ? result.answerSectionHeading : null,
+        answersInSection: engine === 'qna-split' ? result.answersInSection : 0,
+        warnings: engine === 'qna-split' ? result.warnings : [],
+      },
+    });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: `Could not read the file: ${err.message}` });
+  }
+});
+
+// Save many checked questions to a quiz at once, after the existing ones
+router.post('/quizzes/:quizId/questions/bulk', authenticateAdminLms, async (req, res) => {
+  try {
+    const quizId = String(req.params.quizId);
+    const list = Array.isArray(req.body?.questions) ? req.body.questions : null;
+    if (!list || !list.length) {
+      res.status(400).json({ success: false, error: 'No questions to save.' });
+      return;
+    }
+    if (list.length > 500) {
+      res.status(400).json({ success: false, error: 'At most 500 questions can be saved at once.' });
+      return;
+    }
+    if (!(await lmsDB.getQuizById(quizId))) {
+      res.status(404).json({ success: false, error: 'Quiz not found.' });
+      return;
+    }
+
+    const str = (v: unknown, max = 20000) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+    const num = (v: unknown, fallback: number) => (Number.isFinite(Number(v)) && v !== '' && v !== null ? Number(v) : fallback);
+    const existing = await lmsDB.getQuestionsByQuizId(quizId);
+    let order = Math.max(0, ...existing.map((q: any) => Number(q.orderIndex) || 0));
+
+    const saved: any[] = [];
+    const skipped: Array<{ index: number; reason: string }> = [];
+    for (let i = 0; i < list.length; i++) {
+      const q = list[i] || {};
+      const correctAnswer = str(q.correctAnswer, 1).toUpperCase();
+      const opts = ['A', 'B', 'C', 'D', 'E'].map(l => str(q[`option${l}`], 4000));
+      if (!str(q.questionText)) { skipped.push({ index: i, reason: 'Question text is empty' }); continue; }
+      if (opts.filter(Boolean).length < 2) { skipped.push({ index: i, reason: 'Fewer than 2 options' }); continue; }
+      if (!['A', 'B', 'C', 'D', 'E'].includes(correctAnswer) || !opts['ABCDE'.indexOf(correctAnswer)]) {
+        skipped.push({ index: i, reason: 'No valid correct answer' });
+        continue;
+      }
+      order++;
+      saved.push(await lmsDB.createQuestion({
+        id: `q-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 7)}`,
+        quizId,
+        questionText: str(q.questionText),
+        optionA: opts[0], optionB: opts[1], optionC: opts[2], optionD: opts[3], optionE: opts[4] || null,
+        correctAnswer,
+        explanation: str(q.explanation),
+        marks: num(q.marks, 1),
+        negativeMarks: num(q.negativeMarks, 0.33),
+        orderIndex: order,
+      }));
+    }
+    res.json({ success: true, count: saved.length, skipped, data: saved });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 // ─────────────────────────── ASSIGNMENTS ─────────────────────────────────────
 // Get all assignments for a course
 router.get('/courses/:courseId/assignments', async (req, res) => {
   try {
     const courseId = String(req.params.courseId);
     const list = await lmsDB.getAssignmentsByCourseId(courseId);
-    res.json({ success: true, data: list });
+    // Drafts are for staff only
+    res.json({ success: true, data: isStaffRequest(req) ? list : list.filter((a: any) => a.isPublished !== false && a.isPublished !== 0) });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
   }
