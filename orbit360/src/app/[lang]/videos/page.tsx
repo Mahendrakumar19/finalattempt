@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { dict, formatDate, href, isLang } from '@/lib/i18n';
-import { getVideos } from '@/lib/api';
+import { getVideos, getSite } from '@/lib/api';
+import { OrbitVideos, videosFor } from '@/components/SiteBits';
 import { Header, Footer } from '@/components/Header';
 import { Pager, pageParam } from '@/components/Pager';
 
@@ -25,12 +26,19 @@ export default async function VideosPage({ params, searchParams }: PageProps<'/[
   if (!isLang(lang)) notFound();
   const t = dict(lang);
   const page = pageParam((await searchParams).page);
-  const { videos, total } = await getVideos(page);
+  const [{ videos, total }, site] = await Promise.all([getVideos(page), getSite()]);
+  const ours = page === 1 ? videosFor(lang, site.videos) : [];
   return (
     <>
       <Header lang={lang} path="/videos" />
       <main id="main" className="wrap stack">
         <div className="page-head"><div><h1>{t.videosTitle}</h1><p className="meta">{t.videosMeta}</p></div></div>
+        {ours.length > 0 && (
+          <section aria-labelledby="ours" className="stack">
+            <h2 id="ours" className="rail-title">{t.ourVideos}</h2>
+            <OrbitVideos lang={lang} videos={ours} />
+          </section>
+        )}
         {videos.length === 0 ? <p className="empty">{t.noVideos}</p> : (
           <div className="videos">
             {videos.map(v => {

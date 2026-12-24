@@ -50,10 +50,12 @@ function OrbitChart({ lang, cards }: { lang: Lang; cards: Card[] }) {
         <circle cx={C} cy={C} r="40" fill="#15234D" />
         <text x={C} y={C + 4} textAnchor="middle" className="orbit-n">{cards.length}</text>
         <text x={C} y={C + 22} textAnchor="middle" className="orbit-sub">{t.statStories}</text>
+        <g className="orbit-dots">
         {dots.map((s, i) => {
           const p = point(i, dots.length);
           return <circle key={i} cx={p.x.toFixed(1)} cy={p.y.toFixed(1)} r="7" fill={colour(s)} stroke="#0C1E3B" strokeWidth="2.5" />;
         })}
+        </g>
       </svg>
       <figcaption className="legend">
         {counts.map(([s, n]) => (

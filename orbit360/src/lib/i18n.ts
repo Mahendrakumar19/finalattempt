@@ -176,6 +176,11 @@ const en = {
   allStories: (n: number) => `See all ${n} stories`,
   quizCta: 'Test yourself on today’s news',
   quizCtaBody: 'A short quiz with negative marking, as in the exam.',
+  promoLabel: 'From Final Attempt',
+  followUs: 'Follow Orbit360',
+  latestVideos: 'Latest explainers',
+  ourVideos: 'Orbit360 explainers',
+  allVideos: 'All videos',
 };
 
 type Dict = typeof en;
@@ -339,6 +344,11 @@ const hi: Dict = {
   allStories: (n: number) => `सभी ${n} ख़बरें देखें`,
   quizCta: 'आज की ख़बरों पर ख़ुद को परखें',
   quizCtaBody: 'परीक्षा की तरह ऋणात्मक अंकों वाला छोटा क्विज़।',
+  promoLabel: 'फ़ाइनल अटेम्प्ट की ओर से',
+  followUs: 'Orbit360 से जुड़ें',
+  latestVideos: 'नए व्याख्या वीडियो',
+  ourVideos: 'Orbit360 व्याख्या वीडियो',
+  allVideos: 'सभी वीडियो',
 };
 
 export const dict = (lang: Lang): Dict => (lang === 'hi' ? hi : en);

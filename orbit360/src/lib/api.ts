@@ -125,3 +125,29 @@ export const quizStanding = async (slug: string, score: number): Promise<Standin
   if (!res.ok) return null;
   return (await res.json())?.data ?? null;
 };
+
+export type SitePage = 'all' | 'home' | 'daily' | 'news' | 'quiz' | 'videos' | 'archive' | 'places';
+export type SiteBanner = { id: string; on: boolean; pages: SitePage[]; tone: 'info' | 'sun' | 'alert'; text: string; textHi: string; link: string; linkLabel: string; linkLabelHi: string; until: string };
+export type SiteVideo = { id: string; title: string; titleHi: string; url: string; date: string; lang: 'both' | 'en' | 'hi' };
+export type Site = {
+  banners: SiteBanner[]; featuredSlug: string;
+  promo: { on: boolean; imageUrl: string; link: string; alt: string; altHi: string };
+  socials: Partial<Record<'instagram' | 'youtube' | 'telegram' | 'whatsapp' | 'x' | 'facebook', string>>;
+  videos: SiteVideo[];
+};
+const EMPTY_SITE: Site = { banners: [], featuredSlug: '', promo: { on: false, imageUrl: '', link: '', alt: '', altHi: '' }, socials: {}, videos: [] };
+
+/** What the FA admin set in "Orbit360 Site". Never throws: without it the site simply shows no extras. */
+export async function getSite(): Promise<Site> {
+  try {
+    const res = await fetch(`${API}/api/orbit/v1/site`, { next: { revalidate: 60, tags: ['orbit-site'] }, signal: AbortSignal.timeout(4000) });
+    if (!res.ok) return EMPTY_SITE;
+    const d = (await res.json())?.data;
+    return d && typeof d === 'object' ? { ...EMPTY_SITE, ...d } : EMPTY_SITE;
+  } catch {
+    return EMPTY_SITE;
+  }
+}
+
+/** A picture path the FA backend serves (/api/files/…) becomes a full address on the FA site. */
+export const mediaUrl = (u: string) => (u.startsWith('/') ? `${FA_PUBLIC_URL}${u}` : u);

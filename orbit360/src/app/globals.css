@@ -129,7 +129,7 @@ html[lang="hi"] .group-title { text-transform: none; letter-spacing: 0; font-siz
 @keyframes tilt { 0%, 100% { transform: rotate(-25deg); } 50% { transform: rotate(-12deg); } }
 
 /* Phase 3 */
-.foot-grid { display: grid; grid-template-columns: 2fr repeat(4, 1fr); gap: 20px; padding-top: 26px; padding-bottom: 18px; }
+.foot-grid { display: grid; grid-template-columns: 2fr repeat(5, 1fr); gap: 20px; padding-top: 26px; padding-bottom: 18px; }
 .foot-grid h2 { font: 600 14px var(--sans); color: #fff; margin: 0 0 6px; }
 .foot-grid ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .foot-grid a { color: #C9CEDF; text-decoration: none; }
@@ -294,3 +294,37 @@ html[lang="hi"] .quiz-cta h2 { font-family: var(--font-deva), serif; }
   .home-g { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 560px) { .tiles, .side-stories { grid-template-columns: minmax(0, 1fr); } .stats div { min-width: 0; flex: 1; } }
+
+/* Orbit mark (animated logo), footer brand and loading splash */
+.omark { position: relative; display: inline-block; flex: none; }
+.omark svg { position: absolute; inset: 0; display: block; }
+.omark-still { visibility: hidden; }
+@media (prefers-reduced-motion: reduce) { .omark-move { visibility: hidden; } .omark-still { visibility: visible; } }
+.wordmark { font: 700 26px/1 var(--sans); color: #fff; letter-spacing: -.01em; }
+.wordmark span { color: var(--saffron); }
+.wordmark.big { font-size: 34px; color: var(--navy); }
+.foot-brand { display: grid; gap: 8px; align-content: start; }
+.foot-brand p { margin: 0; }
+.foot-mark { display: flex; align-items: center; gap: 12px; margin-bottom: 4px; }
+.splash { min-height: 60vh; display: grid; place-content: center; justify-items: center; gap: 14px; }
+.splash-bar { width: 160px; height: 6px; background: var(--chip); border-radius: 9px; overflow: hidden; }
+.splash-bar i { display: block; height: 100%; width: 40%; background: var(--saffron); border-radius: 9px; animation: splash-bar 1.6s ease-in-out infinite; }
+@keyframes splash-bar { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+@media (prefers-reduced-motion: reduce) { .splash-bar i { animation: none; width: 60%; } }
+@media (prefers-reduced-motion: no-preference) {
+  .orbit-dots { transform-origin: 130px 130px; animation: orbit-sway 10s ease-in-out infinite; }
+  @keyframes orbit-sway { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(8deg); } }
+}
+
+/* Admin-set extras: banners, sidebar promo, social links, branded video thumbs */
+.banner { font-size: 15px; border-bottom: 1px solid var(--line); }
+.banner.sun { background: var(--sun-soft); color: var(--sun-ink); }
+.banner.info { background: #E3EEFF; color: #123A75; }
+.banner.alert { background: #FDE2E1; color: #8A1C17; }
+.banner-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding-top: 10px; padding-bottom: 10px; }
+.banner a { color: inherit; font-weight: 700; }
+.promo { border-radius: 14px; overflow: hidden; border: 1px solid var(--line); background: #fff; }
+.promo img { display: block; width: 100%; height: auto; }
+.socials ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.video .thumb-brand { display: grid; place-items: center; background: radial-gradient(circle at 70% 30%, #1B437F, var(--navy) 65%); }
+.video .thumb-brand b { color: var(--saffron); font-size: 18px; }

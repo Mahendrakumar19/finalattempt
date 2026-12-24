@@ -1,13 +1,16 @@
 import Link from 'next/link';
 import Image from 'next/image';
+import { OrbitMark } from '@/components/OrbitMark';
 import { dict, href, type Exam, type Lang } from '@/lib/i18n';
 import { AccountMenu } from './Account';
+import { SiteBanners, SiteSocials } from './SiteBits';
 
 /** `path` is the page's address without the language prefix, so the switch keeps the reader on the same page. */
 export function Header({ lang, path, exam }: { lang: Lang; path: string; exam?: Exam }) {
   const t = dict(lang);
   const other: Lang = lang === 'en' ? 'hi' : 'en';
   return (
+    <>
     <header className="site-head">
       <div className="wrap head-row">
         <Link href={href(lang, '/')} className="brand" aria-label={`${t.siteName}, ${t.nav.home}`}>
@@ -31,6 +34,8 @@ export function Header({ lang, path, exam }: { lang: Lang; path: string; exam?: 
         </div>
       </div>
     </header>
+    <SiteBanners lang={lang} path={path} />
+    </>
   );
 }
 
@@ -63,14 +68,16 @@ export function Footer({ lang }: { lang: Lang }) {
   return (
     <footer className="site-foot">
       <div className="wrap foot-grid">
-        <div>
-          <b>Orbit360</b> · {t.initiative}
+        <div className="foot-brand">
+          <div className="foot-mark"><OrbitMark id="ft" size={56} /><span className="wordmark">orbit<span>360</span></span></div>
+          <p><b>Orbit360</b> · {t.initiative}</p>
           <p>{t.footerAbout}</p>
         </div>
         {col(t.sectionsNav, [['/section/national', t.sections.NATIONAL], ['/section/international', t.sections.INTERNATIONAL], ['/section/editorial', t.sections.EDITORIAL], ['/places-in-news', t.sections.PLACES]])}
         {col(t.examsNav, [['/exam/upsc', 'UPSC'], ['/exam/bpsc', 'BPSC'], ['/exam/uppsc', 'UPPSC'], ['/exam/pcs', t.exams.pcs]])}
         {col(t.statesNav, [['/state/bihar', t.states.BIHAR], ['/state/uttar-pradesh', t.states.UP], ['/state/arunachal-pradesh', t.states.ARUNACHAL]])}
         {col('Orbit360', [['/about', t.about], ['/privacy', t.privacy], ['/terms', t.terms]])}
+        <SiteSocials lang={lang} />
       </div>
       <div className="wrap foot-base">© {new Date().getFullYear()} Final Attempt</div>
     </footer>

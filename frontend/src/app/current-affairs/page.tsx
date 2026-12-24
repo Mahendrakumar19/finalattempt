@@ -271,7 +271,7 @@ export default function CurrentAffairsLanding() {
         <div className="bg-[#111] text-white border-b border-white/10">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-4 sm:gap-5">
-              <div className="flex items-center gap-2.5 pr-3 border-r border-white/15">
+              <a href="https://orbit360.in" target="_blank" rel="noopener" aria-label="Open Orbit360, daily current affairs" title="orbit360.in" className="group flex items-center gap-2.5 pr-3 border-r border-white/15 rounded-md hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#F28C00]">
                 <Image
                   src="/fa-logo-mark.png"
                   alt="Final Attempt"
@@ -280,10 +280,10 @@ export default function CurrentAffairsLanding() {
                   className="w-8 h-8 rounded-full object-cover bg-white p-0.5 shrink-0"
                 />
                 <div className="leading-tight">
-                  <span className="block text-sm font-black tracking-wide text-[#F28C00]">ORBIT 360°</span>
+                  <span className="block text-sm font-black tracking-wide text-[#F28C00] group-hover:underline underline-offset-2">ORBIT 360° <span aria-hidden="true">↗</span></span>
                   <span className="block text-[10px] text-slate-300">Current Affairs</span>
                 </div>
-              </div>
+              </a>
 
               {orbitMenus.map((m, idx) => (
                 <button

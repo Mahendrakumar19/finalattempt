@@ -2,7 +2,8 @@ import Link from 'next/link';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { dict, formatDate, formatMonth, href, isLang, toExam } from '@/lib/i18n';
-import { getHome } from '@/lib/api';
+import { getHome, getSite } from '@/lib/api';
+import { SitePromo, OrbitVideos, videosFor } from '@/components/SiteBits';
 import { Header, ExamLens, Footer } from '@/components/Header';
 import { TodayBand, TopStories, Tile, Rows, ranked } from '@/components/Home';
 import { StreakBox } from '@/components/Account';
@@ -21,7 +22,8 @@ export default async function HomePage({ params, searchParams }: PageProps<'/[la
   if (!isLang(lang)) notFound();
   const exam = toExam((await searchParams).exam);
   const t = dict(lang);
-  const home = await getHome(lang, exam);
+  const [home, site] = await Promise.all([getHome(lang, exam), getSite()]);
+  const videos = videosFor(lang, site.videos).slice(0, 3);
   const today = home.today;
 
   return (
@@ -33,7 +35,10 @@ export default async function HomePage({ params, searchParams }: PageProps<'/[la
         <div className="g2 home-g">
           <div className="stack">
             {today && today.articles.length > 0 && (() => {
-              const list = ranked(today.articles);
+              // A story the admin pinned leads, if it is in this edition (and in the reader's exam view)
+              const all = ranked(today.articles);
+              const pin = all.findIndex(c => c.slug === site.featuredSlug);
+              const list = pin > 0 ? [all[pin], ...all.slice(0, pin), ...all.slice(pin + 1)] : all;
               return (
                 <>
                   <TopStories lang={lang} cards={list.slice(0, 3)} />
@@ -49,6 +54,13 @@ export default async function HomePage({ params, searchParams }: PageProps<'/[la
               );
             })()}
             {today && today.articles.length === 0 && <p className="empty">{t.noStoriesForExam}</p>}
+            {videos.length > 0 && (
+              <section aria-labelledby="vids">
+                <h2 id="vids" className="rail-title">{t.latestVideos}</h2>
+                <OrbitVideos lang={lang} videos={videos} />
+                <p className="more-link"><Link href={href(lang, '/videos')}>{t.allVideos} →</Link></p>
+              </section>
+            )}
           </div>
 
           <aside className="side">
@@ -58,6 +70,7 @@ export default async function HomePage({ params, searchParams }: PageProps<'/[la
               <p style={{ marginTop: 12 }}><Link className="btn" href={href(lang, '/quiz')}>{t.startQuiz}</Link></p>
             </section>
             <StreakBox lang={lang} />
+            <SitePromo lang={lang} />
             <section className="box" aria-labelledby="recent">
               <h2 id="recent">{t.recentDays}</h2>
               <ul className="list">

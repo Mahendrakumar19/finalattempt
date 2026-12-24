@@ -16,6 +16,7 @@ import { signAccessToken, signRefreshToken, generateSessionId, refreshTokenExpir
 import { requireContentManager } from '../middleware/role';
 import { renderCardPng } from '../services/orbitPdfRender';
 import { PDF_LANGS, PdfLang, PdfError, listPdfRows, publishedPdfUrls, generateDraft, draftFile, publishDraft, unpublish } from '../services/orbitPdf';
+import { readSite, saveSite, ORBIT_PAGES } from '../services/orbitSettings';
 import { Exam, examParam, articleForExam, sectionOf, gsPaperOf, streakFrom, upper, hasTag } from '../services/orbitShape';
 
 const router = Router();
@@ -528,6 +529,25 @@ const pdfFail = (res: Response, err: any) => {
   console.error('[Orbit360 PDF]', err?.message || err);
   res.status(500).json({ success: false, error: 'The PDF could not be made. Details are in the server log.' });
 };
+
+// ─────────────────────────── Site settings ────────────────────────────────────
+// Banners, the pinned story, the sidebar promo, social links and the videos list, set in the FA admin.
+router.get('/site', async (_req, res) => {
+  try {
+    const site = await readSite();
+    res.set('cache-control', 'public, max-age=60');
+    res.json({ success: true, data: { ...site, updatedBy: undefined } });
+  } catch (err) { fail(res, err); }
+});
+
+router.get('/admin/site', authenticate, requireContentManager, async (_req, res) => {
+  try { res.json({ success: true, data: await readSite(), pages: ORBIT_PAGES }); } catch (err) { fail(res, err); }
+});
+
+router.put('/admin/site', authenticate, requireContentManager, async (req: AuthRequest, res) => {
+  if (!req.body || typeof req.body !== 'object') return res.status(400).json({ success: false, error: 'Send the settings as JSON.' });
+  try { res.json({ success: true, data: await saveSite(req.body, String(req.user?.userId || '')) }); } catch (err) { fail(res, err); }
+});
 
 router.get('/admin/pdfs', authenticate, requireContentManager, async (_req, res) => {
   try {

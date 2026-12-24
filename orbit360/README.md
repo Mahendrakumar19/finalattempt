@@ -147,3 +147,14 @@ Server settings (backend):
 - **Places in news:** cards show the place map that the news agent puts in the story.
 
 Check before relying on standing and history: `lms_quiz_attempts` is defined twice in `backend/db.ts`. One definition has a foreign key to `lms_quizzes`. If the live table has that key, daily-quiz attempts fail to save, and the daily quiz route ignores the error without telling anyone. In that case history and standing stay empty.
+
+## Site settings (FA admin → "Orbit360 Site")
+
+Everything on orbit360.in besides the news, quizzes and PDFs:
+- **Banners:** a strip under the header on the pages you pick (or every page), in English and Hindi, with an optional link and an end date.
+- **Pinned story:** the home page's lead story, while it is in the latest edition.
+- **Sidebar promo:** one picture (uploaded through `/api/upload`) with a link.
+- **Videos:** YouTube or Instagram links. The newest three show on the home page; all show at the top of `/videos`.
+- **Social links:** shown in the footer.
+
+Stored as one JSON row in `orbit_settings` (`backend/services/orbitSettings.ts`, checks in `orbitSiteClean.ts`). The backend creates the table on the first save; `backend/migrations/2027_03_orbit360_settings.sql` does the same by hand. Routes: `GET /api/orbit/v1/site` (public), `GET`/`PUT /api/orbit/v1/admin/site` (content managers). The site re-reads it every minute.
