@@ -165,6 +165,17 @@ const en = {
   switchTo: 'हिं',
   switchLabel: 'हिंदी में देखें',
   min: 'min',
+  atGlance: 'Today at a glance',
+  statStories: 'stories',
+  statMinutes: 'minutes to read it all',
+  statHigh: 'high priority',
+  orbitLabel: (parts: string) => `Today's stories by section: ${parts}`,
+  topStories: 'Top stories',
+  restTitle: 'Also in this edition',
+  readStory: 'Read the story',
+  allStories: (n: number) => `See all ${n} stories`,
+  quizCta: 'Test yourself on today’s news',
+  quizCtaBody: 'A short quiz with negative marking, as in the exam.',
 };
 
 type Dict = typeof en;
@@ -317,6 +328,17 @@ const hi: Dict = {
   switchTo: 'EN',
   switchLabel: 'View in English',
   min: 'मिनट',
+  atGlance: 'आज एक नज़र में',
+  statStories: 'ख़बरें',
+  statMinutes: 'मिनट में पूरा अंक',
+  statHigh: 'अधिक महत्वपूर्ण',
+  orbitLabel: (parts: string) => `आज की ख़बरें, खंड के अनुसार: ${parts}`,
+  topStories: 'प्रमुख ख़बरें',
+  restTitle: 'इस अंक में और',
+  readStory: 'ख़बर पढ़ें',
+  allStories: (n: number) => `सभी ${n} ख़बरें देखें`,
+  quizCta: 'आज की ख़बरों पर ख़ुद को परखें',
+  quizCtaBody: 'परीक्षा की तरह ऋणात्मक अंकों वाला छोटा क्विज़।',
 };
 
 export const dict = (lang: Lang): Dict => (lang === 'hi' ? hi : en);

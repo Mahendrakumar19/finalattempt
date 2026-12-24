@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation';
 import { dict, formatDate, formatMonth, href, isLang, toExam } from '@/lib/i18n';
 import { getHome } from '@/lib/api';
 import { Header, ExamLens, Footer } from '@/components/Header';
-import { StoryCard } from '@/components/Cards';
+import { TodayBand, TopStories, Tile, Rows, ranked } from '@/components/Home';
 import { StreakBox } from '@/components/Account';
 import { JsonLd, siteJsonLd } from '@/components/JsonLd';
 
@@ -28,35 +28,35 @@ export default async function HomePage({ params, searchParams }: PageProps<'/[la
     <>
       <Header lang={lang} path="/" exam={exam} />
       <ExamLens lang={lang} path="/" exam={exam} />
-      <main id="main" className="wrap">
-        <div className="g2">
+      <main id="main" className="wrap wide">
+        {today ? <TodayBand lang={lang} day={today} exam={exam} /> : <p className="empty">{t.noEdition}</p>}
+        <div className="g2 home-g">
           <div className="stack">
-            {today ? (
-              <section className="hero" aria-labelledby="today">
-                <svg className="orbit" width="220" height="220" viewBox="0 0 220 220" aria-hidden="true">
-                  <ellipse cx="110" cy="110" rx="100" ry="40" fill="none" stroke="#FBB12E" strokeWidth="2" transform="rotate(-25 110 110)" />
-                  <circle cx="110" cy="110" r="60" fill="none" stroke="#3A4A80" strokeWidth="2" />
-                </svg>
-                <small>{t.latestEdition} · {formatDate(lang, today.date, true)}</small>
-                <h1 id="today">{t.editionHeadline(today.count)}</h1>
-                {today.summary && <p>{today.summary.replace(/<[^>]+>/g, ' ').trim()}</p>}
-                <div className="actions">
-                  <Link className="btn" href={href(lang, `/daily/${today.date}`, exam)}>{t.startReading}</Link>
-                  <Link className="btn ghost" href={href(lang, '/quiz')}>{t.quizTitle}</Link>
-                </div>
-              </section>
-            ) : (
-              <p className="empty">{t.noEdition}</p>
-            )}
-            {today && today.articles.length > 0 && (
-              <section className="cards" aria-label={t.moreToday}>
-                {today.articles.slice(0, 6).map(c => <StoryCard key={c.id} lang={lang} card={c} />)}
-              </section>
-            )}
+            {today && today.articles.length > 0 && (() => {
+              const list = ranked(today.articles);
+              return (
+                <>
+                  <TopStories lang={lang} cards={list.slice(0, 3)} />
+                  {list.length > 3 && (
+                    <section aria-labelledby="rest">
+                      <h2 id="rest" className="rail-title">{t.restTitle}</h2>
+                      <div className="tiles">{list.slice(3, 9).map(c => <Tile key={c.id} lang={lang} card={c} />)}</div>
+                      {list.length > 9 && <Rows lang={lang} cards={list.slice(9)} start={10} />}
+                      <p className="more-link"><Link href={href(lang, `/daily/${today.date}`, exam)}>{t.allStories(today.count)} →</Link></p>
+                    </section>
+                  )}
+                </>
+              );
+            })()}
             {today && today.articles.length === 0 && <p className="empty">{t.noStoriesForExam}</p>}
           </div>
 
           <aside className="side">
+            <section className="box quiz-cta" aria-labelledby="qc">
+              <h2 id="qc">{t.quizCta}</h2>
+              <p>{t.quizCtaBody}</p>
+              <p style={{ marginTop: 12 }}><Link className="btn" href={href(lang, '/quiz')}>{t.startQuiz}</Link></p>
+            </section>
             <StreakBox lang={lang} />
             <section className="box" aria-labelledby="recent">
               <h2 id="recent">{t.recentDays}</h2>
@@ -68,14 +68,14 @@ export default async function HomePage({ params, searchParams }: PageProps<'/[la
                 ))}
               </ul>
             </section>
-            <section className="box" aria-labelledby="states">
+            {Object.values(home.stateCounts).some(n => n > 0) && <section className="box" aria-labelledby="states">
               <h2 id="states">{t.stateCorner}</h2>
               <div className="tags">
-                {Object.entries(home.stateCounts).map(([k, n]) => (
+                {Object.entries(home.stateCounts).filter(([, n]) => n > 0).map(([k, n]) => (
                   <Link key={k} className="st chip-link" href={href(lang, `/state/${STATE_SLUG[k] || k.toLowerCase()}`)}>{t.states[k] || k} · {n}</Link>
                 ))}
               </div>
-            </section>
+            </section>}
             {home.latestMonthly && (
               <section className="box" aria-labelledby="monthly">
                 <h2 id="monthly">{t.monthly}: {formatMonth(lang, home.latestMonthly.periodKey)}</h2>

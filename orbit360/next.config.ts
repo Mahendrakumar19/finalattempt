@@ -1,4 +1,5 @@
 import type { NextConfig } from 'next';
+import path from 'path';
 
 const SECURITY_HEADERS = [
   { key: 'Strict-Transport-Security', value: 'max-age=31536000' },
@@ -8,6 +9,9 @@ const SECURITY_HEADERS = [
 ];
 
 const nextConfig: NextConfig = {
+  // This app sits inside the Final Attempt repo, which has its own lockfiles; without this Turbopack picks the repo root
+  turbopack: { root: path.resolve(__dirname) },
+  outputFileTracingRoot: path.resolve(__dirname),
   poweredByHeader: false,
   images: {
     formats: ['image/avif', 'image/webp'],
