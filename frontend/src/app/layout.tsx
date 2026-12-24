@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
+import { currentPath, siteUrl } from "@/utils/seo";
 import { Plus_Jakarta_Sans, Inter, Cinzel, Noto_Sans_Devanagari } from "next/font/google";
 import "./globals.css";
 import Header from "@/components/Header";
@@ -35,7 +36,7 @@ const notoDevanagari = Noto_Sans_Devanagari({
   display: "swap",
 });
 
-export const metadata: Metadata = {
+const baseMetadata: Metadata = {
   metadataBase: new URL("https://finalattemptias.com"),
 
   title: {
@@ -66,10 +67,6 @@ export const metadata: Metadata = {
 
   authors: [{ name: "Final Attempt", url: "https://finalattemptias.com" }],
 
-  alternates: {
-    canonical: "https://finalattemptias.com",
-  },
-
   openGraph: {
     type: "website",
     siteName: "Final Attempt",
@@ -77,7 +74,6 @@ export const metadata: Metadata = {
       "Final Attempt | Best Platform for UPSC & State PCS",
     description:
       "Final Attempt is the best platform for UPSC & State PCS prep. Get expert mentorship, daily Hindi/English current affairs, free test series & PYQ study notes.",
-    url: "https://finalattemptias.com",
     images: [
       {
         url: "/og-image.jpg",
@@ -119,6 +115,17 @@ export const metadata: Metadata = {
     },
   },
 };
+
+// Every page points its canonical at its own URL unless it sets one itself; a single
+// site-wide canonical made Google treat inner pages as copies of the homepage.
+export async function generateMetadata(): Promise<Metadata> {
+  const url = siteUrl(await currentPath());
+  return {
+    ...baseMetadata,
+    alternates: { canonical: url },
+    openGraph: { ...baseMetadata.openGraph, url },
+  };
+}
 
 export default async function RootLayout({
   children,

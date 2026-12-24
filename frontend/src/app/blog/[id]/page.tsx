@@ -1,5 +1,6 @@
 import { Metadata } from 'next';
-import { permanentRedirect } from 'next/navigation';
+import { notFound, permanentRedirect } from 'next/navigation';
+import { backendLookup } from '@/utils/seo';
 import { db } from '@/services/db';
 import BlogDetailClient from './BlogDetailClient';
 
@@ -16,7 +17,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
   try {
     const blog = await db.getBlogById(idOrSlug);
-    if (blog) {
+    // A 404 body comes back as an object too; only a post with a title is a post
+    if (blog && blog.title) {
       const title = `${blog.title} | Final Attempt`;
       const description =
         blog.blurb ||
@@ -30,7 +32,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
         : 'https://finalattemptias.com/og-image.jpg';
 
       return {
-        title,
+        title: { absolute: title },
         description,
         alternates: {
           canonical: url,
@@ -62,9 +64,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   } catch (err) {
     console.error('Failed to generate metadata for blog:', idOrSlug, err);
   }
+  // A post the backend says does not exist is a real 404, not an empty page
+  if ((await backendLookup(`/api/blogs/${encodeURIComponent(idOrSlug)}`)).missing) notFound();
 
   return {
-    title: 'Editorial Article | Final Attempt',
+    title: { absolute: 'Editorial Article | Final Attempt' },
     description: 'Read educational insights and guidance for UPSC and State PCS exam preparation.',
   };
 }

@@ -1,7 +1,7 @@
 import { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: 'रणनीति ब्लॉग एवं संपादकीय लेख (Strategy Blogs in Hindi) | Final Attempt',
+  title: { absolute: 'रणनीति ब्लॉग एवं संपादकीय लेख (Strategy Blogs in Hindi) | Final Attempt' },
   description: 'यूपीएससी एवं राज्य पीसीएस (BPSC, UPPSC) की तैयारी के लिए सर्वश्रेष्ठ रणनीतिक लेख, टॉपर्स टिप्स और विषयवार मार्गदर्शन हिंदी में पढ़ें।',
   keywords: [
     'UPSC Strategy Hindi',

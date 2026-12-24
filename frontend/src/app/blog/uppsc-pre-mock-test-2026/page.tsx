@@ -4,7 +4,7 @@ import { ArrowLeft, ExternalLink, Award } from 'lucide-react';
 import ShareButton from '@/components/ShareButton';
 
 export const metadata: Metadata = {
-  title: 'UPPCS PRELIMS 2026 GS-1 PAPER | Final Attempt',
+  title: { absolute: 'UPPCS PRELIMS 2026 GS-1 PAPER | Final Attempt' },
   description:
     'Free bilingual (Hindi + English) UPPCS PRELIMS 2026 GS-1 PAPER with 150 questions, 1/3 negative marking, detailed explanations, and live leaderboard.',
   alternates: {

@@ -1,4 +1,6 @@
 import { Metadata } from 'next';
+import { notFound } from 'next/navigation';
+import { backendLookup } from '@/utils/seo';
 import CustomPageClient from './CustomPageClient';
 
 interface Props {
@@ -22,8 +24,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const page = await getPageData(slug);
 
   if (!page) {
+    // Only a page the backend says does not exist becomes a 404; an outage keeps the page
+    if ((await backendLookup(`/api/custom-pages/${encodeURIComponent(slug)}`)).missing) notFound();
     return {
-      title: 'Page Not Found | Final Attempt',
+      title: { absolute: 'Page Not Found | Final Attempt' },
       description: 'The requested page could not be found on Final Attempt.',
     };
   }
@@ -35,7 +39,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const canonicalUrl = `https://finalattemptias.com/p/${cleanSlug}`;
 
   return {
-    title,
+    title: { absolute: title },
     description,
     keywords,
     alternates: {

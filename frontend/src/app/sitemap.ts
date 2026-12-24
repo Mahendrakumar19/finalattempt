@@ -44,8 +44,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${baseUrl}/downloads/fa-publication`,     lastModified: now, changeFrequency: 'monthly', priority: 0.7 },
     { url: `${baseUrl}/blog`,                         lastModified: now, changeFrequency: 'daily',   priority: 0.85 },
     { url: `${baseUrl}/blog-hindi`,                   lastModified: now, changeFrequency: 'daily',   priority: 0.85 },
-    { url: `${baseUrl}/faculty`,                      lastModified: now, changeFrequency: 'monthly', priority: 0.65 },
     { url: `${baseUrl}/pyq`,                          lastModified: now, changeFrequency: 'monthly', priority: 0.7 },
+    { url: `${baseUrl}/resources`,                    lastModified: now, changeFrequency: 'weekly',  priority: 0.7 },
+    { url: `${baseUrl}/quick-revision-material`,      lastModified: now, changeFrequency: 'weekly',  priority: 0.7 },
     { url: `${baseUrl}/daily-quiz`,                   lastModified: now, changeFrequency: 'daily',   priority: 0.8 },
     { url: `${baseUrl}/syllabus-strategy`,            lastModified: now, changeFrequency: 'monthly', priority: 0.75 },
     { url: `${baseUrl}/syllabus-strategy-hindi`,      lastModified: now, changeFrequency: 'monthly', priority: 0.75 },
@@ -80,7 +81,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       if (Array.isArray(blogs)) {
         blogs.forEach((b: SitemapEntity) => {
           dynamicPaths.push({
-            url: `${baseUrl}/blog/${b.slug || b.id}`,
+            url: `${baseUrl}/blog/${encodeURIComponent(String(b.slug || b.id))}`,
             lastModified: new Date(b.publishDate || b.updatedAt || now),
             changeFrequency: 'weekly',
             priority: 0.8,
@@ -140,7 +141,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         courses.forEach((c: SitemapEntity) => {
           if (c.isPublished !== false) {
             dynamicPaths.push({
-              url: `${baseUrl}/courses/${c.slug || c.id}`,
+              url: `${baseUrl}/courses/${encodeURIComponent(String(c.slug || c.id))}`,
               lastModified: new Date(c.updatedAt || c.createdAt || now),
               changeFrequency: 'weekly',
               priority: 0.9,
@@ -163,7 +164,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         exams.forEach((ex: SitemapEntity) => {
           if (ex.slug) {
             dynamicPaths.push({
-              url: `${baseUrl}/test-series/${ex.slug.toLowerCase()}`,
+              url: `${baseUrl}/test-series/${encodeURIComponent(ex.slug.toLowerCase())}`,
               lastModified: now,
               changeFrequency: 'weekly',
               priority: 0.85,
@@ -173,7 +174,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
             ex.stages.forEach((stg: SitemapEntity) => {
               if (ex.slug && stg.slug) {
                 dynamicPaths.push({
-                  url: `${baseUrl}/test-series/${ex.slug.toLowerCase()}/${stg.slug}`,
+                  url: `${baseUrl}/test-series/${encodeURIComponent(ex.slug.toLowerCase())}/${encodeURIComponent(stg.slug)}`,
                   lastModified: now,
                   changeFrequency: 'weekly',
                   priority: 0.8,

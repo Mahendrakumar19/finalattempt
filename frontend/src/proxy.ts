@@ -13,6 +13,8 @@ export function proxy(request: NextRequest) {
   // can read it server-side if needed in the future.
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set('x-locale', locale);
+  // Lets layouts give each page a canonical URL of its own
+  requestHeaders.set('x-pathname', request.nextUrl.pathname);
 
   const hasAuthCookie = Boolean(
     request.cookies.get('accessToken')?.value || request.cookies.get('refreshToken')?.value

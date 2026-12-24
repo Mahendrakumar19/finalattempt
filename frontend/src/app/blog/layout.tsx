@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "BPSC Strategy Blogs & Civil Services Insights | Final Attempt",
+  title: { absolute: "BPSC Strategy Blogs & Civil Services Insights | Final Attempt" },
   description: "Read BPSC preparation strategies, study tips, editorial analysis, and topper insights from Final Attempt mentors in Patna.",
   keywords: ["BPSC strategy blog", "Civil Services preparation guides", "Topper copy analysis", "BPSC current affairs analysis"],
   alternates: { 

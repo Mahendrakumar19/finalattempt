@@ -3,8 +3,21 @@ import path from "path";
 
 const BACKEND_ORIGIN = process.env.BACKEND_PROXY_TARGET || 'http://127.0.0.1:5000';
 
+// Optional CDN for the built JS/CSS (/_next/static), e.g. https://cdn.finalattemptias.com.
+// Read at build time; left empty, files are served from this server as before.
+const CDN_URL = (process.env.CDN_URL || '').replace(/\/+$/, '');
+
+const SECURITY_HEADERS = [
+  { key: 'Strict-Transport-Security', value: 'max-age=31536000' },
+  { key: 'X-Content-Type-Options', value: 'nosniff' },
+  { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
+  { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+];
+
 const nextConfig: NextConfig = {
   outputFileTracingRoot: path.resolve(__dirname, '../'),
+  assetPrefix: CDN_URL || undefined,
+  poweredByHeader: false,
   allowedDevOrigins: [
     '38.242.244.225',
     '38.242.244.225:3000',
@@ -29,6 +42,16 @@ const nextConfig: NextConfig = {
         hostname: 'localhost',
       },
     ],
+  },
+  async headers() {
+    return [
+      { source: '/:path*', headers: SECURITY_HEADERS },
+      // Images and fonts in /public: a day in the browser, longer on a CDN, refreshed in the background
+      {
+        source: '/:all*(svg|png|jpg|jpeg|webp|avif|gif|ico|woff|woff2)',
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=86400, s-maxage=604800, stale-while-revalidate=604800' }],
+      },
+    ];
   },
   async redirects() {
     return [

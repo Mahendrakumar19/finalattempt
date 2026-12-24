@@ -4,7 +4,7 @@ import { ArrowLeft, ExternalLink } from 'lucide-react';
 import ShareButton from '@/components/ShareButton';
 
 export const metadata: Metadata = {
-    title: 'UPPCS PRELIMS 2026 CSAT (GS-2) PAPER | Final Attempt',
+    title: { absolute: 'UPPCS PRELIMS 2026 CSAT (GS-2) PAPER | Final Attempt' },
     description:
         'Attempt the free UPPCS Prelims 2026 CSAT (GS-2) bilingual paper with live 2-hour exam timer, negative marking, instant scorecard, and All-UP live leaderboard.',
     openGraph: {
@@ -12,7 +12,7 @@ export const metadata: Metadata = {
         description:
             'Attempt the free UPPCS Prelims 2026 CSAT (GS-2) bilingual paper with live timer, instant scorecard, and live leaderboard.',
         type: 'article',
-        url: 'https://finalattempt.in/blog/uppcs-prelims-2026-csat-paper',
+        url: 'https://finalattemptias.com/blog/uppcs-prelims-2026-csat-paper',
     },
     twitter: {
         card: 'summary_large_image',
@@ -23,7 +23,7 @@ export const metadata: Metadata = {
 };
 
 export default function UPPCS2026PreCSATPaperPage() {
-    const shareUrl = 'https://finalattempt.in/blog/uppcs-prelims-2026-csat-paper';
+    const shareUrl = 'https://finalattemptias.com/blog/uppcs-prelims-2026-csat-paper';
 
     return (
         <div className="min-h-screen bg-[#0c0d11] flex flex-col">

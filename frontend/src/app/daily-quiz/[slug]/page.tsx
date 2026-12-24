@@ -19,7 +19,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       const url = `https://finalattemptias.com/daily-quiz/${quiz.slug || quiz.id}`;
 
       return {
-        title,
+        title: { absolute: title },
         description,
         alternates: { canonical: url },
         openGraph: {
@@ -42,7 +42,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
 
   return {
-    title: 'Daily Practice Quiz — BPSC & State PCS | Final Attempt',
+    title: { absolute: 'Daily Practice Quiz — BPSC & State PCS | Final Attempt' },
     description: 'Practice daily high-yield multiple-choice questions for BPSC, APPSC, and State Civil Services exams.',
   };
 }

@@ -53,7 +53,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     console.error('Failed to generate course metadata:', err);
   }
   return {
-    title: 'Course Details | Final Attempt',
+    title: { absolute: 'Course Details | Final Attempt' },
     description: 'Explore comprehensive mentorship and courses for UPSC & State PCS at Final Attempt.',
   };
 }
