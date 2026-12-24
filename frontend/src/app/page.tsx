@@ -38,6 +38,7 @@ import { useTranslation } from '@/context/LocaleContext';
 import { useTheme } from '@/context/ThemeContext';
 import NextImage from 'next/image';
 import PromoOverlayModal from '@/components/PromoOverlayModal';
+import { useAutoScroll } from '@/hooks/useAutoScroll';
 
 // Lazy-load below-fold heavy component — deferred until viewport scroll
 const FIXED_HERO_BANNER = '/images/home-hero-banner.webp';
@@ -289,10 +290,12 @@ export default function Home() {
     loadLiveData();
   }, [locale]);
 
-  // Compute unified dynamic WHAT'S NEW feed from all website update sources (Sorted: Latest On Top)
-  // Compute unified dynamic WHAT'S NEW feed from all website update sources (Sorted: Latest On Top)
+  // Taken once per page load, so the NEW badge does not flicker between renders
+  const [pageLoadedAt] = useState(() => Date.now());
+
+  // WHAT'S NEW feed from all website update sources, latest on top
   const whatsNewFeed = useMemo(() => {
-    const feed: Array<{ date: string; text: string; link: string; isNew: boolean; isExternal: boolean; timestamp: number }> = [];
+    const feed: Array<{ source: string; date: string; text: string; link: string; isNew: boolean; isExternal: boolean; timestamp: number }> = [];
 
     const getTS = (obj: Record<string, unknown> | null | undefined): number => {
       if (!obj) return 0;
@@ -318,6 +321,7 @@ export default function Home() {
           : (pubDate ? `/current-affairs/daily?date=${pubDate}` : '/current-affairs/daily');
 
         feed.push({
+          source: 'ca',
           date: isHindi ? 'हिन्दी सामयिकी' : 'DAILY CA',
           text: articleTitle 
             ? (isHindi ? `करेंट अफेयर्स अपडेट: ${articleTitle}` : `Current Affairs Update: ${articleTitle}`)
@@ -341,6 +345,7 @@ export default function Home() {
           : `/blog/${blog.slug || blog.id}`;
 
         feed.push({
+          source: 'blog',
           date: (blog.category || (isHindiBlog ? 'लेख' : 'ARTICLE')).toUpperCase(),
           text: blogTitle,
           link: blogLink,
@@ -355,6 +360,7 @@ export default function Home() {
     if (Array.isArray(liveCourses)) {
       liveCourses.forEach((c: Course) => {
         feed.push({
+          source: 'course',
           date: 'NEW BATCH',
           text: `${c.title} — Admissions Open`,
           link: `/courses/${c.slug || c.id}`,
@@ -369,6 +375,7 @@ export default function Home() {
     if (Array.isArray(liveTestSeries)) {
       liveTestSeries.forEach((ts: Record<string, unknown>) => {
         feed.push({
+          source: 'test-series',
           date: 'TEST SERIES',
           text: `${ts.title} Released`,
           link: `/test-series`,
@@ -384,6 +391,7 @@ export default function Home() {
       liveResources.slice(0, 3).forEach((res: Record<string, unknown>) => {
         const fileUrl = res.file_url as string | undefined;
         feed.push({
+          source: 'material',
           date: 'STUDY MATERIAL',
           text: `${res.title} — Free Material`,
           link: fileUrl || '/downloads',
@@ -396,6 +404,7 @@ export default function Home() {
 
     dynamicAnnouncements.forEach((ann: AnnouncementItem, idx: number) => {
       feed.push({
+        source: 'notice',
         date: ann.date || 'NOTICE',
         text: ann.text,
         link: ann.link || '',
@@ -405,9 +414,25 @@ export default function Home() {
       });
     });
 
-    // Sort ALL updates descending by timestamp (latest strictly on top)
-    return feed.sort((a, b) => b.timestamp - a.timestamp);
-  }, [liveCaEditions, blogsList, liveCourses, liveTestSeries, liveResources, dynamicAnnouncements, locale]);
+    // Latest first, a few from each source so daily current affairs do not fill the whole board
+    const perSource: Record<string, number> = { ca: 5, blog: 5, course: 5, 'test-series': 5, material: 3, notice: 10 };
+    const taken: Record<string, number> = {};
+    const weekAgo = pageLoadedAt - 7 * 24 * 60 * 60 * 1000;
+    return feed
+      .sort((a, b) => b.timestamp - a.timestamp)
+      .filter(item => {
+        taken[item.source] = (taken[item.source] || 0) + 1;
+        return taken[item.source] <= (perSource[item.source] ?? 5);
+      })
+      .slice(0, 24)
+      // Admin notices keep their own NEW flag; everything else is NEW for a week
+      .map(item => (item.source === 'notice' ? item : { ...item, isNew: item.timestamp > weekAgo }));
+  }, [liveCaEditions, blogsList, liveCourses, liveTestSeries, liveResources, dynamicAnnouncements, locale, pageLoadedAt]);
+  const whatsNewBoxRef = useRef<HTMLDivElement | null>(null);
+  const whatsNewLoopRef = useRef<HTMLDivElement | null>(null);
+  // With the list drawn twice, even a few items fill the board and loop smoothly
+  const whatsNewTicker = whatsNewFeed.length >= 3;
+  useAutoScroll(whatsNewBoxRef, whatsNewLoopRef, { enabled: whatsNewTicker });
 
   const handleSubmitLead = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -798,14 +823,14 @@ export default function Home() {
                 </h3>
               </div>
 
-              {/* Unified Live Website Updates Notice Board List */}
-              <div className="space-y-3 max-h-[460px] overflow-y-auto pr-1">
+              {/* Unified Live Website Updates Notice Board List — scrolls slowly on its own, stops on hover/touch */}
+              <div ref={whatsNewBoxRef} className="max-h-[460px] overflow-y-auto pr-1 overscroll-contain">
                 {whatsNewFeed.length === 0 ? (
                   <div className="p-8 text-center text-slate-400 dark:text-slate-500 font-medium text-xs border border-dashed border-slate-200 dark:border-slate-800 rounded-2xl">
                     <span>No recent website updates posted yet. Check back soon!</span>
                   </div>
-                ) : (
-                  whatsNewFeed.map((ann, idx: number) => {
+                ) : (() => {
+                  const renderItem = (ann: (typeof whatsNewFeed)[number], idx: number, copy: boolean) => {
                     const content = (
                       <div className="space-y-2">
                         <div className="flex items-center justify-between gap-2">
@@ -831,6 +856,7 @@ export default function Home() {
                       ann.isExternal ? (
                         <a
                           key={idx}
+                          tabIndex={copy ? -1 : undefined}
                           href={ann.link}
                           target="_blank"
                           rel="noreferrer"
@@ -841,6 +867,7 @@ export default function Home() {
                       ) : (
                         <Link
                           key={idx}
+                          tabIndex={copy ? -1 : undefined}
                           href={ann.link}
                           className="block p-4 bg-white dark:bg-slate-800/90 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xs transition-all cursor-pointer hover:border-amber-500/50 group"
                         >
@@ -855,8 +882,21 @@ export default function Home() {
                         {content}
                       </div>
                     );
-                  })
-                )}
+                  };
+                  return (
+                    <>
+                      <div ref={whatsNewLoopRef} className="space-y-3 pb-3">
+                        {whatsNewFeed.map((ann, idx) => renderItem(ann, idx, false))}
+                      </div>
+                      {/* Second copy so the scroll can loop without a jump; hidden from screen readers */}
+                      {whatsNewTicker && (
+                        <div className="space-y-3 pb-3" aria-hidden="true">
+                          {whatsNewFeed.map((ann, idx) => renderItem(ann, idx, true))}
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
               </div>
             </div>
 
