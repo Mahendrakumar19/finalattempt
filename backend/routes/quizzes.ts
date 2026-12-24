@@ -11,6 +11,7 @@ import { EntitlementService } from '../services/entitlementService';
 import { memoryCache } from '../services/cacheService';
 import { QUIZ_PDF_FIELDS, withoutPdfLinks } from '../services/quizPdfs';
 import { cleanAnswers, scoreQuiz } from '../services/quizScoring';
+import { subjectOf } from '../services/progressService';
 
 const router = Router();
 
@@ -1296,6 +1297,77 @@ router.post('/:quizId/submit', authenticate, requireStudent, async (req: AuthReq
   } catch (err: any) {
     console.error('[Quizzes] Submit failed:', err);
     res.status(500).json({ success: false, error: 'Your test could not be saved. Please submit again.' });
+  }
+});
+
+// Rank, percentile and subject-wise accuracy of the student's latest submitted attempt of a test.
+router.get('/:quizId/analysis', authenticate, requireStudent, async (req: AuthRequest, res: Response) => {
+  try {
+    const quizId = String(req.params.quizId);
+    if (!isStaffRequest(req) && !(await testRules()).showResults) {
+      res.status(403).json({ success: false, code: 'RESULTS_HIDDEN', error: 'Scores and ranks of this test are not published yet.' });
+      return;
+    }
+    const me = req.user!.userId;
+    const attempt = await lastSubmitted(me, quizId);
+    if (!attempt) {
+      res.status(404).json({ success: false, error: 'You have not submitted this test yet.' });
+      return;
+    }
+    const board = await lmsDB.getLeaderboard(quizId);
+    const mine = board.find((r: any) => r.userId === me);
+    const total = board.length || 1;
+    const rank = mine?.rank ?? total;
+    const scores = board.map((r: any) => Number(r.score) || 0);
+    const times = board.map((r: any) => Number(r.timeTakenSecs) || 0).filter((t: number) => t > 0);
+    const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
+
+    const questions = await lmsDB.getQuestionsByQuizId(quizId);
+    const answers = (typeof attempt.answers === 'string' ? JSON.parse(attempt.answers || '{}') : attempt.answers) || {};
+    const bySubject = new Map<string, { subject: string; total: number; correct: number; incorrect: number; unanswered: number }>();
+    for (const q of questions) {
+      const subject = subjectOf(q);
+      const row = bySubject.get(subject) || { subject, total: 0, correct: 0, incorrect: 0, unanswered: 0 };
+      const given = answers[q.id] || null;
+      row.total++;
+      if (!given) row.unanswered++;
+      else if (given === q.correctAnswer) row.correct++;
+      else row.incorrect++;
+      bySubject.set(subject, row);
+    }
+    const subjects = [...bySubject.values()]
+      .map(r => ({ ...r, accuracy: r.correct + r.incorrect > 0 ? Math.round((r.correct / (r.correct + r.incorrect)) * 100) : 0 }))
+      .sort((a, b) => b.total - a.total);
+    const weak = subjects
+      .filter(s => s.total >= 2 && (s.correct / s.total) < 0.5)
+      .sort((a, b) => a.correct / a.total - b.correct / b.total)
+      .map(s => s.subject);
+
+    res.json({
+      success: true,
+      data: {
+        quizId,
+        score: Number(attempt.score) || 0,
+        maxScore: Number(attempt.maxScore) || 0,
+        timeTakenSecs: Number(attempt.timeTakenSecs) || 0,
+        rank,
+        totalParticipants: board.length,
+        percentile: total > 1 ? Math.round(((total - rank) / (total - 1)) * 1000) / 10 : 100,
+        topperScore: scores.length ? Math.max(...scores) : Number(attempt.score) || 0,
+        averageScore: Math.round(avg(scores) * 100) / 100,
+        averageTimeSecs: Math.round(avg(times)),
+        subjects,
+        weakSubjects: weak,
+        top: board.slice(0, 10).map(({ userId, fullName, ...r }: any) => ({
+          ...r,
+          name: String(fullName || 'Student').split(/\s+/)[0],
+          isMe: userId === me,
+        })),
+      },
+    });
+  } catch (err: any) {
+    console.error('[Quizzes] analysis failed:', err);
+    res.status(500).json({ success: false, error: 'Could not load the analysis.' });
   }
 });
 

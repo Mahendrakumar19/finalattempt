@@ -29,6 +29,7 @@ import ncertBooksRouter from './routes/ncertBooks';
 import documentImportsRouter from './routes/documentImports';
 import testSeriesPurchaseRouter from './routes/testSeriesPurchase';
 import installmentsRouter from './routes/installments';
+import progressRouter from './routes/progress';
 import { startInstallmentCron } from './jobs/installmentCron';
 import { verifyEmailConnection } from './services/email';
 import { ContentLocalizer, getTargetLang } from './services/contentLocalizer';
@@ -178,6 +179,7 @@ app.use('/api/document-imports', documentImportsRouter);
 app.use('/api/test-series-purchase', testSeriesPurchaseRouter);
 app.use('/api/test-series/purchase', testSeriesPurchaseRouter);
 app.use('/api/installments', installmentsRouter);
+app.use('/api/progress', progressRouter);
 
 // Health, status & scanner fallbacks
 app.get('/favicon.ico', (_req, res) => { res.status(204).end(); });
