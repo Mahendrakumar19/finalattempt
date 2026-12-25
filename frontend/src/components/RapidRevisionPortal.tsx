@@ -10,6 +10,7 @@ import {
 import { db, CustomPage, DownloadItem } from '@/services/db';
 import { useTranslation } from '@/context/LocaleContext';
 import ShareButton from '@/components/ShareButton';
+import { isPlaceholderDownload } from '@/utils/downloads';
 
 export interface RevisionSection {
   id: string;
@@ -30,273 +31,12 @@ export const SECTIONS_LIST: RevisionSection[] = [
   { id: 'ancient-medieval', name: 'Ancient and Medieval History', keywords: ['ancient', 'medieval', 'indus', 'vedic', 'sultanate', 'mughal'] }
 ];
 
-// Rich, mixed collection across subjects with prominent Bihar & UP State Special modules
-export const INITIAL_FALLBACK_ITEMS: DownloadItem[] = [
-  // 1. History
-  {
-    id: 'rrm-mod-01',
-    title: 'Modern Indian History',
-    description: 'History of Modern India — Major Movements, Freedom Struggle Timeline & Important Personalities',
-    type: 'History of Modern India',
-    examCategory: 'BPSC & UPSC',
-    language: 'Hindi',
-    editionYear: '2026',
-    size: '3.8 MB',
-    url: '/sample-resources/history-of-modern-india-hi.pdf'
-  },
-
-  // 2. State Special: Bihar
-  {
-    id: 'rrm-state-bihar-01',
-    title: 'Bihar Special: Freedom Struggle & 1857 Revolt',
-    description: '1857 Revolt in Bihar (Kunwar Singh), Champaran Satyagraha, Quit India Movement & Key Freedom Fighters',
-    type: 'State Special',
-    examCategory: 'BPSC (Bihar)',
-    language: 'Hindi',
-    editionYear: '2026',
-    size: '3.4 MB',
-    url: '/sample-resources/bihar-history-freedom-struggle-hi.pdf'
-  },
-
-  // 3. Polity
-  {
-    id: 'rrm-pol-01',
-    title: 'Polity and Governance: Constitutional Framework',
-    description: 'Constitutional Framework, Fundamental Rights, DPSP, Parliament & Landmark Judicial Cases',
-    type: 'Polity and Governance',
-    examCategory: 'BPSC & UPSC',
-    language: 'Hindi',
-    editionYear: '2026',
-    size: '3.9 MB',
-    url: '/sample-resources/polity-and-governance-hi.pdf'
-  },
-
-  // 4. Geography
-  {
-    id: 'rrm-geo-01',
-    title: 'Indian Physical Geography & Drainage',
-    description: 'Indian Physical Features, River Drainage Systems (Himalayan & Peninsular) & Monsoon Mechanism',
-    type: 'Geography',
-    examCategory: 'BPSC & UPSC',
-    language: 'Hindi',
-    editionYear: '2026',
-    size: '4.1 MB',
-    url: '/sample-resources/geography-drainage-monsoon-hi.pdf'
-  },
-
-  // 5. State Special: UP
-  {
-    id: 'rrm-state-up-01',
-    title: 'UP Special: History & Freedom Movement',
-    description: '1857 Revolt Centres (Lucknow, Meerut, Jhansi, Kanpur), Non-Cooperation, Kakori Action & UP Personalities',
-    type: 'State Special',
-    examCategory: 'UPPSC (UP)',
-    language: 'Hindi',
-    editionYear: '2026',
-    size: '3.6 MB',
-    url: '/sample-resources/up-history-freedom-movement-hi.pdf'
-  },
-
-  // 6. Economics
-  {
-    id: 'rrm-eco-01',
-    title: 'Economics: Macro Concepts & Banking',
-    description: 'Macroeconomic Aggregates, RBI Monetary Policy, Banking System, Inflation & Economic Survey Crux',
-    type: 'Economics',
-    examCategory: 'BPSC & UPSC',
-    language: 'Hindi',
-    editionYear: '2026',
-    size: '3.6 MB',
-    url: '/sample-resources/economics-survey-macro-hi.pdf'
-  },
-
-  // 7. State Special: Bihar
-  {
-    id: 'rrm-state-bihar-02',
-    title: 'Bihar Geography, River Drainage & Natural Resources',
-    description: 'Ganga River Basin, North & South Bihar Rivers, Mineral Distribution, Agriculture & Climate Zones',
-    type: 'State Special',
-    examCategory: 'BPSC (Bihar)',
-    language: 'English',
-    editionYear: '2026',
-    size: '3.1 MB',
-    url: '/sample-resources/bihar-geography-drainage-en.pdf'
-  },
-
-  // 8. Ecology & Environment
-  {
-    id: 'rrm-eco-env-01',
-    title: 'Ecology & Environment: Biodiversity & Conventions',
-    description: 'Biodiversity Hotspots, National Parks, Ramsar Wetlands & Global Climate Agreements (UNFCCC/CBD)',
-    type: 'Ecology and Environment',
-    examCategory: 'BPSC & UPSC',
-    language: 'Hindi',
-    editionYear: '2026',
-    size: '4.4 MB',
-    url: '/sample-resources/ecology-and-environment-hi.pdf'
-  },
-
-  // 9. State Special: UP
-  {
-    id: 'rrm-state-up-02',
-    title: 'Uttar Pradesh Geography, Soil & River Systems',
-    description: 'Terai-Bhabhar Region, Bundelkhand Plateau, Ganga-Yamuna Doab, Canals, Dams & Wildlife Sanctuaries',
-    type: 'State Special',
-    examCategory: 'UPPSC (UP)',
-    language: 'English',
-    editionYear: '2026',
-    size: '3.3 MB',
-    url: '/sample-resources/up-geography-drainage-soils-en.pdf'
-  },
-
-  // 10. Art and Culture
-  {
-    id: 'rrm-art-01',
-    title: 'Indian Art and Culture: Architecture & Heritage',
-    description: 'Indian Architecture, Temple Styles (Nagara, Dravida, Vesara), Classical Dances & UNESCO Heritage Sites',
-    type: 'Indian Art and Culture',
-    examCategory: 'BPSC & UPSC',
-    language: 'Hindi',
-    editionYear: '2026',
-    size: '3.2 MB',
-    url: '/sample-resources/indian-art-and-culture-hi.pdf'
-  },
-
-  // 11. State Special: Bihar
-  {
-    id: 'rrm-state-bihar-03',
-    title: 'Bihar Economic Survey & State Budget Crux',
-    description: 'State GDP Growth, Seven Resolves (Saat Nischay-2), Industrial Policy & Welfare Schemes Summary',
-    type: 'State Special',
-    examCategory: 'BPSC (Bihar)',
-    language: 'Hindi',
-    editionYear: '2026',
-    size: '2.8 MB',
-    url: '/sample-resources/bihar-economic-survey-budget-hi.pdf'
-  },
-
-  // 12. Polity
-  {
-    id: 'rrm-pol-02',
-    title: 'Indian Polity & Constitutional Bodies',
-    description: 'Panchayati Raj, Election Commission, CAG, Emergency Provisions & Recent Constitutional Amendments',
-    type: 'Polity and Governance',
-    examCategory: 'BPSC & UPSC',
-    language: 'English',
-    editionYear: '2026',
-    size: '3.7 MB',
-    url: '/sample-resources/polity-governance-bodies-en.pdf'
-  },
-
-  // 13. State Special: UP
-  {
-    id: 'rrm-state-up-03',
-    title: 'UP Budget & 1 Trillion Economy Roadmap',
-    description: 'UP $1 Trillion Dollar Economy Blueprint, ODOP (One District One Product), Expressways & Industrial Corridors',
-    type: 'State Special',
-    examCategory: 'UPPSC (UP)',
-    language: 'Hindi',
-    editionYear: '2026',
-    size: '2.9 MB',
-    url: '/sample-resources/up-budget-economy-odop-hi.pdf'
-  },
-
-  // 14. Ancient and Medieval History
-  {
-    id: 'rrm-anc-01',
-    title: 'Ancient and Medieval History: Empire Chronology',
-    description: 'Indus Valley Civilization, Vedic Period, Mauryas, Guptas, Delhi Sultanate & Mughals Overview',
-    type: 'Ancient and Medieval History',
-    examCategory: 'BPSC & UPSC',
-    language: 'Hindi',
-    editionYear: '2026',
-    size: '4.0 MB',
-    url: '/sample-resources/ancient-medieval-history-hi.pdf'
-  },
-
-  // 15. State Special: Bihar
-  {
-    id: 'rrm-state-bihar-04',
-    title: 'Bihar Art, Culture & Heritage',
-    description: 'Madhubani & Manjusha Paintings, Maurya & Pala Art, Nalanda & Vikramshila, Folk Dances & Fairs',
-    type: 'State Special',
-    examCategory: 'BPSC (Bihar)',
-    language: 'English',
-    editionYear: '2026',
-    size: '3.5 MB',
-    url: '/sample-resources/bihar-art-culture-heritage-en.pdf'
-  },
-
-  // 16. Modern History
-  {
-    id: 'rrm-mod-02',
-    title: 'Modern Indian History: Chronology & Acts',
-    description: 'Constitutional Developments, Governor Generals & Freedom Struggle Movements (1857–1947)',
-    type: 'History of Modern India',
-    examCategory: 'BPSC & UPSC',
-    language: 'English',
-    editionYear: '2026',
-    size: '3.5 MB',
-    url: '/sample-resources/modern-history-chronology-en.pdf'
-  },
-
-  // 17. State Special: UP
-  {
-    id: 'rrm-state-up-04',
-    title: 'UP Culture, Folk Arts & Heritage',
-    description: 'Braj, Awadh, Bundelkhand & Purvanchal Cultural Traditions, Kathak Gharanas, Charkula & UNESCO Sites',
-    type: 'State Special',
-    examCategory: 'UPPSC (UP)',
-    language: 'English',
-    editionYear: '2026',
-    size: '3.4 MB',
-    url: '/sample-resources/up-culture-traditions-en.pdf'
-  },
-
-  // 18. Geography
-  {
-    id: 'rrm-geo-02',
-    title: 'Indian & World Geography Maps & Minerals',
-    description: 'Key Minerals, Cropping Patterns, Oceanic Currents & Important Geographical Locations',
-    type: 'Geography',
-    examCategory: 'BPSC & UPSC',
-    language: 'English',
-    editionYear: '2026',
-    size: '3.9 MB',
-    url: '/sample-resources/geography-maps-minerals-en.pdf'
-  },
-
-  // 19. Ecology & Environment
-  {
-    id: 'rrm-eco-env-02',
-    title: 'Environmental Protocols & Wildlife Mapping',
-    description: 'IUCN Red List Categories, Biosphere Reserves, Pollution Acts & Renewable Energy Goals',
-    type: 'Ecology and Environment',
-    examCategory: 'BPSC & UPSC',
-    language: 'English',
-    editionYear: '2026',
-    size: '4.6 MB',
-    url: '/sample-resources/environmental-protocols-en.pdf'
-  },
-
-  // 20. Economics
-  {
-    id: 'rrm-eco-02',
-    title: 'Indian Economy & Union Budget',
-    description: 'Fiscal & Monetary Policy, Inflation Indices, External Trade & Government Key Schemes',
-    type: 'Economics',
-    examCategory: 'BPSC & UPSC',
-    language: 'English',
-    editionYear: '2026',
-    size: '4.2 MB',
-    url: '/sample-resources/indian-economy-budget-en.pdf'
-  }
-];
 
 /** pageSlug: the admin's downloads page whose files are shown. Without it, Rapid Revision and then Quick Revision are tried. */
 export default function RapidRevisionPortal({ pageSlug }: { pageSlug?: string } = {}) {
   const { t } = useTranslation();
   const [pageData, setPageData] = useState<CustomPage | null>(null);
+  const [loaded, setLoaded] = useState(false);
   const [activeSectionId, setActiveSectionId] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedLanguage, setSelectedLanguage] = useState<string>('ALL');
@@ -326,6 +66,8 @@ export default function RapidRevisionPortal({ pageSlug }: { pageSlug?: string } 
         }
       } catch (err) {
         console.error('Error loading rapid-revision page:', err);
+      } finally {
+        if (active) setLoaded(true);
       }
     };
     fetchPage();
@@ -350,10 +92,11 @@ export default function RapidRevisionPortal({ pageSlug }: { pageSlug?: string } 
 
   // When pageData is retrieved from CMS, respect its items (even if empty after deletion)
   const allItems: DownloadItem[] = useMemo(() => {
+    // Only what the admin uploaded; sample rows whose files never existed are left out
     if (pageData && Array.isArray(pageData.downloadItems)) {
-      return pageData.downloadItems;
+      return pageData.downloadItems.filter(item => !isPlaceholderDownload(item));
     }
-    return INITIAL_FALLBACK_ITEMS;
+    return [];
   }, [pageData]);
 
   // Current selected section metadata
@@ -738,7 +481,11 @@ export default function RapidRevisionPortal({ pageSlug }: { pageSlug?: string } 
             )}
 
             {/* Grid of Revision Items — Direct Instant Render */}
-            {filteredItems.length === 0 ? (
+            {!loaded ? (
+              <div className="bg-[var(--card-bg)] border border-[var(--card-border)] rounded-2xl p-12 text-center">
+                <p className="text-sm text-slate-500 dark:text-slate-400">Loading revision material…</p>
+              </div>
+            ) : filteredItems.length === 0 ? (
               <div className="bg-[var(--card-bg)] border border-[var(--card-border)] rounded-2xl p-12 text-center space-y-3">
                 <BookOpen className="w-10 h-10 text-slate-400 mx-auto opacity-40" />
                 <h4 className="font-heading font-black text-base text-[var(--text-color)]">

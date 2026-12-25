@@ -8,7 +8,6 @@ import RichTextEditor from './RichTextEditor';
 import Link from 'next/link';
 import { db, CustomPage, DownloadItem } from '@/services/db';
 import { adminHeaders } from '@/utils/adminAuth';
-import { INITIAL_FALLBACK_ITEMS } from './RapidRevisionPortal';
 import { slugFromText } from '@/utils/slug';
 
 function createPageId() {

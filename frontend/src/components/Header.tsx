@@ -509,12 +509,13 @@ export default function Header() {
         style={{ backgroundColor: 'var(--header-bg)', borderBottom: '1px solid var(--card-border)' }}
       >
         {/* ── Main Navbar (fixed height prevents sticky scroll-boundary shaking) ── */}
-        <div className="max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-10">
-          <div className="flex items-center justify-between h-16">
+        {/* The eight links need ~1100px: below 1120px the menu button is used, up to 1400px the row is tightened, and the Admission button shows from 1240px */}
+        <div className="max-w-screen-2xl mx-auto px-4 sm:px-6 min-[1400px]:px-10">
+          <div className="flex items-center justify-between gap-3 h-16">
 
             {/* Logo */}
             <Link href="/" className="flex items-center shrink-0" onClick={() => setActiveMega(null)}>
-              <div className="relative w-40 h-10">
+              <div className="relative w-32 min-[1400px]:w-40 h-10">
                 <Image src="/darklogofull.png"  alt="Final Attempt" fill sizes="176px" preload className="object-contain logo-light" />
                 <Image src="/lightlogofull.png" alt="Final Attempt" fill sizes="176px" preload className="object-contain logo-dark"  />
               </div>
@@ -522,7 +523,7 @@ export default function Header() {
 
             {/* Desktop Nav */}
             <nav
-              className="hidden lg:flex items-center gap-0.5"
+              className="hidden min-[1120px]:flex items-center gap-0 min-[1400px]:gap-0.5 min-w-0"
               onMouseLeave={scheduledClose}
               onMouseEnter={cancelClose}
             >
@@ -539,7 +540,7 @@ export default function Header() {
                     <Link
                       href={entry.href}
                       onClick={() => setActiveMega(null)}
-                      className={`flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-base font-bold transition-all duration-150 whitespace-nowrap ${
+                      className={`flex items-center gap-1 min-[1400px]:gap-1.5 px-2 min-[1400px]:px-4 py-2.5 rounded-xl text-[15px] min-[1400px]:text-base font-bold transition-all duration-150 whitespace-nowrap ${
                         isActive
                           ? 'text-amber-600 dark:text-amber-400'
                           : 'text-slate-800 dark:text-slate-100 hover:text-amber-600 dark:hover:text-amber-400'
@@ -555,7 +556,7 @@ export default function Header() {
 
                     {/* Active indicator */}
                     {isActive && (
-                      <span className="absolute bottom-0 left-3.5 right-3.5 h-[2px] bg-amber-500 rounded-full" />
+                      <span className="absolute bottom-0 left-2 right-2 min-[1400px]:left-3.5 min-[1400px]:right-3.5 h-[2px] bg-amber-500 rounded-full" />
                     )}
                   </div>
                 );
@@ -566,7 +567,7 @@ export default function Header() {
             <div className="flex items-center gap-3">
               <Link
                 href="/contact?enquiry=enroll"
-                className="hidden sm:inline-flex items-center gap-2 px-5 py-2 text-[13px] font-extrabold whitespace-nowrap shrink-0 text-slate-950 bg-amber-500 hover:bg-amber-400 transition-all rounded-xl shadow-md hover:shadow-amber-400/40 hover:scale-[1.02] active:scale-100"
+                className="hidden sm:inline-flex min-[1120px]:hidden min-[1240px]:inline-flex items-center gap-2 px-5 py-2 text-[13px] font-extrabold whitespace-nowrap shrink-0 text-slate-950 bg-amber-500 hover:bg-amber-400 transition-all rounded-xl shadow-md hover:shadow-amber-400/40 hover:scale-[1.02] active:scale-100"
               >
                 <span>{t('nav.enroll')}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -575,7 +576,7 @@ export default function Header() {
               {/* Mobile hamburger */}
               <button
                 onClick={() => setMobileOpen(!mobileOpen)}
-                className="lg:hidden p-2 rounded-xl text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                className="min-[1120px]:hidden p-2 rounded-xl text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
                 aria-label="Toggle menu"
               >
                 {mobileOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
@@ -592,7 +593,7 @@ export default function Header() {
               ref={megaRef}
               onMouseEnter={cancelClose}
               onMouseLeave={scheduledClose}
-              className="absolute left-0 right-0 top-full z-40 hidden lg:block"
+              className="absolute left-0 right-0 top-full z-40 hidden min-[1120px]:block"
             >
               {/* Backdrop */}
               <div className="absolute inset-0 bg-white dark:bg-slate-950 border-t border-slate-200 dark:border-white/10 shadow-2xl" />
@@ -698,7 +699,7 @@ export default function Header() {
       {/* ── Mega Backdrop overlay (clicks outside close) ── */}
       {activeMega && (
         <div
-          className="fixed inset-0 z-30 hidden lg:block"
+          className="fixed inset-0 z-30 hidden min-[1120px]:block"
           onClick={() => setActiveMega(null)}
         />
       )}
@@ -706,13 +707,13 @@ export default function Header() {
       {/* ── Mobile Drawer ─────────────────────── */}
       {/* Overlay */}
       <div
-        className={`lg:hidden fixed inset-0 z-40 bg-black/50 transition-opacity duration-300 ${mobileOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'}`}
+        className={`min-[1120px]:hidden fixed inset-0 z-40 bg-black/50 transition-opacity duration-300 ${mobileOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'}`}
         onClick={() => setMobileOpen(false)}
       />
 
       {/* Drawer panel */}
       <div
-        className={`lg:hidden fixed top-0 left-0 bottom-0 z-50 w-[55vw] min-w-[200px] max-w-[280px] flex flex-col transition-transform duration-300 ease-in-out ${mobileOpen ? 'translate-x-0' : '-translate-x-full'}`}
+        className={`min-[1120px]:hidden fixed top-0 left-0 bottom-0 z-50 w-[55vw] min-w-[200px] max-w-[280px] flex flex-col transition-transform duration-300 ease-in-out ${mobileOpen ? 'translate-x-0' : '-translate-x-full'}`}
         style={{ backgroundColor: 'var(--bg-color)' }}
       >
         {/* Drawer header */}

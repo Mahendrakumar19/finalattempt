@@ -31,6 +31,8 @@ export default function AboutPage() {
   const [faculty, setFaculty] = useState<FacultyMember[]>([]);
   const [results, setResults] = useState<ResultTopper[]>([]);
   const [settings, setSettings] = useState<SiteSettings | null>(null);
+  // Toppers and faculty come from the admin; a section with none is left out instead of saying "Loading" for ever
+  const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
     const loadData = async () => {
@@ -45,6 +47,8 @@ export default function AboutPage() {
         setSettings(setRes || null);
       } catch (err) {
         console.error('Failed loading about page dynamic parameters:', err);
+      } finally {
+        setLoaded(true);
       }
     };
     loadData();
@@ -147,6 +151,7 @@ export default function AboutPage() {
       </div>
 
       {/* 4. Results Highlight Grid */}
+      {(!loaded || results.length > 0) && (
       <div className="space-y-8">
         <div className="text-center space-y-2">
           <span className="text-xs font-bold text-amber-500 uppercase tracking-widest">{t('aboutPage.hallOfFame', 'Hall of Fame')}</span>
@@ -177,8 +182,10 @@ export default function AboutPage() {
           </div>
         )}
       </div>
+      )}
 
       {/* 5. Faculty Profile Cards */}
+      {(!loaded || faculty.length > 0) && (
       <div className="space-y-8">
         <div className="text-center space-y-2">
           <span className="text-xs font-bold text-amber-500 uppercase tracking-widest">{t('aboutPage.mentorshipBoard', 'Mentorship Board')}</span>
@@ -208,6 +215,7 @@ export default function AboutPage() {
           </div>
         )}
       </div>
+      )}
     </div>
   );
 }

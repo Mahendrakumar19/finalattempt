@@ -1,7 +1,8 @@
 import { Metadata } from 'next';
-import { permanentRedirect } from 'next/navigation';
+import { notFound, permanentRedirect } from 'next/navigation';
 import ArticleDetailClient from './ArticleDetailClient';
 import { articlePath } from '@/utils/caArticles';
+import { backendLookup } from '@/utils/seo';
 
 interface Props {
   params: Promise<{
@@ -108,6 +109,11 @@ export default async function ArticleDetailPage({ params, searchParams }: Props)
   const { lang } = await searchParams;
   // Links shared before slugs were shortened: send them to the article's present address
   const article = await fetchArticleMeta(decodeParam(slug));
+  // An address with no article shows the 404 page (and is kept out of search), but only when the
+  // API itself says so: a slow or unreachable API must not hide a real article
+  if (!article && (await backendLookup(`/api/dynamic-current-affairs/article/${encodeURIComponent(decodeParam(slug))}`)).missing) {
+    notFound();
+  }
   if (article?.slug && article.slug !== decodeParam(slug)) {
     const path = articlePath({ publishedDate: article.publishedDate || date, category: article.category, slug: article.slug });
     permanentRedirect(lang === 'hi' || lang === 'en' ? `${path}?lang=${lang}` : path);

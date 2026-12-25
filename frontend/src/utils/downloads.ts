@@ -63,12 +63,17 @@ async function getJson<T>(path: string): Promise<T | null> {
   }
 }
 
+/** Rows left by an old sample seed point at /sample-resources/*.pdf, files that were never uploaded */
+export function isPlaceholderDownload(item: Pick<DownloadItem, 'url'> | null | undefined): boolean {
+  return /(^|\/)sample-resources\//i.test(String(item?.url || ''));
+}
+
 /** The admin's downloads page for a section, with every file's slug */
 export async function getDownloadsPage(key: string): Promise<CustomPage | null> {
   const res = await getJson<{ success: boolean; data?: CustomPage }>(`/api/custom-pages/downloads/${encodeURIComponent(key)}`);
   const page = res?.success ? res.data : null;
   if (!page || page.isPublished === false) return null;
-  return { ...page, downloadItems: withItemSlugs(page.downloadItems || []) };
+  return { ...page, downloadItems: withItemSlugs((page.downloadItems || []).filter(item => !isPlaceholderDownload(item))) };
 }
 
 function folderOf(name?: string | null) {

@@ -6,76 +6,8 @@ import { Search, Download, Eye, Home, ChevronRight, X, FileText, CheckCircle, Sp
 import { db, CustomPage, DownloadItem } from '@/services/db';
 import { useTranslation } from '@/context/LocaleContext';
 import ShareButton from '@/components/ShareButton';
+import { isPlaceholderDownload } from '@/utils/downloads';
 
-// High-yield study documents for UPSC & State PCS so the vault is never empty
-export const INITIAL_USEFUL_DOCUMENTS: DownloadItem[] = [
-  {
-    id: 'ud-01',
-    title: 'Important Supreme Court Judgments for UPSC & State PCS (1950-2025)',
-    description: 'Landmark judicial verdicts, basic structure doctrine, privacy, reservation guidelines and latest constitutional bench decisions.',
-    type: 'Reference Documents',
-    examCategory: 'BPSC & UPSC',
-    language: 'English',
-    editionYear: '2026',
-    size: '4.2 MB',
-    url: '/sample-resources/sc-judgments-reference.pdf'
-  },
-  {
-    id: 'ud-02',
-    title: 'Indian Freedom Struggle Timeline & Important Congress Sessions Chart',
-    description: 'Chronological timeline of modern Indian history, major revolts, acts, round table conferences and session presidents.',
-    type: 'Timelines & Charts',
-    examCategory: 'General Studies',
-    language: 'Hindi',
-    editionYear: '2026',
-    size: '3.6 MB',
-    url: '/sample-resources/freedom-struggle-timeline-hi.pdf'
-  },
-  {
-    id: 'ud-03',
-    title: 'Union Budget & Economic Survey Key Conceptual Takeaways',
-    description: 'Macroeconomic indicators, fiscal deficit trends, key government welfare schemes, Capex and sectoral allocations.',
-    type: 'Subject Summaries',
-    examCategory: 'BPSC & UPSC',
-    language: 'English',
-    editionYear: '2026',
-    size: '2.8 MB',
-    url: '/sample-resources/economic-survey-summary.pdf'
-  },
-  {
-    id: 'ud-04',
-    title: 'Indian Polity Articles, Schedules & Major Constitutional Amendments Guide',
-    description: 'Complete high-yield table of fundamental rights, DPSP, emergency provisions, and 100th to 106th constitutional amendments.',
-    type: 'Timelines & Charts',
-    examCategory: 'General Studies',
-    language: 'Hindi',
-    editionYear: '2026',
-    size: '3.1 MB',
-    url: '/sample-resources/polity-articles-amendments.pdf'
-  },
-  {
-    id: 'ud-05',
-    title: 'Bihar Special: Census, Geography, Agro-Climatic Zones & State Schemes',
-    description: 'Crucial BPSC Prelims & Mains data: districts, river systems, mineral deposits, caste survey insights & Saat Nischay-2.',
-    type: 'High-Yield Notes',
-    examCategory: 'BPSC (Bihar)',
-    language: 'Hindi',
-    editionYear: '2026',
-    size: '4.5 MB',
-    url: '/sample-resources/bihar-special-census-schemes.pdf'
-  },
-  {
-    id: 'ud-06',
-    title: 'Environment Conventions, Ramsar Sites & Tiger Reserves Compendium',
-    description: 'UNFCCC COP decisions, Paris Agreement, Montreal Protocol, Ramsar wetlands directory and biodiversity hotspots in India.',
-    type: 'Reference Documents',
-    examCategory: 'BPSC & UPSC',
-    language: 'English',
-    editionYear: '2026',
-    size: '3.9 MB',
-    url: '/sample-resources/environment-conventions-compendium.pdf'
-  }
-];
 
 export default function UsefulDocumentsPortal() {
   const { t } = useTranslation();
@@ -84,6 +16,7 @@ export default function UsefulDocumentsPortal() {
   const [selectedType, setSelectedType] = useState<string>('ALL');
   const [selectedLanguage, setSelectedLanguage] = useState<string>('ALL');
   const [loading, setLoading] = useState(false);
+  const [loaded, setLoaded] = useState(false);
 
   // In-site Preview Modal State
   const [activePreviewModal, setActivePreviewModal] = useState<{ title: string; url: string } | null>(null);
@@ -101,6 +34,8 @@ export default function UsefulDocumentsPortal() {
       }
     } catch (err) {
       console.error('Error loading useful-documents page:', err);
+    } finally {
+      setLoaded(true);
     }
   }, []);
 
@@ -115,13 +50,10 @@ export default function UsefulDocumentsPortal() {
     return `${BACKEND_URL}/${url.replace(/^\//, '')}`;
   };
 
-  // Combine CMS download items with initial fallback items
-  const downloadItems: DownloadItem[] = useMemo(() => {
-    if (pageData?.downloadItems && pageData.downloadItems.length > 0) {
-      return pageData.downloadItems;
-    }
-    return INITIAL_USEFUL_DOCUMENTS;
-  }, [pageData]);
+  // Only what the admin uploaded; sample rows whose files never existed are left out
+  const downloadItems: DownloadItem[] = useMemo(() => (
+    (pageData?.downloadItems || []).filter(item => !isPlaceholderDownload(item))
+  ), [pageData]);
 
   const dynamicTypes = useMemo(() => {
     return Array.from(new Set(
@@ -292,7 +224,11 @@ export default function UsefulDocumentsPortal() {
         </div>
 
         {/* Useful Documents Cards Grid */}
-        {filteredItems.length === 0 ? (
+        {!loaded ? (
+          <div className="bg-[var(--card-bg)] border border-[var(--card-border)] rounded-2xl p-12 text-center">
+            <p className="text-sm text-slate-500 dark:text-slate-400">Loading documents…</p>
+          </div>
+        ) : filteredItems.length === 0 ? (
           <div className="text-center py-16 bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl max-w-md mx-auto space-y-4 shadow-sm p-8">
             <FileText className="w-12 h-12 text-slate-400 mx-auto opacity-50" />
             <h3 className="font-heading font-black text-base text-[var(--text-color)]">No Useful Documents Found</h3>
