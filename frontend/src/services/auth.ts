@@ -582,6 +582,8 @@ export interface PracticeCreateInput {
   skill?: string[];
   questions: number;
   minutes: number;
+  /** TOPICS (default): the chosen topics. WEAK: the student's weakest topics. REVIEW: questions due for review. */
+  mode?: 'TOPICS' | 'WEAK' | 'REVIEW';
 }
 
 const practiceUrl = (id: string, action: string) => `/api/practice/tests/${encodeURIComponent(id)}/${action}`;
@@ -640,4 +642,24 @@ export async function getPracticeOptions(q: PracticeOptionsQuery = {}) {
   if (q.difficulty?.length) p.set('difficulty', q.difficulty.join(','));
   if (q.skill?.length) p.set('skill', q.skill.join(','));
   return apiFetch<any>(`/api/practice/options?${p}`);
+}
+
+/** The student's mastery by topic, weak topics, review queue and recent scores. */
+export async function getPracticeProgress(exam: string | null, accessToken?: string) {
+  return apiFetch<any>(`/api/practice/progress${exam ? `?exam=${encodeURIComponent(exam)}` : ''}`, {}, accessToken);
+}
+
+/** Public: PYQ Samagra counts by subject, topic and paper year. */
+export async function getSamagraOverview(exam: string | null) {
+  return apiFetch<any>(`/api/practice/samagra/overview${exam ? `?exam=${encodeURIComponent(exam)}` : ''}`);
+}
+
+/** PYQ Samagra questions with answers and explanations, 20 a page. Needs login. */
+export async function getSamagraQuestions(q: { exam?: string | null; year?: number | null; nodeId?: string | null; page?: number }, accessToken?: string) {
+  const p = new URLSearchParams();
+  if (q.exam) p.set('exam', q.exam);
+  if (q.year) p.set('year', String(q.year));
+  if (q.nodeId) p.set('nodeId', q.nodeId);
+  if (q.page) p.set('page', String(q.page));
+  return apiFetch<any>(`/api/practice/samagra/questions?${p}`, {}, accessToken);
 }

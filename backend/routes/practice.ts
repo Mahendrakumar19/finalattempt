@@ -1,4 +1,5 @@
-// Practice tests built by students from previous year questions (Practice Lab, phase 2).
+// Practice tests built by students from previous year questions (Practice Lab, phases 2 to 5):
+// the builder, weak-topic and review tests, the progress page and PYQ Samagra.
 // Free for every logged-in student. The /tests/:id/* routes answer in the same shape as /api/quizzes/:id/*,
 // so the existing test player (QuizEngine) runs them.
 
@@ -38,7 +39,9 @@ const filterSchema = z.object({
 const createSchema = filterSchema.extend({
   questions: z.coerce.number().int(),
   minutes: z.coerce.number().int(),
+  mode: z.enum(['TOPICS', 'WEAK', 'REVIEW']).optional(),
 });
+const examQuery = (v: unknown): string | null => (typeof v === 'string' && (EXAM_CODES as readonly string[]).includes(v) ? v : null);
 
 const list = (v: unknown): string[] => (typeof v === 'string' && v ? v.split(',').filter(Boolean) : []);
 
@@ -55,6 +58,34 @@ router.get('/options', async (req, res) => {
     res.set('Cache-Control', 'public, max-age=60');
     res.json({ success: true, data: await practice.practiceOptions(f) });
   } catch (err) { fail(res, err); }
+});
+
+// PYQ Samagra: question counts by subject, topic and year. Public.
+router.get('/samagra/overview', async (req, res) => {
+  try {
+    res.set('Cache-Control', 'public, max-age=120');
+    res.json({ success: true, data: await practice.samagraOverview(examQuery(req.query.exam)) });
+  } catch (err) { fail(res, err); }
+});
+
+// PYQ Samagra: the questions themselves, with answers and explanations. Logged-in students.
+router.get('/samagra/questions', authenticate, async (req: AuthRequest, res) => {
+  try {
+    const yr = Number(req.query.year);
+    const data = await practice.samagraQuestions({
+      exam: examQuery(req.query.exam),
+      year: Number.isInteger(yr) && yr > 1950 && yr < 2100 ? yr : null,
+      nodeId: typeof req.query.nodeId === 'string' && req.query.nodeId ? req.query.nodeId.slice(0, 100) : null,
+      page: Number(req.query.page) || 1,
+    });
+    res.json({ success: true, data });
+  } catch (err) { fail(res, err); }
+});
+
+// Progress page: mastery by topic, weak topics, review queue, recent scores.
+router.get('/progress', authenticate, async (req: AuthRequest, res) => {
+  try { res.json({ success: true, data: await practice.progressOf(req.user!.userId, examQuery(req.query.exam)) }); }
+  catch (err) { fail(res, err); }
 });
 
 router.use('/tests', authenticate);

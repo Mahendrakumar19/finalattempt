@@ -10,6 +10,7 @@ import { cleanAnswers, scoreQuiz, QUIZ_SUBMIT_GRACE_MS } from './quizScoring';
 import { localTags } from './questionTagger';
 import { TAXONOMY, TAXONOMY_BY_ID, nodeFitsExam } from '../data/questionTaxonomy';
 import { EXAM_LIST, isExamCode } from '../data/exams';
+import { statsOf, recordAnswers, dueOf, QuestionStat } from './practiceStats';
 
 export class PracticeError extends Error {
   constructor(public status: number, message: string, public code?: string) { super(message); }
@@ -319,9 +320,14 @@ export function publicQuestion(q: any): any {
 
 // ── Building a test ────────────────────────────────────────────────────────
 
+/** TOPICS: the topics the student chose. WEAK: their weakest topics. REVIEW: questions due for review. */
+export type TestMode = 'TOPICS' | 'WEAK' | 'REVIEW';
+export const TEST_MODES: TestMode[] = ['TOPICS', 'WEAK', 'REVIEW'];
+
 export interface CreateInput extends PoolFilter {
   questions: number;
   minutes: number;
+  mode?: TestMode;
 }
 
 function nodeName(id: string, lang: 'en' | 'hi'): string {
@@ -336,6 +342,8 @@ function titleFor(input: CreateInput, count: number, lang: 'en' | 'hi'): string 
     : nodes.length <= 2 ? nodes.map(n => nodeName(n, lang)).join(lang === 'hi' ? ' एवं ' : ' and ')
     : `${nodeName(nodes[0], lang)} ${lang === 'hi' ? `+ ${nodes.length - 1} अन्य` : `+ ${nodes.length - 1} more`}`;
   const head = exam ? `${exam} PYQ` : 'PYQ';
+  if (input.mode === 'REVIEW') return `${head}: ${lang === 'hi' ? 'दोहराव' : 'Review'} · ${count} ${lang === 'hi' ? 'प्रश्न' : 'questions'}`;
+  if (input.mode === 'WEAK') return `${head}: ${lang === 'hi' ? 'कमज़ोर टॉपिक' : 'Weak topics'} · ${count} ${lang === 'hi' ? 'प्रश्न' : 'questions'}`;
   return `${head}: ${topic} · ${count} ${lang === 'hi' ? 'प्रश्न' : 'questions'}`;
 }
 
@@ -348,8 +356,8 @@ async function testsToday(userId: string): Promise<number> {
   return localTests().filter(t => t.userId === userId && new Date(t.createdAt) > since).length;
 }
 
-/** Questions the student met in recent practice tests, to be given last. */
-async function seenBy(userId: string): Promise<Set<string>> {
+/** Questions the student met before (answered ones, and those of recent practice tests), to be given last. */
+async function seenBy(userId: string, stats?: QuestionStat[]): Promise<Set<string>> {
   let lists: any[];
   if (mysqlPool) {
     const rows: any[] = await sql('SELECT question_ids FROM practice_tests WHERE user_id = ? ORDER BY created_at DESC LIMIT 60', [userId]);
@@ -357,7 +365,9 @@ async function seenBy(userId: string): Promise<Set<string>> {
   } else {
     lists = localTests().filter(t => t.userId === userId).slice(-60).map(t => t.questionIds);
   }
-  return new Set(lists.flat());
+  const seen = new Set<string>(lists.flat());
+  for (const s of stats ?? await statsOf(userId)) seen.add(s.questionId);
+  return seen;
 }
 
 function newId(): string {
@@ -378,8 +388,9 @@ export function validateInput(raw: CreateInput): CreateInput {
   let yearFrom = raw.yearFrom ? Math.round(Number(raw.yearFrom)) : null;
   let yearTo = raw.yearTo ? Math.round(Number(raw.yearTo)) : null;
   if (yearFrom && yearTo && yearFrom > yearTo) [yearFrom, yearTo] = [yearTo, yearFrom];
+  const mode: TestMode = raw.mode && TEST_MODES.includes(raw.mode) ? raw.mode : 'TOPICS';
   return {
-    exam, nodeIds: widest, questions, minutes, yearFrom, yearTo,
+    mode, exam, nodeIds: mode === 'TOPICS' ? widest : [], questions, minutes, yearFrom, yearTo,
     difficulty: (raw.difficulty || []).filter(d => [1, 2, 3].includes(d)),
     skill: (raw.skill || []).filter(s => ['FACT', 'CONCEPT', 'APPLICATION'].includes(s)),
   };
@@ -391,8 +402,24 @@ export async function createTest(userId: string, raw: CreateInput): Promise<{ te
     throw new PracticeError(429, `You can build up to ${DAILY_LIMIT} practice tests a day. Please come back tomorrow.`, 'DAILY_LIMIT');
   }
   const pool = await loadPool();
-  const ids = pickQuestions(pool, input, input.questions, await seenBy(userId));
-  if (ids.length < MIN_QUESTIONS) {
+  const stats = await statsOf(userId);
+  let ids: string[];
+  if (input.mode === 'REVIEW') {
+    const inScope = new Set(pool.filter(p => matches(p, { ...input, nodeIds: [] }, true)).map(p => p.id));
+    ids = dueOf(stats).filter(id => inScope.has(id)).slice(0, input.questions);
+    if (ids.length === 0) {
+      throw new PracticeError(409, 'No questions are due for review now. Questions you answer wrongly come back here after a day.', 'NOTHING_DUE');
+    }
+  } else {
+    if (input.mode === 'WEAK') {
+      input.nodeIds = weakTopics(stats, pool, input.exam ?? null).slice(0, 5).map(w => w.id);
+      if (input.nodeIds.length === 0) {
+        throw new PracticeError(409, 'No weak topics yet. Take a few practice tests first: topics where you get less than 60% right show up here.', 'NO_WEAK');
+      }
+    }
+    ids = pickQuestions(pool, input, input.questions, await seenBy(userId, stats));
+  }
+  if (ids.length < (input.mode === 'REVIEW' ? 1 : MIN_QUESTIONS)) {
     throw new PracticeError(409, ids.length === 0
       ? 'No previous year questions match these choices yet. Choose more topics or remove a filter.'
       : `Only ${ids.length} questions match these choices. Choose more topics or remove a filter.`, 'TOO_FEW');
@@ -510,11 +537,20 @@ async function score(t: PracticeTest, answers: Record<string, string>, submitted
   const r = scoreQuiz(questions, clean, 40);
   const startedAt = t.startedAt ? new Date(t.startedAt).getTime() : submittedAt.getTime();
   const end = t.expiresAt ? Math.min(submittedAt.getTime(), new Date(t.expiresAt).getTime()) : submittedAt.getTime();
-  return updateTest(t, {
+  const ok = await updateTest(t, {
     answers: clean, status: 'SUBMITTED', submittedAt: submittedAt.toISOString(), score: r.score, maxScore: r.maxScore,
     correctCount: r.correctCount, incorrectCount: r.incorrectCount, unansweredCount: r.unansweredCount,
     timeTakenSecs: Math.max(0, Math.round((end - startedAt) / 1000)),
   }, 'IN_PROGRESS');
+  if (ok) {
+    // Only the sitting that actually submitted records the answers, so a double submit counts once.
+    try {
+      await recordAnswers(t.userId, r.details.map((d: any) => ({ questionId: d.questionId, studentAnswer: d.studentAnswer, isCorrect: d.isCorrect })), submittedAt);
+    } catch (err: any) {
+      console.error('[Practice] Could not record answers:', err?.code || err?.message || err);
+    }
+  }
+  return ok;
 }
 
 /** A test whose time ran out is submitted with the answers saved until then. */
@@ -548,7 +584,7 @@ export async function resultOf(userId: string, id: string, lang: 'en' | 'hi') {
   return {
     attemptId: t.id, submittedAt: t.submittedAt, quiz: quizInfo(t, questions, lang),
     ...r, score: scoreNow, maxScore: max, percentage: max > 0 ? (scoreNow / max) * 100 : 0,
-    timeTakenSecs: t.timeTakenSecs || 0, details, solutionsHidden: false, topics: await tags,
+    timeTakenSecs: t.timeTakenSecs || 0, details, solutionsHidden: false, topics: await tags, exam: t.exam, mode: t.config?.mode || 'TOPICS',
   };
 }
 
@@ -568,4 +604,142 @@ async function byTopic(t: PracticeTest, details: any[]): Promise<any[]> {
   }
   void t;
   return [...rows.values()].sort((a, b) => b.total - a.total);
+}
+
+// ── Weak topics and progress (phases 3 and 4) ──────────────────────────────
+
+export type Mastery = 'NEW' | 'STARTED' | 'WEAK' | 'FAIR' | 'STRONG';
+
+interface NodeScore { answered: number; attempts: number; correct: number }
+
+/** STARTED until 3 questions are answered; then WEAK under 60% right (as in weakTopics), FAIR under 75%, else STRONG. */
+export function masteryOf(s: NodeScore): Mastery {
+  if (s.answered === 0) return 'NEW';
+  if (s.answered < 3) return 'STARTED';
+  const acc = s.attempts > 0 ? s.correct / s.attempts : 0;
+  return acc < 0.6 ? 'WEAK' : acc < 0.75 ? 'FAIR' : 'STRONG';
+}
+
+/** The score of every subject, topic and micro-topic, from the questions the student answered. */
+function scoresByNode(stats: QuestionStat[], pool: PoolEntry[], exam: string | null): Map<string, NodeScore> {
+  const tagOf = new Map(pool.filter(p => !exam || p.exam === exam).map(p => [p.id, p]));
+  const out = new Map<string, NodeScore>();
+  for (const s of stats) {
+    if (s.attempts === 0) continue;
+    const p = tagOf.get(s.questionId);
+    if (!p) continue;
+    for (const id of [p.subjectId, p.topicId, p.microTopicId]) {
+      if (!id) continue;
+      const n = out.get(id) || { answered: 0, attempts: 0, correct: 0 };
+      n.answered++; n.attempts += s.attempts; n.correct += s.correct;
+      out.set(id, n);
+    }
+  }
+  return out;
+}
+
+/** Topics with at least 3 answered questions and under 60% right, the weakest first. */
+export function weakTopics(stats: QuestionStat[], pool: PoolEntry[], exam: string | null) {
+  const scores = scoresByNode(stats, pool, exam);
+  return [...scores.entries()]
+    .filter(([id, s]) => TAXONOMY_BY_ID.get(id)?.level === 2 && s.answered >= 3 && s.correct / s.attempts < 0.6)
+    .map(([id, s]) => ({ id, en: nodeName(id, 'en'), hi: nodeName(id, 'hi'), answered: s.answered, accuracy: Math.round((s.correct / s.attempts) * 100) }))
+    .sort((a, b) => a.accuracy - b.accuracy || b.answered - a.answered);
+}
+
+/** Everything the progress page shows. */
+export async function progressOf(userId: string, examRaw: string | null) {
+  const exam = examRaw && isExamCode(examRaw) ? examRaw : null;
+  const [pool, stats, tests] = await Promise.all([loadPool(), statsOf(userId), listTests(userId, 200)]);
+  const scoped = pool.filter(p => !exam || p.exam === exam);
+  const inScope = new Set(scoped.map(p => p.id));
+  const mine = stats.filter(s => s.attempts > 0 && inScope.has(s.questionId));
+  const scores = scoresByNode(stats, pool, exam);
+  const available = new Map<string, number>();
+  for (const p of scoped) for (const id of [p.subjectId, p.topicId, p.microTopicId]) if (id) available.set(id, (available.get(id) || 0) + 1);
+  const node = (id: string) => {
+    const s = scores.get(id) || { answered: 0, attempts: 0, correct: 0 };
+    return { answered: s.answered, available: available.get(id) || 0, accuracy: s.attempts ? Math.round((s.correct / s.attempts) * 100) : null, mastery: masteryOf(s) };
+  };
+  const children = (parentId: string | null): any[] =>
+    TAXONOMY.filter(n => n.parentId === parentId && (available.has(n.id) || scores.has(n.id)) && (!exam || nodeFitsExam(n, exam)))
+      .sort((a, b) => a.sort - b.sort)
+      .map(n => ({ id: n.id, level: n.level, en: n.en, hi: n.hi, ...node(n.id), children: n.level < 3 ? children(n.id) : undefined }));
+  const attempts = mine.reduce((s, x) => s + x.attempts, 0);
+  const correct = mine.reduce((s, x) => s + x.correct, 0);
+  const done = tests.filter(t => t.status === 'SUBMITTED' && (!exam || t.exam === exam));
+  return {
+    exam,
+    totals: {
+      answered: mine.length, attempts, correct, accuracy: attempts ? Math.round((correct / attempts) * 100) : null,
+      testsDone: done.length, dueForReview: dueOf(stats).filter(id => inScope.has(id)).length,
+      learnt: mine.filter(s => s.lastCorrect && s.nextReviewAt == null && s.wrong > 0).length,
+    },
+    weakTopics: weakTopics(stats, pool, exam).slice(0, 8),
+    tree: children(null),
+    recent: done.slice(0, 12).map(t => ({
+      id: t.id, title: t.title, titleHi: t.titleHi, submittedAt: t.submittedAt,
+      percentage: t.maxScore ? Math.round(((t.score || 0) / t.maxScore) * 100) : 0,
+    })),
+  };
+}
+
+// ── PYQ Samagra (phase 5): previous year questions by exam, year and topic ──
+
+/** Counts by subject and topic for each paper year: public, for the trend tables. */
+export async function samagraOverview(examRaw: string | null) {
+  const exam = examRaw && isExamCode(examRaw) ? examRaw : null;
+  const pool = await loadPool();
+  const scoped = pool.filter(p => (!exam || p.exam === exam) && p.year != null);
+  const years = [...new Set(scoped.map(p => p.year as number))].sort((a, b) => b - a);
+  const count = (list: PoolEntry[]) => {
+    const byYear: Record<string, number> = {};
+    for (const p of list) byYear[p.year!] = (byYear[p.year!] || 0) + 1;
+    return { total: list.length, byYear };
+  };
+  const subjects = TAXONOMY.filter(n => n.level === 1)
+    .map(s => {
+      const own = scoped.filter(p => p.subjectId === s.id);
+      const topics = TAXONOMY.filter(t => t.parentId === s.id)
+        .map(t => ({ id: t.id, en: t.en, hi: t.hi, ...count(own.filter(p => p.topicId === t.id)) }))
+        .filter(t => t.total > 0)
+        .sort((a, b) => b.total - a.total);
+      return { id: s.id, en: s.en, hi: s.hi, ...count(own), topics };
+    })
+    .filter(s => s.total > 0)
+    .sort((a, b) => b.total - a.total);
+  const exams = EXAM_LIST.map(e => ({ code: e.code, en: e.en, hi: e.hi, count: pool.filter(p => p.exam === e.code && p.year != null).length }));
+  return { exam, total: scoped.length, years, subjects, exams };
+}
+
+export const SAMAGRA_PAGE_SIZE = 20;
+
+/** One page of questions with answers and explanations, newest paper first. For logged-in students. */
+export async function samagraQuestions(f: { exam?: string | null; year?: number | null; nodeId?: string | null; page?: number }) {
+  const exam = f.exam && isExamCode(f.exam) ? f.exam : null;
+  if (f.nodeId && !TAXONOMY_BY_ID.has(f.nodeId)) throw new PracticeError(400, 'Unknown topic.');
+  const pool = await loadPool();
+  const list = pool
+    .filter(p => p.year != null && (!exam || p.exam === exam) && (!f.year || p.year === f.year) && (!f.nodeId || inNode(p, f.nodeId)))
+    .sort((a, b) => (b.year! - a.year!) || a.id.localeCompare(b.id));
+  const pages = Math.max(1, Math.ceil(list.length / SAMAGRA_PAGE_SIZE));
+  const page = Math.min(Math.max(1, Math.round(Number(f.page) || 1)), pages);
+  const slice = list.slice((page - 1) * SAMAGRA_PAGE_SIZE, page * SAMAGRA_PAGE_SIZE);
+  const rows = await questionsOf(slice.map(p => p.id));
+  const byId = new Map(rows.map(r => [r.id, r]));
+  const items = slice.filter(p => byId.has(p.id)).map(p => {
+    const q = byId.get(p.id);
+    const micro = p.microTopicId ? TAXONOMY_BY_ID.get(p.microTopicId) : null;
+    const topic = p.topicId ? TAXONOMY_BY_ID.get(p.topicId) : null;
+    return {
+      id: p.id, exam: p.exam, year: p.year,
+      topic: topic ? { id: topic.id, en: topic.en, hi: topic.hi } : null,
+      microTopic: micro ? { id: micro.id, en: micro.en, hi: micro.hi } : null,
+      questionText: q.questionText, questionTextHi: q.questionTextHi || null, questionImageUrl: q.questionImageUrl || null,
+      options: { A: q.optionA, B: q.optionB, C: q.optionC, D: q.optionD, ...(q.optionE ? { E: q.optionE } : {}) },
+      optionsHi: { A: q.optionAHi || null, B: q.optionBHi || null, C: q.optionCHi || null, D: q.optionDHi || null, ...(q.optionE ? { E: q.optionEHi || null } : {}) },
+      correctAnswer: q.correctAnswer, explanation: q.explanation || null, explanationHi: q.explanationHi || null,
+    };
+  });
+  return { total: list.length, page, pages, pageSize: SAMAGRA_PAGE_SIZE, items };
 }

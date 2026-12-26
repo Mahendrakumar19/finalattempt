@@ -48,6 +48,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${baseUrl}/resources`,                    lastModified: now, changeFrequency: 'weekly',  priority: 0.7 },
     { url: `${baseUrl}/quick-revision-material`,      lastModified: now, changeFrequency: 'weekly',  priority: 0.7 },
     { url: `${baseUrl}/daily-quiz`,                   lastModified: now, changeFrequency: 'daily',   priority: 0.8 },
+    { url: `${baseUrl}/practice`,                     lastModified: now, changeFrequency: 'daily',   priority: 0.8 },
+    { url: `${baseUrl}/pyq-samagra`,                  lastModified: now, changeFrequency: 'daily',   priority: 0.8 },
     { url: `${baseUrl}/syllabus-strategy`,            lastModified: now, changeFrequency: 'monthly', priority: 0.75 },
     { url: `${baseUrl}/syllabus-strategy-hindi`,      lastModified: now, changeFrequency: 'monthly', priority: 0.75 },
     { url: `${baseUrl}/syllabus-strategy/uppsc-pyq-analysis`, lastModified: now, changeFrequency: 'monthly', priority: 0.85 },

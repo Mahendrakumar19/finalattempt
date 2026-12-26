@@ -20,6 +20,7 @@ import { getMyEnrollments, getCourseQuizzes, getMyPackages, getMyQuizAttempts, g
 import MyPackages from '@/components/lms/MyPackages';
 import MyInstallments from '@/components/lms/MyInstallments';
 import StudentIdCard from '@/components/lms/StudentIdCard';
+import DashboardPracticeCard from '@/components/practice/DashboardPracticeCard';
 import MentorshipChat from '@/components/lms/MentorshipChat';
 import PerformanceAnalytics from '@/components/lms/PerformanceAnalytics';
 import StudentPortalShell from '@/components/StudentPortalShell';
@@ -438,6 +439,7 @@ function StudentDashboardContent() {
                 {/* Side column: ID card + installments */}
                 <aside className="space-y-6 min-w-0">
                   <StudentIdCard accessToken={accessToken} compact />
+                  <DashboardPracticeCard accessToken={accessToken} />
                   {accessToken && <MyInstallments accessToken={accessToken} user={user} />}
                 </aside>
               </div>

@@ -256,6 +256,14 @@ export default function Header() {
             items: [
               { label: 'Combined Practice Series', href: '/test-series/apssb', icon: IC.test }
             ]
+          },
+          {
+            heading: 'Free PYQ Practice',
+            items: [
+              { label: 'Build a Practice Test', href: '/practice', desc: 'Timed tests by subject, topic and micro-topic', icon: IC.prelims, badge: 'FREE' },
+              { label: 'PYQ Samagra', href: '/pyq-samagra', desc: 'Previous year questions by topic and year', icon: IC.pyq, isNew: true },
+              { label: 'My Progress', href: '/practice/progress', desc: 'Weak topics and review of mistakes', icon: IC.results }
+            ]
           }
         ];
 

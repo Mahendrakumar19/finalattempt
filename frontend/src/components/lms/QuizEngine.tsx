@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, useRef } from 'react';
+import type { ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { ShieldAlert, Award, FileText, Users, Maximize2, AlertOctagon, CheckSquare, Square, Sun, Moon, Grid, X, Sparkles, ArrowRight, CheckCircle2, Trophy, Target, Timer, Play, Lock } from 'lucide-react';
@@ -72,7 +73,12 @@ interface QuizDetail {
   optionsHi?: Record<string, string>;
 }
 
-interface QuizResults {
+export interface ResultTheme { dark: boolean; bg: string; surface: string; text: string; textSec: string; border: string; accent: string }
+
+export interface QuizResults {
+  /** Practice tests only: right and wrong per topic, and the exam of the test. */
+  topics?: { id: string; en: string; hi: string; total: number; correct: number; wrong: number }[];
+  exam?: string | null;
   score?: number | string;
   maxScore?: number | string;
   percentage?: number | string;
@@ -132,9 +138,11 @@ interface QuizEngineProps {
   /** Where "Back to Tests" goes after the result. */
   backHref?: string;
   backLabel?: string;
+  /** Shown on the result screen between the scorecard and the solutions (e.g. the practice topic breakdown). */
+  resultExtra?: (results: QuizResults, theme: ResultTheme) => ReactNode;
 }
 
-export default function QuizEngine({ quizId, api = DEFAULT_API, backHref = '/student/prelims', backLabel = 'Back to Tests' }: QuizEngineProps) {
+export default function QuizEngine({ quizId, api = DEFAULT_API, backHref = '/student/prelims', backLabel = 'Back to Tests', resultExtra }: QuizEngineProps) {
   const hasLeaderboard = Boolean(api.leaderboard);
   const { accessToken } = useAuth();
   const { locale } = useTranslation();
@@ -1630,6 +1638,8 @@ export default function QuizEngine({ quizId, api = DEFAULT_API, backHref = '/stu
                     ))}
                   </div>}
                 </div>
+
+                {resultExtra && results && resultExtra(results, { dark: cbtDark, bg, surface, text, textSec, border, accent })}
 
                 {/* ── DETAILED SOLUTIONS (Controlled by SuperAdmin CMS) ── */}
                 {isSolutionReviewEnabled ? (

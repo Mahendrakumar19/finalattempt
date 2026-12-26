@@ -3,6 +3,7 @@
 import { use, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import QuizEngine, { QuizEngineApi } from '@/components/lms/QuizEngine';
+import PracticeResultExtra from '@/components/practice/PracticeResultExtra';
 import { useAuth } from '@/hooks/useAuth';
 import { beginPracticeTest, getPracticeResult, savePracticeAnswer, startPracticeTest, submitPracticeTest } from '@/services/auth';
 
@@ -24,5 +25,13 @@ export default function PracticeTestPage({ params }: { params: Promise<{ id: str
     if (!isLoading && !isAuthenticated) router.replace(`/auth/login/student?redirect=${encodeURIComponent(`/practice/${id}`)}`);
   }, [isLoading, isAuthenticated, router, id]);
 
-  return <QuizEngine quizId={id} api={PRACTICE_API} backHref="/practice" backLabel="Back to Practice" />;
+  return (
+    <QuizEngine
+      quizId={id}
+      api={PRACTICE_API}
+      backHref="/practice"
+      backLabel="Back to Practice"
+      resultExtra={(results, theme) => <PracticeResultExtra results={results} theme={theme} exam={results.exam ?? null} />}
+    />
+  );
 }

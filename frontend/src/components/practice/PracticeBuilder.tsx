@@ -6,10 +6,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Check, ChevronDown, ChevronRight, Clock, ListChecks, Loader2, RotateCcw, SlidersHorizontal, Target, X } from 'lucide-react';
+import { BarChart3, BookOpen, Check, ChevronDown, ChevronRight, Clock, History, ListChecks, Loader2, RotateCcw, SlidersHorizontal, Target, X } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { useTranslation } from '@/context/LocaleContext';
-import { createPracticeTest, getMyPracticeTests, getPracticeOptions, retakePracticeTest } from '@/services/auth';
+import { createPracticeTest, getMyPracticeTests, getPracticeOptions, getPracticeProgress, retakePracticeTest } from '@/services/auth';
+import { BUILDER_CHOICE_KEY, createSmartTest } from './smartTests';
 
 interface TreeNode { id: string; level: number; en: string; hi: string; count: number; children?: TreeNode[] }
 interface Exam { code: string; en: string; hi: string; count: number }
@@ -50,6 +51,9 @@ const TEXT = {
     result: 'View result', resume: 'Continue', open: 'Start', again: 'Take again',
     inProgress: 'In progress', notStarted: 'Not started',
     loadError: 'The practice builder could not load. Please refresh the page.',
+    smart: 'Smart practice', review: (n: number) => `Review ${n} mistake${n === 1 ? '' : 's'}`, noReview: 'Nothing to review today',
+    weak: 'Practise my weak topics', weakList: 'Weak topics', noWeak: 'Weak topics appear after a few tests.',
+    progress: 'My progress', samagra: 'Browse PYQ Samagra',
   },
   hi: {
     badge: 'निःशुल्क · पिछले वर्षों के प्रश्न',
@@ -72,10 +76,13 @@ const TEXT = {
     result: 'परिणाम देखें', resume: 'जारी रखें', open: 'शुरू करें', again: 'फिर से दें',
     inProgress: 'जारी है', notStarted: 'शुरू नहीं हुआ',
     loadError: 'अभ्यास टेस्ट बनाने का पेज लोड नहीं हो सका। कृपया पेज दोबारा खोलें।',
+    smart: 'स्मार्ट अभ्यास', review: (n: number) => `${n} गलत प्रश्न दोहराएँ`, noReview: 'आज दोहराने के लिए कुछ नहीं',
+    weak: 'कमज़ोर टॉपिक का अभ्यास करें', weakList: 'कमज़ोर टॉपिक', noWeak: 'कुछ टेस्ट देने के बाद कमज़ोर टॉपिक यहाँ दिखेंगे।',
+    progress: 'मेरी प्रगति', samagra: 'पीवाईक्यू समग्र देखें',
   },
 };
 
-const SAVED_KEY = 'practice_builder_choice';
+const SAVED_KEY = BUILDER_CHOICE_KEY;
 
 interface Choice {
   exam: string | null;
@@ -119,6 +126,8 @@ export default function PracticeBuilder() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [mine, setMine] = useState<MyTest[] | null>(null);
+  const [progress, setProgress] = useState<{ due: number; weak: { id: string; en: string; hi: string; accuracy: number }[] } | null>(null);
+  const [smartBusy, setSmartBusy] = useState<'' | 'WEAK' | 'REVIEW'>('');
 
   const set = (patch: Partial<Choice>) => { setMessage(''); setChoice(c => ({ ...c, ...patch })); };
 
@@ -152,6 +161,24 @@ export default function PracticeBuilder() {
     getMyPracticeTests(accessToken || undefined).then(r => { if (!off && r.success) setMine(r.data || []); }).catch(() => {});
     return () => { off = true; };
   }, [isAuthenticated, accessToken]);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    let off = false;
+    getPracticeProgress(choice.exam, accessToken || undefined)
+      .then(r => { if (!off && r.success && r.data) setProgress({ due: r.data.totals.dueForReview, weak: r.data.weakTopics || [] }); })
+      .catch(() => {});
+    return () => { off = true; };
+  }, [isAuthenticated, accessToken, choice.exam]);
+
+  const smart = async (mode: 'WEAK' | 'REVIEW') => {
+    setSmartBusy(mode);
+    setMessage('');
+    const r = await createSmartTest(mode, choice.exam, accessToken || undefined);
+    if (r.success && r.data) { router.push(`/practice/${r.data.id}`); return; }
+    setSmartBusy('');
+    setMessage(r.error || t.loadError);
+  };
 
   const data = opts.data;
   const loading = opts.key !== optKey;
@@ -236,6 +263,31 @@ export default function PracticeBuilder() {
           <h1 className="text-2xl sm:text-3xl font-heading font-black text-[var(--text-color)] tracking-tight">{t.title}</h1>
           <p className="text-sm text-slate-500 max-w-3xl">{t.lead}</p>
         </header>
+
+        <nav className="flex flex-wrap gap-2 text-xs font-bold">
+          <Link href="/pyq-samagra" className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[var(--card-border)] text-[var(--text-color)] hover:border-amber-500"><BookOpen className="w-3.5 h-3.5 text-amber-500" />{t.samagra}</Link>
+          {isAuthenticated && <Link href="/practice/progress" className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[var(--card-border)] text-[var(--text-color)] hover:border-amber-500"><BarChart3 className="w-3.5 h-3.5 text-amber-500" />{t.progress}</Link>}
+        </nav>
+
+        {isAuthenticated && progress && (
+          <section className={`${card} p-5 space-y-3`}>
+            <h2 className="text-sm font-black uppercase tracking-wider text-[var(--text-color)]">{t.smart}</h2>
+            <div className="flex flex-col sm:flex-row gap-3">
+              <button type="button" onClick={() => smart('REVIEW')} disabled={progress.due === 0 || smartBusy !== ''}
+                className="flex-1 py-3 px-4 rounded-xl border border-[var(--card-border)] text-sm font-bold text-[var(--text-color)] hover:border-amber-500 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer inline-flex items-center justify-center gap-2">
+                {smartBusy === 'REVIEW' ? <Loader2 className="w-4 h-4 animate-spin" /> : <History className="w-4 h-4 text-amber-500" />}
+                {progress.due > 0 ? t.review(progress.due) : t.noReview}
+              </button>
+              <button type="button" onClick={() => smart('WEAK')} disabled={progress.weak.length === 0 || smartBusy !== ''}
+                className="flex-1 py-3 px-4 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-sm font-black disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer inline-flex items-center justify-center gap-2">
+                {smartBusy === 'WEAK' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Target className="w-4 h-4" />}{t.weak}
+              </button>
+            </div>
+            <p className="text-xs text-slate-500">
+              {progress.weak.length === 0 ? t.noWeak : <>{t.weakList}: {progress.weak.slice(0, 4).map(w => `${lang === 'hi' ? w.hi : w.en} (${w.accuracy}%)`).join(', ')}</>}
+            </p>
+          </section>
+        )}
 
         {opts.error && <p className={`${card} p-4 text-sm text-red-600`}>{opts.error}</p>}
         {data && data.allExamsTotal === 0 && <p className={`${card} p-6 text-sm text-slate-500`}>{t.empty}</p>}
