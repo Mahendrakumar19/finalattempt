@@ -5,6 +5,7 @@ import { Bell, CalendarClock, Download, Plus, RefreshCw, Search, Settings2, X, R
 import { adminHeaders, warnIfRefused } from '@/utils/adminAuth';
 import { ReceiptModal } from '@/components/lms/MyInstallments';
 import type { Plan, Receipt } from '@/services/installments';
+import { notify } from '@/utils/notify';
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:5000';
 const API = `${BACKEND_URL}/api/installments`;
@@ -640,7 +641,7 @@ function SettingsView({ items, reload }: { items: Item[]; reload: () => void }) 
     const months = raw === '' || raw === undefined ? null : Number(raw);
     const r = await api(`/admin/items/${encodeURIComponent(item.id)}/months`, { method: 'PUT', body: { months } });
     if (r.success) { setEdit(e => { const n = { ...e }; delete n[item.id]; return n; }); reload(); }
-    else alert(r.error || 'Save nahi hua.');
+    else notify(r.error || 'Save nahi hua.');
   };
   const list = items.filter(i => i.title.toLowerCase().includes(q.toLowerCase()));
   return (

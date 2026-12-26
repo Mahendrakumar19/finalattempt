@@ -11,6 +11,7 @@ import {
   Bold, Italic, Underline, Heading1, Heading2, Heading3, 
   List, ListOrdered, Quote, Link as LinkIcon, Sparkles, Paintbrush, Table 
 } from 'lucide-react'
+import { notify } from '@/utils/notify';
 
 // ─── Markdown-to-HTML parser solution to initialize existing markdown & table posts ───
 function parseMarkdownToHtml(content: string): string {
@@ -187,10 +188,10 @@ function RichTextEditor({ value, onChange }: RichTextEditorProps) {
         const imgHtml = `<figure class="my-6 text-center"><img src="${data.url}" alt="Blog Image" class="w-full max-h-[450px] object-contain rounded-2xl shadow-md border border-slate-200/80 dark:border-white/10 mx-auto" /></figure><p><br></p>`
         execCmd('insertHTML', imgHtml)
       } else {
-        alert(data.error || 'Failed uploading inline image')
+        notify(data.error || 'Failed uploading inline image')
       }
     } catch {
-      alert('Failed uploading inline image')
+      notify('Failed uploading inline image')
     }
   }
 

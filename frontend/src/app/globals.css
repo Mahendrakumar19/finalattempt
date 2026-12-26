@@ -2031,3 +2031,13 @@ html.dark .ca-article .fa-news-box > summary h2 { color: #93C5FD !important; }
   .ca-article .fa-news-body { padding: 0.85rem 1rem 1rem; }
   .ca-article .fa-news-box > summary h2 { font-size: 1.1rem !important; }
 }
+
+/* ═══════════════════════════════════════════════════════════
+   TOASTS (sileo, via utils/notify): above the sticky header; keep line breaks
+   ═══════════════════════════════════════════════════════════ */
+[data-sileo-viewport] { z-index: 9999 !important; }
+[data-sileo-description] { white-space: pre-line; overflow-wrap: anywhere; }
+[data-sileo-title] { text-transform: none !important; }
+@media (max-width: 480px) {
+  [data-sileo-viewport] { --sileo-width: calc(100vw - 24px); right: 12px !important; left: auto !important; }
+}

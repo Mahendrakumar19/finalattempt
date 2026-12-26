@@ -15,6 +15,7 @@ import {
   deleteMainsEvaluatedCopyAdmin
 } from '@/services/auth';
 import PDFAnnotationEditor, { RubricsScore } from './PDFAnnotationEditor';
+import { notify } from '@/utils/notify';
 
 interface SubmissionItem {
   id: string;
@@ -238,14 +239,14 @@ export default function MainsEvaluationCMS({ accessToken }: { accessToken?: stri
     try {
       const res = await deleteMainsSubmissionAdmin(sub.id, accessToken);
       if (res.success) {
-        alert('Submission copy deleted successfully.');
+        notify('Submission copy deleted successfully.');
         setSubmissions(prev => prev.filter(s => s.id !== sub.id));
       } else {
-        alert('Failed to delete submission: ' + (res.message || 'Unknown error'));
+        notify('Failed to delete submission: ' + (res.message || 'Unknown error'));
       }
     } catch (err) {
       console.error('Error deleting submission:', err);
-      alert('Network error while deleting submission.');
+      notify('Network error while deleting submission.');
     }
   };
 
@@ -263,14 +264,14 @@ export default function MainsEvaluationCMS({ accessToken }: { accessToken?: stri
     try {
       const res = await deleteMainsEvaluatedCopyAdmin(sub.id, accessToken);
       if (res.success) {
-        alert('Evaluated copy removed successfully.');
+        notify('Evaluated copy removed successfully.');
         loadSubmissions();
       } else {
-        alert('Failed removing evaluated copy: ' + (res.message || 'Unknown error'));
+        notify('Failed removing evaluated copy: ' + (res.message || 'Unknown error'));
       }
     } catch (err) {
       console.error('Error removing evaluated copy:', err);
-      alert('Network error while removing evaluated copy.');
+      notify('Network error while removing evaluated copy.');
     }
   };
 
@@ -278,7 +279,7 @@ export default function MainsEvaluationCMS({ accessToken }: { accessToken?: stri
   const handleDirectEvaluatedUpload = async (sub: SubmissionItem, file: File) => {
     if (!file || !accessToken) return;
     if (file.type !== 'application/pdf') {
-      alert('Please upload a valid PDF file.');
+      notify('Please upload a valid PDF file.');
       return;
     }
 
@@ -297,7 +298,7 @@ export default function MainsEvaluationCMS({ accessToken }: { accessToken?: stri
       const uploadData = await uploadRes.json();
 
       if (!uploadData.success || !uploadData.url) {
-        alert('PDF Upload failed: ' + (uploadData.error || 'Server error'));
+        notify('PDF Upload failed: ' + (uploadData.error || 'Server error'));
         return;
       }
 
@@ -323,14 +324,14 @@ export default function MainsEvaluationCMS({ accessToken }: { accessToken?: stri
 
       const evalRes = await evaluateMainsSubmissionAdmin(sub.id, payload, accessToken);
       if (evalRes.success) {
-        alert('Checked Evaluated PDF has been successfully linked and published for the student!');
+        notify('Checked Evaluated PDF has been successfully linked and published for the student!');
         loadSubmissions();
       } else {
-        alert('Failed saving evaluated record: ' + (evalRes.error || 'Unknown error'));
+        notify('Failed saving evaluated record: ' + (evalRes.error || 'Unknown error'));
       }
     } catch (err) {
       console.error('Error during direct evaluated PDF upload:', err);
-      alert('Network error while uploading evaluated PDF.');
+      notify('Network error while uploading evaluated PDF.');
     } finally {
       setUploadingForSubId(null);
     }
@@ -371,7 +372,7 @@ export default function MainsEvaluationCMS({ accessToken }: { accessToken?: stri
     e.preventDefault();
     if (!assigningSub || !accessToken) return;
     if (!evaluatorName.trim()) {
-      alert('Please specify evaluator name.');
+      notify('Please specify evaluator name.');
       return;
     }
     setSavingAssign(true);
@@ -386,14 +387,14 @@ export default function MainsEvaluationCMS({ accessToken }: { accessToken?: stri
         accessToken
       );
       if (res.success) {
-        alert(`Mains copy assigned to "${evaluatorName}"!`);
+        notify(`Mains copy assigned to "${evaluatorName}"!`);
         setAssigningSub(null);
         loadSubmissions();
       } else {
-        alert(res.error || 'Failed assigning evaluator.');
+        notify(res.error || 'Failed assigning evaluator.');
       }
     } catch {
-      alert('Error assigning evaluator.');
+      notify('Error assigning evaluator.');
     } finally {
       setSavingAssign(false);
     }
@@ -404,7 +405,7 @@ export default function MainsEvaluationCMS({ accessToken }: { accessToken?: stri
     if (!file) return;
 
     if (file.type !== 'application/pdf') {
-      alert('Please upload a valid PDF file.');
+      notify('Please upload a valid PDF file.');
       return;
     }
 
@@ -424,11 +425,11 @@ export default function MainsEvaluationCMS({ accessToken }: { accessToken?: stri
       if (data.success && data.url) {
         setEvalPdfUrl(data.url);
       } else {
-        alert('Upload failed: ' + (data.error || 'Unknown error'));
+        notify('Upload failed: ' + (data.error || 'Unknown error'));
       }
     } catch (err) {
       console.error('Evaluated PDF upload error:', err);
-      alert('Network error while uploading evaluated PDF.');
+      notify('Network error while uploading evaluated PDF.');
     } finally {
       setUploadingEvaluatedPdf(false);
     }
@@ -457,15 +458,15 @@ export default function MainsEvaluationCMS({ accessToken }: { accessToken?: stri
 
       const res = await evaluateMainsSubmissionAdmin(selectedSub.id, payload, accessToken);
       if (res.success) {
-        alert('Evaluation saved successfully!');
+        notify('Evaluation saved successfully!');
         setSelectedSub(null);
         loadSubmissions();
       } else {
-        alert('Failed to save evaluation: ' + (res.error || 'Unknown error'));
+        notify('Failed to save evaluation: ' + (res.error || 'Unknown error'));
       }
     } catch (err) {
       console.error('Error saving evaluation:', err);
-      alert('Network error while saving evaluation.');
+      notify('Network error while saving evaluation.');
     } finally {
       setSubmittingEval(false);
     }
@@ -500,16 +501,16 @@ export default function MainsEvaluationCMS({ accessToken }: { accessToken?: stri
 
       const res = await evaluateMainsSubmissionAdmin(annotatingSub.id, payload, accessToken);
       if (res.success) {
-        alert('Checked PDF copy and evaluation saved & published successfully!');
+        notify('Checked PDF copy and evaluation saved & published successfully!');
         setAnnotatingSub(null);
         loadSubmissions();
       } else {
-        alert('Failed to save evaluation: ' + (res.error || 'Unknown error'));
+        notify('Failed to save evaluation: ' + (res.error || 'Unknown error'));
       }
     } catch (err: unknown) {
       console.error('Error saving checked PDF:', err);
       const msg = err instanceof Error ? err.message : String(err);
-      alert('Error saving evaluated copy: ' + msg);
+      notify('Error saving evaluated copy: ' + msg);
     }
   };
 

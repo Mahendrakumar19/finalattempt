@@ -8,6 +8,7 @@ import {
   Sparkles
 } from 'lucide-react';
 import { PDFDocument, rgb } from 'pdf-lib';
+import { notify } from '@/utils/notify';
 
 export interface RubricsScore {
   introduction?: number;
@@ -797,7 +798,7 @@ export default function PDFAnnotationEditor({
     } catch (err: unknown) {
       console.error('Error saving checked PDF:', err);
       const errMsg = err instanceof Error ? err.message : String(err);
-      alert('Failed to burn annotations into PDF: ' + errMsg);
+      notify('Failed to burn annotations into PDF: ' + errMsg);
     } finally {
       setIsSaving(false);
     }

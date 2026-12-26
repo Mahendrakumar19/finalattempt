@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { Award, Search, Download, RefreshCw, Trash2, Users, Trophy, Clock } from 'lucide-react';
+import { notify } from '@/utils/notify';
 
 interface MockLeaderboardEntry {
   id: string;
@@ -67,10 +68,10 @@ export default function MockLeaderboardCMS({ getAdminAuthHeaders }: MockLeaderbo
       if (json?.success) {
         setEntries((prev) => prev.filter((e) => e.id !== id));
       } else {
-        alert(json?.error || 'Failed to delete entry.');
+        notify(json?.error || 'Failed to delete entry.');
       }
     } catch {
-      alert('Network error deleting entry.');
+      notify('Network error deleting entry.');
     }
   };
 

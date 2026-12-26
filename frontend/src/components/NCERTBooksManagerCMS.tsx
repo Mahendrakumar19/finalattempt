@@ -5,6 +5,7 @@ import { Edit2, Trash2, Save, Upload, FileCheck, FileX } from 'lucide-react';
 import MediaPicker from './MediaPicker';
 import RichTextEditor from './RichTextEditor';
 import { adminFetch } from '@/utils/adminAuth';
+import { notify } from '@/utils/notify';
 
 interface NCERTBookItem {
   id: string;
@@ -86,7 +87,7 @@ export default function NCERTBooksManagerCMS() {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.subject || !form.classLevel || !form.bookName) {
-      alert('Subject, Class Level, and Book Name are required.');
+      notify('Subject, Class Level, and Book Name are required.');
       return;
     }
 
@@ -113,7 +114,7 @@ export default function NCERTBooksManagerCMS() {
           sortOrder: 0
         });
         fetchBooks();
-        alert('NCERT Book saved successfully!');
+        notify('NCERT Book saved successfully!');
       }
     } catch (err) {
       console.error(err);

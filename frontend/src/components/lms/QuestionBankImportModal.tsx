@@ -6,6 +6,7 @@ import {
   HelpCircle, Eye, Edit3, Trash2, ArrowRight, ShieldCheck, Database,
   Layers, RefreshCw, X, FileCode, Check, Download
 } from 'lucide-react';
+import { notify } from '@/utils/notify';
 
 export interface QuestionBankImportModalProps {
   isOpen: boolean;
@@ -33,7 +34,7 @@ export function QuestionBankImportModal({ isOpen, onClose, onSuccessCommit }: Qu
 
   const handleUploadSubmit = async () => {
     if (!file && !pastedText.trim()) {
-      alert('Please select a document file or paste question bank text.');
+      notify('Please select a document file or paste question bank text.');
       return;
     }
 
@@ -56,7 +57,7 @@ export function QuestionBankImportModal({ isOpen, onClose, onSuccessCommit }: Qu
       const data = await res.json();
 
       if (!data.success) {
-        alert(`Ingestion failed: ${data.error}`);
+        notify(`Ingestion failed: ${data.error}`);
         setIsProcessing(false);
         return;
       }
@@ -74,7 +75,7 @@ export function QuestionBankImportModal({ isOpen, onClose, onSuccessCommit }: Qu
       setIsProcessing(false);
       setActiveTab('DASHBOARD');
     } catch (err: any) {
-      alert(`Network error during ingestion: ${err.message}`);
+      notify(`Network error during ingestion: ${err.message}`);
       setIsProcessing(false);
     }
   };
@@ -118,7 +119,7 @@ export function QuestionBankImportModal({ isOpen, onClose, onSuccessCommit }: Qu
   const handleCommitToLms = async () => {
     const approvedCount = stagedQnas.filter(q => q.reviewStatus === 'APPROVED' || q.reviewStatus === 'EDITED').length;
     if (approvedCount === 0) {
-      alert('No approved questions to commit. Please approve at least one question in the review tab.');
+      notify('No approved questions to commit. Please approve at least one question in the review tab.');
       return;
     }
 
@@ -145,24 +146,24 @@ export function QuestionBankImportModal({ isOpen, onClose, onSuccessCommit }: Qu
       const data = await res.json();
 
       if (!data.success) {
-        alert(`LMS Commit failed: ${data.error}`);
+        notify(`LMS Commit failed: ${data.error}`);
         setIsCommitting(false);
         return;
       }
 
-      alert(`✓ Successfully committed ${data.result.totalCommitted} questions into LMS Quiz ID: ${data.result.quizId}`);
+      notify(`✓ Successfully committed ${data.result.totalCommitted} questions into LMS Quiz ID: ${data.result.quizId}`);
       setIsCommitting(false);
       if (onSuccessCommit) onSuccessCommit(data.result.quizId);
       onClose();
     } catch (err: any) {
-      alert(`Commit transaction error: ${err.message}`);
+      notify(`Commit transaction error: ${err.message}`);
       setIsCommitting(false);
     }
   };
 
   const handleDownloadAuditJson = () => {
     if (!stagedQnas || stagedQnas.length === 0) {
-      alert('No imported questions available to export.');
+      notify('No imported questions available to export.');
       return;
     }
 

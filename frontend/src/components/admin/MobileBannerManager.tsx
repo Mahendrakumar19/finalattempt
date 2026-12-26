@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { ChevronLeft, ChevronRight, ExternalLink, Loader2, Smartphone, Trash2, Upload } from 'lucide-react';
+import { notify } from '@/utils/notify';
 
 /** Size the phone banners are drawn at, on the website and in the app (4:3). */
 export const MOBILE_BANNER_SIZE = { width: 1200, height: 900 };
@@ -38,12 +39,12 @@ export default function MobileBannerManager({ value, onChange, backendUrl, getAu
         const res = await fetch(`${backendUrl}/api/upload`, { method: 'POST', headers: getAuthHeaders(), body: fd });
         const data = await res.json().catch(() => ({}));
         if (data.success && data.url) added.push(data.url);
-        else alert(`Failed to upload ${file.name}: ${data.error || 'Server error'}`);
+        else notify(`Failed to upload ${file.name}: ${data.error || 'Server error'}`);
       }
       if (added.length) save([...list, ...added]);
     } catch (err) {
       console.error('Mobile banner upload error:', err);
-      alert('Upload failed. Please check network/backend connection.');
+      notify('Upload failed. Please check network/backend connection.');
     } finally {
       setUploading(false);
       e.target.value = '';

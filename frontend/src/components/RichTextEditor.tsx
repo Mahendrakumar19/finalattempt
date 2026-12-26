@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { ARTICLE_FIGURES, type ArticleFigureKind } from '@/utils/articleFigures';
 import MediaPicker from '@/components/MediaPicker';
+import { notify } from '@/utils/notify';
 
 interface RichTextEditorProps {
   value: string;
@@ -186,7 +187,7 @@ export default function RichTextEditor({ value, onChange, label = 'Rich Text Edi
     if (htmlTable) {
       execCmd('insertHTML', htmlTable);
     } else {
-      alert('Could not parse Markdown table. Please ensure it uses standard pipe | formatting with header and separator lines.');
+      notify('Could not parse Markdown table. Please ensure it uses standard pipe | formatting with header and separator lines.');
     }
   };
 
@@ -328,7 +329,7 @@ export default function RichTextEditor({ value, onChange, label = 'Rich Text Edi
     }
 
     if (!targetNode) {
-      alert('Please click on an image inside the editor first to apply text wrapping options.');
+      notify('Please click on an image inside the editor first to apply text wrapping options.');
       return;
     }
 
@@ -428,7 +429,7 @@ export default function RichTextEditor({ value, onChange, label = 'Rich Text Edi
       }
       node = node.parentNode;
     }
-    alert('Click inside a table cell first to resize that table.');
+    notify('Click inside a table cell first to resize that table.');
   };
 
   // Not execCommand('insertHTML'): browsers merge a figure's caption into the paragraph at the cursor.

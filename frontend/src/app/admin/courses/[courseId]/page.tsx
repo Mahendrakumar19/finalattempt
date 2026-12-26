@@ -11,6 +11,7 @@ import {
 import MediaPicker from '@/components/MediaPicker';
 import QuizQuestionImport from '@/components/admin/QuizQuestionImport';
 import { db, ExamData } from '@/services/db';
+import { notify } from '@/utils/notify';
 
 interface Lesson {
   id: string;
@@ -373,13 +374,13 @@ export default function CourseEditorPage({ params }: { params: Promise<{ courseI
         body: JSON.stringify(payload)
       });
       if (res.ok) {
-        alert('Course content updated successfully!');
+        notify('Course content updated successfully!');
       } else {
-        alert('Failed updating course. Check server logs.');
+        notify('Failed updating course. Check server logs.');
       }
     } catch (err) {
       console.error(err);
-      alert('Error connecting to backend server.');
+      notify('Error connecting to backend server.');
     } finally {
       setSavingSettings(false);
     }
@@ -536,16 +537,16 @@ export default function CourseEditorPage({ params }: { params: Promise<{ courseI
       const targetId = courseData.id || courseId;
       const res = await db.addStudentToCourse(targetId, userId);
       if (res.success) {
-        alert('Student successfully enrolled in Course!');
+        notify('Student successfully enrolled in Course!');
         setIsAddStudentModalOpen(false);
         setStudentSearchText('');
         setSearchResults([]);
         loadStudents();
       } else {
-        alert(res.error || 'Failed enrolling student.');
+        notify(res.error || 'Failed enrolling student.');
       }
     } catch (err: unknown) {
-      alert((err instanceof Error ? err.message : String(err)) || 'Failed enrolling student.');
+      notify((err instanceof Error ? err.message : String(err)) || 'Failed enrolling student.');
     }
   };
 
@@ -555,13 +556,13 @@ export default function CourseEditorPage({ params }: { params: Promise<{ courseI
       const targetId = courseData.id || courseId;
       const ok = await db.removeStudentFromCourse(targetId, userId);
       if (ok) {
-        alert('Student access revoked.');
+        notify('Student access revoked.');
         loadStudents();
       } else {
-        alert('Failed revoking access.');
+        notify('Failed revoking access.');
       }
     } catch {
-      alert('Failed revoking access.');
+      notify('Failed revoking access.');
     }
   };
 
@@ -856,9 +857,9 @@ export default function CourseEditorPage({ params }: { params: Promise<{ courseI
         setShowAssignmentModal(false);
         fetchCourseDetails();
       } else {
-        alert(data.error || 'Could not save the assignment.');
+        notify(data.error || 'Could not save the assignment.');
       }
-    } catch (err) { console.error(err); alert('Could not save the assignment.'); }
+    } catch (err) { console.error(err); notify('Could not save the assignment.'); }
   };
 
   const handleDeleteAssignment = async (a: Assignment) => {
@@ -884,7 +885,7 @@ export default function CourseEditorPage({ params }: { params: Promise<{ courseI
       if (!res.ok) throw new Error(String(res.status));
     } catch {
       setAssignments(prev => prev.map(x => (x.id === a.id ? { ...x, isPublished: a.isPublished } : x)));
-      alert('Could not change the assignment status.');
+      notify('Could not change the assignment status.');
     }
   };
 
@@ -913,9 +914,9 @@ export default function CourseEditorPage({ params }: { params: Promise<{ courseI
       const res = await fetch(`${BACKEND_URL}/api/upload`, { method: 'POST', headers: getAdminAuthHeaders(), body: formData });
       const data = await res.json();
       if (data.success && data.url) setAssignmentForm(prev => ({ ...prev, [field]: data.url }));
-      else alert(data.error || 'Upload failed.');
+      else notify(data.error || 'Upload failed.');
     } catch (err: unknown) {
-      alert('Upload failed: ' + (err instanceof Error ? err.message : String(err)));
+      notify('Upload failed: ' + (err instanceof Error ? err.message : String(err)));
     } finally {
       setUploadingAssignmentFile('');
     }
@@ -1215,7 +1216,7 @@ export default function CourseEditorPage({ params }: { params: Promise<{ courseI
                             const data = await res.json();
                             if (data && data.url) {
                               setCourseData((prev) => ({ ...prev, thumbnailUrl: data.url }));
-                              alert('Course image uploaded successfully!');
+                              notify('Course image uploaded successfully!');
                             } else {
                               const reader = new FileReader();
                               reader.onload = (ev) => {
@@ -1411,12 +1412,12 @@ export default function CourseEditorPage({ params }: { params: Promise<{ courseI
                           const updated = { ...courseData, syllabusPdfUrl: data.url };
                           setCourseData(updated);
                           await saveCourseDataToBackend(updated);
-                          alert('✓ Course Syllabus PDF uploaded and saved successfully!');
+                          notify('✓ Course Syllabus PDF uploaded and saved successfully!');
                         } else {
-                          alert(data.error || 'Failed to upload syllabus PDF.');
+                          notify(data.error || 'Failed to upload syllabus PDF.');
                         }
                       } catch (err: unknown) {
-                        alert('Upload failed: ' + (err instanceof Error ? err.message : String(err)));
+                        notify('Upload failed: ' + (err instanceof Error ? err.message : String(err)));
                       } finally {
                         setUploadingSyllabusPdf(false);
                       }
@@ -1539,10 +1540,10 @@ export default function CourseEditorPage({ params }: { params: Promise<{ courseI
                                           if (res.ok) {
                                             await fetchCourseDetails(true);
                                           } else {
-                                            alert('Failed to end live class.');
+                                            notify('Failed to end live class.');
                                           }
                                         } catch {
-                                          alert('Connection error while ending class.');
+                                          notify('Connection error while ending class.');
                                         }
                                       }}
                                       className="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white text-[10px] font-black rounded-lg shadow-xs cursor-pointer transition-colors"
@@ -2731,7 +2732,7 @@ export default function CourseEditorPage({ params }: { params: Promise<{ courseI
           onImported={(count) => {
             setShowImportModal(false);
             handleSelectQuiz(selectedQuiz);
-            alert(`${count} question${count === 1 ? '' : 's'} added to "${selectedQuiz.title}".`);
+            notify(`${count} question${count === 1 ? '' : 's'} added to "${selectedQuiz.title}".`);
           }}
         />
       )}

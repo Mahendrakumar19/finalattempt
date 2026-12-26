@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { CheckCircle2, Eye, FileText, Loader2, RefreshCw, Undo2, Upload } from 'lucide-react';
 import { adminHeaders, warnIfRefused } from '@/utils/adminAuth';
+import { notify } from '@/utils/notify';
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:5000';
 const API = `${BACKEND_URL}/api/orbit/v1/admin/pdfs`;
@@ -66,7 +67,7 @@ export default function OrbitPdfsAdmin() {
     setBusy(`${row.id}:${lang}:${action}`);
     const r = await call(`/${encodeURIComponent(row.id)}/${lang}/${action}`, 'POST');
     setBusy('');
-    if (!r.success) alert(r.error || 'That did not work.');
+    if (!r.success) notify(r.error || 'That did not work.');
     load();
   };
 
@@ -77,7 +78,7 @@ export default function OrbitPdfsAdmin() {
     try {
       const res = await fetch(`${API}/${encodeURIComponent(row.id)}/${lang}/draft`, { headers: adminHeaders() });
       warnIfRefused(res.status);
-      if (!res.ok) { tab?.close(); const j = await res.json().catch(() => null); alert(j?.error || 'The draft could not be opened.'); return; }
+      if (!res.ok) { tab?.close(); const j = await res.json().catch(() => null); notify(j?.error || 'The draft could not be opened.'); return; }
       const url = URL.createObjectURL(await res.blob());
       if (tab) tab.location.href = url; else window.location.href = url;
       setTimeout(() => URL.revokeObjectURL(url), 10 * 60 * 1000);

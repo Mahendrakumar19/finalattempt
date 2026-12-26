@@ -21,6 +21,7 @@ import {
 import { db, DynamicCurrentAffairEdition, DynamicCurrentAffairArticle } from '@/services/db';
 import { toHouseHtml } from '@/utils/houseHtml';
 import { ARTICLE_FIGURES } from '@/utils/articleFigures';
+import { notify } from '@/utils/notify';
 
 interface ClaudeCurrentAffairsModalProps {
   isOpen: boolean;
@@ -103,7 +104,7 @@ JSON FORMAT:
       setCopiedPrompt(true);
       setTimeout(() => setCopiedPrompt(false), 3000);
     } catch {
-      alert('Could not auto-copy. Please select and copy the prompt text manually.');
+      notify('Could not auto-copy. Please select and copy the prompt text manually.');
     }
   };
 
@@ -245,7 +246,7 @@ JSON FORMAT:
 
   const handlePublish = async () => {
     if (!parsedEdition || !parsedEdition.articles || parsedEdition.articles.length === 0) {
-      alert('No valid articles to publish.');
+      notify('No valid articles to publish.');
       return;
     }
 
@@ -253,17 +254,17 @@ JSON FORMAT:
     try {
       const saved = await db.saveDynamicCurrentAffairsEdition(parsedEdition);
       if (saved.success) {
-        alert(`${parsedEdition.articles.length} article(s) added to the ${parsedEdition.publishDate} edition as drafts.\n\nCheck them, then click 'Approve & Publish Live' on that edition to show them to students.`);
+        notify(`${parsedEdition.articles.length} article(s) added to the ${parsedEdition.publishDate} edition as drafts.\n\nCheck them, then click 'Approve & Publish Live' on that edition to show them to students.`);
         setJsonInput('');
         setParsedEdition(null);
         onSuccess();
         onClose();
       } else {
-        alert(`The articles were not saved: ${saved.error}`);
+        notify(`The articles were not saved: ${saved.error}`);
       }
     } catch (err: any) {
       console.error('Claude CA import failed:', err);
-      alert(`Upload error: ${err.message || 'Unknown network error'}`);
+      notify(`Upload error: ${err.message || 'Unknown network error'}`);
     } finally {
       setIsSubmitting(false);
     }

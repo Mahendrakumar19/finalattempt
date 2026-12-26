@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { Search, Folder, Image as ImageIcon, FileText, File, Video, Music, Archive, Plus, Upload, X, Trash, Trash2, Edit2, Move, Copy, Download, RefreshCw, FolderPlus, Eye, Link2, AlertCircle, ChevronRight, CornerDownRight, Check } from 'lucide-react';
 import { adminFetch } from '@/utils/adminAuth';
+import { notify } from '@/utils/notify';
 
 interface MediaItem {
   id: string;
@@ -190,7 +191,7 @@ export default function MediaDashboard() {
       });
       const data = await res.json();
       if (data.success) {
-        alert('File contents replaced successfully!');
+        notify('File contents replaced successfully!');
         fetchMedia();
         setSelectedItem(null);
       }
@@ -245,7 +246,7 @@ export default function MediaDashboard() {
 
   const copyUrlToClipboard = (url: string) => {
     navigator.clipboard.writeText(url);
-    alert('Public asset URL copied to clipboard!');
+    notify('Public asset URL copied to clipboard!');
   };
 
   const getFileIcon = (type: string) => {

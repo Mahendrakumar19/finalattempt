@@ -14,6 +14,7 @@ import { getAdminMainsTests } from '@/services/auth';
 import { useTheme } from '@/context/ThemeContext';
 import TestSeriesAdmin from '@/components/admin/TestSeriesAdmin';
 import SeriesPdfAdmin from '@/components/admin/SeriesPdfAdmin';
+import { notify } from '@/utils/notify';
 
 interface QuizItem {
   id: string;
@@ -147,15 +148,15 @@ export default function TestSeriesDetailPage() {
           })
         : await db.deleteTestSeriesPlanAdmin(plan.id || '');
       if (!res?.success) {
-        alert(`Not deleted: ${res?.error || 'the server could not be reached.'}`);
+        notify(`Not deleted: ${res?.error || 'the server could not be reached.'}`);
         return;
       }
       await loadPlans();
       setEditingPlan(null);
       if (res.data?.owners > 0) {
-        alert(`${res.data.owners} student(s) own this package, so it is kept as Inactive for them. Nobody else sees it or can buy it.`);
+        notify(`${res.data.owners} student(s) own this package, so it is kept as Inactive for them. Nobody else sees it or can buy it.`);
       } else if (plan.is_auto || res.data?.hidden) {
-        alert('Students do not see this package any more. It stays here as Inactive, because it is the only package or because an order for it was opened in the last hour.');
+        notify('Students do not see this package any more. It stays here as Inactive, because it is the only package or because an order for it was opened in the last hour.');
       }
     } finally {
       setSavingPlan(false);
@@ -234,11 +235,11 @@ export default function TestSeriesDetailPage() {
         return s;
       }));
 
-      alert('✓ Student information updated successfully!');
+      notify('✓ Student information updated successfully!');
       setEditingStudentInfo(null);
     } catch (err: unknown) {
       const errMsg = err instanceof Error ? err.message : String(err);
-      alert('Error updating student information: ' + errMsg);
+      notify('Error updating student information: ' + errMsg);
     } finally {
       setSavingStudentInfo(false);
     }
@@ -344,9 +345,9 @@ export default function TestSeriesDetailPage() {
     setSaving(true);
     try {
       await db.saveTestSeries(series);
-      alert('Test Series details updated successfully!');
+      notify('Test Series details updated successfully!');
     } catch {
-      alert('Failed saving Test Series details.');
+      notify('Failed saving Test Series details.');
     } finally {
       setSaving(false);
     }
@@ -379,9 +380,9 @@ export default function TestSeriesDetailPage() {
         testNumber: ''
       });
       loadQuizzes();
-      alert(editingQuizId ? 'Quiz updated successfully!' : 'Quiz created and linked to this Test Series!');
+      notify(editingQuizId ? 'Quiz updated successfully!' : 'Quiz created and linked to this Test Series!');
     } catch {
-      alert('Failed saving quiz.');
+      notify('Failed saving quiz.');
     }
   };
 
@@ -414,14 +415,14 @@ export default function TestSeriesDetailPage() {
     try {
       const ok = await db.addStudentToTestSeries(testSeriesId, userId);
       if (ok) {
-        alert('Student successfully enrolled in Test Series!');
+        notify('Student successfully enrolled in Test Series!');
         setIsAddStudentModalOpen(false);
         setStudentSearchText('');
         setSearchResults([]);
         loadStudents();
       }
     } catch {
-      alert('Failed enrolling student.');
+      notify('Failed enrolling student.');
     }
   };
 
@@ -431,13 +432,13 @@ export default function TestSeriesDetailPage() {
     try {
       const ok = await db.removeStudentFromTestSeries(testSeriesId, userId);
       if (ok) {
-        alert('Student access revoked.');
+        notify('Student access revoked.');
         loadStudents();
       } else {
-        alert('Could not revoke access. Please try again.');
+        notify('Could not revoke access. Please try again.');
       }
     } catch {
-      alert('Failed revoking access.');
+      notify('Failed revoking access.');
     }
   };
 
@@ -1053,13 +1054,13 @@ export default function TestSeriesDetailPage() {
                                 });
                                 if (res && res.success) {
                                   setQuizzes(prev => prev.map(q => q.id === quiz.id ? { ...q, individual_price: price, individualPrice: price } : q));
-                                  alert(`✓ Test #${seq} pricing saved! Rate: ₹${price}, Mode: ${isFree ? 'Free Demo' : 'Paid'}, Standalone: ${purchasable}`);
+                                  notify(`✓ Test #${seq} pricing saved! Rate: ₹${price}, Mode: ${isFree ? 'Free Demo' : 'Paid'}, Standalone: ${purchasable}`);
                                 } else {
-                                  alert(`Error saving test pricing: ${res?.error || 'Failed'}`);
+                                  notify(`Error saving test pricing: ${res?.error || 'Failed'}`);
                                 }
                               } catch (err: unknown) {
                                 const errMsg = err instanceof Error ? err.message : String(err);
-                                alert(`Error: ${errMsg || 'Failed to save pricing'}`);
+                                notify(`Error: ${errMsg || 'Failed to save pricing'}`);
                               }
                             }}
                             className="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold rounded-xl text-[10px] cursor-pointer shadow-xs"
@@ -1148,7 +1149,7 @@ export default function TestSeriesDetailPage() {
                   if (res && res.success) {
                     await loadPlans();
                     setEditingPlan(null);
-                    alert(`✓ ${editingPlan.plan_code} plan updated successfully!`);
+                    notify(`✓ ${editingPlan.plan_code} plan updated successfully!`);
                   } else {
                     setPlanFormError(res?.error || 'Failed updating plan.');
                   }

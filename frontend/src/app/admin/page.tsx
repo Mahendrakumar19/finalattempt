@@ -55,6 +55,7 @@ import { extractContentKeywords, resolveAutoTags } from '@/utils/tagGenerator';
 import Image from 'next/image';
 import { adminSave, isAdminTokenExpired } from '@/utils/adminAuth';
 import { slugFromText } from '@/utils/slug';
+import { notify } from '@/utils/notify';
 
 // 🚀 Performance Optimization: Lazy load heavy sub-CMS panels on demand
 const RichTextEditor = dynamic(() => import('@/components/RichTextEditor'), {
@@ -536,7 +537,7 @@ export default function AdminPortal() {
     try {
       const data = await db.exportDatabaseBackup();
       if (!data) {
-        alert('Failed to export database backup.');
+        notify('Failed to export database backup.');
         return;
       }
       const jsonString = `data:text/json;charset=utf-8,${encodeURIComponent(JSON.stringify(data, null, 2))}`;
@@ -547,7 +548,7 @@ export default function AdminPortal() {
       downloadAnchor.click();
       downloadAnchor.remove();
     } catch (err: unknown) {
-      alert(`Export error: ${err instanceof Error ? err.message : String(err)}`);
+      notify(`Export error: ${err instanceof Error ? err.message : String(err)}`);
     }
   };
 
@@ -564,13 +565,13 @@ export default function AdminPortal() {
         const parsed = JSON.parse(text);
         const ok = await db.importDatabaseBackup(parsed);
         if (ok) {
-          alert('Database backup restored successfully! Reloading CMS data...');
+          notify('Database backup restored successfully! Reloading CMS data...');
           fetchCMSData();
         } else {
-          alert('Failed to restore backup file.');
+          notify('Failed to restore backup file.');
         }
       } catch (err: unknown) {
-        alert(`Failed to parse backup JSON file: ${err instanceof Error ? err.message : String(err)}`);
+        notify(`Failed to parse backup JSON file: ${err instanceof Error ? err.message : String(err)}`);
       }
     };
     reader.readAsText(file);
@@ -581,14 +582,14 @@ export default function AdminPortal() {
     try {
       const ok = await db.updateSettings(settings);
       if (ok) {
-        alert('About Us page content & site settings saved successfully!');
+        notify('About Us page content & site settings saved successfully!');
         fetchCMSData();
       } else {
-        alert('Failed to save settings.');
+        notify('Failed to save settings.');
       }
     } catch (err) {
       console.error('Save settings error:', err);
-      alert('Network error while saving settings.');
+      notify('Network error while saving settings.');
     }
   };
 
@@ -608,7 +609,7 @@ export default function AdminPortal() {
         if (data.success && data.url) {
           uploadedUrls.push(data.url);
         } else {
-          alert(`Failed to upload ${file.name}: ${data.error || 'Server error'}`);
+          notify(`Failed to upload ${file.name}: ${data.error || 'Server error'}`);
         }
       }
 
@@ -623,7 +624,7 @@ export default function AdminPortal() {
       }
     } catch (err) {
       console.error('Banner upload error:', err);
-      alert('Upload failed. Please check network/backend connection.');
+      notify('Upload failed. Please check network/backend connection.');
     } finally {
       setBannerUploading(false);
       e.target.value = '';
@@ -662,11 +663,11 @@ export default function AdminPortal() {
         setBannerSaveSuccess(true);
         setTimeout(() => setBannerSaveSuccess(false), 3000);
       } else {
-        alert('Failed to save banner settings.');
+        notify('Failed to save banner settings.');
       }
     } catch (err) {
       console.error('Save banners error:', err);
-      alert('Error saving banners.');
+      notify('Error saving banners.');
     }
   };
 
@@ -704,11 +705,11 @@ export default function AdminPortal() {
           setTimeout(() => setPromoSaveSuccess(false), 3000);
         } catch {}
       } else {
-        alert('Upload failed: ' + (data.error || 'Server error'));
+        notify('Upload failed: ' + (data.error || 'Server error'));
       }
     } catch (err) {
       console.error('Promo banner upload error:', err);
-      alert('Upload failed. Please check backend connection.');
+      notify('Upload failed. Please check backend connection.');
     } finally {
       setPromoUploading(false);
       e.target.value = '';
@@ -721,13 +722,13 @@ export default function AdminPortal() {
       if (ok) {
         setPromoSaveSuccess(true);
         setTimeout(() => setPromoSaveSuccess(false), 3000);
-        alert('Promotional popup banner saved successfully! Refresh the website to see it.');
+        notify('Promotional popup banner saved successfully! Refresh the website to see it.');
       } else {
-        alert('Failed to save promotional banner settings.');
+        notify('Failed to save promotional banner settings.');
       }
     } catch (err) {
       console.error('Save promo banner error:', err);
-      alert('Error saving promo banner.');
+      notify('Error saving promo banner.');
     }
   };
 
@@ -737,16 +738,16 @@ export default function AdminPortal() {
     try {
       const res = await db.triggerYoutubeSync(adminToken);
       if (res.success) {
-        alert(`YouTube synchronization successful! Synced ${res.syncedCount || 0} videos.`);
+        notify(`YouTube synchronization successful! Synced ${res.syncedCount || 0} videos.`);
         // Reload status
         const ytStatus = await db.getYoutubeSyncStatus();
         if (ytStatus) setYoutubeStatus(ytStatus);
       } else {
-        alert('YouTube Sync Failed: ' + (res.error || 'Unknown error'));
+        notify('YouTube Sync Failed: ' + (res.error || 'Unknown error'));
       }
     } catch (err: unknown) {
       console.error(err);
-      alert('Error triggering YouTube synchronization.');
+      notify('Error triggering YouTube synchronization.');
     } finally {
       setSyncingYoutube(false);
     }
@@ -769,17 +770,17 @@ export default function AdminPortal() {
       });
       const data = await res.json();
       if (data.success) {
-        alert(`Roll Numbers Assigned! Successfully updated ${data.assignedCount ?? data.updatedCount ?? 0} students.`);
+        notify(`Roll Numbers Assigned! Successfully updated ${data.assignedCount ?? data.updatedCount ?? 0} students.`);
         // Reload users list
         const usersRes = await fetch(`${BACKEND_URL}/api/auth/users`, { headers: getAdminAuthHeaders() });
         const usersData = await usersRes.json();
         if (Array.isArray(usersData)) setUsersList(usersData);
       } else {
-        alert(`Failed: ${data.error || 'Server error'}`);
+        notify(`Failed: ${data.error || 'Server error'}`);
       }
     } catch (err) {
       console.error('Auto assign roll numbers failed:', err);
-      alert('Network or server error while assigning roll numbers.');
+      notify('Network or server error while assigning roll numbers.');
     } finally {
       setIsAssigningRolls(false);
     }
@@ -788,7 +789,7 @@ export default function AdminPortal() {
   const handleExportStudentsCSV = () => {
     const students = usersList.filter(u => u.role === 'student' || !u.role);
     if (students.length === 0) {
-      alert('No student records found to export.');
+      notify('No student records found to export.');
       return;
     }
 
@@ -854,18 +855,18 @@ export default function AdminPortal() {
     e.preventDefault();
     if (!editingEdition) return;
     if (!editingEdition.publishDate) {
-      alert('Date is required.');
+      notify('Date is required.');
       return;
     }
 
     const saved = await db.saveDynamicCurrentAffairsEdition(editingEdition);
     if (saved.success) {
-      alert('Daily edition saved successfully!');
+      notify('Daily edition saved successfully!');
       setIsEditionModalOpen(false);
       const list = await db.getDynamicCurrentAffairsEditions(true);
       setDynamicEditionsList(list);
     } else {
-      alert(`The edition was not saved: ${saved.error}`);
+      notify(`The edition was not saved: ${saved.error}`);
     }
   };
 
@@ -880,20 +881,20 @@ export default function AdminPortal() {
       articles: [{ ...art, publishedDate: toDate }],
     });
     if (!moved.success) {
-      alert(`The article was not moved: ${moved.error}`);
+      notify(`The article was not moved: ${moved.error}`);
       return;
     }
     setEditingEdition({ ...editingEdition, articles: (editingEdition.articles || []).filter(a => a.id !== art.id) });
     const list = await db.getDynamicCurrentAffairsEditions(true);
     if (Array.isArray(list)) setDynamicEditionsList(list);
-    alert(`Moved to ${toDate}.`);
+    notify(`Moved to ${toDate}.`);
   };
 
   const handleGenerateArticleCover = async () => {
     if (!editingArticle) return;
     const title = (editingArticle.title || '').trim() || (editingArticle.title_hi || '').trim();
     if (!title) {
-      alert('Write the article title first; the cover is designed around it.');
+      notify('Write the article title first; the cover is designed around it.');
       return;
     }
     setIsGeneratingCover(true);
@@ -907,7 +908,7 @@ export default function AdminPortal() {
         imagePrompt: coverIdea.trim() || undefined,
       });
       if (!res.success || !res.html || !res.url) {
-        alert(`Cover could not be generated: ${res.error || 'server error'}`);
+        notify(`Cover could not be generated: ${res.error || 'server error'}`);
         return;
       }
       // Replace an earlier generated cover instead of stacking a second one
@@ -920,7 +921,7 @@ export default function AdminPortal() {
         media: [{ type: 'COVER', url: res.url }],
       });
       if (res.backgroundSource === 'gradient') {
-        alert('Cover added with a plain background (no matching photo was found). You can click again to retry.');
+        notify('Cover added with a plain background (no matching photo was found). You can click again to retry.');
       }
     } finally {
       setIsGeneratingCover(false);
@@ -933,7 +934,7 @@ export default function AdminPortal() {
     if (ok) {
       setDynamicEditionsList(prev => prev.filter(e => e.id !== id));
     } else {
-      alert('Failed to delete edition.');
+      notify('Failed to delete edition.');
     }
   };
 
@@ -982,11 +983,11 @@ export default function AdminPortal() {
     const effectiveSummary = (editingArticle.summary || '').trim() || (editingArticle.summary_hi || '').trim();
 
     if (!effectiveTitle) {
-      alert('Article Title (English or Hindi) is required.');
+      notify('Article Title (English or Hindi) is required.');
       return;
     }
     if (!effectiveSummary) {
-      alert('Article Summary / Blurb (English or Hindi) is required.');
+      notify('Article Summary / Blurb (English or Hindi) is required.');
       return;
     }
 
@@ -1077,7 +1078,7 @@ export default function AdminPortal() {
     }
     const saved = await db.saveDynamicCurrentAffairsEdition(updatedEdition);
     if (!saved.success) {
-      alert(`The article was not saved: ${saved.error}\n\nYour text is still in this form.`);
+      notify(`The article was not saved: ${saved.error}\n\nYour text is still in this form.`);
       return;
     }
     setEditingEdition(updatedEdition);
@@ -1095,7 +1096,7 @@ export default function AdminPortal() {
     if (isSaved) {
       const removed = await db.deleteDynamicCurrentAffairsArticle(artId);
       if (!removed.success) {
-        alert(`The article was not deleted: ${removed.error}`);
+        notify(`The article was not deleted: ${removed.error}`);
         return;
       }
     }
@@ -1242,12 +1243,12 @@ export default function AdminPortal() {
     const hiReady = hasText(blogForm.title_hi) && hasText(blogForm.content_hi);
     if (target !== 'hindi' && !enReady) {
       setBlogLangTab('en');
-      alert('English title aur content bhariye (ya "Show On" ko Hindi only kijiye).');
+      notify('English title aur content bhariye (ya "Show On" ko Hindi only kijiye).');
       return;
     }
     if (target !== 'english' && !hiReady) {
       setBlogLangTab('hi');
-      alert('Hindi (हिंदी) title aur content bhariye (ya "Show On" ko English only kijiye).');
+      notify('Hindi (हिंदी) title aur content bhariye (ya "Show On" ko English only kijiye).');
       return;
     }
 
@@ -3286,7 +3287,7 @@ export default function AdminPortal() {
                           ...prev,
                           featureFlags: { ...prev.featureFlags, [sec.key]: isEnabled }
                         }));
-                        alert(`Failed to update "${sec.title}": ${data.error || `HTTP ${res.status}`}`);
+                        notify(`Failed to update "${sec.title}": ${data.error || `HTTP ${res.status}`}`);
                       }
                     } catch (err) {
                       console.error('Failed toggling security flag:', err);
@@ -3294,7 +3295,7 @@ export default function AdminPortal() {
                         ...prev,
                         featureFlags: { ...prev.featureFlags, [sec.key]: isEnabled }
                       }));
-                      alert('Network error while saving setting.');
+                      notify('Network error while saving setting.');
                     }
                   };
 
@@ -3377,7 +3378,7 @@ export default function AdminPortal() {
                             ...prev,
                             featureFlags: { ...prev.featureFlags, [feat.key]: isEnabled }
                           }));
-                          alert(`Failed to update "${feat.title}": ${data.error || `HTTP ${res.status}`}`);
+                          notify(`Failed to update "${feat.title}": ${data.error || `HTTP ${res.status}`}`);
                         }
                       } catch (err) {
                         console.error('Failed toggling feature:', err);
@@ -3385,7 +3386,7 @@ export default function AdminPortal() {
                           ...prev,
                           featureFlags: { ...prev.featureFlags, [feat.key]: isEnabled }
                         }));
-                        alert('Network error while saving setting.');
+                        notify('Network error while saving setting.');
                       }
                     };
 
@@ -3518,7 +3519,7 @@ export default function AdminPortal() {
                             ...prev,
                             featureFlags: { ...prev.featureFlags, [feat.key]: isEnabled }
                           }));
-                          alert(`Failed to update "${feat.title}": ${data.error || `HTTP ${res.status}`}`);
+                          notify(`Failed to update "${feat.title}": ${data.error || `HTTP ${res.status}`}`);
                         }
                       } catch (err) {
                         console.error('Failed toggling feature:', err);
@@ -3526,7 +3527,7 @@ export default function AdminPortal() {
                           ...prev,
                           featureFlags: { ...prev.featureFlags, [feat.key]: isEnabled }
                         }));
-                        alert('Network error while saving setting.');
+                        notify('Network error while saving setting.');
                       }
                     };
 
@@ -4138,7 +4139,7 @@ export default function AdminPortal() {
                 <button
                   onClick={() => {
                     if (leadsList.length === 0) {
-                      alert('No leads to export.');
+                      notify('No leads to export.');
                       return;
                     }
                     const csvContent = "data:text/csv;charset=utf-8," 
@@ -4462,13 +4463,13 @@ export default function AdminPortal() {
                                     const data = await res.json();
                                     if (data.success) {
                                       setUsersList(prev => prev.map(u => u.id === user.id ? { ...u, role: newRole } : u));
-                                      alert(`User ${user.fullName}'s role updated to ${newRole.toUpperCase()}!`);
+                                      notify(`User ${user.fullName}'s role updated to ${newRole.toUpperCase()}!`);
                                     } else {
-                                      alert(`Failed to update role: ${data.error || 'Unknown error'}`);
+                                      notify(`Failed to update role: ${data.error || 'Unknown error'}`);
                                     }
                                   } catch (err) {
                                     console.error('Role update error:', err);
-                                    alert('Failed to connect to backend server.');
+                                    notify('Failed to connect to backend server.');
                                   }
                                 }}
                                 className={`px-2.5 py-1 rounded-xl text-[10px] font-extrabold uppercase outline-none cursor-pointer border shadow-2xs ${
@@ -4520,13 +4521,13 @@ export default function AdminPortal() {
                                         const data = await res.json();
                                         if (data.success) {
                                           type StudentAttempt = { quizTitle?: string; setCode?: string; score?: number; maxScore?: number; passed?: boolean; submittedAt?: string };
-                                          alert(`📊 Performance Breakdown for ${user.fullName}:\n\nTotal Quiz Attempts: ${data.data.length}\nPassed: ${data.data.filter((a: StudentAttempt) => a.passed).length}\n\nRecent Tests:\n` + 
+                                          notify(`📊 Performance Breakdown for ${user.fullName}:\n\nTotal Quiz Attempts: ${data.data.length}\nPassed: ${data.data.filter((a: StudentAttempt) => a.passed).length}\n\nRecent Tests:\n` + 
                                             data.data.slice(0, 5).map((a: StudentAttempt, i: number) => 
                                               `${i + 1}. ${a.quizTitle || 'Mock Test'} [${a.setCode || 'SET-A'}]: Score ${a.score}/${a.maxScore} (${a.passed ? 'PASSED' : 'FAILED'}) on ${a.submittedAt ? new Date(a.submittedAt).toLocaleDateString('en-IN') : 'N/A'}`
                                             ).join('\n'));
                                         }
                                       } catch {
-                                        alert('Failed to load performance metrics for this student.');
+                                        notify('Failed to load performance metrics for this student.');
                                       }
                                     }}
                                     className="px-2.5 py-1.5 bg-blue-600 hover:bg-blue-500 text-white text-[10px] font-extrabold rounded-xl transition-all cursor-pointer flex items-center gap-1 shadow-2xs"
@@ -4642,17 +4643,17 @@ export default function AdminPortal() {
                           const res = await db.autoGenerateDailyCurrentAffairs(autoDraftDate);
                           if (res.success && res.data) {
                             const draftCount = (res.data.articles || []).filter(a => a.publishStatus === 'DRAFT').length;
-                            alert(`🎉 ${draftCount} draft article(s) ready in the ${res.data.publishDate} edition.\n\nReview or edit them, then click 'Approve & Publish Live' to make them visible to students.`);
+                            notify(`🎉 ${draftCount} draft article(s) ready in the ${res.data.publishDate} edition.\n\nReview or edit them, then click 'Approve & Publish Live' to make them visible to students.`);
                             const list = await db.getDynamicCurrentAffairsEditions(true);
                             setDynamicEditionsList(list);
                             setEditingEdition(res.data);
                             setIsEditionModalOpen(true);
                           } else {
-                            alert(`Auto-draft failed: ${res.error || 'Server error'}`);
+                            notify(`Auto-draft failed: ${res.error || 'Server error'}`);
                           }
                         } catch (err: unknown) {
                           const errMsg = err instanceof Error ? err.message : String(err);
-                          alert(`Error: ${errMsg}`);
+                          notify(`Error: ${errMsg}`);
                         } finally {
                           setIsAutoGeneratingNews(false);
                         }
@@ -4752,11 +4753,11 @@ export default function AdminPortal() {
                               onClick={async () => {
                                 const ok = await db.publishDynamicCurrentAffairsEdition(ed.id);
                                 if (ok) {
-                                  alert(`🎉 Edition for ${ed.publishDate} Approved & Published Live to students!`);
+                                  notify(`🎉 Edition for ${ed.publishDate} Approved & Published Live to students!`);
                                   const list = await db.getDynamicCurrentAffairsEditions(true);
                                   setDynamicEditionsList(list);
                                 } else {
-                                  alert('This edition was not published. Please refresh the page and try again.');
+                                  notify('This edition was not published. Please refresh the page and try again.');
                                 }
                               }}
                               className="w-full py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-black text-xs cursor-pointer flex items-center justify-center gap-1.5 shadow-sm transition-all"
@@ -6401,11 +6402,11 @@ export default function AdminPortal() {
                                 title: prev.title || file.name.replace(/\.[^.]+$/, '')
                               }));
                             } else {
-                              alert('Upload failed: ' + (data.error || 'Unknown error'));
+                              notify('Upload failed: ' + (data.error || 'Unknown error'));
                             }
                           } catch (err) {
                             console.error(err);
-                            alert('Upload failed. Is the backend running?');
+                            notify('Upload failed. Is the backend running?');
                           } finally {
                             setResourceUploading(false);
                           }
@@ -6649,7 +6650,7 @@ export default function AdminPortal() {
                                 headers: { 'Content-Type': 'application/json', ...getAdminAuthHeaders() },
                                 body: JSON.stringify({ title })
                               });
-                              alert('Chapter created successfully!');
+                              notify('Chapter created successfully!');
                             }
                           }}
                           className="w-full text-left px-3 py-2 bg-slate-50 hover:bg-slate-100 border border-slate-200 text-[10px] font-bold text-slate-700 rounded-xl flex items-center gap-1.5 transition-colors"
@@ -6668,7 +6669,7 @@ export default function AdminPortal() {
                               const secData = await secRes.json();
                               const sections = secData.data?.sections || secData.data || [];
                               if (sections.length === 0) {
-                                alert('Please create a Chapter/Section first!');
+                                notify('Please create a Chapter/Section first!');
                                 return;
                               }
                               const targetSectionId = sections[0].id;
@@ -6677,7 +6678,7 @@ export default function AdminPortal() {
                                 headers: { 'Content-Type': 'application/json', ...getAdminAuthHeaders() },
                                 body: JSON.stringify({ courseId: course.id, title, videoUrl, duration: '10 mins' })
                               });
-                              alert('Lecture Video Added successfully!');
+                              notify('Lecture Video Added successfully!');
                             }
                           }}
                           className="w-full text-left px-3 py-2 bg-slate-50 hover:bg-slate-100 border border-slate-200 text-[10px] font-bold text-slate-700 rounded-xl flex items-center gap-1.5 transition-colors"
@@ -6955,13 +6956,13 @@ export default function AdminPortal() {
                               const data = await res.json();
                               if (data.success && data.url) {
                                 setCourseForm(prev => ({ ...prev, syllabusPdfUrl: data.url }));
-                                alert('✓ Course Syllabus PDF uploaded successfully! Remember to click "Save Course".');
+                                notify('✓ Course Syllabus PDF uploaded successfully! Remember to click "Save Course".');
                               } else {
-                                alert(data.error || 'Failed to upload PDF.');
+                                notify(data.error || 'Failed to upload PDF.');
                               }
                             } catch (err: unknown) {
                               const msg = err instanceof Error ? err.message : String(err);
-                              alert('Upload failed: ' + msg);
+                              notify('Upload failed: ' + msg);
                             } finally {
                               setCoursePdfUploading(false);
                             }
@@ -7250,7 +7251,7 @@ export default function AdminPortal() {
                         const selectEl = document.getElementById('assignCourseSelect') as HTMLSelectElement;
                         const courseId = selectEl?.value;
                         if (!courseId) {
-                          alert('Please select a course or test series to assign.');
+                          notify('Please select a course or test series to assign.');
                           return;
                         }
                         try {
@@ -7261,7 +7262,7 @@ export default function AdminPortal() {
                           });
                           const data = await res.json();
                           if (data.success) {
-                            alert('Program assigned successfully to user!');
+                            notify('Program assigned successfully to user!');
                             // Refresh users list
                             const usersRes = await fetch(`${BACKEND_URL}/api/auth/users`, { headers: getAdminAuthHeaders() });
                             const usersData = await usersRes.json();
@@ -7269,11 +7270,11 @@ export default function AdminPortal() {
                             const updatedUser = usersData.find((u: UserProfile) => u.id === selectedUserModal.id);
                             if (updatedUser) setSelectedUserModal(updatedUser);
                           } else {
-                            alert(`Failed to assign program: ${data.error || 'Already assigned'}`);
+                            notify(`Failed to assign program: ${data.error || 'Already assigned'}`);
                           }
                         } catch (err) {
                           console.error(err);
-                          alert('Connection error');
+                          notify('Connection error');
                         }
                       }}
                       className="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-xs rounded-xl cursor-pointer shadow-xs whitespace-nowrap"
@@ -7312,7 +7313,7 @@ export default function AdminPortal() {
                                 });
                                 const data = await res.json();
                                 if (data.success) {
-                                  alert('Access revoked successfully.');
+                                  notify('Access revoked successfully.');
                                   const usersRes = await fetch(`${BACKEND_URL}/api/auth/users`, { headers: getAdminAuthHeaders() });
                                   const usersData = await usersRes.json();
                                   setUsersList(usersData);
@@ -7372,7 +7373,7 @@ export default function AdminPortal() {
                       if (data.success) {
                         setUsersList(prev => prev.map(u => u.id === selectedUserModal.id ? { ...u, ...editUserForm } as UserProfile : u));
                         setSelectedUserModal(null);
-                        alert('User profile & role updated successfully!');
+                        notify('User profile & role updated successfully!');
                       }
                     } catch (err) {
                       console.error('Failed saving user edit:', err);
@@ -7485,7 +7486,7 @@ export default function AdminPortal() {
               <button
                 type="button"
                 onClick={async () => {
-                  if (!facultyModal.data?.name) { alert('Faculty name is required'); return; }
+                  if (!facultyModal.data?.name) { notify('Faculty name is required'); return; }
                   const isEdit = Boolean(facultyModal.data?.id);
                   const url = isEdit ? `${BACKEND_URL}/api/faculty/${facultyModal.data.id}` : `${BACKEND_URL}/api/faculty`;
                   const method = isEdit ? 'PUT' : 'POST';
@@ -7501,7 +7502,7 @@ export default function AdminPortal() {
                       setFacultyModal({ isOpen: false, data: null });
                       fetchCMSData();
                     } else {
-                      alert(`Error saving faculty: ${data.error || 'Unknown error'}`);
+                      notify(`Error saving faculty: ${data.error || 'Unknown error'}`);
                     }
                   } catch (err) {
                     console.error('Faculty save error:', err);
@@ -7601,7 +7602,7 @@ export default function AdminPortal() {
               <button
                 type="button"
                 onClick={async () => {
-                  if (!topperModal.data?.name) { alert('Topper name is required'); return; }
+                  if (!topperModal.data?.name) { notify('Topper name is required'); return; }
                   const isEdit = Boolean(topperModal.data?.id);
                   const url = isEdit ? `${BACKEND_URL}/api/results/${topperModal.data.id}` : `${BACKEND_URL}/api/results`;
                   const method = isEdit ? 'PUT' : 'POST';
@@ -7623,7 +7624,7 @@ export default function AdminPortal() {
                       setTopperModal({ isOpen: false, data: null });
                       fetchCMSData();
                     } else {
-                      alert(`Error saving topper: ${data.error || 'Unknown error'}`);
+                      notify(`Error saving topper: ${data.error || 'Unknown error'}`);
                     }
                   } catch (err) {
                     console.error('Topper save error:', err);

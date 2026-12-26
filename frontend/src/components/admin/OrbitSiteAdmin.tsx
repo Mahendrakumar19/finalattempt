@@ -5,6 +5,7 @@
 import { useEffect, useState } from 'react';
 import { Globe2, Loader2, Plus, Save, Trash2, Upload, ExternalLink } from 'lucide-react';
 import { adminHeaders, warnIfRefused } from '@/utils/adminAuth';
+import { notify } from '@/utils/notify';
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:5000';
 const API = `${BACKEND_URL}/api/orbit/v1`;
@@ -88,8 +89,8 @@ export default function OrbitSiteAdmin() {
       const res = await fetch(`${BACKEND_URL}/api/upload`, { method: 'POST', headers: adminHeaders(), body: fd });
       const data = await res.json().catch(() => ({}));
       if (data.success && data.url) set({ promo: { ...site.promo, imageUrl: data.url } });
-      else alert(`Upload failed: ${data.error || 'Server error'}`);
-    } catch { alert('Upload failed: server could not be reached.'); }
+      else notify(`Upload failed: ${data.error || 'Server error'}`);
+    } catch { notify('Upload failed: server could not be reached.'); }
     setUploading(false);
   };
   const imgSrc = site.promo.imageUrl.startsWith('/') ? `${BACKEND_URL}${site.promo.imageUrl}` : site.promo.imageUrl;

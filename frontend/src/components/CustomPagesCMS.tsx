@@ -6,6 +6,7 @@ import RichTextEditor from './RichTextEditor';
 import MediaPicker from './MediaPicker';
 import { db, CustomPage, DownloadItem } from '@/services/db';
 import { adminFetch, adminHeaders } from '@/utils/adminAuth';
+import { notify } from '@/utils/notify';
 
 interface CustomPagesCMSProps {
   defaultLocation?: 'DOWNLOADS_HUB' | 'NAVBAR' | 'HEADER_TOP' | 'FOOTER' | 'SLUG_ONLY';
@@ -83,18 +84,18 @@ export default function CustomPagesCMS({ defaultLocation = 'NAVBAR', targetSlug 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.title || !form.slug) {
-      alert('Page Title and Slug URL are required.');
+      notify('Page Title and Slug URL are required.');
       return;
     }
 
     try {
       const ok = await db.saveCustomPage(form);
       if (ok) {
-        alert('Custom Page saved successfully!');
+        notify('Custom Page saved successfully!');
         resetForm();
         fetchPages();
       } else {
-        alert('Failed saving page.');
+        notify('Failed saving page.');
       }
     } catch (err) {
       console.error(err);
@@ -608,11 +609,11 @@ export default function CustomPagesCMS({ defaultLocation = 'NAVBAR', targetSlug 
                                         } : i)
                                       }));
                                     } else {
-                                      alert('File upload failed');
+                                      notify('File upload failed');
                                     }
                                   } catch (e) {
                                     console.error(e);
-                                    alert('Failed uploading file');
+                                    notify('Failed uploading file');
                                   }
                                 };
                                 input.click();

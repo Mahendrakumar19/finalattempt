@@ -5,6 +5,7 @@ import { Plus, Edit2, Trash2, FileText, Eye } from 'lucide-react';
 import MediaPicker from './MediaPicker';
 import RichTextEditor from './RichTextEditor';
 import { adminFetch } from '@/utils/adminAuth';
+import { notify } from '@/utils/notify';
 
 interface Exam {
   id: string;
@@ -79,7 +80,7 @@ export default function PYQsManagerCMS() {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.examId || !form.year || !form.paperName) {
-      alert('Exam, Year, and Paper Name are required.');
+      notify('Exam, Year, and Paper Name are required.');
       return;
     }
 
@@ -107,7 +108,7 @@ export default function PYQsManagerCMS() {
           sortOrder: 0
         });
         fetchData();
-        alert('PYQ Booklet saved successfully!');
+        notify('PYQ Booklet saved successfully!');
       }
     } catch (err) {
       console.error(err);

@@ -19,6 +19,7 @@ import {
   Send
 } from 'lucide-react';
 import { db, BookOrder } from '@/services/db';
+import { notify } from '@/utils/notify';
 
 export default function BookOrdersCMS() {
   const [orders, setOrders] = useState<BookOrder[]>([]);
@@ -113,15 +114,15 @@ export default function BookOrdersCMS() {
       const ok = await db.updateBookOrder(selectedOrder.id || selectedOrder.orderId, updates);
 
       if (ok) {
-        alert('Book Order details updated successfully! Status notification sent.');
+        notify('Book Order details updated successfully! Status notification sent.');
         setSelectedOrder(null);
         fetchOrders();
       } else {
-        alert('Failed to update order details.');
+        notify('Failed to update order details.');
       }
     } catch (err) {
       console.error('Update order error:', err);
-      alert('Network error while updating order.');
+      notify('Network error while updating order.');
     } finally {
       setUpdating(false);
     }
@@ -134,20 +135,20 @@ export default function BookOrdersCMS() {
     try {
       const ok = await db.deleteBookOrder(ord.id || ord.orderId);
       if (ok) {
-        alert(`Order ${ord.orderId} deleted successfully.`);
+        notify(`Order ${ord.orderId} deleted successfully.`);
         fetchOrders();
       } else {
-        alert('Failed to delete order.');
+        notify('Failed to delete order.');
       }
     } catch (err) {
       console.error('Delete order error:', err);
-      alert('Error deleting order.');
+      notify('Error deleting order.');
     }
   };
 
   const handleExportCSV = () => {
     if (orders.length === 0) {
-      alert('No orders available to export.');
+      notify('No orders available to export.');
       return;
     }
 

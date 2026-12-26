@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Check, Upload, X } from 'lucide-react';
 import { adminHeaders } from '@/utils/adminAuth';
+import { notify } from '@/utils/notify';
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:5000';
 
@@ -34,7 +35,7 @@ export default function QuizPdfFields({ value, onChange, onUploadingChange, disa
 
   const upload = async (key: keyof QuizPdfs, file: File) => {
     if (!file.name.toLowerCase().endsWith('.pdf')) {
-      alert('Please choose a PDF file.');
+      notify('Please choose a PDF file.');
       return;
     }
     setUploading(key);
@@ -45,9 +46,9 @@ export default function QuizPdfFields({ value, onChange, onUploadingChange, disa
       const res = await fetch(`${BACKEND_URL}/api/upload`, { method: 'POST', headers: adminHeaders(), body });
       const data = await res.json().catch(() => null);
       if (data?.success && data.url) onChange({ [key]: data.url });
-      else alert(data?.error || `The PDF could not be uploaded (error ${res.status}).`);
+      else notify(data?.error || `The PDF could not be uploaded (error ${res.status}).`);
     } catch {
-      alert('The PDF could not be uploaded. Please check your connection.');
+      notify('The PDF could not be uploaded. Please check your connection.');
     } finally {
       setUploading(null);
       onUploadingChange?.(false);

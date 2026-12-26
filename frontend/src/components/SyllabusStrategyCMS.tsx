@@ -6,6 +6,7 @@ import { Edit2, Trash2, GraduationCap, FileText, Target } from 'lucide-react';
 import MediaPicker from './MediaPicker';
 import RichTextEditor from './RichTextEditor';
 import { adminFetch, adminHeaders } from '@/utils/adminAuth';
+import { notify } from '@/utils/notify';
 
 interface Exam {
   id: string;
@@ -217,7 +218,7 @@ export default function SyllabusStrategyCMS({ defaultTab = 'exams' }: { defaultT
       if (data.success) {
         setExamForm({ id: '', name: '', code: '', slug: '', description: '', displayOrder: 0, logoMediaId: '', logoUrl: '' });
         fetchData();
-        alert('Exam saved successfully!');
+        notify('Exam saved successfully!');
       }
     } catch (err) {
       console.error(err);
@@ -227,7 +228,7 @@ export default function SyllabusStrategyCMS({ defaultTab = 'exams' }: { defaultT
   const handleSaveSyllabus = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!syllabusForm.examId || !syllabusForm.mediaId) {
-      alert('Exam and PDF Media file are required.');
+      notify('Exam and PDF Media file are required.');
       return;
     }
     const method = syllabusForm.id ? 'PUT' : 'POST';
@@ -243,7 +244,7 @@ export default function SyllabusStrategyCMS({ defaultTab = 'exams' }: { defaultT
       if (data.success) {
         setSyllabusForm({ id: '', examId: '', title: '', slug: '', stage: 'PRELIMS', version: '1.0', mediaId: '', featuredImageMediaId: '', attachmentMediaId: '', videoUrl: '', ctaText: '', ctaUrl: '', description: '', sortOrder: 0, publish_target: 'both', language: 'en' });
         fetchData();
-        alert('Syllabus saved successfully!');
+        notify('Syllabus saved successfully!');
       }
     } catch (err) {
       console.error(err);
@@ -265,7 +266,7 @@ export default function SyllabusStrategyCMS({ defaultTab = 'exams' }: { defaultT
       if (data.success) {
         setStrategyForm({ id: '', title: '', slug: '', content: '', category: 'Beginner Strategy', featuredImageMediaId: '', attachmentMediaId: '', videoUrl: '', ctaText: '', ctaUrl: '', sortOrder: 0, publish_target: 'both', language: 'en' });
         fetchData();
-        alert('Strategy saved successfully!');
+        notify('Strategy saved successfully!');
       }
     } catch (err) {
       console.error(err);
@@ -284,7 +285,7 @@ export default function SyllabusStrategyCMS({ defaultTab = 'exams' }: { defaultT
       if (data.success) {
         setEditingValueType(null);
         fetchData();
-        alert('Company Value updated!');
+        notify('Company Value updated!');
       }
     } catch (err) {
       console.error(err);

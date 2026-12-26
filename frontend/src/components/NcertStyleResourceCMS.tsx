@@ -9,6 +9,7 @@ import Link from 'next/link';
 import { db, CustomPage, DownloadItem } from '@/services/db';
 import { adminHeaders } from '@/utils/adminAuth';
 import { slugFromText } from '@/utils/slug';
+import { notify } from '@/utils/notify';
 
 function createPageId() {
   return `page-${Date.now()}`;
@@ -171,11 +172,11 @@ export default function NcertStyleResourceCMS({
         setBrandingSuccess(true);
         setTimeout(() => setBrandingSuccess(false), 3000);
       } else {
-        alert('Failed to save page banner and logo.');
+        notify('Failed to save page banner and logo.');
       }
     } catch (err) {
       console.error('Error saving branding:', err);
-      alert('Error saving banner.');
+      notify('Error saving banner.');
     } finally {
       setSavingBranding(false);
     }
@@ -232,7 +233,7 @@ export default function NcertStyleResourceCMS({
   const handleSaveItem = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.title || (!form.url && !form.buyUrl)) {
-      alert('Item Title and File URL / Buy Link are required.');
+      notify('Item Title and File URL / Buy Link are required.');
       return;
     }
 
@@ -282,9 +283,9 @@ export default function NcertStyleResourceCMS({
           samplePdfUrl: '',
           buyUrl: ''
         });
-        alert('Publication / Study Item saved successfully!');
+        notify('Publication / Study Item saved successfully!');
       } else {
-        alert('Failed to save item.');
+        notify('Failed to save item.');
       }
     } catch (err) {
       console.error(err);
@@ -312,11 +313,11 @@ export default function NcertStyleResourceCMS({
         setDownloadItems(updatedList);
         setPage(updatedPage);
       } else {
-        alert('Failed to delete item from database. Please try again.');
+        notify('Failed to delete item from database. Please try again.');
       }
     } catch (err) {
       console.error('Delete item error:', err);
-      alert('Error deleting item.');
+      notify('Error deleting item.');
     }
   };
 
@@ -337,7 +338,7 @@ export default function NcertStyleResourceCMS({
       const ok = await db.saveCustomPage(updatedPage);
       if (ok) {
         setPage(updatedPage);
-        alert('Page Overview content updated successfully!');
+        notify('Page Overview content updated successfully!');
       }
     } catch (err) {
       console.error(err);

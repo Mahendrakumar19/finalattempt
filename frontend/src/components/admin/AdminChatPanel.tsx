@@ -10,6 +10,7 @@ import {
   Paperclip, FileText, Download, Loader2
 } from 'lucide-react';
 import { getAdminChatRooms, getChatMessages } from '@/services/auth';
+import { notify } from '@/utils/notify';
 
 interface AdminChatPanelProps {
   adminToken: string;
@@ -133,7 +134,7 @@ export default function AdminChatPanel({ adminToken }: AdminChatPanelProps) {
       if (activeRoom) socket.emit('join_room', activeRoom.id);
     });
 
-    socket.on('chat_error', (data: { message: string }) => alert(`Message not sent: ${data.message}`));
+    socket.on('chat_error', (data: { message: string }) => notify(`Message not sent: ${data.message}`));
 
     socket.on('new_message', (msg: any) => {
       if (activeRoom && activeRoom.id === msg.roomId) {
@@ -277,7 +278,7 @@ export default function AdminChatPanel({ adminToken }: AdminChatPanelProps) {
 
       const data = await res.json();
       if (!data.success) {
-        alert(data.error || 'Failed to upload attachment');
+        notify(data.error || 'Failed to upload attachment');
         return;
       }
 
@@ -312,7 +313,7 @@ export default function AdminChatPanel({ adminToken }: AdminChatPanelProps) {
       setInputMessage('');
     } catch (err: any) {
       console.error('Admin file upload failed:', err);
-      alert('Network error while uploading attachment');
+      notify('Network error while uploading attachment');
     } finally {
       setUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = '';

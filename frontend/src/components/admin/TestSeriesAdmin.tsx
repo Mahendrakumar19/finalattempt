@@ -20,6 +20,7 @@ import { shortSeriesSlug } from '@/utils/slug';
 import QuizPdfFields, { QuizPdfs } from '@/components/admin/QuizPdfFields';
 import { sanitizeAndRepairQuestion, renderFormattedQuestionText, stripHtmlTags } from '@/utils/questionFormatter';
 import { formatDateFormatted } from '@/components/TestSeriesComparisonTable';
+import { notify } from '@/utils/notify';
 
 /** Strips any leading "(a) " / "(A) " / "(क) " option prefix from stored option text */
 function stripOptionPrefix(text: string): string {
@@ -439,11 +440,11 @@ export default function TestSeriesAdmin({
         setShowPlanModal(false);
         await loadSeriesPlans();
       } else {
-        alert(data.error || 'Failed to save package plan');
+        notify(data.error || 'Failed to save package plan');
       }
     } catch (err) {
       console.error('Save plan error:', err);
-      alert('Failed to save package plan.');
+      notify('Failed to save package plan.');
     } finally {
       setSavingPlan(false);
     }
@@ -536,14 +537,14 @@ export default function TestSeriesAdmin({
   const handleSaveSeriesProgram = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingSeries.title || !editingSeries.id) {
-      alert('Title and Program ID are required.');
+      notify('Title and Program ID are required.');
       return;
     }
     const requestedSlug = (editingSeries.slug || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
     const finalSlug = requestedSlug || testSeriesSlug(editingSeries.exam || 'bpsc', editingSeries.category || '', editingSeries.title);
     const sameLink = seriesList.find(s => s.id !== editingSeries.id && shortSeriesSlug(s.slug) === shortSeriesSlug(finalSlug));
     if (sameLink) {
-      alert(`"${sameLink.title}" already uses the link "${shortSeriesSlug(finalSlug)}". Please change the URL slug.`);
+      notify(`"${sameLink.title}" already uses the link "${shortSeriesSlug(finalSlug)}". Please change the URL slug.`);
       return;
     }
     setSavingSeries(true);
@@ -602,10 +603,10 @@ export default function TestSeriesAdmin({
 
       if (!await db.saveTestSeries(payload)) throw new Error('The server did not save it');
       setIsSeriesModalOpen(false);
-      alert('Test Series Program saved successfully!');
+      notify('Test Series Program saved successfully!');
     } catch (err) {
       console.error('Error saving test series program:', err);
-      alert('Failed saving test series program.');
+      notify('Failed saving test series program.');
     } finally {
       setSavingSeries(false);
     }
@@ -648,10 +649,10 @@ export default function TestSeriesAdmin({
       : '';
     try {
       const res = await reorderAdminMainsTests(renumbered.map(t => t.id), token);
-      if (!res?.success) alert('Paper order save nahi hua — page refresh karke dobara try kijiye.');
+      if (!res?.success) notify('Paper order save nahi hua — page refresh karke dobara try kijiye.');
     } catch (err) {
       console.error('Failed to reorder mains papers:', err);
-      alert('Paper order save nahi hua — page refresh karke dobara try kijiye.');
+      notify('Paper order save nahi hua — page refresh karke dobara try kijiye.');
     }
   };
 
@@ -667,7 +668,7 @@ export default function TestSeriesAdmin({
     const renumbered = next.map((s, i) => ({ ...s, displayOrder: i + 1 }));
     setSeriesList(renumbered);
     const ok = await db.reorderTestSeries(renumbered.map(s => s.id));
-    if (!ok) alert('Order save nahi hua — page refresh karke dobara try kijiye.');
+    if (!ok) notify('Order save nahi hua — page refresh karke dobara try kijiye.');
   };
 
   // Delete Test Series Program
@@ -675,7 +676,7 @@ export default function TestSeriesAdmin({
     if (!confirm('Are you sure you want to delete this Test Series Program? This action cannot be undone.')) return;
     const error = await db.deleteTestSeries(id);
     if (error) {
-      alert(error);
+      notify(error);
       return;
     }
     setSeriesList(prev => prev.filter(s => s.id !== id));
@@ -709,11 +710,11 @@ export default function TestSeriesAdmin({
         setShowQuizForm(false);
         setQuizForm({ ...BLANK_QUIZ });
       } else {
-        alert('Failed to save quiz to database. Please check backend connection.');
+        notify('Failed to save quiz to database. Please check backend connection.');
       }
     } catch (err) {
       console.error('Error creating/updating quiz:', err);
-      alert('Database error saving quiz.');
+      notify('Database error saving quiz.');
     } finally {
       setSavingQuiz(false);
     }
@@ -727,7 +728,7 @@ export default function TestSeriesAdmin({
     if (await db.saveQuiz({ id, courseId: selectedSeriesId, ...change })) {
       setQuizzes(prev => prev.map(q => (q.id === id ? { ...q, ...change } : q)));
     } else {
-      alert('The PDF is uploaded but not saved with the test. Press Save to try again.');
+      notify('The PDF is uploaded but not saved with the test. Press Save to try again.');
     }
   };
 
@@ -736,7 +737,7 @@ export default function TestSeriesAdmin({
     show(!quiz.isPublished);
     if (!(await db.saveQuiz({ id: quiz.id, courseId: selectedSeriesId, isPublished: !quiz.isPublished }))) {
       show(quiz.isPublished);
-      alert('Could not change the status of this test. Please try again.');
+      notify('Could not change the status of this test. Please try again.');
     }
   };
 
@@ -762,11 +763,11 @@ export default function TestSeriesAdmin({
         setShowQForm(null);
         setQForm({ ...BLANK_QUESTION });
       } else {
-        alert('Failed saving question to database. Please check database connection.');
+        notify('Failed saving question to database. Please check database connection.');
       }
     } catch (err) {
       console.error('Error creating question:', err);
-      alert('Database error saving question.');
+      notify('Database error saving question.');
     } finally {
       setSavingQ(false);
     }
@@ -786,7 +787,7 @@ export default function TestSeriesAdmin({
   const handleParseBulkText = (textToParse: string) => {
     const raw = textToParse || bulkRawText;
     if (!raw.trim()) {
-      alert('Please paste question text or upload a PDF/CSV/JSON/Text file first.');
+      notify('Please paste question text or upload a PDF/CSV/JSON/Text file first.');
       return;
     }
 
@@ -950,7 +951,7 @@ export default function TestSeriesAdmin({
     }
 
     if (parsed.length === 0) {
-      alert('Could not detect standard MCQs. Please ensure questions follow standard format or upload a CSV/JSON/TXT file.\n\nExample:\n1. Question text\n(A) Option 1\n(B) Option 2\n(C) Option 3\n(D) Option 4\nAns: A\nExplanation: ...');
+      notify('Could not detect standard MCQs. Please ensure questions follow standard format or upload a CSV/JSON/TXT file.\n\nExample:\n1. Question text\n(A) Option 1\n(B) Option 2\n(C) Option 3\n(D) Option 4\nAns: A\nExplanation: ...');
     } else {
       setParsedBulkQuestions(parsed);
     }
@@ -1026,7 +1027,7 @@ export default function TestSeriesAdmin({
           });
 
           setParsedBulkQuestions(formatted);
-          alert(`✓ Successfully extracted ${formatted.length} questions from '${file.name}' via Universal Document Engine!`);
+          notify(`✓ Successfully extracted ${formatted.length} questions from '${file.name}' via Universal Document Engine!`);
           return;
         }
       }
@@ -1069,16 +1070,16 @@ export default function TestSeriesAdmin({
           [quizId]: [...(prev[quizId] || []), ...createdItems],
         }));
 
-        alert(`Successfully imported ${createdItems.length} questions into the Quiz Question Bank!`);
+        notify(`Successfully imported ${createdItems.length} questions into the Quiz Question Bank!`);
         setShowBulkImportModal(null);
         setBulkRawText('');
         setParsedBulkQuestions([]);
       } else {
-        alert('Database error: Questions could not be persisted to server MySQL database.');
+        notify('Database error: Questions could not be persisted to server MySQL database.');
       }
     } catch (err) {
       console.error('Error importing bulk questions:', err);
-      alert('Failed importing questions to database. Please check connection.');
+      notify('Failed importing questions to database. Please check connection.');
     } finally {
       setImportingBulk(false);
     }
@@ -1095,14 +1096,14 @@ export default function TestSeriesAdmin({
       [editingQuestion.quizId]: (prev[editingQuestion.quizId] || []).map(q => q.id === editingQuestion.id ? editingQuestion : q)
     }));
     setEditingQuestion(null);
-    alert('Question updated successfully!');
+    notify('Question updated successfully!');
   };
 
   // Export Question Bank to JSON
   const handleExportQuestions = (quizId: string, quizTitle: string) => {
     const qs = quizQuestions[quizId] || [];
     if (qs.length === 0) {
-      alert('No questions in this quiz to export.');
+      notify('No questions in this quiz to export.');
       return;
     }
     const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(qs, null, 2));
@@ -1574,7 +1575,7 @@ export default function TestSeriesAdmin({
                       onClick={async () => {
                         if (!confirm(`Are you sure you want to delete the exam folder "${ex.name}"?`)) return;
                         if (!await db.deleteExam(ex.id)) {
-                          alert('The exam folder was not deleted.');
+                          notify('The exam folder was not deleted.');
                           return;
                         }
                         setExamsList(prev => prev.filter(item => item.id !== ex.id));
@@ -2460,10 +2461,10 @@ export default function TestSeriesAdmin({
                                 : '';
                               const res = await deleteAdminMainsTest(t.id, token);
                               if (res && res.success) {
-                                alert('Mains paper deleted successfully!');
+                                notify('Mains paper deleted successfully!');
                                 loadMainsTests();
                               } else {
-                                alert(res?.error || 'Failed to delete mains paper.');
+                                notify(res?.error || 'Failed to delete mains paper.');
                               }
                             }}
                             className="p-1.5 text-red-400 hover:bg-red-500/10 rounded-xl transition-colors cursor-pointer"
@@ -2889,11 +2890,11 @@ export default function TestSeriesAdmin({
             onSubmit={async (e) => {
               e.preventDefault();
               if (!mainsForm.title.trim() && !mainsForm.titleHi.trim()) {
-                alert('Please enter a test paper title.');
+                notify('Please enter a test paper title.');
                 return;
               }
               if (!selectedSeriesId) {
-                alert('No test series selected.');
+                notify('No test series selected.');
                 return;
               }
 
@@ -2918,14 +2919,14 @@ export default function TestSeriesAdmin({
                 }
 
                 if (res && res.success) {
-                  alert(editingMainsTest ? 'Mains paper updated successfully!' : 'Mains paper created successfully!');
+                  notify(editingMainsTest ? 'Mains paper updated successfully!' : 'Mains paper created successfully!');
                   setShowMainsTestModal(false);
                   loadMainsTests();
                 } else {
-                  alert(res?.error || 'Failed to save mains paper.');
+                  notify(res?.error || 'Failed to save mains paper.');
                 }
               } catch (err: any) {
-                alert('Error saving mains paper: ' + (err.message || err));
+                notify('Error saving mains paper: ' + (err.message || err));
               } finally {
                 setSavingMainsTest(false);
               }
@@ -3152,10 +3153,10 @@ export default function TestSeriesAdmin({
                               if (data.success && data.url) {
                                 setMainsForm(prev => isHi ? ({ ...prev, syllabusPdfUrlHi: data.url }) : ({ ...prev, syllabusPdfUrl: data.url }));
                               } else {
-                                alert(data.error || 'Failed to upload Syllabus PDF.');
+                                notify(data.error || 'Failed to upload Syllabus PDF.');
                               }
                             } catch (err: any) {
-                              alert('Upload failed: ' + (err.message || err));
+                              notify('Upload failed: ' + (err.message || err));
                             } finally {
                               setUploadingMainsDoc(null);
                             }
@@ -3214,10 +3215,10 @@ export default function TestSeriesAdmin({
                               if (data.success && data.url) {
                                 setMainsForm(prev => isHi ? ({ ...prev, questionPaperUrlHi: data.url }) : ({ ...prev, questionPaperUrl: data.url }));
                               } else {
-                                alert(data.error || 'Failed to upload Question Paper PDF.');
+                                notify(data.error || 'Failed to upload Question Paper PDF.');
                               }
                             } catch (err: any) {
-                              alert('Upload failed: ' + (err.message || err));
+                              notify('Upload failed: ' + (err.message || err));
                             } finally {
                               setUploadingMainsDoc(null);
                             }
@@ -3276,10 +3277,10 @@ export default function TestSeriesAdmin({
                               if (data.success && data.url) {
                                 setMainsForm(prev => isHi ? ({ ...prev, answerBookletUrlHi: data.url }) : ({ ...prev, answerBookletUrl: data.url }));
                               } else {
-                                alert(data.error || 'Failed to upload Answer Booklet PDF.');
+                                notify(data.error || 'Failed to upload Answer Booklet PDF.');
                               }
                             } catch (err: any) {
-                              alert('Upload failed: ' + (err.message || err));
+                              notify('Upload failed: ' + (err.message || err));
                             } finally {
                               setUploadingMainsDoc(null);
                             }
@@ -3338,10 +3339,10 @@ export default function TestSeriesAdmin({
                               if (data.success && data.url) {
                                 setMainsForm(prev => isHi ? ({ ...prev, modelAnswerUrlHi: data.url }) : ({ ...prev, modelAnswerUrl: data.url }));
                               } else {
-                                alert(data.error || 'Failed to upload Model Answer PDF.');
+                                notify(data.error || 'Failed to upload Model Answer PDF.');
                               }
                             } catch (err: any) {
-                              alert('Upload failed: ' + (err.message || err));
+                              notify('Upload failed: ' + (err.message || err));
                             } finally {
                               setUploadingMainsDoc(null);
                             }
@@ -3796,7 +3797,7 @@ export default function TestSeriesAdmin({
                         const data = await res.json();
                         if (data && data.url) {
                           setEditingSeries(prev => ({ ...prev, schedulePdfUrl: data.url }));
-                          alert('Schedule PDF uploaded successfully!');
+                          notify('Schedule PDF uploaded successfully!');
                         } else {
                           // Local object URL fallback
                           const localUrl = URL.createObjectURL(file);
@@ -3874,7 +3875,7 @@ export default function TestSeriesAdmin({
                           const data = await res.json();
                           if (data && data.url) {
                             setEditingSeries(prev => ({ ...prev, thumbnailUrl: data.url }));
-                            alert('Cover image uploaded successfully!');
+                            notify('Cover image uploaded successfully!');
                           } else {
                             const reader = new FileReader();
                             reader.onload = (ev) => {
@@ -5394,7 +5395,7 @@ export default function TestSeriesAdmin({
             onSubmit={async (e) => {
               e.preventDefault();
               if (!editingExam.name) {
-                alert('Exam Name is required.');
+                notify('Exam Name is required.');
                 return;
               }
               setSavingExam(true);
@@ -5416,7 +5417,7 @@ export default function TestSeriesAdmin({
                   displayOrder: Number(editingExam.displayOrder || 1)
                 };
                 if (!await db.saveExam(payload)) {
-                  alert('The exam was not saved.');
+                  notify('The exam was not saved.');
                   return;
                 }
                 setExamsList(prev => {
@@ -5431,10 +5432,10 @@ export default function TestSeriesAdmin({
                   return updated.sort((a, b) => (Number(a.displayOrder || 1) - Number(b.displayOrder || 1)));
                 });
                 setEditingExam(null);
-                alert('Exam category, order & logo saved successfully!');
+                notify('Exam category, order & logo saved successfully!');
               } catch (err) {
                 console.error(err);
-                alert('Failed to save exam category.');
+                notify('Failed to save exam category.');
               } finally {
                 setSavingExam(false);
               }
@@ -6354,7 +6355,7 @@ export default function TestSeriesAdmin({
                   disabled={!bilingualReport.isValid || importingBilingualQuiz}
                   onClick={async () => {
                     if (!bilingualQuizTitle.trim()) {
-                      alert('Please enter a Quiz Paper Title.');
+                      notify('Please enter a Quiz Paper Title.');
                       return;
                     }
                     setImportingBilingualQuiz(true);
@@ -6415,7 +6416,7 @@ export default function TestSeriesAdmin({
                           } catch { }
                         }
 
-                        alert(`🎉 Successfully imported ${res.data?.importedQuestionsCount || res.committedCount || bilingualReport.mappedQuestionsCount} 1:1 bilingual questions with authored English & Hindi content into LMS Database!`);
+                        notify(`🎉 Successfully imported ${res.data?.importedQuestionsCount || res.committedCount || bilingualReport.mappedQuestionsCount} 1:1 bilingual questions with authored English & Hindi content into LMS Database!`);
                         setShowBilingualPdfModal(false);
                         setBilingualReport(null);
                         setBilingualPastedText('');
@@ -6427,10 +6428,10 @@ export default function TestSeriesAdmin({
                           setQuizzes(updatedQuizzes || []);
                         }
                       } else {
-                        alert(`❌ LMS Commit Failed: ${res?.error || 'Unknown database error'}`);
+                        notify(`❌ LMS Commit Failed: ${res?.error || 'Unknown database error'}`);
                       }
                     } catch (err: any) {
-                      alert(`❌ LMS Commit Error: ${err.message || 'Network failure'}`);
+                      notify(`❌ LMS Commit Error: ${err.message || 'Network failure'}`);
                     } finally {
                       setImportingBilingualQuiz(false);
                     }
@@ -6722,13 +6723,13 @@ export default function TestSeriesAdmin({
 
               const handleDownloadCleanSetPdf = () => {
                 if (!setQuestions || setQuestions.length === 0) {
-                  alert('This test has no questions yet.');
+                  notify('This test has no questions yet.');
                   return;
                 }
 
                 const printWin = window.open('', '_blank');
                 if (!printWin) {
-                  alert('Pop-up blocked. Please allow pop-ups to generate PDF.');
+                  notify('Pop-up blocked. Please allow pop-ups to generate PDF.');
                   return;
                 }
 
