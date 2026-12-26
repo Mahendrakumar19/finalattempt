@@ -106,11 +106,36 @@ const negativeMarksOf = (q?: { negativeMarks?: number | string } | null) => Numb
 /** Review marks and visited questions live in the browser, so a refresh keeps them. Answers are on the server. */
 const progressKey = (attemptId: string) => `cbt_progress_${attemptId}`;
 
-interface QuizEngineProps {
-  quizId: string;
+/** The calls the player makes. Practice tests pass their own (same shapes, other endpoints). */
+export interface QuizEngineApi {
+  start: typeof startQuiz;
+  begin: typeof beginQuizSession;
+  save: typeof saveQuizProgress;
+  submit: typeof submitQuizAnswers;
+  myResult: typeof getMyQuizResult;
+  leaderboard?: typeof getQuizLeaderboard;
 }
 
-export default function QuizEngine({ quizId }: QuizEngineProps) {
+const DEFAULT_API: QuizEngineApi = {
+  start: startQuiz,
+  begin: beginQuizSession,
+  save: saveQuizProgress,
+  submit: submitQuizAnswers,
+  myResult: getMyQuizResult,
+  leaderboard: getQuizLeaderboard,
+};
+
+interface QuizEngineProps {
+  quizId: string;
+  /** Other endpoints with the same answers; without `leaderboard` the leaderboard buttons are hidden. */
+  api?: QuizEngineApi;
+  /** Where "Back to Tests" goes after the result. */
+  backHref?: string;
+  backLabel?: string;
+}
+
+export default function QuizEngine({ quizId, api = DEFAULT_API, backHref = '/student/prelims', backLabel = 'Back to Tests' }: QuizEngineProps) {
+  const hasLeaderboard = Boolean(api.leaderboard);
   const { accessToken } = useAuth();
   const { locale } = useTranslation();
   const router = useRouter();
@@ -174,7 +199,7 @@ export default function QuizEngine({ quizId }: QuizEngineProps) {
     const init = async () => {
       try {
         const [res, loadedSettings] = await Promise.all([
-          startQuiz(quizId, effectiveToken!),
+          api.start(quizId, effectiveToken!),
           db.getSettings().catch(() => null)
         ]);
 
@@ -234,7 +259,7 @@ export default function QuizEngine({ quizId }: QuizEngineProps) {
       }
     };
     init();
-  }, [quizId, accessToken, locale]);
+  }, [quizId, accessToken, locale, api]);
 
   // Derived CBT Engine Feature Controls (configurable by SuperAdmin in Admin CMS)
   const ff = (siteSettings?.featureFlags || {}) as Record<string, unknown>;
@@ -275,13 +300,13 @@ export default function QuizEngine({ quizId }: QuizEngineProps) {
     } catch {}
 
     try {
-      const res = await submitQuizAnswers(
+      const res = await api.submit(
         quizId,
         { answers: selectedAnswers, timeTakenSecs: timeTaken, attemptId: session?.id },
         accessToken
       );
       // Already submitted in another tab: show that result
-      const saved = res.success ? res : res.code === 'ALREADY_SUBMITTED' ? await getMyQuizResult(quizId, accessToken) : res;
+      const saved = res.success ? res : res.code === 'ALREADY_SUBMITTED' ? await api.myResult(quizId, accessToken) : res;
       if (saved.success && saved.data) {
         setResults(saved.data);
         setQuizState('result');
@@ -298,7 +323,7 @@ export default function QuizEngine({ quizId }: QuizEngineProps) {
     } finally {
       setLoading(false);
     }
-  }, [accessToken, quizId, selectedAnswers, timeTaken, session]);
+  }, [accessToken, quizId, selectedAnswers, timeTaken, session, api]);
 
   const timeLimitMins = quizInfo?.timeLimitMins;
   const timeLimitMinsRef = useRef(timeLimitMins);
@@ -348,7 +373,7 @@ export default function QuizEngine({ quizId }: QuizEngineProps) {
     hasAutoSubmittedRef.current = false;
     if (!accessToken) return;
 
-    const res = await beginQuizSession(quizId, accessToken);
+    const res = await api.begin(quizId, accessToken);
     if (!res.success || !res.data) {
       if (res.code === 'ALREADY_SUBMITTED') setError(res.error || 'Already submitted');
       else setFullscreenError(res.error || 'The test could not be started. Please try again.');
@@ -418,7 +443,7 @@ export default function QuizEngine({ quizId }: QuizEngineProps) {
     const attemptId = session?.id;
     if (!accessToken || !attemptId) return;
     saveQueueRef.current = saveQueueRef.current
-      .then(() => saveQuizProgress(quizId, attemptId, questionId, option, accessToken))
+      .then(() => api.save(quizId, attemptId, questionId, option, accessToken))
       .catch(e => console.error('Answer auto-save error:', e));
   };
 
@@ -461,10 +486,10 @@ export default function QuizEngine({ quizId }: QuizEngineProps) {
   };
 
   const loadLeaderboard = async () => {
-    if (!accessToken) return;
+    if (!accessToken || !api.leaderboard) return;
     setLoading(true);
     try {
-      const res = await getQuizLeaderboard(quizId, accessToken);
+      const res = await api.leaderboard(quizId, accessToken);
       if (res.success && res.data) {
         setLeaderboard(res.data);
         setError('');
@@ -485,7 +510,7 @@ export default function QuizEngine({ quizId }: QuizEngineProps) {
     if (!accessToken) return;
     setLoading(true);
     try {
-      const res = await getMyQuizResult(quizId, accessToken);
+      const res = await api.myResult(quizId, accessToken);
       if (res.success && res.data) {
         setResults(res.data);
         if (res.data.quiz) {
@@ -551,13 +576,13 @@ export default function QuizEngine({ quizId }: QuizEngineProps) {
                   <FileText className="w-4 h-4 shrink-0" />
                   <span>View Explanation & Results</span>
                 </button>
-                <button
+                {hasLeaderboard && <button
                   onClick={loadLeaderboard}
                   className="w-full py-3 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs uppercase tracking-wider rounded-xl border border-slate-700 transition-all flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Award className="w-4 h-4 shrink-0" />
                   <span>View Leaderboard & Leader Ranks</span>
-                </button>
+                </button>}
               </>
             ) : error.toLowerCase().includes('purchase') || error.toLowerCase().includes('denied') ? (
               <button
@@ -1796,7 +1821,7 @@ export default function QuizEngine({ quizId }: QuizEngineProps) {
                 <div
                   className="flex flex-col sm:flex-row gap-3 pt-4 pb-8"
                 >
-                  {isInstantResultsEnabled && <button
+                  {isInstantResultsEnabled && hasLeaderboard && <button
                     onClick={loadLeaderboard}
                     className="flex-1 py-3.5 rounded-xl font-black text-xs uppercase tracking-widest cursor-pointer transition-colors"
                     style={{ border: `2px solid ${accent}`, color: accent, backgroundColor: 'transparent' }}
@@ -1804,11 +1829,11 @@ export default function QuizEngine({ quizId }: QuizEngineProps) {
                     View Leaderboard
                   </button>}
                   <button
-                    onClick={() => router.push('/student/prelims')}
+                    onClick={() => router.push(backHref)}
                     className="flex-1 py-3.5 rounded-xl font-black text-xs uppercase tracking-widest cursor-pointer transition-colors"
                     style={{ border: `2px solid ${border}`, color: textSec, backgroundColor: 'transparent' }}
                   >
-                    Back to Tests
+                    {backLabel}
                   </button>
                   <button
                     onClick={() => router.push('/student/dashboard')}

@@ -51,6 +51,7 @@ function flatten(nodes: Node[], out = new Map<string, Node>()) {
 
 export default function QuestionTagsAdmin() {
   const [tree, setTree] = useState<Node[]>([]);
+  const [exams, setExams] = useState<string[]>(['UPSC', 'BPSC']);
   const [stats, setStats] = useState<Stats | null>(null);
   const [list, setList] = useState<{ key: string; items: Item[]; total: number }>({ key: '', items: [], total: 0 });
   const [error, setError] = useState('');
@@ -71,6 +72,7 @@ export default function QuestionTagsAdmin() {
 
   useEffect(() => {
     fetch(`${API}/taxonomy`).then(r => r.json()).then(b => { if (b.success) setTree(b.data); }).catch(() => {});
+    fetch(`${API}/exams`).then(r => r.json()).then(b => { if (b.success) setExams(b.data.map((e: { code: string }) => e.code)); }).catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -222,7 +224,7 @@ export default function QuestionTagsAdmin() {
         {loading && <div className="flex items-center gap-2 text-sm text-slate-500"><Loader2 className="w-4 h-4 animate-spin" /> Loading questions…</div>}
         {!loading && items.length === 0 && <div className={`${CARD} text-sm text-slate-500`}>No questions match these filters.</div>}
         {items.map(item => (
-          <QuestionCard key={item.id} item={item} tree={tree} byId={byId}
+          <QuestionCard key={item.id} item={item} tree={tree} byId={byId} exams={exams}
             checked={selected.has(item.id)}
             onCheck={on => setSelected(s => { const n = new Set(s); if (on) n.add(item.id); else n.delete(item.id); return n; })}
             onSaved={tag => setList(l => ({ ...l, items: l.items.map(i => (i.id === item.id ? { ...i, tag } : i)) }))} />
@@ -240,7 +242,8 @@ export default function QuestionTagsAdmin() {
   );
 }
 
-function QuestionCard({ item, tree, byId, checked, onCheck, onSaved }: {
+function QuestionCard({ item, tree, byId, exams, checked, onCheck, onSaved }: {
+  exams: string[];
   item: Item; tree: Node[]; byId: Map<string, Node>; checked: boolean; onCheck: (on: boolean) => void; onSaved: (t: Tag) => void;
 }) {
   const t = item.tag;
@@ -320,7 +323,7 @@ function QuestionCard({ item, tree, byId, checked, onCheck, onSaved }: {
         {sourceType === 'PYQ'
           ? <input value={pyqYear} onChange={e => setPyqYear(e.target.value.replace(/\D/g, '').slice(0, 4))} placeholder="Paper year, if known" className={INPUT} aria-label="Paper year" />
           : <select value={exam} onChange={e => setExam(e.target.value)} className={INPUT} aria-label="Exam">
-              <option value="">Any exam</option><option value="UPSC">UPSC</option><option value="BPSC">BPSC</option>
+              <option value="">Any exam</option>{exams.map(x => <option key={x} value={x}>{x}</option>)}
             </select>}
         <select value={difficulty} onChange={e => setDifficulty(e.target.value)} className={INPUT} aria-label="Difficulty">
           <option value="">Difficulty</option>
@@ -338,7 +341,7 @@ function QuestionCard({ item, tree, byId, checked, onCheck, onSaved }: {
       </div>
       {sourceType === 'PYQ' && (
         <select value={exam} onChange={e => setExam(e.target.value)} className={`${INPUT} md:w-48`} aria-label="Exam of the paper">
-          <option value="">Exam of the paper</option><option value="UPSC">UPSC</option><option value="BPSC">BPSC</option>
+          <option value="">Exam of the paper</option>{exams.map(x => <option key={x} value={x}>{x}</option>)}
         </select>
       )}
     </div>

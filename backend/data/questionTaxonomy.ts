@@ -515,6 +515,14 @@ function flatten(): TaxNode[] {
 export const TAXONOMY: TaxNode[] = flatten();
 export const TAXONOMY_BY_ID: Map<string, TaxNode> = new Map(TAXONOMY.map(n => [n.id, n]));
 
+/**
+ * Whether a node belongs in the tree shown for an exam. Nodes marked UPSC are the common syllabus that
+ * every exam shares; a state's special subject (Bihar Special) shows only for that state's exam.
+ */
+export function nodeFitsExam(node: TaxNode, exam: string): boolean {
+  return node.exams.includes('UPSC') || node.exams.includes(exam as TaxExam);
+}
+
 /** Subject, topic and micro-topic ids for any node id; unknown ids give nulls. */
 export function lineage(id: string | null | undefined): { subjectId: string | null; topicId: string | null; microTopicId: string | null } {
   const node = id ? TAXONOMY_BY_ID.get(id) : undefined;

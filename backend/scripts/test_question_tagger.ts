@@ -1,7 +1,8 @@
 // Offline checks for the question tagger (no database, no AI call).
 // Run: npx ts-node -T scripts/test_question_tagger.ts
 import assert from 'assert';
-import { TAXONOMY, TAXONOMY_BY_ID, lineage } from '../data/questionTaxonomy';
+import { TAXONOMY, TAXONOMY_BY_ID, lineage, nodeFitsExam } from '../data/questionTaxonomy';
+import { detectExam } from '../data/exams';
 import { hintsFromTitle, hintsFromQuestion, tagFromAi, parseAiTags, matchAiTags, QuestionRow } from '../services/questionTagger';
 
 let passed = 0;
@@ -92,6 +93,29 @@ test('answers are matched by id, never shifted onto another question', () => {
   // a short reply without ids must not be spread over the questions by position
   assert.deepStrictEqual(matchAiTags(batch, [{ node: 'a' } as never, { node: 'b' } as never]).map(t => t?.node), [undefined, undefined, undefined]);
   assert.deepStrictEqual(matchAiTags(batch, [{ node: 'a' }, { node: 'b' }, { node: 'c' }] as never).map(t => t?.node), ['a', 'b', 'c']);
+});
+
+test('state exams are told apart from UPSC', () => {
+  assert.strictEqual(detectExam('UPPSC Prelims 2021'), 'UPPSC');
+  assert.strictEqual(detectExam('UP PCS 2019 GS Paper'), 'UPPSC');
+  assert.strictEqual(detectExam('यूपीपीएससी प्रारंभिक परीक्षा'), 'UPPSC');
+  assert.strictEqual(detectExam('MPPSC 2020'), 'MPPSC');
+  assert.strictEqual(detectExam('RAS Pre 2018'), 'RPSC');
+  assert.strictEqual(detectExam('70th BPSC'), 'BPSC');
+  assert.strictEqual(detectExam('UPSC CSE 2023'), 'UPSC');
+  assert.strictEqual(detectExam('Polity mock test 4'), null);
+  assert.deepStrictEqual(hintsFromQuestion('Consider the following (UPPSC 2021)'), { exam: 'UPPSC', pyqYear: 2021, paper: 'UPPSC 2021' });
+  assert.deepStrictEqual(hintsFromQuestion('... (RAS 2018)'), { exam: 'RPSC', pyqYear: 2018, paper: 'RPSC 2018' });
+  const h = hintsFromTitle('UPPSC Prelims 2022 GS-I', null);
+  assert.strictEqual(h.exam, 'UPPSC'); assert.strictEqual(h.sourceType, 'PYQ'); assert.strictEqual(h.pyqYear, 2022);
+  assert.strictEqual(hintsFromTitle('Mock Test 2024', null).sourceType, 'FA_TEST');
+});
+
+test('Bihar Special shows only for BPSC', () => {
+  const bih = TAXONOMY_BY_ID.get('bih')!, pol = TAXONOMY_BY_ID.get('pol')!;
+  assert.ok(nodeFitsExam(bih, 'BPSC'));
+  assert.ok(!nodeFitsExam(bih, 'UPPSC'));
+  assert.ok(nodeFitsExam(pol, 'UPPSC'));
 });
 
 const counts = [1, 2, 3].map(l => TAXONOMY.filter(n => n.level === l).length);

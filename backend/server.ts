@@ -32,6 +32,7 @@ import installmentsRouter from './routes/installments';
 import progressRouter from './routes/progress';
 import orbitRouter from './routes/orbit';
 import questionTagsRouter from './routes/questionTags';
+import practiceRouter from './routes/practice';
 import { startInstallmentCron } from './jobs/installmentCron';
 import { startOrbitPdfCron } from './services/orbitPdf';
 import { verifyEmailConnection } from './services/email';
@@ -185,6 +186,7 @@ app.use('/api/installments', installmentsRouter);
 app.use('/api/progress', progressRouter);
 app.use('/api/orbit/v1', orbitRouter); // Orbit360 (orbit360.in)
 app.use('/api/question-tags', questionTagsRouter); // question bank tags (Practice Lab)
+app.use('/api/practice', practiceRouter); // practice tests built from PYQs (Practice Lab)
 
 // Health, status & scanner fallbacks
 app.get('/favicon.ico', (_req, res) => { res.status(204).end(); });

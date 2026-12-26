@@ -4,6 +4,8 @@ import { z } from 'zod';
 import { authenticate, AuthRequest } from '../middleware/auth';
 import { requireContentManager } from '../middleware/role';
 import * as tagger from '../services/questionTagger';
+import { clearPoolCache } from '../services/practiceTests';
+import { EXAM_LIST } from '../data/exams';
 
 const router = Router();
 
@@ -15,7 +17,9 @@ const wrap = (fn: Handler) => (req: AuthRequest, res: Response, _next: NextFunct
       return;
     }
     console.error('[QuestionTags API]', req.method, req.path, err);
-    res.status(500).json({ success: false, error: 'Something went wrong. Please try again.' });
+    // Only staff reach these routes: show what failed, so a database problem can be named without the server log.
+    const detail = err?.code ? `${err.code}${err.sqlMessage ? `: ${String(err.sqlMessage).slice(0, 200)}` : ''}` : String(err?.message || '').slice(0, 200);
+    res.status(500).json({ success: false, error: `Something went wrong (${detail || 'unknown error'}). Please try again.` });
   });
 };
 
@@ -32,7 +36,15 @@ router.get('/taxonomy', wrap(async (req, res) => {
   res.json({ success: true, data: await tagger.taxonomyTree(exam) });
 }));
 
+// Public: the exams a question can belong to.
+router.get('/exams', (_req, res) => {
+  res.set('Cache-Control', 'public, max-age=300');
+  res.json({ success: true, data: EXAM_LIST.map(({ code, en, hi }) => ({ code, en, hi })) });
+});
+
 router.use('/admin', authenticate, requireContentManager);
+// An admin change to tags shows in the practice builder at once.
+router.use('/admin', (req, _res, next) => { if (req.method !== 'GET') clearPoolCache(); next(); });
 
 router.get('/admin/stats', wrap(async (_req, res) => {
   res.json({ success: true, data: { ...(await tagger.tagStats()), job: tagger.tagJobStatus() } });

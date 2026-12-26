@@ -569,3 +569,75 @@ export async function resolveCourseDoubt(doubtId: string, isResolved: boolean, a
     body: JSON.stringify({ isResolved })
   }, accessToken);
 }
+
+// ─── Practice tests (built by the student from previous year questions) ─────
+// The player calls have the same signatures as the quiz ones above, so QuizEngine can use them.
+
+export interface PracticeCreateInput {
+  exam?: string | null;
+  nodeIds?: string[];
+  yearFrom?: number | null;
+  yearTo?: number | null;
+  difficulty?: number[];
+  skill?: string[];
+  questions: number;
+  minutes: number;
+}
+
+const practiceUrl = (id: string, action: string) => `/api/practice/tests/${encodeURIComponent(id)}/${action}`;
+
+export async function createPracticeTest(input: PracticeCreateInput, accessToken?: string) {
+  return apiFetch<{ id: string; title: string; questions: number; requested: number; timeLimitMins: number }>(
+    '/api/practice/tests', { method: 'POST', body: JSON.stringify(input) }, accessToken);
+}
+
+export async function getMyPracticeTests(accessToken?: string) {
+  return apiFetch<any[]>('/api/practice/tests', {}, accessToken);
+}
+
+export async function retakePracticeTest(id: string, accessToken?: string) {
+  return apiFetch<{ id: string }>(practiceUrl(id, 'retake'), { method: 'POST' }, accessToken);
+}
+
+export async function startPracticeTest(id: string, accessToken: string) {
+  return apiFetch<{ quiz: any; session?: any; questions: any[] }>(practiceUrl(id, 'start'), {}, accessToken);
+}
+
+export async function beginPracticeTest(id: string, accessToken: string) {
+  return apiFetch<{ session: any; secsLeft: number; durationMins: number }>(practiceUrl(id, 'begin'), { method: 'POST' }, accessToken);
+}
+
+export async function savePracticeAnswer(id: string, attemptId: string, questionId: string, answer: string | null, accessToken: string) {
+  return apiFetch(practiceUrl(id, 'save-answer'), { method: 'POST', body: JSON.stringify({ attemptId, questionId, answer }) }, accessToken);
+}
+
+export async function submitPracticeTest(
+  id: string,
+  payload: { answers: Record<string, string>; timeTakenSecs: number; attemptId?: string },
+  accessToken: string
+) {
+  return apiFetch<any>(practiceUrl(id, 'submit'), { method: 'POST', body: JSON.stringify(payload) }, accessToken);
+}
+
+export async function getPracticeResult(id: string, accessToken: string) {
+  return apiFetch<any>(practiceUrl(id, 'my-result'), {}, accessToken);
+}
+
+export interface PracticeOptionsQuery {
+  exam?: string | null;
+  yearFrom?: number | null;
+  yearTo?: number | null;
+  difficulty?: number[];
+  skill?: string[];
+}
+
+/** Public: exams, topic tree with question counts, years and presets for the practice builder. */
+export async function getPracticeOptions(q: PracticeOptionsQuery = {}) {
+  const p = new URLSearchParams();
+  if (q.exam) p.set('exam', q.exam);
+  if (q.yearFrom) p.set('yearFrom', String(q.yearFrom));
+  if (q.yearTo) p.set('yearTo', String(q.yearTo));
+  if (q.difficulty?.length) p.set('difficulty', q.difficulty.join(','));
+  if (q.skill?.length) p.set('skill', q.skill.join(','));
+  return apiFetch<any>(`/api/practice/options?${p}`);
+}

@@ -5,12 +5,14 @@
 
 import { db, mysqlPool, lmsLocalQuestions, lmsLocalQuizzes } from '../db';
 import { autoNewsAgent } from './autoNewsAgent';
-import { TAXONOMY, TAXONOMY_BY_ID, lineage, TaxNode } from '../data/questionTaxonomy';
+import { TAXONOMY, TAXONOMY_BY_ID, lineage, TaxNode, nodeFitsExam } from '../data/questionTaxonomy';
+import { EXAM_CODES, detectExam, isExamCode } from '../data/exams';
 
 export const SOURCE_TYPES = ['FA_TEST', 'PYQ', 'NCERT', 'CA', 'DAILY_QUIZ'] as const;
 export const SKILLS = ['FACT', 'CONCEPT', 'APPLICATION'] as const;
 export const STATUSES = ['AUTO', 'NEEDS_REVIEW', 'REVIEWED', 'FAILED'] as const;
-export const EXAMS = ['UPSC', 'BPSC'] as const;
+/** Exam codes a tag may carry (see data/exams.ts). */
+export const EXAMS = EXAM_CODES;
 
 export type SourceType = typeof SOURCE_TYPES[number];
 export type TagStatus = typeof STATUSES[number];
@@ -49,13 +51,13 @@ function missingTable(err: any): boolean {
   return err?.code === 'ER_NO_SUCH_TABLE';
 }
 
-function localTags(): QuestionTag[] {
+export function localTags(): QuestionTag[] {
   const store: any = db.localStore;
   if (!Array.isArray(store.questionTags)) store.questionTags = [];
   return store.questionTags;
 }
 
-function rowToTag(r: any): QuestionTag {
+export function rowToTag(r: any): QuestionTag {
   return {
     questionId: r.question_id,
     exam: r.exam ?? null,
@@ -190,30 +192,43 @@ function toQuestionRow(q: any, quizTitle: string, examHint: string | null): Ques
   };
 }
 
-/** All questions (or one quiz's) with titles; MySQL reads only what the page needs. */
+/**
+ * All questions (or one quiz's) with titles; MySQL reads only what the page needs.
+ * No JOINs: lms_* tables and the Prisma tables (TestSeries, Exam) may use different collations, and MySQL refuses
+ * to compare such columns ("Illegal mix of collations"). The three reads are put together here instead.
+ */
 async function loadQuestions(opts: { quizId?: string; ids?: string[] } = {}): Promise<QuestionRow[]> {
   if (mysqlPool) {
     const where: string[] = [];
     const params: any[] = [];
-    if (opts.quizId) { where.push('q.quizId = ?'); params.push(opts.quizId); }
-    if (opts.ids) { if (opts.ids.length === 0) return []; where.push('q.id IN (?)'); params.push(opts.ids); }
+    if (opts.quizId) { where.push('quizId = ?'); params.push(opts.quizId); }
+    if (opts.ids) { if (opts.ids.length === 0) return []; where.push('id IN (?)'); params.push(opts.ids); }
     const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
-    const base = `SELECT q.id, q.quizId, q.questionText, q.questionTextHi, q.optionA, q.optionB, q.optionC, q.optionD, q.optionE,
-                    q.correctAnswer, q.verifiedAnswer, q.explanation, z.title AS quizTitle`;
+    const [rows]: any = await mysqlPool.query(
+      `SELECT id, quizId, questionText, questionTextHi, optionA, optionB, optionC, optionD, optionE, correctAnswer, explanation
+       FROM lms_questions ${whereSql} ORDER BY quizId, orderIndex, id`, params);
+    if (rows.length === 0) return [];
+    const quizIds = [...new Set(rows.map((r: any) => r.quizId))];
+    const [quizzes]: any = await mysqlPool.query('SELECT id, title, courseId FROM lms_quizzes WHERE id IN (?)', [quizIds]);
+    const quizById = new Map<string, any>(quizzes.map((z: any) => [z.id, z]));
+    // The exam of a test series is only a hint for the AI; without these tables it is simply left out.
+    const examBySeries = new Map<string, string>();
     try {
-      const [rows]: any = await mysqlPool.query(
-        `${base}, COALESCE(e.code, e.name) AS examHint
-         FROM lms_questions q LEFT JOIN lms_quizzes z ON z.id = q.quizId
-         LEFT JOIN TestSeries ts ON ts.id = z.courseId LEFT JOIN Exam e ON e.id = ts.examId
-         ${whereSql} ORDER BY q.quizId, q.orderIndex, q.id`, params);
-      return rows.map((r: any) => toQuestionRow(r, r.quizTitle || '', r.examHint || null));
+      const seriesIds = [...new Set(quizzes.map((z: any) => z.courseId).filter(Boolean))];
+      if (seriesIds.length) {
+        const [series]: any = await mysqlPool.query('SELECT id, examId FROM TestSeries WHERE id IN (?)', [seriesIds]);
+        const examIds = [...new Set(series.map((t: any) => t.examId).filter(Boolean))];
+        const [exams]: any = examIds.length ? await mysqlPool.query('SELECT id, code, name FROM Exam WHERE id IN (?)', [examIds]) : [[]];
+        const examName = new Map<string, string>(exams.map((e: any) => [e.id, e.code || e.name]));
+        for (const t of series) { const n = examName.get(t.examId); if (n) examBySeries.set(t.id, n); }
+      }
     } catch (err: any) {
-      // Older databases without the TestSeries/Exam tables: read without the exam hint.
-      if (err?.code !== 'ER_NO_SUCH_TABLE' && err?.code !== 'ER_BAD_FIELD_ERROR') throw err;
-      const [rows]: any = await mysqlPool.query(
-        `${base} FROM lms_questions q LEFT JOIN lms_quizzes z ON z.id = q.quizId ${whereSql} ORDER BY q.quizId, q.orderIndex, q.id`, params);
-      return rows.map((r: any) => toQuestionRow(r, r.quizTitle || '', null));
+      console.warn('[QuestionTagger] exam hints unavailable:', err?.code || err?.message);
     }
+    return rows.map((r: any) => {
+      const z = quizById.get(r.quizId);
+      return toQuestionRow(r, z?.title || '', (z && examBySeries.get(z.courseId)) || null);
+    });
   }
   const titles = new Map(lmsLocalQuizzes.map((z: any) => [z.id, z.title || '']));
   let list = lmsLocalQuestions as any[];
@@ -272,7 +287,7 @@ export async function tagStats(): Promise<any> {
 
 export async function taxonomyTree(exam?: string): Promise<any[]> {
   if (mysqlPool) await ensureTaxonomyRows().catch(() => { /* the tree is served from code either way */ });
-  const keep = (n: TaxNode) => !exam || n.exams.includes(exam as any);
+  const keep = (n: TaxNode) => !exam || nodeFitsExam(n, exam);
   const children = (parentId: string | null): any[] =>
     TAXONOMY.filter(n => n.parentId === parentId && keep(n))
       .sort((a, b) => a.sort - b.sort)
@@ -340,11 +355,11 @@ export async function acceptTags(questionIds: string[], userId: string): Promise
 
 export function hintsFromTitle(title: string, examHint: string | null): { exam: string | null; sourceType: SourceType; pyqYear: number | null } {
   const t = `${title} ${examHint || ''}`;
-  const exam = /\bBPSC\b|बीपीएससी|Bihar/i.test(t) ? 'BPSC' : /\bUPSC\b|यूपीएससी|\bCSE\b|IAS/i.test(t) ? 'UPSC' : null;
+  const exam = detectExam(t) || (/\bBihar\b|बिहार/i.test(t) ? 'BPSC' : null);
   const isPyq = /\bPYQs?\b|previous\s+years?|पिछले\s+वर्ष|विगत\s+वर्ष/i.test(t);
   const year = t.match(/\b(19[89]\d|20[0-4]\d)\b/);
   // A year in the title only means a PYQ when the title also says PYQ or names an exam paper ("UPSC Prelims 2019").
-  const examPaper = year && /(UPSC|BPSC|Prelims|प्रारंभिक).{0,25}\b(19[89]\d|20[0-4]\d)\b|\b(19[89]\d|20[0-4]\d)\b.{0,25}(UPSC|BPSC|Prelims|प्रारंभिक)/i.test(t);
+  const examPaper = year && (exam || /Prelims|प्रारंभिक/i.test(t)) && /(PSC|PCS|IAS|RAS|HCS|Prelims|प्रारंभिक).{0,25}\b(19[89]\d|20[0-4]\d)\b|\b(19[89]\d|20[0-4]\d)\b.{0,25}(PSC|PCS|IAS|RAS|HCS|Prelims|प्रारंभिक)/i.test(t);
   const sourceType: SourceType = isPyq || examPaper ? 'PYQ' : /\bNCERT\b|एनसीईआरटी/i.test(t) ? 'NCERT' : /current\s+affairs|करेंट\s+अफेयर्स|समसामयिकी/i.test(t) ? 'CA' : 'FA_TEST';
   return { exam, sourceType, pyqYear: sourceType === 'PYQ' && year ? Number(year[1]) : null };
 }
@@ -357,10 +372,11 @@ export function hintsFromQuestion(text: string): { exam: string | null; pyqYear:
   const t = String(text || '');
   const bpsc = t.match(/\b(\d{2,3})\s*(?:st|nd|rd|th|वीं|वाँ|वां)?\s*(?:BPSC|बीपीएससी)\b/i);
   if (bpsc) return { exam: 'BPSC', pyqYear: null, paper: `${bpsc[1]}th BPSC` };
-  const dated = t.match(/\b(UPSC|BPSC|UPPSC|IAS|CSE)\b[^\d\n]{0,15}\b(19[89]\d|20[0-4]\d)\b/i);
+  // "UPPSC 2021", "(RAS 2018)", "UPSC CSE Prelims 2019": an exam name with a year close after it
+  const dated = t.match(/\b([A-Z]{2,6}(?:\s*P(?:CS|SC))?)\b[^\d\n]{0,20}\b(19[89]\d|20[0-4]\d)\b/);
   if (dated) {
-    const name = dated[1].toUpperCase();
-    return { exam: name === 'BPSC' ? 'BPSC' : name === 'UPPSC' ? null : 'UPSC', pyqYear: Number(dated[2]), paper: `${name} ${dated[2]}` };
+    const exam = detectExam(dated[1]);
+    if (exam) return { exam, pyqYear: Number(dated[2]), paper: `${exam} ${dated[2]}` };
   }
   return { exam: null, pyqYear: null, paper: null };
 }
@@ -393,7 +409,7 @@ RULES
 - Use ONLY ids from the list. Never invent ids.
 - difficulty: 1 = easy (direct fact), 2 = medium, 3 = hard (several statements, close options, or deep detail).
 - skill: FACT (recall), CONCEPT (understanding), APPLICATION (apply or analyse).
-- exam: "BPSC" only if the question is about Bihar or clearly BPSC-specific, otherwise null.
+- exam: "BPSC" only if the question is about Bihar or clearly BPSC-specific, otherwise null (the paper's exam is taken from the test title).
 - confidence: 0 to 1, how sure you are of the id.
 - Questions may be in Hindi; classify them the same way.
 
@@ -434,7 +450,7 @@ export function tagFromAi(q: QuestionRow, ai: AiTag | undefined, modelName = 'ai
   let confidence = Math.max(0, Math.min(1, Number(ai.confidence)));
   if (!Number.isFinite(confidence)) confidence = 0.5;
   if (!tree.microTopicId) confidence = Math.min(confidence, 0.7); // topic only: always reviewed
-  const aiExam = ai.exam === 'BPSC' || ai.exam === 'UPSC' ? ai.exam : null;
+  const aiExam = isExamCode(ai.exam) ? ai.exam : null;
   return {
     ...base,
     exam: hints.exam || aiExam,

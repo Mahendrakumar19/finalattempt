@@ -1,0 +1,571 @@
+// Practice tests (Practice Lab, phase 2).
+// A logged-in student picks an exam, topics and a size; the test is built from previous year questions (PYQs)
+// tagged in question_tags. The section is free: only PYQs are used, never the questions of paid test series.
+// MySQL: table from migrations/2027_05_practice_tests.sql. Local JSON mode: db.localStore.practiceTests.
+// The answers go through the same scoring as every other test (quizScoring.ts).
+
+import crypto from 'crypto';
+import { db, mysqlPool, lmsLocalQuestions } from '../db';
+import { cleanAnswers, scoreQuiz, QUIZ_SUBMIT_GRACE_MS } from './quizScoring';
+import { localTags } from './questionTagger';
+import { TAXONOMY, TAXONOMY_BY_ID, nodeFitsExam } from '../data/questionTaxonomy';
+import { EXAM_LIST, isExamCode } from '../data/exams';
+
+export class PracticeError extends Error {
+  constructor(public status: number, message: string, public code?: string) { super(message); }
+}
+
+const NO_TABLE = 'Practice tests are not switched on yet. Run backend/migrations/2027_05_practice_tests.sql first.';
+
+/** Sizes offered on the builder: questions and minutes. */
+export const PRESETS = [
+  { questions: 10, minutes: 12 },
+  { questions: 25, minutes: 30 },
+  { questions: 50, minutes: 60 },
+  { questions: 100, minutes: 120 },
+];
+export const MIN_QUESTIONS = 5;
+export const MAX_QUESTIONS = 100;
+export const MAX_MINUTES = 180;
+/** Tests one student may build in a day; keeps the whole bank from being pulled out test by test. */
+export const DAILY_LIMIT = 40;
+
+// ── The question pool ──────────────────────────────────────────────────────
+
+interface PoolEntry {
+  id: string;
+  exam: string | null;
+  subjectId: string | null;
+  topicId: string | null;
+  microTopicId: string | null;
+  year: number | null;
+  difficulty: number | null;
+  skill: string | null;
+}
+
+let poolCache: { at: number; list: PoolEntry[] } | null = null;
+const POOL_TTL_MS = 60_000;
+
+/**
+ * Every PYQ with a usable tag (tagged by AI with confidence, or checked by an admin) whose question still exists
+ * and has an answer key: a question without one could not be marked.
+ */
+async function loadPool(): Promise<PoolEntry[]> {
+  if (poolCache && Date.now() - poolCache.at < POOL_TTL_MS) return poolCache.list;
+  let list: PoolEntry[];
+  if (mysqlPool) {
+    try {
+      // Two reads put together here, not a JOIN: question_tags and lms_questions may differ in collation.
+      const [rows]: any = await mysqlPool.query(
+        `SELECT question_id, exam, subject_id, topic_id, micro_topic_id, pyq_year, difficulty, skill
+         FROM question_tags WHERE source_type = 'PYQ' AND status IN ('AUTO', 'REVIEWED') AND subject_id IS NOT NULL`);
+      const answered = new Set<string>();
+      for (let i = 0; i < rows.length; i += 2000) {
+        const ids = rows.slice(i, i + 2000).map((r: any) => r.question_id);
+        const [qs]: any = await mysqlPool.query(
+          "SELECT id, correctAnswer FROM lms_questions WHERE id IN (?)", [ids]);
+        for (const q of qs) if (/^[A-E]$/.test(String(q.correctAnswer || ''))) answered.add(q.id);
+      }
+      list = rows.filter((r: any) => answered.has(r.question_id)).map((r: any) => ({
+        id: r.question_id, exam: r.exam ?? null, subjectId: r.subject_id, topicId: r.topic_id ?? null,
+        microTopicId: r.micro_topic_id ?? null, year: r.pyq_year ?? null, difficulty: r.difficulty ?? null, skill: r.skill ?? null,
+      }));
+    } catch (err: any) {
+      if (err?.code === 'ER_NO_SUCH_TABLE') throw new PracticeError(503, 'Practice questions are not ready yet. Please try again later.');
+      throw err;
+    }
+  } else {
+    const exists = new Set(lmsLocalQuestions.filter((q: any) => /^[A-E]$/.test(String(q.correctAnswer || ''))).map((q: any) => q.id));
+    list = localTags()
+      .filter(t => t.sourceType === 'PYQ' && (t.status === 'AUTO' || t.status === 'REVIEWED') && t.subjectId && exists.has(t.questionId))
+      .map(t => ({ id: t.questionId, exam: t.exam, subjectId: t.subjectId, topicId: t.topicId, microTopicId: t.microTopicId,
+        year: t.pyqYear, difficulty: t.difficulty, skill: t.skill }));
+  }
+  poolCache = { at: Date.now(), list };
+  return list;
+}
+
+export function clearPoolCache(): void { poolCache = null; }
+
+export interface PoolFilter {
+  exam?: string | null;
+  nodeIds?: string[];
+  yearFrom?: number | null;
+  yearTo?: number | null;
+  difficulty?: number[];
+  skill?: string[];
+}
+
+function inNode(e: PoolEntry, nodeId: string): boolean {
+  return e.subjectId === nodeId || e.topicId === nodeId || e.microTopicId === nodeId;
+}
+
+function matches(e: PoolEntry, f: PoolFilter, ignoreNodes = false): boolean {
+  if (f.exam && e.exam !== f.exam) return false;
+  if (f.yearFrom && (e.year == null || e.year < f.yearFrom)) return false;
+  if (f.yearTo && (e.year == null || e.year > f.yearTo)) return false;
+  if (f.difficulty?.length && (e.difficulty == null || !f.difficulty.includes(e.difficulty))) return false;
+  if (f.skill?.length && (e.skill == null || !f.skill.includes(e.skill))) return false;
+  if (!ignoreNodes && f.nodeIds?.length && !f.nodeIds.some(n => inNode(e, n))) return false;
+  return true;
+}
+
+/**
+ * What the builder can offer: the exams with their question counts, and the topic tree with the number of
+ * questions under each node for the chosen exam and filters. Nodes without questions are left out.
+ */
+export async function practiceOptions(f: PoolFilter): Promise<any> {
+  const pool = await loadPool();
+  const exams = EXAM_LIST.map(e => ({ code: e.code, en: e.en, hi: e.hi, count: pool.filter(p => p.exam === e.code).length }));
+  const scoped = pool.filter(p => matches(p, { ...f, nodeIds: [] }, true));
+  const counts = new Map<string, number>();
+  const bump = (id: string | null) => { if (id) counts.set(id, (counts.get(id) || 0) + 1); };
+  for (const p of scoped) { bump(p.subjectId); bump(p.topicId); bump(p.microTopicId); }
+  const keep = (id: string) => (counts.get(id) || 0) > 0 && (!f.exam || nodeFitsExam(TAXONOMY_BY_ID.get(id)!, f.exam));
+  const children = (parentId: string | null): any[] =>
+    TAXONOMY.filter(n => n.parentId === parentId && keep(n.id))
+      .sort((a, b) => a.sort - b.sort)
+      .map(n => ({ id: n.id, level: n.level, en: n.en, hi: n.hi, count: counts.get(n.id) || 0, children: n.level < 3 ? children(n.id) : undefined }));
+  const years = scoped.map(p => p.year).filter((y): y is number => y != null);
+  return {
+    total: scoped.length,
+    allExamsTotal: pool.length,
+    exams,
+    tree: children(null),
+    years: years.length ? { min: Math.min(...years), max: Math.max(...years) } : null,
+    presets: PRESETS,
+    limits: { minQuestions: MIN_QUESTIONS, maxQuestions: MAX_QUESTIONS, maxMinutes: MAX_MINUTES },
+  };
+}
+
+function shuffle<T>(list: T[]): T[] {
+  const a = [...list];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = crypto.randomInt(i + 1);
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+/**
+ * Picks `count` questions spread evenly over the chosen topics, unseen ones first.
+ * A topic with too few questions gives its share to the others. Returns fewer when the pool is smaller.
+ */
+export function pickQuestions(pool: PoolEntry[], f: PoolFilter, count: number, seen: Set<string>): string[] {
+  const eligible = pool.filter(p => matches(p, f));
+  const groups = (f.nodeIds?.length ? f.nodeIds : ['*']).map(nodeId => {
+    const own = nodeId === '*' ? eligible : eligible.filter(p => inNode(p, nodeId));
+    const fresh = shuffle(own.filter(p => !seen.has(p.id)));
+    const old = shuffle(own.filter(p => seen.has(p.id)));
+    return [...fresh, ...old].map(p => p.id);
+  });
+  const chosen: string[] = [];
+  const taken = new Set<string>();
+  // Round robin over the topics, so that 3 topics and 25 questions give 9, 8 and 8.
+  let progress = true;
+  while (chosen.length < count && progress) {
+    progress = false;
+    for (const g of groups) {
+      while (g.length && taken.has(g[0])) g.shift();
+      const id = g.shift();
+      if (!id) continue;
+      taken.add(id);
+      chosen.push(id);
+      progress = true;
+      if (chosen.length >= count) break;
+    }
+  }
+  // Unseen questions came first inside each topic; mix the final order so that topics do not come in turns.
+  return shuffle(chosen);
+}
+
+// ── Storage ────────────────────────────────────────────────────────────────
+
+export interface PracticeTest {
+  id: string;
+  userId: string;
+  title: string;
+  titleHi: string | null;
+  exam: string | null;
+  config: any;
+  questionIds: string[];
+  answers: Record<string, string>;
+  status: 'READY' | 'IN_PROGRESS' | 'SUBMITTED';
+  timeLimitMins: number;
+  startedAt: string | null;
+  expiresAt: string | null;
+  submittedAt: string | null;
+  score: number | null;
+  maxScore: number | null;
+  correctCount: number | null;
+  incorrectCount: number | null;
+  unansweredCount: number | null;
+  timeTakenSecs: number | null;
+  createdAt: string;
+}
+
+const iso = (v: any): string | null => (v ? new Date(v).toISOString() : null);
+const json = (v: any, fallback: any) => (typeof v === 'string' ? JSON.parse(v || 'null') ?? fallback : v ?? fallback);
+const num = (v: any): number | null => (v == null ? null : Number(v));
+
+function rowToTest(r: any): PracticeTest {
+  return {
+    id: r.id, userId: r.user_id, title: r.title, titleHi: r.title_hi ?? null, exam: r.exam ?? null,
+    config: json(r.config, {}), questionIds: json(r.question_ids, []), answers: json(r.answers, {}),
+    status: r.status, timeLimitMins: Number(r.time_limit_mins) || 30,
+    startedAt: iso(r.started_at), expiresAt: iso(r.expires_at), submittedAt: iso(r.submitted_at),
+    score: num(r.score), maxScore: num(r.max_score), correctCount: num(r.correct_count), incorrectCount: num(r.incorrect_count),
+    unansweredCount: num(r.unanswered_count), timeTakenSecs: num(r.time_taken_secs), createdAt: iso(r.created_at) || new Date().toISOString(),
+  };
+}
+
+function localTests(): PracticeTest[] {
+  const store: any = db.localStore;
+  if (!Array.isArray(store.practiceTests)) store.practiceTests = [];
+  return store.practiceTests;
+}
+
+async function sql<T = any>(query: string, params: any[]): Promise<T> {
+  try {
+    const [rows]: any = await mysqlPool!.query(query, params);
+    return rows;
+  } catch (err: any) {
+    if (err?.code === 'ER_NO_SUCH_TABLE') throw new PracticeError(503, NO_TABLE);
+    throw err;
+  }
+}
+
+async function insertTest(t: PracticeTest): Promise<void> {
+  if (mysqlPool) {
+    await sql(
+      `INSERT INTO practice_tests (id, user_id, title, title_hi, exam, config, question_ids, answers, status, time_limit_mins)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [t.id, t.userId, t.title, t.titleHi, t.exam, JSON.stringify(t.config), JSON.stringify(t.questionIds), JSON.stringify({}), t.status, t.timeLimitMins]
+    );
+    return;
+  }
+  localTests().push(t);
+  db.saveLocalData();
+}
+
+/** The test, only for its owner. */
+export async function getTest(userId: string, id: string): Promise<PracticeTest> {
+  let t: PracticeTest | undefined;
+  if (mysqlPool) {
+    const rows: any[] = await sql('SELECT * FROM practice_tests WHERE id = ? AND user_id = ?', [id, userId]);
+    t = rows[0] ? rowToTest(rows[0]) : undefined;
+  } else {
+    t = localTests().find(x => x.id === id && x.userId === userId);
+  }
+  if (!t) throw new PracticeError(404, 'Practice test not found.');
+  return finishIfOverdue(t);
+}
+
+async function updateTest(t: PracticeTest, fields: Partial<PracticeTest>, onlyIfStatus?: PracticeTest['status']): Promise<boolean> {
+  if (mysqlPool) {
+    const cols: Record<string, any> = {};
+    const map: Record<string, string> = {
+      answers: 'answers', status: 'status', startedAt: 'started_at', expiresAt: 'expires_at', submittedAt: 'submitted_at',
+      score: 'score', maxScore: 'max_score', correctCount: 'correct_count', incorrectCount: 'incorrect_count',
+      unansweredCount: 'unanswered_count', timeTakenSecs: 'time_taken_secs',
+    };
+    for (const [k, v] of Object.entries(fields)) {
+      const col = map[k];
+      if (!col) continue;
+      cols[col] = k === 'answers' ? JSON.stringify(v) : (k.endsWith('At') && v ? new Date(v as string) : v);
+    }
+    const where = onlyIfStatus ? ' AND status = ?' : '';
+    const result: any = await sql(`UPDATE practice_tests SET ? WHERE id = ?${where}`, [cols, t.id, ...(onlyIfStatus ? [onlyIfStatus] : [])]);
+    if (result.affectedRows === 0) return false;
+    Object.assign(t, fields);
+    return true;
+  }
+  const stored = localTests().find(x => x.id === t.id);
+  if (!stored || (onlyIfStatus && stored.status !== onlyIfStatus)) return false;
+  Object.assign(stored, fields);
+  Object.assign(t, fields);
+  db.saveLocalData();
+  return true;
+}
+
+// ── Questions ──────────────────────────────────────────────────────────────
+
+/** Full question rows in the order given; questions deleted since the test was made are skipped. */
+async function questionsOf(ids: string[]): Promise<any[]> {
+  if (ids.length === 0) return [];
+  let rows: any[];
+  if (mysqlPool) {
+    const [r]: any = await mysqlPool.query('SELECT * FROM lms_questions WHERE id IN (?)', [ids]);
+    rows = r;
+  } else {
+    const wanted = new Set(ids);
+    rows = lmsLocalQuestions.filter((q: any) => wanted.has(q.id));
+  }
+  const byId = new Map(rows.map(r => [r.id, r]));
+  return ids.map(id => byId.get(id)).filter(Boolean);
+}
+
+/** Without the answer and the explanation: what the student sees while taking the test. */
+export function publicQuestion(q: any): any {
+  const { correctAnswer, verifiedAnswer, explanation, explanationHi, ...rest } = q;
+  void correctAnswer; void verifiedAnswer; void explanation; void explanationHi;
+  return {
+    ...rest,
+    optionA: rest.optionA || '', optionB: rest.optionB || '', optionC: rest.optionC || '', optionD: rest.optionD || '', optionE: rest.optionE || '',
+    optionAHi: rest.optionAHi || null, optionBHi: rest.optionBHi || null, optionCHi: rest.optionCHi || null,
+    optionDHi: rest.optionDHi || null, optionEHi: rest.optionEHi || null,
+  };
+}
+
+// ── Building a test ────────────────────────────────────────────────────────
+
+export interface CreateInput extends PoolFilter {
+  questions: number;
+  minutes: number;
+}
+
+function nodeName(id: string, lang: 'en' | 'hi'): string {
+  const n = TAXONOMY_BY_ID.get(id);
+  return n ? n[lang] : id;
+}
+
+function titleFor(input: CreateInput, count: number, lang: 'en' | 'hi'): string {
+  const exam = input.exam ? EXAM_LIST.find(e => e.code === input.exam)?.code : null;
+  const nodes = input.nodeIds || [];
+  const topic = nodes.length === 0 ? (lang === 'hi' ? 'सभी विषय' : 'All subjects')
+    : nodes.length <= 2 ? nodes.map(n => nodeName(n, lang)).join(lang === 'hi' ? ' एवं ' : ' and ')
+    : `${nodeName(nodes[0], lang)} ${lang === 'hi' ? `+ ${nodes.length - 1} अन्य` : `+ ${nodes.length - 1} more`}`;
+  const head = exam ? `${exam} PYQ` : 'PYQ';
+  return `${head}: ${topic} · ${count} ${lang === 'hi' ? 'प्रश्न' : 'questions'}`;
+}
+
+async function testsToday(userId: string): Promise<number> {
+  const since = new Date(Date.now() - 24 * 3600 * 1000);
+  if (mysqlPool) {
+    const rows: any[] = await sql('SELECT COUNT(*) AS n FROM practice_tests WHERE user_id = ? AND created_at > ?', [userId, since]);
+    return Number(rows[0]?.n) || 0;
+  }
+  return localTests().filter(t => t.userId === userId && new Date(t.createdAt) > since).length;
+}
+
+/** Questions the student met in recent practice tests, to be given last. */
+async function seenBy(userId: string): Promise<Set<string>> {
+  let lists: any[];
+  if (mysqlPool) {
+    const rows: any[] = await sql('SELECT question_ids FROM practice_tests WHERE user_id = ? ORDER BY created_at DESC LIMIT 60', [userId]);
+    lists = rows.map(r => json(r.question_ids, []));
+  } else {
+    lists = localTests().filter(t => t.userId === userId).slice(-60).map(t => t.questionIds);
+  }
+  return new Set(lists.flat());
+}
+
+function newId(): string {
+  return `pt_${crypto.randomBytes(12).toString('hex')}`;
+}
+
+export function validateInput(raw: CreateInput): CreateInput {
+  const exam = raw.exam && isExamCode(raw.exam) ? raw.exam : null;
+  if (raw.exam && !exam) throw new PracticeError(400, 'Unknown exam.');
+  const nodeIds = [...new Set(raw.nodeIds || [])];
+  for (const id of nodeIds) if (!TAXONOMY_BY_ID.has(id)) throw new PracticeError(400, 'Unknown topic.');
+  // A micro-topic under a chosen topic adds nothing: keep only the widest choice.
+  const widest = nodeIds.filter(id => !nodeIds.some(o => o !== id && id.startsWith(`${o}.`)));
+  const questions = Math.round(Number(raw.questions));
+  if (!(questions >= MIN_QUESTIONS && questions <= MAX_QUESTIONS)) throw new PracticeError(400, `Choose between ${MIN_QUESTIONS} and ${MAX_QUESTIONS} questions.`);
+  const minutes = Math.round(Number(raw.minutes));
+  if (!(minutes >= 1 && minutes <= MAX_MINUTES)) throw new PracticeError(400, `Choose a time between 1 and ${MAX_MINUTES} minutes.`);
+  let yearFrom = raw.yearFrom ? Math.round(Number(raw.yearFrom)) : null;
+  let yearTo = raw.yearTo ? Math.round(Number(raw.yearTo)) : null;
+  if (yearFrom && yearTo && yearFrom > yearTo) [yearFrom, yearTo] = [yearTo, yearFrom];
+  return {
+    exam, nodeIds: widest, questions, minutes, yearFrom, yearTo,
+    difficulty: (raw.difficulty || []).filter(d => [1, 2, 3].includes(d)),
+    skill: (raw.skill || []).filter(s => ['FACT', 'CONCEPT', 'APPLICATION'].includes(s)),
+  };
+}
+
+export async function createTest(userId: string, raw: CreateInput): Promise<{ test: PracticeTest; requested: number }> {
+  const input = validateInput(raw);
+  if ((await testsToday(userId)) >= DAILY_LIMIT) {
+    throw new PracticeError(429, `You can build up to ${DAILY_LIMIT} practice tests a day. Please come back tomorrow.`, 'DAILY_LIMIT');
+  }
+  const pool = await loadPool();
+  const ids = pickQuestions(pool, input, input.questions, await seenBy(userId));
+  if (ids.length < MIN_QUESTIONS) {
+    throw new PracticeError(409, ids.length === 0
+      ? 'No previous year questions match these choices yet. Choose more topics or remove a filter.'
+      : `Only ${ids.length} questions match these choices. Choose more topics or remove a filter.`, 'TOO_FEW');
+  }
+  // Fewer questions than asked: keep the time per question the student chose.
+  const minutes = ids.length < input.questions ? Math.max(1, Math.round((input.minutes * ids.length) / input.questions)) : input.minutes;
+  const test: PracticeTest = {
+    id: newId(), userId, title: titleFor(input, ids.length, 'en'), titleHi: titleFor(input, ids.length, 'hi'), exam: input.exam ?? null,
+    config: input, questionIds: ids, answers: {}, status: 'READY', timeLimitMins: minutes,
+    startedAt: null, expiresAt: null, submittedAt: null, score: null, maxScore: null,
+    correctCount: null, incorrectCount: null, unansweredCount: null, timeTakenSecs: null, createdAt: new Date().toISOString(),
+  };
+  await insertTest(test);
+  return { test, requested: input.questions };
+}
+
+/** The same questions again, as a new test with a fresh clock. */
+export async function retakeTest(userId: string, id: string): Promise<PracticeTest> {
+  const old = await getTest(userId, id);
+  if ((await testsToday(userId)) >= DAILY_LIMIT) {
+    throw new PracticeError(429, `You can build up to ${DAILY_LIMIT} practice tests a day. Please come back tomorrow.`, 'DAILY_LIMIT');
+  }
+  const test: PracticeTest = {
+    ...old, id: newId(), answers: {}, status: 'READY', startedAt: null, expiresAt: null, submittedAt: null, score: null, maxScore: null,
+    correctCount: null, incorrectCount: null, unansweredCount: null, timeTakenSecs: null, createdAt: new Date().toISOString(),
+  };
+  await insertTest(test);
+  return test;
+}
+
+export async function listTests(userId: string, limit = 50): Promise<any[]> {
+  let tests: PracticeTest[];
+  if (mysqlPool) {
+    const rows: any[] = await sql('SELECT * FROM practice_tests WHERE user_id = ? ORDER BY created_at DESC LIMIT ?', [userId, limit]);
+    tests = rows.map(rowToTest);
+  } else {
+    tests = localTests().filter(t => t.userId === userId).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, limit);
+  }
+  const out = [];
+  for (const t of tests) out.push(summary(await finishIfOverdue(t)));
+  return out;
+}
+
+function summary(t: PracticeTest) {
+  return {
+    id: t.id, title: t.title, titleHi: t.titleHi, exam: t.exam, questions: t.questionIds.length, timeLimitMins: t.timeLimitMins,
+    status: t.status, score: t.score, maxScore: t.maxScore, correctCount: t.correctCount, incorrectCount: t.incorrectCount,
+    unansweredCount: t.unansweredCount, createdAt: t.createdAt, submittedAt: t.submittedAt, nodeIds: t.config?.nodeIds || [],
+  };
+}
+
+// ── Taking a test (same shapes as /api/quizzes/:id/*, so the test player works unchanged) ─────────────
+
+export function quizInfo(t: PracticeTest, questions: any[], lang: 'en' | 'hi') {
+  const totalMaxMarks = questions.reduce((s, q) => s + (Number(q.marks) || 1), 0);
+  return {
+    id: t.id, title: (lang === 'hi' && t.titleHi) || t.title, timeLimitMins: t.timeLimitMins, durationMins: t.timeLimitMins,
+    totalQuestions: questions.length, totalMaxMarks, maxMarks: totalMaxMarks, passingScore: 40, isFree: true, isPractice: true,
+    negativeMarks: questions[0]?.negativeMarks ?? null,
+  };
+}
+
+function session(t: PracticeTest) {
+  if (t.status !== 'IN_PROGRESS' || !t.expiresAt) return null;
+  return {
+    id: t.id, startedAt: t.startedAt, expiresAt: t.expiresAt, isActivated: true, savedAnswers: t.answers || {},
+    secsLeft: Math.max(0, Math.floor((new Date(t.expiresAt).getTime() - Date.now()) / 1000)),
+  };
+}
+
+export async function startData(userId: string, id: string, lang: 'en' | 'hi') {
+  const t = await getTest(userId, id);
+  if (t.status === 'SUBMITTED') {
+    throw new PracticeError(403, 'You have already submitted this practice test. Open the result, or take it again from the practice page.', 'ALREADY_SUBMITTED');
+  }
+  const questions = await questionsOf(t.questionIds);
+  return { test: t, quiz: quizInfo(t, questions, lang), session: session(t), questions: questions.map(publicQuestion) };
+}
+
+export async function beginTest(userId: string, id: string) {
+  const t = await getTest(userId, id);
+  if (t.status === 'SUBMITTED') throw new PracticeError(403, 'You have already submitted this practice test.', 'ALREADY_SUBMITTED');
+  if (t.status === 'READY') {
+    const startedAt = new Date();
+    const expiresAt = new Date(startedAt.getTime() + t.timeLimitMins * 60_000);
+    const ok = await updateTest(t, { status: 'IN_PROGRESS', startedAt: startedAt.toISOString(), expiresAt: expiresAt.toISOString(), answers: {} }, 'READY');
+    if (!ok) return beginTest(userId, id); // started at the same moment from another tab
+  }
+  const s = session(t)!;
+  return { session: s, secsLeft: s.secsLeft, durationMins: t.timeLimitMins };
+}
+
+export async function saveAnswer(userId: string, id: string, questionId: string, answer: string | null): Promise<boolean> {
+  const t = await getTest(userId, id);
+  if (t.status !== 'IN_PROGRESS' || !t.expiresAt || new Date(t.expiresAt).getTime() <= Date.now()) return false;
+  if (!t.questionIds.includes(questionId)) throw new PracticeError(400, 'This question is not part of the test.');
+  if (mysqlPool) {
+    // Only this answer changes, so two saves at the same moment cannot undo each other.
+    const path = `$.${JSON.stringify(questionId)}`;
+    const result: any = await sql(
+      `UPDATE practice_tests SET answers = ${answer ? "JSON_SET(COALESCE(answers, '{}'), ?, ?)" : "JSON_REMOVE(COALESCE(answers, '{}'), ?)"}
+       WHERE id = ? AND user_id = ? AND status = 'IN_PROGRESS' AND expires_at > ?`,
+      [path, ...(answer ? [answer] : []), id, userId, new Date()]
+    );
+    return result.affectedRows > 0;
+  }
+  const answers = { ...t.answers };
+  if (answer) answers[questionId] = answer; else delete answers[questionId];
+  return updateTest(t, { answers }, 'IN_PROGRESS');
+}
+
+async function score(t: PracticeTest, answers: Record<string, string>, submittedAt: Date): Promise<boolean> {
+  const questions = await questionsOf(t.questionIds);
+  const clean = cleanAnswers(questions, answers);
+  const r = scoreQuiz(questions, clean, 40);
+  const startedAt = t.startedAt ? new Date(t.startedAt).getTime() : submittedAt.getTime();
+  const end = t.expiresAt ? Math.min(submittedAt.getTime(), new Date(t.expiresAt).getTime()) : submittedAt.getTime();
+  return updateTest(t, {
+    answers: clean, status: 'SUBMITTED', submittedAt: submittedAt.toISOString(), score: r.score, maxScore: r.maxScore,
+    correctCount: r.correctCount, incorrectCount: r.incorrectCount, unansweredCount: r.unansweredCount,
+    timeTakenSecs: Math.max(0, Math.round((end - startedAt) / 1000)),
+  }, 'IN_PROGRESS');
+}
+
+/** A test whose time ran out is submitted with the answers saved until then. */
+async function finishIfOverdue(t: PracticeTest): Promise<PracticeTest> {
+  if (t.status === 'IN_PROGRESS' && t.expiresAt && new Date(t.expiresAt).getTime() + QUIZ_SUBMIT_GRACE_MS < Date.now()) {
+    await score(t, t.answers || {}, new Date(t.expiresAt));
+  }
+  return t;
+}
+
+export async function submitTest(userId: string, id: string, answers: Record<string, string>, lang: 'en' | 'hi') {
+  const t = await getTest(userId, id);
+  if (t.status === 'READY') throw new PracticeError(409, 'This practice test has not been started.');
+  if (t.status === 'IN_PROGRESS') {
+    // After the time limit only the answers saved until then count.
+    const late = t.expiresAt && new Date(t.expiresAt).getTime() + QUIZ_SUBMIT_GRACE_MS < Date.now();
+    await score(t, late ? t.answers : { ...t.answers, ...answers }, new Date());
+  }
+  return resultOf(userId, id, lang);
+}
+
+/** The result with every solution: practice tests always show answers and explanations. */
+export async function resultOf(userId: string, id: string, lang: 'en' | 'hi') {
+  const t = await getTest(userId, id);
+  if (t.status !== 'SUBMITTED') throw new PracticeError(404, 'This practice test is not submitted yet.');
+  const questions = await questionsOf(t.questionIds);
+  const { details, ...r } = scoreQuiz(questions, t.answers || {}, 40);
+  const tags = byTopic(t, details);
+  const scoreNow = t.score ?? r.score;
+  const max = t.maxScore ?? r.maxScore;
+  return {
+    attemptId: t.id, submittedAt: t.submittedAt, quiz: quizInfo(t, questions, lang),
+    ...r, score: scoreNow, maxScore: max, percentage: max > 0 ? (scoreNow / max) * 100 : 0,
+    timeTakenSecs: t.timeTakenSecs || 0, details, solutionsHidden: false, topics: await tags,
+  };
+}
+
+/** Right, wrong and skipped per topic, for the result screen and the "practise weak topics" step later. */
+async function byTopic(t: PracticeTest, details: any[]): Promise<any[]> {
+  const tagOf = new Map((await loadPool()).map(p => [p.id, p]));
+  const rows = new Map<string, { id: string; en: string; hi: string; total: number; correct: number; wrong: number }>();
+  for (const d of details) {
+    const tag = tagOf.get(d.questionId);
+    const nodeId = tag?.topicId || tag?.subjectId;
+    if (!nodeId) continue;
+    const n = TAXONOMY_BY_ID.get(nodeId);
+    const row = rows.get(nodeId) || { id: nodeId, en: n?.en || nodeId, hi: n?.hi || nodeId, total: 0, correct: 0, wrong: 0 };
+    row.total++;
+    if (d.isCorrect) row.correct++; else if (d.studentAnswer) row.wrong++;
+    rows.set(nodeId, row);
+  }
+  void t;
+  return [...rows.values()].sort((a, b) => b.total - a.total);
+}
