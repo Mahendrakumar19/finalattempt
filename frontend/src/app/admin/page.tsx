@@ -81,12 +81,13 @@ const AdminChatPanel = dynamic(() => import('@/components/admin/AdminChatPanel')
 const BookOrdersCMS = dynamic(() => import('@/components/admin/BookOrdersCMS'));
 const OffersAndNotificationsCMS = dynamic(() => import('@/components/admin/OffersAndNotificationsCMS'));
 const InstallmentsAdmin = dynamic(() => import('@/components/admin/InstallmentsAdmin'));
+const QuestionTagsAdmin = dynamic(() => import('@/components/admin/QuestionTagsAdmin'));
 const OrbitPdfsAdmin = dynamic(() => import('@/components/admin/OrbitPdfsAdmin'));
 const OrbitSiteAdmin = dynamic(() => import('@/components/admin/OrbitSiteAdmin'));
 const MockLeaderboardCMS = dynamic(() => import('@/components/admin/MockLeaderboardCMS'));
 const ClaudeCurrentAffairsModal = dynamic(() => import('@/components/admin/ClaudeCurrentAffairsModal').then(m => m.ClaudeCurrentAffairsModal));
 
-type AdminTab = 'Dashboard' | 'Installments' | 'Receipts' | 'Student Chats' | 'Book Orders' | 'Books & Publications' | 'Offers & Notifications' | 'Home' | 'About' | 'Contact' | 'PYQ' | 'NCERT' | 'Publications' | 'Useful Documents' | 'Rapid Revision' | 'Value Addition' | 'Toppers Copies' | 'Quick Revision' | 'Blogs' | 'Paper Results' | 'Users' | 'Courses' | 'Test Series' | 'Daily Quiz' | 'Mains Evaluation' | 'Leads' | 'Media Library' | 'Exams & Syllabus' | 'Current Affairs' | 'Orbit360 PDFs' | 'Orbit360 Site' | 'System Rules' | 'Super Admin Console';
+type AdminTab = 'Dashboard' | 'Installments' | 'Receipts' | 'Student Chats' | 'Book Orders' | 'Books & Publications' | 'Offers & Notifications' | 'Home' | 'About' | 'Contact' | 'PYQ' | 'NCERT' | 'Publications' | 'Useful Documents' | 'Rapid Revision' | 'Value Addition' | 'Toppers Copies' | 'Quick Revision' | 'Blogs' | 'Paper Results' | 'Users' | 'Courses' | 'Test Series' | 'Daily Quiz' | 'Question Tags' | 'Mains Evaluation' | 'Leads' | 'Media Library' | 'Exams & Syllabus' | 'Current Affairs' | 'Orbit360 PDFs' | 'Orbit360 Site' | 'System Rules' | 'Super Admin Console';
 
 
 
@@ -1419,6 +1420,7 @@ export default function AdminPortal() {
                   { id: 'Courses', icon: BookOpen },
                   { id: 'Test Series', icon: FileText },
                   { id: 'Daily Quiz', icon: Flame },
+                  { id: 'Question Tags', icon: Layers },
                   { id: 'Mains Evaluation', icon: Award },
                   { id: 'Exams & Syllabus', icon: Layers },
                 ]
@@ -1461,7 +1463,7 @@ export default function AdminPortal() {
                 if (adminRole === 'content_manager') {
                   return [
                     'Dashboard', 'Current Affairs', 'Orbit360 PDFs', 'Orbit360 Site', 'NCERT', 'PYQ', 'Rapid Revision', 'Quick Revision', 'Toppers Copies',
-                    'Value Addition', 'Useful Documents', 'Blogs', 'Daily Quiz', 'Exams & Syllabus'
+                    'Value Addition', 'Useful Documents', 'Blogs', 'Daily Quiz', 'Question Tags', 'Exams & Syllabus'
                   ].includes(tab.id);
                 }
                 if (adminRole === 'counselor') {
@@ -1734,6 +1736,11 @@ export default function AdminPortal() {
         {/* TAB: ORBIT360 SITE (banners, pinned story, promo, videos, social links) */}
         {activeTab === 'Orbit360 Site' && (
           <OrbitSiteAdmin />
+        )}
+
+        {/* TAB: QUESTION TAGS (subject, topic and micro-topic of every bank question) */}
+        {activeTab === 'Question Tags' && (
+          <QuestionTagsAdmin />
         )}
 
         {/* TAB: INSTALLMENTS (fees in monthly installments, online + offline payments) */}
