@@ -33,6 +33,7 @@ import progressRouter from './routes/progress';
 import orbitRouter from './routes/orbit';
 import questionTagsRouter from './routes/questionTags';
 import practiceRouter from './routes/practice';
+import pyqImportsRouter from './routes/pyqImports';
 import { startInstallmentCron } from './jobs/installmentCron';
 import { startOrbitPdfCron } from './services/orbitPdf';
 import { verifyEmailConnection } from './services/email';
@@ -187,6 +188,7 @@ app.use('/api/progress', progressRouter);
 app.use('/api/orbit/v1', orbitRouter); // Orbit360 (orbit360.in)
 app.use('/api/question-tags', questionTagsRouter); // question bank tags (Practice Lab)
 app.use('/api/practice', practiceRouter); // practice tests built from PYQs (Practice Lab)
+app.use('/api/admin/pyq-imports', pyqImportsRouter); // admin: PYQ papers (PDF) to PYQ Samagra questions
 
 // Health, status & scanner fallbacks
 app.get('/favicon.ico', (_req, res) => { res.status(204).end(); });

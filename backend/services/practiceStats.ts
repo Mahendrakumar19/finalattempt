@@ -126,3 +126,46 @@ export function dueOf(stats: QuestionStat[], now = Date.now()): string[] {
     .sort((a, b) => new Date(a.nextReviewAt!).getTime() - new Date(b.nextReviewAt!).getTime())
     .map(s => s.questionId);
 }
+
+// ── Saved questions (PYQ Samagra) ──────────────────────────────────────────
+// MySQL: table from migrations/2027_07_question_bookmarks.sql. Local JSON mode: db.localStore.questionBookmarks.
+
+export class BookmarksMissing extends Error {}
+
+function localBookmarks(): { userId: string; questionId: string; createdAt: string }[] {
+  const store: any = db.localStore;
+  if (!Array.isArray(store.questionBookmarks)) store.questionBookmarks = [];
+  return store.questionBookmarks;
+}
+
+/** Question ids a student saved, newest first. Without the table yet, none. */
+export async function bookmarksOf(userId: string): Promise<string[]> {
+  if (mysqlPool) {
+    try {
+      const [rows]: any = await mysqlPool.query('SELECT question_id FROM user_question_bookmarks WHERE user_id = ? ORDER BY created_at DESC', [userId]);
+      return rows.map((r: any) => r.question_id);
+    } catch (err: any) {
+      if (missingTable(err)) return [];
+      throw err;
+    }
+  }
+  return localBookmarks().filter(b => b.userId === userId).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(b => b.questionId);
+}
+
+export async function setBookmark(userId: string, questionId: string, on: boolean): Promise<void> {
+  if (mysqlPool) {
+    try {
+      if (on) await mysqlPool.query('INSERT IGNORE INTO user_question_bookmarks (user_id, question_id, created_at) VALUES (?, ?, ?)', [userId, questionId, new Date()]);
+      else await mysqlPool.query('DELETE FROM user_question_bookmarks WHERE user_id = ? AND question_id = ?', [userId, questionId]);
+    } catch (err: any) {
+      if (missingTable(err)) throw new BookmarksMissing('Saving questions is not ready yet.');
+      throw err;
+    }
+    return;
+  }
+  const list = localBookmarks();
+  const i = list.findIndex(b => b.userId === userId && b.questionId === questionId);
+  if (on && i < 0) list.push({ userId, questionId, createdAt: new Date().toISOString() });
+  if (!on && i >= 0) list.splice(i, 1);
+  db.saveLocalData();
+}

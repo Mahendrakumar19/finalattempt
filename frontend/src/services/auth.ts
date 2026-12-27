@@ -583,7 +583,7 @@ export interface PracticeCreateInput {
   questions: number;
   minutes: number;
   /** TOPICS (default): the chosen topics. WEAK: the student's weakest topics. REVIEW: questions due for review. */
-  mode?: 'TOPICS' | 'WEAK' | 'REVIEW';
+  mode?: 'TOPICS' | 'WEAK' | 'REVIEW' | 'PAPER';
 }
 
 const practiceUrl = (id: string, action: string) => `/api/practice/tests/${encodeURIComponent(id)}/${action}`;
@@ -655,11 +655,31 @@ export async function getSamagraOverview(exam: string | null) {
 }
 
 /** PYQ Samagra questions with answers and explanations, 20 a page. Needs login. */
-export async function getSamagraQuestions(q: { exam?: string | null; year?: number | null; nodeId?: string | null; page?: number }, accessToken?: string) {
+export interface SamagraQuery {
+  exam?: string | null; year?: number | null; nodeId?: string | null; page?: number;
+  q?: string | null; status?: 'all' | 'new' | 'wrong' | 'right' | 'saved'; sort?: 'new' | 'old';
+}
+
+export async function getSamagraQuestions(q: SamagraQuery, accessToken?: string) {
   const p = new URLSearchParams();
   if (q.exam) p.set('exam', q.exam);
   if (q.year) p.set('year', String(q.year));
   if (q.nodeId) p.set('nodeId', q.nodeId);
   if (q.page) p.set('page', String(q.page));
+  if (q.q) p.set('q', q.q);
+  if (q.status && q.status !== 'all') p.set('status', q.status);
+  if (q.sort === 'old') p.set('sort', 'old');
   return apiFetch<any>(`/api/practice/samagra/questions?${p}`, {}, accessToken);
+}
+
+/** Answer one PYQ Samagra question; it counts in the student's record and review queue. */
+export async function answerSamagraQuestion(questionId: string, answer: string, accessToken?: string) {
+  return apiFetch<{ isCorrect: boolean; correctAnswer: string }>('/api/practice/samagra/answer',
+    { method: 'POST', body: JSON.stringify({ questionId, answer }) }, accessToken);
+}
+
+/** Save a PYQ Samagra question for later, or remove it from the saved list. */
+export async function saveSamagraQuestion(questionId: string, saved: boolean, accessToken?: string) {
+  return apiFetch<{ saved: boolean }>('/api/practice/samagra/save',
+    { method: 'POST', body: JSON.stringify({ questionId, saved }) }, accessToken);
 }

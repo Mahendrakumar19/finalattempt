@@ -9,12 +9,12 @@ export async function createSmartTest(mode: 'WEAK' | 'REVIEW', exam: string | nu
   return createPracticeTest({ mode, exam, questions: 25, minutes: 30 }, accessToken);
 }
 
-/** Opens the builder with an exam and topics already chosen. */
-export function prefillBuilder(exam: string | null, nodeIds: string[]) {
+/** Opens the builder with an exam and topics (and, if given, one paper year) already chosen. */
+export function prefillBuilder(exam: string | null, nodeIds: string[], year?: number | null) {
   try {
     const raw = sessionStorage.getItem(BUILDER_CHOICE_KEY);
     const prev = raw ? JSON.parse(raw) : {};
-    sessionStorage.setItem(BUILDER_CHOICE_KEY, JSON.stringify({ ...prev, exam, nodeIds }));
+    sessionStorage.setItem(BUILDER_CHOICE_KEY, JSON.stringify({ ...prev, exam, nodeIds, ...(year !== undefined ? { yearFrom: year, yearTo: year } : {}) }));
   } catch { /* private mode: the builder opens empty */ }
 }
 

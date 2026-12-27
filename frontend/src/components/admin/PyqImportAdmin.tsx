@@ -1,0 +1,285 @@
+'use client';
+
+// PYQ Importer: turns the site's own Prelims PYQ papers (the PDFs under Downloads → PYQ, with their official
+// answer keys) into questions for PYQ Samagra. The scanned pages are read by AI in the background; an admin then
+// checks each question, fixes what is wrong, and saves the paper to the question bank, where topic tagging starts.
+import { useEffect, useMemo, useState } from 'react';
+import { CheckCircle2, FileText, Loader2, Play, RefreshCw, Save, Trash2, UploadCloud } from 'lucide-react';
+import { adminHeaders, warnIfRefused } from '@/utils/adminAuth';
+import { notify } from '@/utils/notify';
+
+const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:5000';
+const API = `${BACKEND_URL}/api/admin/pyq-imports`;
+const L = ['A', 'B', 'C', 'D'] as const;
+type Letter = typeof L[number];
+
+type Paper = {
+  id: string; paperName: string; year: number; examCode: string | null; examName: string;
+  questionPaper: { name: string; size: number } | null; answerKey: { name: string; size: number } | null;
+  draft: { status: string; questions: number; included: number; savedQuizId: string | null } | null;
+};
+type Q = {
+  number: number; questionText: string; questionTextHi: string; options: Record<Letter, string>; optionsHi: Record<Letter, string>;
+  correctAnswer: Letter | null; hasFigure: boolean; include: boolean; problems: string[];
+};
+type Draft = {
+  pyqId: string; paperName: string; exam: string | null; year: number; quizTitle: string; series: string | null; keySeries: string[];
+  status: 'RUNNING' | 'READY' | 'FAILED' | 'SAVED'; progress: { done: number; total: number; step: string };
+  error: string | null; pageErrors: number[]; questions: Q[]; savedQuizId: string | null;
+};
+
+const CARD = 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5';
+const BTN = 'inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold disabled:opacity-50 cursor-pointer';
+const INPUT = 'w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5 text-sm text-slate-900 dark:text-white';
+const STATUS: Record<string, { label: string; cls: string }> = {
+  RUNNING: { label: 'Reading', cls: 'bg-blue-50 text-blue-700' },
+  READY: { label: 'Ready to check', cls: 'bg-amber-50 text-amber-700' },
+  FAILED: { label: 'Failed', cls: 'bg-red-50 text-red-700' },
+  SAVED: { label: 'In question bank', cls: 'bg-emerald-50 text-emerald-700' },
+};
+
+async function call(path: string, init?: RequestInit) {
+  const res = await fetch(`${API}${path}`, { ...init, headers: { 'Content-Type': 'application/json', ...adminHeaders(), ...(init?.headers || {}) } });
+  warnIfRefused(res.status);
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok || !body.success) throw new Error(body.error || `Request failed (${res.status}).`);
+  return body.data;
+}
+
+const mb = (n: number) => `${(n / 1024 / 1024).toFixed(1)} MB`;
+
+export default function PyqImportAdmin() {
+  const [papers, setPapers] = useState<Paper[] | null>(null);
+  const [error, setError] = useState('');
+  const [reload, setReload] = useState(0);
+  const [openId, setOpenId] = useState<string | null>(null);
+
+  useEffect(() => {
+    let off = false;
+    call('').then(d => { if (!off) { setPapers(d); setError(''); } }).catch(e => { if (!off) setError(e.message); });
+    return () => { off = true; };
+  }, [reload]);
+
+  if (openId) return <DraftView pyqId={openId} onBack={() => { setOpenId(null); setReload(r => r + 1); }} />;
+
+  const start = async (p: Paper) => {
+    try {
+      await call(`/${p.id}/start`, { method: 'POST', body: '{}' });
+      notify.success(`Reading ${p.paperName}. This takes about ten minutes.`);
+      setOpenId(p.id);
+    } catch (e) { notify.error((e as Error).message); }
+  };
+
+  return (
+    <div className="space-y-5">
+      <div className={CARD}>
+        <h2 className="text-lg font-black text-slate-900 dark:text-white flex items-center gap-2"><UploadCloud className="w-5 h-5 text-amber-500" />PYQ Importer</h2>
+        <p className="text-sm text-slate-500 mt-1 max-w-3xl">
+          Turns a Prelims paper from Downloads → PYQ into questions for PYQ Samagra. AI reads the scanned pages and the official answer key;
+          you check the questions, then save the paper to the question bank. Topic tagging starts by itself after saving.
+          Papers without an answer key can be read, but each answer must be filled in by hand.
+        </p>
+      </div>
+      {error && <p className={`${CARD} text-sm text-red-600`}>{error}</p>}
+      {!papers && !error && <div className="flex justify-center py-10"><Loader2 className="w-6 h-6 animate-spin text-amber-500" /></div>}
+      {papers && (
+        <div className={`${CARD} overflow-x-auto`}>
+          <div className="flex justify-between items-center mb-3">
+            <p className="text-sm font-bold text-slate-700 dark:text-slate-200">{papers.length} Prelims {papers.length === 1 ? 'paper' : 'papers'}</p>
+            <button type="button" onClick={() => setReload(r => r + 1)} className={`${BTN} border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200`}><RefreshCw className="w-3.5 h-3.5" />Refresh</button>
+          </div>
+          <table className="w-full text-sm">
+            <thead><tr className="text-left text-xs text-slate-500 border-b border-slate-200 dark:border-slate-800">
+              <th className="py-2 pr-3">Exam</th><th className="pr-3">Year</th><th className="pr-3">Paper</th><th className="pr-3">Answer key</th><th className="pr-3">Status</th><th />
+            </tr></thead>
+            <tbody>
+              {papers.map(p => {
+                const st = p.draft ? STATUS[p.draft.status] : null;
+                return (
+                  <tr key={p.id} className="border-b border-slate-100 dark:border-slate-800/60">
+                    <td className="py-2 pr-3 font-bold text-slate-800 dark:text-slate-100">{p.examCode || p.examName || '—'}</td>
+                    <td className="pr-3 tabular-nums">{p.year}</td>
+                    <td className="pr-3 text-slate-700 dark:text-slate-300">{p.paperName}{p.questionPaper && <span className="text-xs text-slate-400"> · {mb(p.questionPaper.size)}</span>}</td>
+                    <td className="pr-3">{p.answerKey ? <span className="text-emerald-600 font-bold text-xs">Yes</span> : <span className="text-slate-400 text-xs">No</span>}</td>
+                    <td className="pr-3">
+                      {st ? <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${st.cls}`}>{st.label}{p.draft!.questions ? ` · ${p.draft!.included}/${p.draft!.questions}` : ''}</span> : <span className="text-xs text-slate-400">Not started</span>}
+                    </td>
+                    <td className="py-2 text-right whitespace-nowrap">
+                      {p.draft ? (
+                        <button type="button" onClick={() => setOpenId(p.id)} className={`${BTN} bg-slate-900 text-white dark:bg-white dark:text-slate-900`}><FileText className="w-3.5 h-3.5" />Open</button>
+                      ) : (
+                        <button type="button" disabled={!p.questionPaper} onClick={() => start(p)} className={`${BTN} bg-amber-500 text-slate-950`}><Play className="w-3.5 h-3.5" />Read paper</button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function DraftView({ pyqId, onBack }: { pyqId: string; onBack: () => void }) {
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [error, setError] = useState('');
+  const [tick, setTick] = useState(0);
+  const [dirty, setDirty] = useState<Map<number, Partial<Q>>>(new Map());
+  const [onlyProblems, setOnlyProblems] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let off = false;
+    call(`/${pyqId}`).then(d => { if (!off) { setDraft(d); setError(''); } }).catch(e => { if (!off) setError(e.message); });
+    return () => { off = true; };
+  }, [pyqId, tick]);
+
+  // While the paper is being read, look again every five seconds.
+  const running = draft?.status === 'RUNNING';
+  useEffect(() => {
+    if (!running) return;
+    const t = setInterval(() => setTick(x => x + 1), 5000);
+    return () => clearInterval(t);
+  }, [running]);
+
+  const questions = useMemo(() => (draft?.questions || []).map(q => ({ ...q, ...(dirty.get(q.number) || {}) }) as Q), [draft, dirty]);
+  const shown = onlyProblems ? questions.filter(q => q.problems.length || !q.include) : questions;
+  const included = questions.filter(q => q.include).length;
+
+  const edit = (n: number, patch: Partial<Q>) => setDirty(m => {
+    const x = new Map(m);
+    const prev = x.get(n) || {};
+    const cur = questions.find(q => q.number === n)!;
+    const merged: Partial<Q> = { ...prev, ...patch };
+    if (patch.options) merged.options = { ...cur.options, ...patch.options };
+    if (patch.optionsHi) merged.optionsHi = { ...cur.optionsHi, ...patch.optionsHi };
+    x.set(n, merged);
+    return x;
+  });
+
+  const saveEdits = async (extra: Record<string, unknown> = {}) => {
+    setBusy(true);
+    try {
+      const d = await call(`/${pyqId}`, { method: 'PATCH', body: JSON.stringify({ ...extra, questions: [...dirty.entries()].map(([number, p]) => ({ number, ...p, problems: undefined, hasFigure: undefined })) }) });
+      setDraft(d);
+      setDirty(new Map());
+      return true;
+    } catch (e) { notify.error((e as Error).message); return false; }
+    finally { setBusy(false); }
+  };
+
+  const saveToBank = async () => {
+    if (dirty.size && !(await saveEdits())) return;
+    if (!window.confirm(`Save ${included} questions of ${draft!.paperName} to the question bank? They will appear in PYQ Samagra after topic tagging.`)) return;
+    setBusy(true);
+    try {
+      const r = await call(`/${pyqId}/save`, { method: 'POST', body: '{}' });
+      notify.success(`${r.saved} questions saved. ${r.tagging === 'started' ? 'Topic tagging has started.' : 'Start topic tagging from Question Tags.'}`);
+      setTick(x => x + 1);
+    } catch (e) { notify.error((e as Error).message); }
+    finally { setBusy(false); }
+  };
+
+  const discard = async () => {
+    if (!window.confirm('Discard this draft? The paper can be read again later.')) return;
+    try { await call(`/${pyqId}`, { method: 'DELETE' }); onBack(); } catch (e) { notify.error((e as Error).message); }
+  };
+
+  const restart = async () => {
+    try { await call(`/${pyqId}/start`, { method: 'POST', body: '{}' }); setTick(x => x + 1); } catch (e) { notify.error((e as Error).message); }
+  };
+
+  if (error) return <div className="space-y-3"><button type="button" onClick={onBack} className={`${BTN} border`}>← Back</button><p className={`${CARD} text-sm text-red-600`}>{error}</p></div>;
+  if (!draft) return <div className="flex justify-center py-10"><Loader2 className="w-6 h-6 animate-spin text-amber-500" /></div>;
+  const editable = draft.status === 'READY';
+  const pct = Math.round((100 * draft.progress.done) / Math.max(1, draft.progress.total));
+
+  return (
+    <div className="space-y-5">
+      <div className={`${CARD} space-y-3`}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <button type="button" onClick={onBack} className={`${BTN} border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200`}>← All papers</button>
+          <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${STATUS[draft.status].cls}`}>{STATUS[draft.status].label}</span>
+        </div>
+        <h2 className="text-lg font-black text-slate-900 dark:text-white">{draft.paperName}</h2>
+        {draft.status === 'RUNNING' && (
+          <div className="space-y-1.5">
+            <div className="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden"><div className="h-full bg-amber-500 transition-all" style={{ width: `${pct}%` }} /></div>
+            <p className="text-xs text-slate-500 flex items-center gap-1.5"><Loader2 className="w-3.5 h-3.5 animate-spin" />{draft.progress.step} ({pct}%). You can leave this page; reading goes on.</p>
+          </div>
+        )}
+        {draft.status === 'FAILED' && (
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="text-sm text-red-600">{draft.error}</p>
+            <button type="button" onClick={restart} className={`${BTN} bg-amber-500 text-slate-950`}><RefreshCw className="w-3.5 h-3.5" />Read again</button>
+          </div>
+        )}
+        {draft.status === 'SAVED' && <p className="text-sm text-emerald-700 flex items-center gap-1.5"><CheckCircle2 className="w-4 h-4" />Saved to the question bank as “{draft.quizTitle}”. Check the topics in Question Tags.</p>}
+        {draft.pageErrors.length > 0 && <p className="text-xs text-red-600">AI could not read pages {draft.pageErrors.join(', ')}. Questions on them are missing: read the paper again, or add them by hand in Test Series.</p>}
+        {(editable || draft.status === 'SAVED') && (
+          <div className="grid sm:grid-cols-3 gap-3">
+            <label className="text-xs font-bold text-slate-500 sm:col-span-2">Quiz title in the question bank
+              <input className={`${INPUT} mt-1`} disabled={!editable} defaultValue={draft.quizTitle} onBlur={e => { if (e.target.value !== draft.quizTitle) saveEdits({ quizTitle: e.target.value }); }} />
+            </label>
+            <label className="text-xs font-bold text-slate-500">Booklet series (answer key)
+              <select className={`${INPUT} mt-1`} disabled={!editable || draft.keySeries.length < 2} value={draft.series || ''}
+                onChange={e => saveEdits({ series: e.target.value })}>
+                {(draft.keySeries.length ? draft.keySeries : [draft.series || 'A']).map(s => <option key={s} value={s}>Series {s}</option>)}
+              </select>
+            </label>
+          </div>
+        )}
+        {editable && (
+          <div className="flex flex-wrap items-center gap-3 pt-1">
+            <span className="text-sm text-slate-600 dark:text-slate-300"><b>{included}</b> of {questions.length} questions chosen · {questions.filter(q => q.problems.length).length} need a look</span>
+            <label className="text-xs flex items-center gap-1.5 text-slate-600 dark:text-slate-300"><input type="checkbox" checked={onlyProblems} onChange={e => setOnlyProblems(e.target.checked)} />Show only questions that need a look</label>
+            <div className="flex-1" />
+            <button type="button" onClick={discard} className={`${BTN} border border-red-300 text-red-600`}><Trash2 className="w-3.5 h-3.5" />Discard</button>
+            <button type="button" disabled={busy || !dirty.size} onClick={() => saveEdits()} className={`${BTN} border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200`}><Save className="w-3.5 h-3.5" />Save changes{dirty.size ? ` (${dirty.size})` : ''}</button>
+            <button type="button" disabled={busy || !included} onClick={saveToBank} className={`${BTN} bg-emerald-600 text-white`}>{busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <UploadCloud className="w-3.5 h-3.5" />}Save {included} to question bank</button>
+          </div>
+        )}
+      </div>
+
+      {(editable || draft.status === 'SAVED') && (
+        <ol className="space-y-3">
+          {shown.map(q => (
+            <li key={q.number} className={`${CARD} space-y-3 ${q.include ? '' : 'opacity-70'}`}>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm font-black text-slate-900 dark:text-white">Q{q.number}</span>
+                {q.problems.map(p => <span key={p} className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700">{p}</span>)}
+                <div className="flex-1" />
+                <label className="text-xs font-bold flex items-center gap-1.5 text-slate-600 dark:text-slate-300">Answer
+                  <select disabled={!editable} className="rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-1.5 py-0.5 text-sm" value={q.correctAnswer || ''} onChange={e => edit(q.number, { correctAnswer: (e.target.value || null) as Letter | null })}>
+                    <option value="">—</option>{L.map(l => <option key={l} value={l}>{l}</option>)}
+                  </select>
+                </label>
+                <label className="text-xs font-bold flex items-center gap-1.5 text-slate-600 dark:text-slate-300"><input type="checkbox" disabled={!editable} checked={q.include} onChange={e => edit(q.number, { include: e.target.checked })} />Include</label>
+              </div>
+              <div className="grid lg:grid-cols-2 gap-4">
+                {(['en', 'hi'] as const).map(lang => {
+                  const textKey = lang === 'en' ? 'questionText' : 'questionTextHi';
+                  const optKey = lang === 'en' ? 'options' : 'optionsHi';
+                  return (
+                    <div key={lang} className="space-y-2">
+                      <p className="text-[11px] font-black uppercase tracking-wider text-slate-400">{lang === 'en' ? 'English' : 'Hindi'}</p>
+                      <textarea disabled={!editable} rows={Math.min(12, Math.max(3, q[textKey].split('\n').length + 1))} className={`${INPUT} font-mono text-[13px]`} value={q[textKey]} onChange={e => edit(q.number, { [textKey]: e.target.value } as Partial<Q>)} />
+                      {L.map(l => (
+                        <div key={l} className="flex items-center gap-2">
+                          <span className={`w-6 text-center text-xs font-black ${q.correctAnswer === l ? 'text-emerald-600' : 'text-slate-400'}`}>{l}</span>
+                          <input disabled={!editable} className={INPUT} value={q[optKey][l]} onChange={e => edit(q.number, { [optKey]: { [l]: e.target.value } } as Partial<Q>)} />
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })}
+              </div>
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  );
+}

@@ -39,7 +39,7 @@ const filterSchema = z.object({
 const createSchema = filterSchema.extend({
   questions: z.coerce.number().int(),
   minutes: z.coerce.number().int(),
-  mode: z.enum(['TOPICS', 'WEAK', 'REVIEW']).optional(),
+  mode: z.enum(['TOPICS', 'WEAK', 'REVIEW', 'PAPER']).optional(),
 });
 const examQuery = (v: unknown): string | null => (typeof v === 'string' && (EXAM_CODES as readonly string[]).includes(v) ? v : null);
 
@@ -77,8 +77,35 @@ router.get('/samagra/questions', authenticate, async (req: AuthRequest, res) => 
       year: Number.isInteger(yr) && yr > 1950 && yr < 2100 ? yr : null,
       nodeId: typeof req.query.nodeId === 'string' && req.query.nodeId ? req.query.nodeId.slice(0, 100) : null,
       page: Number(req.query.page) || 1,
-    });
+      q: typeof req.query.q === 'string' ? req.query.q.slice(0, 120) : null,
+      status: (practice.SAMAGRA_STATUSES as string[]).includes(String(req.query.status)) ? req.query.status as practice.SamagraStatus : null,
+      sort: req.query.sort === 'old' ? 'old' : 'new',
+    }, req.user!.userId);
     res.json({ success: true, data });
+  } catch (err) { fail(res, err); }
+});
+
+// PYQ Samagra: answer one question while reading; it counts in the student's record and review queue.
+router.post('/samagra/answer', authenticate, async (req: AuthRequest, res) => {
+  try {
+    const { questionId, answer } = req.body ?? {};
+    if (typeof questionId !== 'string' || !questionId || questionId.length > 255 || typeof answer !== 'string' || !/^[A-E]$/.test(answer)) {
+      res.status(400).json({ success: false, error: 'questionId and an answer from A to E are required.' });
+      return;
+    }
+    res.json({ success: true, data: await practice.samagraAnswer(req.user!.userId, questionId, answer) });
+  } catch (err) { fail(res, err); }
+});
+
+// PYQ Samagra: save a question for later, or remove it from the saved list.
+router.post('/samagra/save', authenticate, async (req: AuthRequest, res) => {
+  try {
+    const { questionId, saved } = req.body ?? {};
+    if (typeof questionId !== 'string' || !questionId || questionId.length > 255 || typeof saved !== 'boolean') {
+      res.status(400).json({ success: false, error: 'questionId and saved (true or false) are required.' });
+      return;
+    }
+    res.json({ success: true, data: await practice.samagraSave(req.user!.userId, questionId, saved) });
   } catch (err) { fail(res, err); }
 });
 

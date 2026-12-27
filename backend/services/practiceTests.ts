@@ -10,7 +10,7 @@ import { cleanAnswers, scoreQuiz, QUIZ_SUBMIT_GRACE_MS } from './quizScoring';
 import { localTags } from './questionTagger';
 import { TAXONOMY, TAXONOMY_BY_ID, nodeFitsExam } from '../data/questionTaxonomy';
 import { EXAM_LIST, isExamCode } from '../data/exams';
-import { statsOf, recordAnswers, dueOf, QuestionStat } from './practiceStats';
+import { statsOf, recordAnswers, dueOf, QuestionStat, bookmarksOf, setBookmark, BookmarksMissing } from './practiceStats';
 
 export class PracticeError extends Error {
   constructor(public status: number, message: string, public code?: string) { super(message); }
@@ -321,8 +321,10 @@ export function publicQuestion(q: any): any {
 // ── Building a test ────────────────────────────────────────────────────────
 
 /** TOPICS: the topics the student chose. WEAK: their weakest topics. REVIEW: questions due for review. */
-export type TestMode = 'TOPICS' | 'WEAK' | 'REVIEW';
-export const TEST_MODES: TestMode[] = ['TOPICS', 'WEAK', 'REVIEW'];
+export type TestMode = 'TOPICS' | 'WEAK' | 'REVIEW' | 'PAPER';
+export const TEST_MODES: TestMode[] = ['TOPICS', 'WEAK', 'REVIEW', 'PAPER'];
+/** A full year paper may be longer than a built test (UPPSC has 150 questions). */
+export const MAX_PAPER_QUESTIONS = 200;
 
 export interface CreateInput extends PoolFilter {
   questions: number;
@@ -342,6 +344,7 @@ function titleFor(input: CreateInput, count: number, lang: 'en' | 'hi'): string 
     : nodes.length <= 2 ? nodes.map(n => nodeName(n, lang)).join(lang === 'hi' ? ' एवं ' : ' and ')
     : `${nodeName(nodes[0], lang)} ${lang === 'hi' ? `+ ${nodes.length - 1} अन्य` : `+ ${nodes.length - 1} more`}`;
   const head = exam ? `${exam} PYQ` : 'PYQ';
+  if (input.mode === 'PAPER') return `${exam || 'PYQ'} ${input.yearFrom} ${lang === 'hi' ? 'प्रश्न पत्र' : 'paper'} · ${count} ${lang === 'hi' ? 'प्रश्न' : 'questions'}`;
   if (input.mode === 'REVIEW') return `${head}: ${lang === 'hi' ? 'दोहराव' : 'Review'} · ${count} ${lang === 'hi' ? 'प्रश्न' : 'questions'}`;
   if (input.mode === 'WEAK') return `${head}: ${lang === 'hi' ? 'कमज़ोर टॉपिक' : 'Weak topics'} · ${count} ${lang === 'hi' ? 'प्रश्न' : 'questions'}`;
   return `${head}: ${topic} · ${count} ${lang === 'hi' ? 'प्रश्न' : 'questions'}`;
@@ -381,14 +384,18 @@ export function validateInput(raw: CreateInput): CreateInput {
   for (const id of nodeIds) if (!TAXONOMY_BY_ID.has(id)) throw new PracticeError(400, 'Unknown topic.');
   // A micro-topic under a chosen topic adds nothing: keep only the widest choice.
   const widest = nodeIds.filter(id => !nodeIds.some(o => o !== id && id.startsWith(`${o}.`)));
+  const mode: TestMode = raw.mode && TEST_MODES.includes(raw.mode) ? raw.mode : 'TOPICS';
   const questions = Math.round(Number(raw.questions));
-  if (!(questions >= MIN_QUESTIONS && questions <= MAX_QUESTIONS)) throw new PracticeError(400, `Choose between ${MIN_QUESTIONS} and ${MAX_QUESTIONS} questions.`);
+  if (!(questions >= MIN_QUESTIONS && questions <= (mode === 'PAPER' ? MAX_PAPER_QUESTIONS : MAX_QUESTIONS))) throw new PracticeError(400, `Choose between ${MIN_QUESTIONS} and ${MAX_QUESTIONS} questions.`);
   const minutes = Math.round(Number(raw.minutes));
   if (!(minutes >= 1 && minutes <= MAX_MINUTES)) throw new PracticeError(400, `Choose a time between 1 and ${MAX_MINUTES} minutes.`);
   let yearFrom = raw.yearFrom ? Math.round(Number(raw.yearFrom)) : null;
   let yearTo = raw.yearTo ? Math.round(Number(raw.yearTo)) : null;
   if (yearFrom && yearTo && yearFrom > yearTo) [yearFrom, yearTo] = [yearTo, yearFrom];
-  const mode: TestMode = raw.mode && TEST_MODES.includes(raw.mode) ? raw.mode : 'TOPICS';
+  if (mode === 'PAPER') {
+    if (!exam || !yearFrom) throw new PracticeError(400, 'Choose an exam and a year for a full paper.');
+    yearTo = yearFrom;
+  }
   return {
     mode, exam, nodeIds: mode === 'TOPICS' ? widest : [], questions, minutes, yearFrom, yearTo,
     difficulty: (raw.difficulty || []).filter(d => [1, 2, 3].includes(d)),
@@ -404,7 +411,10 @@ export async function createTest(userId: string, raw: CreateInput): Promise<{ te
   const pool = await loadPool();
   const stats = await statsOf(userId);
   let ids: string[];
-  if (input.mode === 'REVIEW') {
+  if (input.mode === 'PAPER') {
+    // The whole paper of that year, in one test (the size the student asked for is the cap).
+    ids = shuffle(pool.filter(p => p.exam === input.exam && p.year === input.yearFrom).map(p => p.id)).slice(0, input.questions);
+  } else if (input.mode === 'REVIEW') {
     const inScope = new Set(pool.filter(p => matches(p, { ...input, nodeIds: [] }, true)).map(p => p.id));
     ids = dueOf(stats).filter(id => inScope.has(id)).slice(0, input.questions);
     if (ids.length === 0) {
@@ -419,13 +429,13 @@ export async function createTest(userId: string, raw: CreateInput): Promise<{ te
     }
     ids = pickQuestions(pool, input, input.questions, await seenBy(userId, stats));
   }
-  if (ids.length < (input.mode === 'REVIEW' ? 1 : MIN_QUESTIONS)) {
+  if (ids.length < (input.mode === 'REVIEW' || input.mode === 'PAPER' ? 1 : MIN_QUESTIONS)) {
     throw new PracticeError(409, ids.length === 0
       ? 'No previous year questions match these choices yet. Choose more topics or remove a filter.'
       : `Only ${ids.length} questions match these choices. Choose more topics or remove a filter.`, 'TOO_FEW');
   }
   // Fewer questions than asked: keep the time per question the student chose.
-  const minutes = ids.length < input.questions ? Math.max(1, Math.round((input.minutes * ids.length) / input.questions)) : input.minutes;
+  const minutes = input.mode !== 'PAPER' && ids.length < input.questions ? Math.max(1, Math.round((input.minutes * ids.length) / input.questions)) : input.minutes;
   const test: PracticeTest = {
     id: newId(), userId, title: titleFor(input, ids.length, 'en'), titleHi: titleFor(input, ids.length, 'hi'), exam: input.exam ?? null,
     config: input, questionIds: ids, answers: {}, status: 'READY', timeLimitMins: minutes,
@@ -686,7 +696,10 @@ export async function progressOf(userId: string, examRaw: string | null) {
 
 // ── PYQ Samagra (phase 5): previous year questions by exam, year and topic ──
 
-/** Counts by subject and topic for each paper year: public, for the trend tables. */
+/**
+ * Counts by subject and topic for each paper year (the trend table), the year papers that can be taken as a
+ * full test, and the micro-topics asked in the most years ("most asked"). Public.
+ */
 export async function samagraOverview(examRaw: string | null) {
   const exam = examRaw && isExamCode(examRaw) ? examRaw : null;
   const pool = await loadPool();
@@ -709,19 +722,94 @@ export async function samagraOverview(examRaw: string | null) {
     .filter(s => s.total > 0)
     .sort((a, b) => b.total - a.total);
   const exams = EXAM_LIST.map(e => ({ code: e.code, en: e.en, hi: e.hi, count: pool.filter(p => p.exam === e.code && p.year != null).length }));
-  return { exam, total: scoped.length, years, subjects, exams };
+
+  const paperMap = new Map<string, { exam: string; year: number; count: number }>();
+  for (const p of scoped) {
+    if (!p.exam) continue;
+    const k = `${p.exam}|${p.year}`;
+    const e = paperMap.get(k) || { exam: p.exam, year: p.year!, count: 0 };
+    e.count++;
+    paperMap.set(k, e);
+  }
+  const papers = [...paperMap.values()].sort((a, b) => (b.year - a.year) || a.exam.localeCompare(b.exam));
+
+  const microMap = new Map<string, PoolEntry[]>();
+  for (const p of scoped) if (p.microTopicId) microMap.set(p.microTopicId, [...(microMap.get(p.microTopicId) || []), p]);
+  const hot = [...microMap.entries()]
+    .map(([id, list]) => {
+      const n = TAXONOMY_BY_ID.get(id);
+      const topic = n?.parentId ? TAXONOMY_BY_ID.get(n.parentId) : null;
+      const c = count(list);
+      return n ? { id, en: n.en, hi: n.hi, topic: topic ? { id: topic.id, en: topic.en, hi: topic.hi } : null, ...c, years: Object.keys(c.byYear).length } : null;
+    })
+    .filter((x): x is NonNullable<typeof x> => !!x)
+    .sort((a, b) => (b.years - a.years) || (b.total - a.total))
+    .slice(0, 15);
+
+  return { exam, total: scoped.length, years, subjects, exams, papers, hot, topicCount: microMap.size };
 }
 
 export const SAMAGRA_PAGE_SIZE = 20;
+export type SamagraStatus = 'all' | 'new' | 'wrong' | 'right' | 'saved';
+export const SAMAGRA_STATUSES: SamagraStatus[] = ['all', 'new', 'wrong', 'right', 'saved'];
 
-/** One page of questions with answers and explanations, newest paper first. For logged-in students. */
-export async function samagraQuestions(f: { exam?: string | null; year?: number | null; nodeId?: string | null; page?: number }) {
+let textCache: { at: number; map: Map<string, string> } | null = null;
+
+/** Lower-case English and Hindi text of every pool question, for search. Kept for five minutes. */
+async function searchTexts(pool: PoolEntry[]): Promise<Map<string, string>> {
+  if (textCache && Date.now() - textCache.at < 5 * 60_000 && pool.every(p => textCache!.map.has(p.id))) return textCache.map;
+  const map = new Map<string, string>();
+  const join = (q: any) => [q.questionText, q.questionTextHi, q.optionA, q.optionB, q.optionC, q.optionD, q.optionAHi, q.optionBHi, q.optionCHi, q.optionDHi]
+    .filter(Boolean).join(' ').toLowerCase();
+  if (mysqlPool) {
+    for (let i = 0; i < pool.length; i += 2000) {
+      const ids = pool.slice(i, i + 2000).map(p => p.id);
+      const [rows]: any = await mysqlPool.query(
+        'SELECT id, questionText, questionTextHi, optionA, optionB, optionC, optionD, optionAHi, optionBHi, optionCHi, optionDHi FROM lms_questions WHERE id IN (?)', [ids]);
+      for (const r of rows) map.set(r.id, join(r));
+    }
+  } else {
+    const wanted = new Set(pool.map(p => p.id));
+    for (const q of lmsLocalQuestions as any[]) if (wanted.has(q.id)) map.set(q.id, join(q));
+  }
+  textCache = { at: Date.now(), map };
+  return map;
+}
+
+export interface SamagraQuery {
+  exam?: string | null; year?: number | null; nodeId?: string | null; page?: number;
+  q?: string | null; status?: SamagraStatus | null; sort?: 'new' | 'old' | null;
+}
+
+/**
+ * One page of questions with answers and explanations, for logged-in students. Can be narrowed by search text
+ * and by the student's own record (not tried, answered wrongly, answered rightly, saved). Each question carries
+ * the student's record and whether it is saved; `counts` gives the size of each status for the other filters.
+ */
+export async function samagraQuestions(f: SamagraQuery, userId?: string | null) {
   const exam = f.exam && isExamCode(f.exam) ? f.exam : null;
   if (f.nodeId && !TAXONOMY_BY_ID.has(f.nodeId)) throw new PracticeError(400, 'Unknown topic.');
   const pool = await loadPool();
-  const list = pool
-    .filter(p => p.year != null && (!exam || p.exam === exam) && (!f.year || p.year === f.year) && (!f.nodeId || inNode(p, f.nodeId)))
-    .sort((a, b) => (b.year! - a.year!) || a.id.localeCompare(b.id));
+  let list = pool.filter(p => p.year != null && (!exam || p.exam === exam) && (!f.year || p.year === f.year) && (!f.nodeId || inNode(p, f.nodeId)));
+  const words = String(f.q || '').toLowerCase().trim().split(/\s+/).filter(w => w.length >= 2).slice(0, 6);
+  if (words.length) {
+    const texts = await searchTexts(list);
+    list = list.filter(p => { const t = texts.get(p.id) || ''; return words.every(w => t.includes(w)); });
+  }
+  const stats = userId ? new Map((await statsOf(userId)).filter(s => s.attempts > 0).map(s => [s.questionId, s])) : new Map<string, QuestionStat>();
+  const saved = new Set(userId ? await bookmarksOf(userId) : []);
+  const statusOf = (id: string): Exclude<SamagraStatus, 'all' | 'saved'> => {
+    const s = stats.get(id);
+    return !s ? 'new' : s.lastCorrect ? 'right' : 'wrong';
+  };
+  const counts: Record<SamagraStatus, number> = { all: list.length, new: 0, wrong: 0, right: 0, saved: 0 };
+  for (const p of list) { counts[statusOf(p.id)]++; if (saved.has(p.id)) counts.saved++; }
+  const status = f.status && SAMAGRA_STATUSES.includes(f.status) ? f.status : 'all';
+  if (status === 'saved') list = list.filter(p => saved.has(p.id));
+  else if (status !== 'all') list = list.filter(p => statusOf(p.id) === status);
+  const dir = f.sort === 'old' ? -1 : 1;
+  list.sort((a, b) => dir * (b.year! - a.year!) || a.id.localeCompare(b.id));
+
   const pages = Math.max(1, Math.ceil(list.length / SAMAGRA_PAGE_SIZE));
   const page = Math.min(Math.max(1, Math.round(Number(f.page) || 1)), pages);
   const slice = list.slice((page - 1) * SAMAGRA_PAGE_SIZE, page * SAMAGRA_PAGE_SIZE);
@@ -731,15 +819,45 @@ export async function samagraQuestions(f: { exam?: string | null; year?: number 
     const q = byId.get(p.id);
     const micro = p.microTopicId ? TAXONOMY_BY_ID.get(p.microTopicId) : null;
     const topic = p.topicId ? TAXONOMY_BY_ID.get(p.topicId) : null;
+    const subject = p.subjectId ? TAXONOMY_BY_ID.get(p.subjectId) : null;
+    const s = stats.get(p.id);
     return {
-      id: p.id, exam: p.exam, year: p.year,
+      id: p.id, exam: p.exam, year: p.year, difficulty: p.difficulty,
+      subject: subject ? { id: subject.id, en: subject.en, hi: subject.hi } : null,
       topic: topic ? { id: topic.id, en: topic.en, hi: topic.hi } : null,
       microTopic: micro ? { id: micro.id, en: micro.en, hi: micro.hi } : null,
       questionText: q.questionText, questionTextHi: q.questionTextHi || null, questionImageUrl: q.questionImageUrl || null,
       options: { A: q.optionA, B: q.optionB, C: q.optionC, D: q.optionD, ...(q.optionE ? { E: q.optionE } : {}) },
       optionsHi: { A: q.optionAHi || null, B: q.optionBHi || null, C: q.optionCHi || null, D: q.optionDHi || null, ...(q.optionE ? { E: q.optionEHi || null } : {}) },
       correctAnswer: q.correctAnswer, explanation: q.explanation || null, explanationHi: q.explanationHi || null,
+      mine: s ? { attempts: s.attempts, correct: s.correct, lastCorrect: s.lastCorrect } : null,
+      saved: saved.has(p.id),
     };
   });
-  return { total: list.length, page, pages, pageSize: SAMAGRA_PAGE_SIZE, items };
+  return { total: list.length, page, pages, pageSize: SAMAGRA_PAGE_SIZE, counts, items };
+}
+
+/**
+ * An answer given while reading PYQ Samagra: counts in the student's record like a test answer, so a wrong one
+ * comes back in the review queue and the progress page includes it.
+ */
+export async function samagraAnswer(userId: string, questionId: string, answer: string) {
+  const pool = await loadPool();
+  if (!pool.some(p => p.id === questionId)) throw new PracticeError(404, 'Question not found.');
+  const [q] = await questionsOf([questionId]);
+  if (!q) throw new PracticeError(404, 'Question not found.');
+  const isCorrect = String(q.correctAnswer).toUpperCase() === answer;
+  await recordAnswers(userId, [{ questionId, studentAnswer: answer, isCorrect }]);
+  return { isCorrect, correctAnswer: q.correctAnswer };
+}
+
+export async function samagraSave(userId: string, questionId: string, on: boolean) {
+  const pool = await loadPool();
+  if (!pool.some(p => p.id === questionId)) throw new PracticeError(404, 'Question not found.');
+  try { await setBookmark(userId, questionId, on); }
+  catch (err) {
+    if (err instanceof BookmarksMissing) throw new PracticeError(503, 'Saving questions is not ready yet. Please try again later.');
+    throw err;
+  }
+  return { saved: on };
 }
