@@ -50,7 +50,8 @@ router.get('/:pyqId', (req, res) => {
 router.post('/:pyqId/start', async (req, res) => {
   try {
     const series = typeof req.body?.series === 'string' && /^[A-D]$/.test(req.body.series) ? req.body.series : null;
-    const d = await importer.startImport(id(req), { series });
+    // replace: read a saved paper again; saving the new reading replaces its questions.
+    const d = await importer.startImport(id(req), { series, replace: req.body?.replace === true });
     res.status(202).json({ success: true, data: { status: d.status, progress: d.progress } });
   } catch (err) { fail(res, err); }
 });

@@ -4,7 +4,7 @@
 // Public: the overview (numbers, year papers, topic trends, most asked topics). Free login: the questions with
 // answers and explanations, answering them one by one, saving them, and taking a whole year paper as a test.
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { BarChart3, BookOpen, CalendarRange, Flame, Layers, Loader2, Target, TrendingUp } from 'lucide-react';
@@ -15,12 +15,18 @@ import { notify } from '@/utils/notify';
 import { prefillBuilder } from './smartTests';
 import QuestionExplorer from './samagra/QuestionExplorer';
 import { MostAsked, TopicTrends, YearPapers } from './samagra/Sections';
-import { Filters, NO_FILTERS, Named, Overview, Paper, TEXT, nameOf, paperMinutes } from './samagra/shared';
+import { Filters, NO_FILTERS, Named, Overview, Paper, TEXT, nameOf, paperMinutes, samagraPath } from './samagra/shared';
 
-type Tab = 'questions' | 'papers' | 'trends' | 'hot';
+export type Tab = 'questions' | 'papers' | 'trends' | 'hot';
 const YEAR_COLS = 12;
 
-export default function PyqSamagra() {
+/**
+ * initialExam and initialYear come from the page address (/pyq-samagra/upsc, /pyq-samagra/upsc/2026);
+ * initialOverview is read on the server so the page's numbers are in its HTML.
+ */
+export default function PyqSamagra({ initialTab = 'questions', initialExam = null, initialYear = null, initialOverview = null }: {
+  initialTab?: Tab; initialExam?: string | null; initialYear?: number | null; initialOverview?: Overview | null;
+}) {
   const router = useRouter();
   const { isAuthenticated, isLoading: authLoading, accessToken } = useAuth();
   const { locale } = useTranslation();
@@ -28,15 +34,19 @@ export default function PyqSamagra() {
   const t = TEXT[lang];
   const name = nameOf(lang);
 
-  const [exam, setExam] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>('questions');
-  const [overview, setOverview] = useState<{ key: string; data: Overview | null; error: string }>({ key: '', data: null, error: '' });
-  const [filters, setFiltersState] = useState<Filters>(NO_FILTERS);
+  const exam = initialExam;
+  const [tab, setTab] = useState<Tab>(initialTab);
+  const [overview, setOverview] = useState<{ key: string; data: Overview | null; error: string }>(
+    initialOverview ? { key: initialExam || '', data: initialOverview, error: '' } : { key: '', data: null, error: '' });
+  const [filters, setFiltersState] = useState<Filters>(initialYear ? { ...NO_FILTERS, year: initialYear } : NO_FILTERS);
+  const fromServer = useRef(!!initialOverview);
   const [starting, setStarting] = useState<string | null>(null);
   const setFilters = useCallback((f: Filters) => setFiltersState(f), []);
 
   const ovKey = exam || '';
   useEffect(() => {
+    // The server already read this exam's numbers.
+    if (fromServer.current) { fromServer.current = false; return; }
     let off = false;
     getSamagraOverview(exam)
       .then(r => { if (!off) setOverview({ key: ovKey, data: r.success ? r.data : null, error: r.success ? '' : (r.error || TEXT.en.error) }); })
@@ -51,9 +61,7 @@ export default function PyqSamagra() {
   const years = data?.years || [];
   const papers = data?.papers || [];
   const hot = data?.hot || [];
-  const login = () => router.push(`/auth/login/student?redirect=${encodeURIComponent('/pyq-samagra')}`);
-
-  const chooseExam = (code: string | null) => { setExam(code); setFiltersState(NO_FILTERS); };
+  const login = () => router.push(`/auth/login/student?redirect=${encodeURIComponent(samagraPath(exam, initialYear))}`);
   const toQuestions = (f: Partial<Filters>) => {
     setFiltersState({ ...NO_FILTERS, ...f });
     setTab('questions');
@@ -76,6 +84,11 @@ export default function PyqSamagra() {
   };
 
   const examsWithQuestions = (data?.exams || []).filter(e => e.count > 0);
+  // The exam and year pages say which exam and year they are about.
+  const examRow = exam ? (data?.exams || []).find(e => e.code === exam) : null;
+  const examName = examRow ? name(examRow) : exam;
+  const heading = examName && initialYear ? t.yearTitle(examName, initialYear) : examName ? t.examTitle(examName) : t.title;
+  const lead = examName && initialYear ? t.yearLead(examName, initialYear) : examName ? t.examLead(examName) : t.lead;
   const stats = [
     { icon: BookOpen, value: data?.total ?? 0, label: t.statQuestions },
     { icon: CalendarRange, value: papers.length, label: t.statPapers },
@@ -100,8 +113,8 @@ export default function PyqSamagra() {
         <div className="relative max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 pb-8 space-y-6">
           <div className="space-y-3 max-w-3xl">
             <span className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-[0.18em] text-amber-400"><span className="w-6 h-px bg-amber-400" />{t.badge}</span>
-            <h1 className="text-3xl sm:text-4xl font-heading font-black tracking-tight leading-tight">{t.title}</h1>
-            <p className="text-sm sm:text-base text-slate-300 leading-relaxed">{t.lead}</p>
+            <h1 className="text-3xl sm:text-4xl font-heading font-black tracking-tight leading-tight">{heading}</h1>
+            <p className="text-sm sm:text-base text-slate-300 leading-relaxed">{lead}</p>
           </div>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             {stats.map(s => (
@@ -116,10 +129,10 @@ export default function PyqSamagra() {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {[{ code: null as string | null, label: t.allExams, count: null as number | null }, ...examsWithQuestions.map(e => ({ code: e.code, label: name(e), count: e.count }))].map(e => (
-              <button key={e.code ?? 'all'} type="button" onClick={() => chooseExam(e.code)}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-bold border cursor-pointer transition-colors ${exam === e.code ? 'bg-amber-500 text-slate-950 border-amber-500' : 'border-white/20 text-white hover:border-amber-400'}`}>
+              <Link key={e.code ?? 'all'} href={samagraPath(e.code)} scroll={false} aria-current={exam === e.code ? 'page' : undefined}
+                className={`px-3.5 py-1.5 rounded-full text-xs font-bold border transition-colors ${exam === e.code ? 'bg-amber-500 text-slate-950 border-amber-500' : 'border-white/20 text-white hover:border-amber-400'}`}>
                 {e.label}{e.count != null && <span className="ml-1 opacity-70 tabular-nums">{e.count}</span>}
-              </button>
+              </Link>
             ))}
             <div className="flex-1" />
             <Link href="/practice" className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-400 hover:text-amber-300"><Target className="w-4 h-4" />{t.builder}</Link>
@@ -150,7 +163,7 @@ export default function PyqSamagra() {
               <QuestionExplorer key={exam || 'all'} exam={exam} years={years} lang={lang} t={t} filters={filters} setFilters={setFilters}
                 isAuthenticated={isAuthenticated} authLoading={authLoading} accessToken={accessToken} onLogin={login} onPractise={practise} />
             )}
-            {tab === 'papers' && <YearPapers papers={papers} t={t} starting={starting} onTake={takePaper} onRead={p => { if (!exam) setExam(p.exam); toQuestions({ year: p.year }); }} />}
+            {tab === 'papers' && <YearPapers papers={papers} t={t} starting={starting} onTake={takePaper} />}
             {tab === 'trends' && <TopicTrends data={data} years={years.slice(0, YEAR_COLS)} lang={lang} t={t} onOpen={(year, node) => toQuestions({ year, node })} />}
             {tab === 'hot' && <MostAsked hot={hot} years={years} lang={lang} t={t} onRead={n => toQuestions({ node: n })} onPractise={n => practise(n)} />}
           </div>

@@ -1,5 +1,8 @@
 import { Metadata } from 'next';
-import PyqSamagra from '@/components/practice/PyqSamagra';
+import PyqSamagra, { type Tab } from '@/components/practice/PyqSamagra';
+import { samagraOverview } from './overview';
+
+const TABS: Tab[] = ['questions', 'papers', 'trends', 'hot'];
 
 export const metadata: Metadata = {
   title: { absolute: 'PYQ Samagra — Previous Year Questions by Topic and Year | Final Attempt' },
@@ -15,6 +18,8 @@ export const metadata: Metadata = {
   },
 };
 
-export default function PyqSamagraPage() {
-  return <PyqSamagra />;
+export default async function PyqSamagraPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+  const { tab } = await searchParams;
+  const initialTab = TABS.find(t => t === tab);
+  return <PyqSamagra initialTab={initialTab} initialOverview={await samagraOverview(null)} />;
 }

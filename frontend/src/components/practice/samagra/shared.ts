@@ -34,11 +34,19 @@ export function paperMinutes(exam: string, count: number): number {
   return Math.min(180, Math.max(10, Math.round(count * perQuestion)));
 }
 
+/** Page addresses: one page for every exam and every exam year, so each can be found in search. */
+export const samagraPath = (exam?: string | null, year?: number | null) =>
+  !exam ? '/pyq-samagra' : `/pyq-samagra/${exam.toLowerCase()}${year ? `/${year}` : ''}`;
+
 export const TEXT = {
   en: {
     badge: 'PYQ Samagra',
     title: 'Every previous year question, sorted by topic and year',
     lead: 'Prelims questions of UPSC, BPSC, UPPSC and other state exams with official answers. Answer them one by one, take a full year paper against the clock, or see which topics come back every year.',
+    examTitle: (exam: string) => `${exam} previous year questions, by topic and year`,
+    examLead: (exam: string) => `Every ${exam} Prelims question with the official answer, sorted by subject, topic and micro-topic. Answer them one by one, take a full year paper against the clock, or see which topics ${exam} asks every year.`,
+    yearTitle: (exam: string, year: number) => `${exam} Prelims ${year} questions with answers`,
+    yearLead: (exam: string, year: number) => `All questions of the ${exam} Prelims ${year} paper with the official answers, sorted by subject and topic. Answer them one by one, or take the whole ${year} paper as a timed test.`,
     statQuestions: 'questions', statPapers: 'year papers', statTopics: 'micro-topics', statExams: 'exams',
     allExams: 'All exams',
     tabs: { questions: 'Questions', papers: 'Year papers', trends: 'Topic trends', hot: 'Most asked' },
@@ -73,6 +81,10 @@ export const TEXT = {
     badge: 'पीवाईक्यू समग्र',
     title: 'पिछले वर्षों का हर प्रश्न, टॉपिक और वर्ष के अनुसार',
     lead: 'यूपीएससी, बीपीएससी, यूपीपीएससी और अन्य राज्य परीक्षाओं के प्रारंभिक परीक्षा के प्रश्न, आधिकारिक उत्तरों के साथ। प्रश्नों को एक-एक करके हल करें, किसी वर्ष का पूरा प्रश्न पत्र समय के साथ दें, या देखें कि कौन-से टॉपिक हर वर्ष पूछे जाते हैं।',
+    examTitle: (exam: string) => `${exam} के पिछले वर्षों के प्रश्न, टॉपिक और वर्ष के अनुसार`,
+    examLead: (exam: string) => `${exam} प्रारंभिक परीक्षा का हर प्रश्न आधिकारिक उत्तर के साथ, विषय, टॉपिक और सूक्ष्म टॉपिक के अनुसार। प्रश्नों को एक-एक करके हल करें, किसी वर्ष का पूरा प्रश्न पत्र समय के साथ दें, या देखें कि ${exam} हर वर्ष किन टॉपिक से प्रश्न पूछता है।`,
+    yearTitle: (exam: string, year: number) => `${exam} प्रारंभिक परीक्षा ${year} के प्रश्न, उत्तर सहित`,
+    yearLead: (exam: string, year: number) => `${exam} प्रारंभिक परीक्षा ${year} के प्रश्न पत्र के सभी प्रश्न आधिकारिक उत्तरों के साथ, विषय और टॉपिक के अनुसार। प्रश्नों को एक-एक करके हल करें, या ${year} का पूरा प्रश्न पत्र समयबद्ध टेस्ट के रूप में दें।`,
     statQuestions: 'प्रश्न', statPapers: 'वर्षवार प्रश्न पत्र', statTopics: 'सूक्ष्म टॉपिक', statExams: 'परीक्षाएँ',
     allExams: 'सभी परीक्षाएँ',
     tabs: { questions: 'प्रश्न', papers: 'वर्षवार प्रश्न पत्र', trends: 'टॉपिक का रुझान', hot: 'सबसे अधिक पूछे गए' },

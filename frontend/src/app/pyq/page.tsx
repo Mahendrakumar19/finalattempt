@@ -6,6 +6,7 @@ import Image from 'next/image';
 import { useParams, usePathname } from 'next/navigation';
 import { Search, FileText, Download, BookOpen, Eye, Home, ChevronRight, X } from 'lucide-react';
 import ShareButton from '@/components/ShareButton';
+import SamagraBanner from '@/components/practice/SamagraBanner';
 
 function toExamSlug(exam: { slug?: string; code?: string; name?: string; id?: string }): string {
   const raw = exam.slug || exam.code || exam.name || exam.id || '';
@@ -231,6 +232,9 @@ export default function PyqPage() {
           </div>
         </div>
       </div>
+
+      {/* PYQ Samagra: practise these papers question by question */}
+      <SamagraBanner />
 
       {/* Search & Filters Bar */}
       <div className="p-6 bg-white dark:bg-slate-900/60 rounded-3xl border border-slate-200 dark:border-white/[0.08] shadow-xs flex flex-col md:flex-row gap-4 items-center justify-between">

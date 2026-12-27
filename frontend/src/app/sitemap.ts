@@ -76,6 +76,22 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   };
 
   try {
+    // PYQ Samagra: a page for every exam and every exam year that has questions
+    const samagraRes = await safeFetch('/api/practice/samagra/overview');
+    if (samagraRes && samagraRes.ok) {
+      const ov = (await samagraRes.json())?.data;
+      for (const e of Array.isArray(ov?.exams) ? ov.exams : []) {
+        if (e?.count > 0) dynamicPaths.push({ url: `${baseUrl}/pyq-samagra/${String(e.code).toLowerCase()}`, lastModified: now, changeFrequency: 'weekly', priority: 0.8 });
+      }
+      for (const p of Array.isArray(ov?.papers) ? ov.papers : []) {
+        dynamicPaths.push({ url: `${baseUrl}/pyq-samagra/${String(p.exam).toLowerCase()}/${p.year}`, lastModified: now, changeFrequency: 'monthly', priority: 0.75 });
+      }
+    }
+  } catch {
+    // Silent fallback
+  }
+
+  try {
     // Dynamic blog posts
     const blogsRes = await safeFetch('/api/blogs');
     if (blogsRes && blogsRes.ok) {

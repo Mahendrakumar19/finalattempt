@@ -2,14 +2,15 @@
 
 // PYQ Samagra: the year papers, the topic trend table and the most asked micro-topics.
 import { Fragment, useState } from 'react';
+import Link from 'next/link';
 import { BookOpen, ChevronDown, ChevronRight, Clock, Flame, Loader2, Play, Target } from 'lucide-react';
-import { Hot, Lang, Named, Overview, Paper, Text, nameOf, paperMinutes } from './shared';
+import { Hot, Lang, Named, Overview, Paper, Text, nameOf, paperMinutes, samagraPath } from './shared';
 
 const card = 'bg-[var(--card-bg)] border border-[var(--card-border)] rounded-2xl';
 
-export function YearPapers({ papers, t, starting, onTake, onRead }: {
+export function YearPapers({ papers, t, starting, onTake }: {
   papers: Paper[]; t: Text; starting: string | null;
-  onTake: (p: Paper) => void; onRead: (p: Paper) => void;
+  onTake: (p: Paper) => void;
 }) {
   const byExam = new Map<string, Paper[]>();
   for (const p of papers) byExam.set(p.exam, [...(byExam.get(p.exam) || []), p]);
@@ -37,7 +38,8 @@ export function YearPapers({ papers, t, starting, onTake, onRead }: {
                     <button type="button" disabled={!!starting} onClick={() => onTake(p)} className="flex-1 whitespace-nowrap inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-black cursor-pointer disabled:opacity-60">
                       {starting === key ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}{t.take}
                     </button>
-                    <button type="button" onClick={() => onRead(p)} className="flex-1 whitespace-nowrap inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-[var(--card-border)] text-[var(--text-color)] text-xs font-bold hover:border-amber-500 cursor-pointer">{t.read}</button>
+                    {/* A real link to the year's own page, so search engines find every paper */}
+                    <Link href={samagraPath(p.exam, p.year)} className="flex-1 whitespace-nowrap inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-[var(--card-border)] text-[var(--text-color)] text-xs font-bold hover:border-amber-500">{t.read}</Link>
                   </div>
                 </div>
               );

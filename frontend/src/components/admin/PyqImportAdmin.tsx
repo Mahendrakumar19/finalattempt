@@ -25,7 +25,7 @@ type Q = {
 type Draft = {
   pyqId: string; paperName: string; exam: string | null; year: number; quizTitle: string; series: string | null; keySeries: string[];
   status: 'RUNNING' | 'READY' | 'FAILED' | 'SAVED'; progress: { done: number; total: number; step: string };
-  error: string | null; pageErrors: number[]; questions: Q[]; savedQuizId: string | null;
+  error: string | null; pageErrors: number[]; questions: Q[]; savedQuizId: string | null; replacesQuizId?: string | null;
 };
 
 const CARD = 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5';
@@ -172,11 +172,12 @@ function DraftView({ pyqId, onBack }: { pyqId: string; onBack: () => void }) {
 
   const saveToBank = async () => {
     if (dirty.size && !(await saveEdits())) return;
-    if (!window.confirm(`Save ${included} questions of ${draft!.paperName} to the question bank? They will appear in PYQ Samagra after topic tagging.`)) return;
+    const replacing = draft!.replacesQuizId ? ' The questions saved from this paper earlier will be removed and replaced by these.' : '';
+    if (!window.confirm(`Save ${included} questions of ${draft!.paperName} to the question bank? They will appear in PYQ Samagra after topic tagging.${replacing}`)) return;
     setBusy(true);
     try {
       const r = await call(`/${pyqId}/save`, { method: 'POST', body: '{}' });
-      notify.success(`${r.saved} questions saved. ${r.tagging === 'started' ? 'Topic tagging has started.' : 'Start topic tagging from Question Tags.'}`);
+      notify.success(`${r.saved} questions saved${r.replaced ? `, ${r.replaced} earlier ones removed` : ''}. ${r.tagging === 'started' ? 'Topic tagging has started.' : 'Start topic tagging from Question Tags.'}`);
       setTick(x => x + 1);
     } catch (e) { notify.error((e as Error).message); }
     finally { setBusy(false); }
@@ -187,8 +188,13 @@ function DraftView({ pyqId, onBack }: { pyqId: string; onBack: () => void }) {
     try { await call(`/${pyqId}`, { method: 'DELETE' }); onBack(); } catch (e) { notify.error((e as Error).message); }
   };
 
-  const restart = async () => {
-    try { await call(`/${pyqId}/start`, { method: 'POST', body: '{}' }); setTick(x => x + 1); } catch (e) { notify.error((e as Error).message); }
+  const restart = async (replace = false) => {
+    try { await call(`/${pyqId}/start`, { method: 'POST', body: JSON.stringify({ replace }) }); setTick(x => x + 1); } catch (e) { notify.error((e as Error).message); }
+  };
+
+  const readSavedAgain = () => {
+    if (!window.confirm('Read this paper again? The questions already in the question bank stay until you save the new reading; saving it replaces them.')) return;
+    restart(true);
   };
 
   if (error) return <div className="space-y-3"><button type="button" onClick={onBack} className={`${BTN} border`}>← Back</button><p className={`${CARD} text-sm text-red-600`}>{error}</p></div>;
@@ -213,10 +219,17 @@ function DraftView({ pyqId, onBack }: { pyqId: string; onBack: () => void }) {
         {draft.status === 'FAILED' && (
           <div className="flex flex-wrap items-center gap-3">
             <p className="text-sm text-red-600">{draft.error}</p>
-            <button type="button" onClick={restart} className={`${BTN} bg-amber-500 text-slate-950`}><RefreshCw className="w-3.5 h-3.5" />Read again</button>
+            <button type="button" onClick={() => restart()} className={`${BTN} bg-amber-500 text-slate-950`}><RefreshCw className="w-3.5 h-3.5" />Read again</button>
           </div>
         )}
-        {draft.status === 'SAVED' && <p className="text-sm text-emerald-700 flex items-center gap-1.5"><CheckCircle2 className="w-4 h-4" />Saved to the question bank as “{draft.quizTitle}”. Check the topics in Question Tags.</p>}
+        {draft.status === 'SAVED' && (
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="text-sm text-emerald-700 flex items-center gap-1.5"><CheckCircle2 className="w-4 h-4" />Saved to the question bank as “{draft.quizTitle}”. Check the topics in Question Tags.</p>
+            <div className="flex-1" />
+            <button type="button" onClick={readSavedAgain} className={`${BTN} border border-amber-400 text-amber-700`}><RefreshCw className="w-3.5 h-3.5" />Read again and replace</button>
+          </div>
+        )}
+        {draft.replacesQuizId && draft.status !== 'SAVED' && <p className="text-xs text-amber-700">This is a new reading of a saved paper. Saving it replaces the questions saved from this paper earlier.</p>}
         {draft.pageErrors.length > 0 && <p className="text-xs text-red-600">AI could not read pages {draft.pageErrors.join(', ')}. Questions on them are missing: read the paper again, or add them by hand in Test Series.</p>}
         {(editable || draft.status === 'SAVED') && (
           <div className="grid sm:grid-cols-3 gap-3">
