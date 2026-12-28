@@ -348,7 +348,11 @@ export default function PyqSamagra({ initialExam = null, initialYear = null, ini
   } else {
     body = (
       <PickView idx={idx} t={t} lang={lang} w={{ ...walk, ex: exam }} heading={heading} notice={m => notify(m)}
-        setW={w => { if (w.ex !== exam) { setExam(w.ex); setWalk({ ...w, fo: [] }); } else setWalk(w); }}
+        setW={w => {
+          // A new step starts at the top of the page; the exam list opening does not move it.
+          if (w.ex !== exam) { setExam(w.ex); setWalk({ ...w, fo: [] }); } else setWalk(w);
+          if (w.fo.length !== walk.fo.length) top();
+        }}
         onBack={() => { if (!walk.fo.length) setWalk(null); else setWalk({ ...walk, fo: walk.fo.slice(0, -1) }); top(); }}
         onTake={take} />
     );
