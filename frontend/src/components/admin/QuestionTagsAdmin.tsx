@@ -14,7 +14,7 @@ const API = `${BACKEND_URL}/api/question-tags`;
 type Node = { id: string; level: 1 | 2 | 3; en: string; hi: string; exams: string[]; children?: Node[] };
 type Tag = {
   questionId: string; exam: string | null; subjectId: string | null; topicId: string | null; microTopicId: string | null;
-  sourceType: string; pyqYear: number | null; difficulty: number | null; skill: string | null;
+  sourceType: string; pyqYear: number | null; difficulty: number | null; skill: string | null; qtype?: string | null; aiAnswer?: boolean;
   confidence: number | null; status: string; taggedBy: string | null; note: string | null;
 };
 type Item = { id: string; quizId: string; quizTitle: string; questionText: string; questionTextHi: string | null; options: string[]; correctAnswer: string | null; tag: Tag | null };
@@ -30,6 +30,11 @@ const STATUS_STYLE: Record<string, string> = {
 };
 const SOURCE_LABEL: Record<string, string> = { FA_TEST: 'Final Attempt test', PYQ: 'Previous year paper', NCERT: 'NCERT', CA: 'Current affairs', DAILY_QUIZ: 'Daily quiz' };
 const SKILL_LABEL: Record<string, string> = { FACT: 'Fact recall', CONCEPT: 'Concept', APPLICATION: 'Application' };
+// How the question is asked: PYQ Samagra tells students which kind they slip on most.
+const QTYPE_LABEL: Record<string, string> = {
+  DIRECT: 'Direct question', STATEMENT: 'Statement based', ASSERTION_REASON: 'Assertion and reason', MATCH: 'Match the lists',
+  CHRONOLOGY: 'Chronology', NUMERICAL: 'Numerical / reasoning', MAP: 'Map based',
+};
 const DIFF_LABEL: Record<number, string> = { 1: 'Easy', 2: 'Medium', 3: 'Hard' };
 
 const INPUT = 'w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5 text-sm text-slate-900 dark:text-white';
@@ -255,6 +260,8 @@ function QuestionCard({ item, tree, byId, exams, checked, onCheck, onSaved }: {
   const [exam, setExam] = useState(t?.exam || '');
   const [difficulty, setDifficulty] = useState<string>(t?.difficulty ? String(t.difficulty) : '');
   const [skill, setSkill] = useState(t?.skill || '');
+  const [qtype, setQtype] = useState(t?.qtype || '');
+  const [aiAnswer, setAiAnswer] = useState(!!t?.aiAnswer);
   const [saving, setSaving] = useState(false);
 
   const subject = byId.get(subjectId);
@@ -273,6 +280,7 @@ function QuestionCard({ item, tree, byId, exams, checked, onCheck, onSaved }: {
           nodeId, sourceType, exam: exam || null,
           pyqYear: sourceType === 'PYQ' && pyqYear ? Number(pyqYear) : null,
           difficulty: difficulty ? Number(difficulty) : null, skill: skill || null,
+          qtype: qtype || null, aiAnswer,
         }),
       });
       onSaved(tag);
@@ -299,7 +307,7 @@ function QuestionCard({ item, tree, byId, exams, checked, onCheck, onSaved }: {
               ))}
             </ol>
           )}
-          {path && <div className="text-xs text-blue-700 mt-2">Current tag: {path}{t?.sourceType ? ` · ${SOURCE_LABEL[t.sourceType] || t.sourceType}` : ''}{t?.pyqYear ? ` ${t.pyqYear}` : ''}{t?.difficulty ? ` · ${DIFF_LABEL[t.difficulty]}` : ''}</div>}
+          {path && <div className="text-xs text-blue-700 mt-2">Current tag: {path}{t?.sourceType ? ` · ${SOURCE_LABEL[t.sourceType] || t.sourceType}` : ''}{t?.pyqYear ? ` ${t.pyqYear}` : ''}{t?.difficulty ? ` · ${DIFF_LABEL[t.difficulty]}` : ''}{t?.qtype ? ` · ${QTYPE_LABEL[t.qtype] || t.qtype}` : ''}{t?.aiAnswer ? ' · Answer by AI' : ''}</div>}
           {t?.note && <div className="text-xs text-red-600 mt-1">{t.note}</div>}
         </div>
       </div>
@@ -339,11 +347,21 @@ function QuestionCard({ item, tree, byId, exams, checked, onCheck, onSaved }: {
           </button>
         </div>
       </div>
-      {sourceType === 'PYQ' && (
-        <select value={exam} onChange={e => setExam(e.target.value)} className={`${INPUT} md:w-48`} aria-label="Exam of the paper">
-          <option value="">Exam of the paper</option>{exams.map(x => <option key={x} value={x}>{x}</option>)}
+      <div className="flex flex-wrap items-center gap-2">
+        {sourceType === 'PYQ' && (
+          <select value={exam} onChange={e => setExam(e.target.value)} className={`${INPUT} md:w-48`} aria-label="Exam of the paper">
+            <option value="">Exam of the paper</option>{exams.map(x => <option key={x} value={x}>{x}</option>)}
+          </select>
+        )}
+        <select value={qtype} onChange={e => setQtype(e.target.value)} className={`${INPUT} md:w-56`} aria-label="Question type">
+          <option value="">Question type</option>
+          {Object.entries(QTYPE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </select>
-      )}
+        <label className="inline-flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300" title="Tick when there is no official answer key for this question and the answer was worked out by AI. Students see a note under the answer.">
+          <input type="checkbox" checked={aiAnswer} onChange={e => setAiAnswer(e.target.checked)} />
+          Answer worked out by AI (no official key)
+        </label>
+      </div>
     </div>
   );
 }

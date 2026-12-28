@@ -10,7 +10,8 @@ import { cleanAnswers, scoreQuiz, QUIZ_SUBMIT_GRACE_MS } from './quizScoring';
 import { localTags } from './questionTagger';
 import { TAXONOMY, TAXONOMY_BY_ID, nodeFitsExam } from '../data/questionTaxonomy';
 import { EXAM_LIST, isExamCode } from '../data/exams';
-import { statsOf, recordAnswers, dueOf, QuestionStat, bookmarksOf, setBookmark, BookmarksMissing } from './practiceStats';
+import { guestNames } from './samagraGuests';
+import { statsOf, recordAnswers, dueOf, QuestionStat, bookmarksOf, setBookmark, BookmarksMissing, scoresOfAll } from './practiceStats';
 
 export class PracticeError extends Error {
   constructor(public status: number, message: string, public code?: string) { super(message); }
@@ -42,6 +43,9 @@ interface PoolEntry {
   year: number | null;
   difficulty: number | null;
   skill: string | null;
+  qtype?: string | null;
+  /** The answer was worked out by AI, not taken from an official key. */
+  ai?: boolean;
 }
 
 let poolCache: { at: number; list: PoolEntry[] } | null = null;
@@ -57,9 +61,13 @@ async function loadPool(): Promise<PoolEntry[]> {
   if (mysqlPool) {
     try {
       // Two reads put together here, not a JOIN: question_tags and lms_questions may differ in collation.
-      const [rows]: any = await mysqlPool.query(
-        `SELECT question_id, exam, subject_id, topic_id, micro_topic_id, pyq_year, difficulty, skill
+      const read = (extra: string) => mysqlPool!.query(
+        `SELECT question_id, exam, subject_id, topic_id, micro_topic_id, pyq_year, difficulty, skill${extra}
          FROM question_tags WHERE source_type = 'PYQ' AND status IN ('AUTO', 'REVIEWED') AND subject_id IS NOT NULL`);
+      // question_type and ai_answer come with migration 2027_09; before it the pool is read without them.
+      let rows: any;
+      try { [rows] = await read(', question_type, ai_answer'); }
+      catch (err: any) { if (err?.code !== 'ER_BAD_FIELD_ERROR') throw err; [rows] = await read(''); }
       const answered = new Set<string>();
       for (let i = 0; i < rows.length; i += 2000) {
         const ids = rows.slice(i, i + 2000).map((r: any) => r.question_id);
@@ -70,6 +78,7 @@ async function loadPool(): Promise<PoolEntry[]> {
       list = rows.filter((r: any) => answered.has(r.question_id)).map((r: any) => ({
         id: r.question_id, exam: r.exam ?? null, subjectId: r.subject_id, topicId: r.topic_id ?? null,
         microTopicId: r.micro_topic_id ?? null, year: r.pyq_year ?? null, difficulty: r.difficulty ?? null, skill: r.skill ?? null,
+        qtype: r.question_type ?? null, ai: !!Number(r.ai_answer || 0),
       }));
     } catch (err: any) {
       if (err?.code === 'ER_NO_SUCH_TABLE') throw new PracticeError(503, 'Practice questions are not ready yet. Please try again later.');
@@ -80,7 +89,7 @@ async function loadPool(): Promise<PoolEntry[]> {
     list = localTags()
       .filter(t => t.sourceType === 'PYQ' && (t.status === 'AUTO' || t.status === 'REVIEWED') && t.subjectId && exists.has(t.questionId))
       .map(t => ({ id: t.questionId, exam: t.exam, subjectId: t.subjectId, topicId: t.topicId, microTopicId: t.microTopicId,
-        year: t.pyqYear, difficulty: t.difficulty, skill: t.skill }));
+        year: t.pyqYear, difficulty: t.difficulty, skill: t.skill, qtype: t.qtype ?? null, ai: !!t.aiAnswer }));
   }
   poolCache = { at: Date.now(), list };
   return list;
@@ -321,8 +330,9 @@ export function publicQuestion(q: any): any {
 // ── Building a test ────────────────────────────────────────────────────────
 
 /** TOPICS: the topics the student chose. WEAK: their weakest topics. REVIEW: questions due for review. */
-export type TestMode = 'TOPICS' | 'WEAK' | 'REVIEW' | 'PAPER';
-export const TEST_MODES: TestMode[] = ['TOPICS', 'WEAK', 'REVIEW', 'PAPER'];
+/** PICK: the questions the student chose in PYQ Samagra, in their order. */
+export type TestMode = 'TOPICS' | 'WEAK' | 'REVIEW' | 'PAPER' | 'PICK';
+export const TEST_MODES: TestMode[] = ['TOPICS', 'WEAK', 'REVIEW', 'PAPER', 'PICK'];
 /** A full year paper may be longer than a built test (UPPSC has 150 questions). */
 export const MAX_PAPER_QUESTIONS = 200;
 
@@ -330,6 +340,7 @@ export interface CreateInput extends PoolFilter {
   questions: number;
   minutes: number;
   mode?: TestMode;
+  questionIds?: string[];
 }
 
 function nodeName(id: string, lang: 'en' | 'hi'): string {
@@ -344,6 +355,7 @@ function titleFor(input: CreateInput, count: number, lang: 'en' | 'hi'): string 
     : nodes.length <= 2 ? nodes.map(n => nodeName(n, lang)).join(lang === 'hi' ? ' एवं ' : ' and ')
     : `${nodeName(nodes[0], lang)} ${lang === 'hi' ? `+ ${nodes.length - 1} अन्य` : `+ ${nodes.length - 1} more`}`;
   const head = exam ? `${exam} PYQ` : 'PYQ';
+  if (input.mode === 'PICK') return `PYQ Samagra: ${lang === 'hi' ? 'टेस्ट' : 'test'} · ${count} ${lang === 'hi' ? 'प्रश्न' : 'questions'}`;
   if (input.mode === 'PAPER') return `${exam || 'PYQ'} ${input.yearFrom} ${lang === 'hi' ? 'प्रश्न पत्र' : 'paper'} · ${count} ${lang === 'hi' ? 'प्रश्न' : 'questions'}`;
   if (input.mode === 'REVIEW') return `${head}: ${lang === 'hi' ? 'दोहराव' : 'Review'} · ${count} ${lang === 'hi' ? 'प्रश्न' : 'questions'}`;
   if (input.mode === 'WEAK') return `${head}: ${lang === 'hi' ? 'कमज़ोर टॉपिक' : 'Weak topics'} · ${count} ${lang === 'hi' ? 'प्रश्न' : 'questions'}`;
@@ -385,8 +397,9 @@ export function validateInput(raw: CreateInput): CreateInput {
   // A micro-topic under a chosen topic adds nothing: keep only the widest choice.
   const widest = nodeIds.filter(id => !nodeIds.some(o => o !== id && id.startsWith(`${o}.`)));
   const mode: TestMode = raw.mode && TEST_MODES.includes(raw.mode) ? raw.mode : 'TOPICS';
-  const questions = Math.round(Number(raw.questions));
-  if (!(questions >= MIN_QUESTIONS && questions <= (mode === 'PAPER' ? MAX_PAPER_QUESTIONS : MAX_QUESTIONS))) throw new PracticeError(400, `Choose between ${MIN_QUESTIONS} and ${MAX_QUESTIONS} questions.`);
+  const questions = mode === 'PICK' ? (raw.questionIds || []).length : Math.round(Number(raw.questions));
+  if (mode === 'PICK' && !(questions >= 1 && questions <= MAX_PAPER_QUESTIONS)) throw new PracticeError(400, `Choose between 1 and ${MAX_PAPER_QUESTIONS} questions.`);
+  if (mode !== 'PICK' && !(questions >= MIN_QUESTIONS && questions <= (mode === 'PAPER' ? MAX_PAPER_QUESTIONS : MAX_QUESTIONS))) throw new PracticeError(400, `Choose between ${MIN_QUESTIONS} and ${MAX_QUESTIONS} questions.`);
   const minutes = Math.round(Number(raw.minutes));
   if (!(minutes >= 1 && minutes <= MAX_MINUTES)) throw new PracticeError(400, `Choose a time between 1 and ${MAX_MINUTES} minutes.`);
   let yearFrom = raw.yearFrom ? Math.round(Number(raw.yearFrom)) : null;
@@ -400,6 +413,7 @@ export function validateInput(raw: CreateInput): CreateInput {
     mode, exam, nodeIds: mode === 'TOPICS' ? widest : [], questions, minutes, yearFrom, yearTo,
     difficulty: (raw.difficulty || []).filter(d => [1, 2, 3].includes(d)),
     skill: (raw.skill || []).filter(s => ['FACT', 'CONCEPT', 'APPLICATION'].includes(s)),
+    ...(mode === 'PICK' ? { questionIds: [...new Set(raw.questionIds)] } : {}),
   };
 }
 
@@ -411,7 +425,10 @@ export async function createTest(userId: string, raw: CreateInput): Promise<{ te
   const pool = await loadPool();
   const stats = await statsOf(userId);
   let ids: string[];
-  if (input.mode === 'PAPER') {
+  if (input.mode === 'PICK') {
+    const inPool = new Set(pool.map(p => p.id));
+    ids = (input.questionIds || []).filter(id => inPool.has(id));
+  } else if (input.mode === 'PAPER') {
     // The whole paper of that year, in one test (the size the student asked for is the cap).
     ids = shuffle(pool.filter(p => p.exam === input.exam && p.year === input.yearFrom).map(p => p.id)).slice(0, input.questions);
   } else if (input.mode === 'REVIEW') {
@@ -429,13 +446,13 @@ export async function createTest(userId: string, raw: CreateInput): Promise<{ te
     }
     ids = pickQuestions(pool, input, input.questions, await seenBy(userId, stats));
   }
-  if (ids.length < (input.mode === 'REVIEW' || input.mode === 'PAPER' ? 1 : MIN_QUESTIONS)) {
+  if (ids.length < (input.mode === 'REVIEW' || input.mode === 'PAPER' || input.mode === 'PICK' ? 1 : MIN_QUESTIONS)) {
     throw new PracticeError(409, ids.length === 0
       ? 'No previous year questions match these choices yet. Choose more topics or remove a filter.'
       : `Only ${ids.length} questions match these choices. Choose more topics or remove a filter.`, 'TOO_FEW');
   }
   // Fewer questions than asked: keep the time per question the student chose.
-  const minutes = input.mode !== 'PAPER' && ids.length < input.questions ? Math.max(1, Math.round((input.minutes * ids.length) / input.questions)) : input.minutes;
+  const minutes = input.mode !== 'PAPER' && input.mode !== 'PICK' && ids.length < input.questions ? Math.max(1, Math.round((input.minutes * ids.length) / input.questions)) : input.minutes;
   const test: PracticeTest = {
     id: newId(), userId, title: titleFor(input, ids.length, 'en'), titleHi: titleFor(input, ids.length, 'hi'), exam: input.exam ?? null,
     config: input, questionIds: ids, answers: {}, status: 'READY', timeLimitMins: minutes,
@@ -776,6 +793,26 @@ async function searchTexts(pool: PoolEntry[]): Promise<Map<string, string>> {
   return map;
 }
 
+
+/** One PYQ Samagra question with its answer, explanation, tags and the student's record. */
+function itemOf(p: PoolEntry, q: any, s: QuestionStat | undefined, isSaved: boolean) {
+  const named = (id: string | null) => {
+    const n = id ? TAXONOMY_BY_ID.get(id) : null;
+    return n ? { id: n.id, en: n.en, hi: n.hi } : null;
+  };
+  return {
+    id: p.id, exam: p.exam, year: p.year, difficulty: p.difficulty,
+    subject: named(p.subjectId), topic: named(p.topicId), microTopic: named(p.microTopicId),
+    questionText: q.questionText, questionTextHi: q.questionTextHi || null, questionImageUrl: q.questionImageUrl || null,
+    options: { A: q.optionA, B: q.optionB, C: q.optionC, D: q.optionD, ...(q.optionE ? { E: q.optionE } : {}) },
+    optionsHi: { A: q.optionAHi || null, B: q.optionBHi || null, C: q.optionCHi || null, D: q.optionDHi || null, ...(q.optionE ? { E: q.optionEHi || null } : {}) },
+    correctAnswer: q.correctAnswer, explanation: q.explanation || null, explanationHi: q.explanationHi || null,
+    qtype: p.qtype ?? null, aiAnswer: !!p.ai,
+    mine: s ? { attempts: s.attempts, correct: s.correct, lastCorrect: s.lastCorrect } : null,
+    saved: isSaved,
+  };
+}
+
 export interface SamagraQuery {
   exam?: string | null; year?: number | null; nodeId?: string | null; page?: number;
   q?: string | null; status?: SamagraStatus | null; sort?: 'new' | 'old' | null;
@@ -815,25 +852,7 @@ export async function samagraQuestions(f: SamagraQuery, userId?: string | null) 
   const slice = list.slice((page - 1) * SAMAGRA_PAGE_SIZE, page * SAMAGRA_PAGE_SIZE);
   const rows = await questionsOf(slice.map(p => p.id));
   const byId = new Map(rows.map(r => [r.id, r]));
-  const items = slice.filter(p => byId.has(p.id)).map(p => {
-    const q = byId.get(p.id);
-    const micro = p.microTopicId ? TAXONOMY_BY_ID.get(p.microTopicId) : null;
-    const topic = p.topicId ? TAXONOMY_BY_ID.get(p.topicId) : null;
-    const subject = p.subjectId ? TAXONOMY_BY_ID.get(p.subjectId) : null;
-    const s = stats.get(p.id);
-    return {
-      id: p.id, exam: p.exam, year: p.year, difficulty: p.difficulty,
-      subject: subject ? { id: subject.id, en: subject.en, hi: subject.hi } : null,
-      topic: topic ? { id: topic.id, en: topic.en, hi: topic.hi } : null,
-      microTopic: micro ? { id: micro.id, en: micro.en, hi: micro.hi } : null,
-      questionText: q.questionText, questionTextHi: q.questionTextHi || null, questionImageUrl: q.questionImageUrl || null,
-      options: { A: q.optionA, B: q.optionB, C: q.optionC, D: q.optionD, ...(q.optionE ? { E: q.optionE } : {}) },
-      optionsHi: { A: q.optionAHi || null, B: q.optionBHi || null, C: q.optionCHi || null, D: q.optionDHi || null, ...(q.optionE ? { E: q.optionEHi || null } : {}) },
-      correctAnswer: q.correctAnswer, explanation: q.explanation || null, explanationHi: q.explanationHi || null,
-      mine: s ? { attempts: s.attempts, correct: s.correct, lastCorrect: s.lastCorrect } : null,
-      saved: saved.has(p.id),
-    };
-  });
+  const items = slice.filter(p => byId.has(p.id)).map(p => itemOf(p, byId.get(p.id), stats.get(p.id), saved.has(p.id)));
   return { total: list.length, page, pages, pageSize: SAMAGRA_PAGE_SIZE, counts, items };
 }
 
@@ -860,4 +879,118 @@ export async function samagraSave(userId: string, questionId: string, on: boolea
     throw err;
   }
   return { saved: on };
+}
+
+// ── PYQ Samagra, filter page: the whole index is sent once and filtered in the browser ──
+
+let indexCache: { at: number; pool: PoolEntry[]; data: any } | null = null;
+
+/**
+ * Every question as a short row [id, exam, year, subject, topic, micro-topic, difficulty, skill], the exams and
+ * the full topic tree, so the page can count every filter against every other one without asking again. Public.
+ */
+export async function samagraIndex() {
+  const pool = await loadPool();
+  if (indexCache && indexCache.pool === pool) return indexCache.data;
+  // Paper questions need their year; Question Bank questions have none.
+  const usable = pool.filter(p => p.exam && (p.year != null || p.exam === 'QB'));
+  const data = {
+    exams: EXAM_LIST.map(e => ({ code: e.code, en: e.en, hi: e.hi, state: e.state })),
+    nodes: TAXONOMY.map(n => [n.id, n.level, n.en, n.hi, n.exams.join(',')]),
+    questions: usable.map(p => [p.id, p.exam, p.year ?? 0, p.subjectId, p.topicId, p.microTopicId, p.difficulty, p.skill, p.qtype ?? null, p.ai ? 1 : 0]),
+  };
+  indexCache = { at: Date.now(), pool, data };
+  return data;
+}
+
+/** The student's record for the filter page: questions last answered rightly, wrongly, and saved ones. */
+export async function samagraMine(userId: string) {
+  const [stats, saved] = await Promise.all([statsOf(userId), bookmarksOf(userId).catch(() => [] as string[])]);
+  const done = stats.filter(s => s.attempts > 0);
+  return { right: done.filter(s => s.lastCorrect).map(s => s.questionId), wrong: done.filter(s => !s.lastCorrect).map(s => s.questionId), saved };
+}
+
+export const SAMAGRA_ITEMS_MAX = 200;
+
+/** Chosen questions with answers and explanations, in the order asked, for practice and reading. */
+export async function samagraItems(userId: string, ids: string[]) {
+  const pool = await loadPool();
+  const byPool = new Map(pool.map(p => [p.id, p]));
+  const wanted = [...new Set(ids)].filter(id => byPool.has(id)).slice(0, SAMAGRA_ITEMS_MAX);
+  const [rows, stats, saved] = await Promise.all([
+    questionsOf(wanted), statsOf(userId), bookmarksOf(userId).catch(() => [] as string[]),
+  ]);
+  const statOf = new Map(stats.filter(s => s.attempts > 0).map(s => [s.questionId, s]));
+  const savedSet = new Set(saved);
+  return rows.map(q => itemOf(byPool.get(q.id)!, q, statOf.get(q.id), savedSet.has(q.id)));
+}
+
+/** Ids of the questions whose text has every word searched for (English or Hindi). Public. */
+export async function samagraSearch(raw: string) {
+  const words = String(raw || '').toLowerCase().trim().split(/\s+/).filter(w => w.length >= 2).slice(0, 6);
+  if (!words.length) return [];
+  const pool = await loadPool();
+  const texts = await searchTexts(pool);
+  return pool.filter(p => { const t = texts.get(p.id) || ''; return words.every(w => t.includes(w)); }).map(p => p.id);
+}
+
+let rankCache: { at: number; rows: Array<{ userId: string; c: number; w: number; score: number }> } | null = null;
+const RANK_TTL_MS = 60_000;
+const RANK_TOP = 50;
+const pointsOf = (c: number, w: number) => Math.round((c - w / 3) * 100) / 100;
+
+/** "Rahul K.": first name and the first letter of the last, so the rank list shows no full names. */
+function shortName(full: string | null | undefined): string {
+  const parts = String(full || '').trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return 'Student';
+  return parts.length > 1 ? `${parts[0]} ${parts[parts.length - 1][0].toUpperCase()}.` : parts[0];
+}
+
+async function namesOf(ids: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  if (!ids.length) return out;
+  // Guests typed their own name; it is shortened like an account name.
+  for (const [id, name] of await guestNames(ids)) out.set(id, shortName(name));
+  ids = ids.filter(id => !out.has(id));
+  if (!ids.length) return out;
+  if (mysqlPool) {
+    const [rows]: any = await mysqlPool.query('SELECT id, fullName FROM users WHERE id IN (?)', [ids]);
+    for (const r of rows) out.set(r.id, shortName(r.fullName));
+  } else {
+    const users: any[] = (db.localStore as any).users || [];
+    for (const u of users) if (ids.includes(u.id)) out.set(u.id, shortName(u.fullName));
+  }
+  return out;
+}
+
+/**
+ * All India Rank over every PYQ answered on the site: +1 for a right question, −1/3 for a wrong one.
+ * The top of the list, and the student's own place when logged in. Public.
+ */
+export async function samagraRank(userId: string | null) {
+  if (!rankCache || Date.now() - rankCache.at > RANK_TTL_MS) {
+    const rows = (await scoresOfAll()).map(r => ({ ...r, score: pointsOf(r.c, r.w) }))
+      .sort((a, b) => b.score - a.score || b.c - a.c || a.userId.localeCompare(b.userId));
+    rankCache = { at: Date.now(), rows };
+  }
+  const rows = rankCache.rows;
+  const rankOf = (score: number) => 1 + rows.filter(r => r.score > score).length;
+  const top = rows.slice(0, RANK_TOP);
+  const names = await namesOf(top.map(r => r.userId));
+  let me: any = null;
+  if (userId) {
+    // The student's own answers are read fresh, so a test just submitted shows at once.
+    const stats = (await statsOf(userId)).filter(s => s.attempts > 0);
+    const c = stats.filter(s => s.wrong === 0).length;
+    const w = stats.length - c;
+    const score = pointsOf(c, w);
+    const others = rows.filter(r => r.userId !== userId);
+    me = stats.length ? { c, w, score, rank: 1 + others.filter(r => r.score > score).length } : { c: 0, w: 0, score: 0, rank: null };
+  }
+  const total = rows.length + (me && me.rank && !rows.some(r => r.userId === userId) ? 1 : 0);
+  return {
+    total,
+    top: top.map(r => ({ rank: rankOf(r.score), name: names.get(r.userId) || 'Student', c: r.c, w: r.w, score: r.score, me: r.userId === userId })),
+    me,
+  };
 }

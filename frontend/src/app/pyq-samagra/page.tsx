@@ -2,7 +2,8 @@ import { Metadata } from 'next';
 import PyqSamagra, { type Tab } from '@/components/practice/PyqSamagra';
 import { samagraOverview } from './overview';
 
-const TABS: Tab[] = ['questions', 'papers', 'trends', 'hot'];
+// Older links name the sections of the earlier page; the year papers live in the exam and year table now.
+const TABS: Record<string, Tab> = { topic: 'topic', year: 'year', more: 'more', papers: 'year', questions: 'topic', trends: 'topic', hot: 'topic' };
 
 export const metadata: Metadata = {
   title: { absolute: 'PYQ Samagra — Previous Year Questions by Topic and Year | Final Attempt' },
@@ -20,6 +21,6 @@ export const metadata: Metadata = {
 
 export default async function PyqSamagraPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const { tab } = await searchParams;
-  const initialTab = TABS.find(t => t === tab);
+  const initialTab = tab ? TABS[tab] : undefined;
   return <PyqSamagra initialTab={initialTab} initialOverview={await samagraOverview(null)} />;
 }

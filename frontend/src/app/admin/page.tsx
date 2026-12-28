@@ -83,6 +83,7 @@ const OffersAndNotificationsCMS = dynamic(() => import('@/components/admin/Offer
 const InstallmentsAdmin = dynamic(() => import('@/components/admin/InstallmentsAdmin'));
 const QuestionTagsAdmin = dynamic(() => import('@/components/admin/QuestionTagsAdmin'));
 const PyqImportAdmin = dynamic(() => import('@/components/admin/PyqImportAdmin'));
+const SamagraLeadsAdmin = dynamic(() => import('@/components/admin/SamagraLeadsAdmin'));
 const OrbitPdfsAdmin = dynamic(() => import('@/components/admin/OrbitPdfsAdmin'));
 const OrbitSiteAdmin = dynamic(() => import('@/components/admin/OrbitSiteAdmin'));
 const MockLeaderboardCMS = dynamic(() => import('@/components/admin/MockLeaderboardCMS'));
@@ -4144,6 +4145,7 @@ export default function AdminPortal() {
         {/* TAB 3: LEADS */}
         {activeTab === 'Leads' && (
           <div className="space-y-6">
+            <SamagraLeadsAdmin />
             <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 p-5 rounded-3xl shadow-xs">
               <div>
                 <h3 className="font-extrabold text-sm text-slate-900 dark:text-white">Leads & Student Enquiries</h3>

@@ -76,6 +76,8 @@ const manualTag = z.object({
   caMonth: z.number().int().min(1).max(12).nullable().optional(),
   difficulty: z.number().int().min(1).max(3).nullable().optional(),
   skill: z.enum(tagger.SKILLS).nullable().optional(),
+  qtype: z.enum(tagger.QTYPES).nullable().optional(),
+  aiAnswer: z.boolean().optional(),
   note: z.string().max(500).nullable().optional(),
 });
 

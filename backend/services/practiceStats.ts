@@ -169,3 +169,28 @@ export async function setBookmark(userId: string, questionId: string, on: boolea
   if (!on && i >= 0) list.splice(i, 1);
   db.saveLocalData();
 }
+
+/**
+ * Right and wrong questions of every student, for the All India Rank. A question counts as right only if the
+ * student never answered it wrongly, so answering it again cannot turn a wrong answer into a right one.
+ */
+export async function scoresOfAll(): Promise<Array<{ userId: string; c: number; w: number }>> {
+  if (mysqlPool) {
+    try {
+      const [rows]: any = await mysqlPool.query(
+        `SELECT user_id, SUM(wrong = 0) AS c, SUM(wrong > 0) AS w FROM user_question_stats WHERE attempts > 0 GROUP BY user_id`);
+      return rows.map((r: any) => ({ userId: r.user_id, c: Number(r.c) || 0, w: Number(r.w) || 0 }));
+    } catch (err: any) {
+      if (missingTable(err)) return [];
+      throw err;
+    }
+  }
+  const by = new Map<string, { userId: string; c: number; w: number }>();
+  for (const s of localStats()) {
+    if (s.attempts === 0) continue;
+    const r = by.get(s.userId) || { userId: s.userId, c: 0, w: 0 };
+    if (s.wrong === 0) r.c++; else r.w++;
+    by.set(s.userId, r);
+  }
+  return [...by.values()];
+}

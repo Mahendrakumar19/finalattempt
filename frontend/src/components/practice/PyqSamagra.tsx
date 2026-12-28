@@ -1,174 +1,412 @@
 'use client';
 
-// PYQ Samagra: previous year questions by exam, subject, topic and year.
-// Public: the overview (numbers, year papers, topic trends, most asked topics). Free login: the questions with
-// answers and explanations, answering them one by one, saving them, and taking a whole year paper as a test.
+// PYQ Samagra: previous year questions of every exam, by subject, chapter and topic.
+// The path of the design: name and mobile number (or a login) → take a test or see questions → exam → subject →
+// chapter → topic → how many. Tests are marked on the server; the All India Rank and the progress page follow.
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { usePathname } from 'next/navigation';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { BarChart3, BookOpen, CalendarRange, Flame, Layers, Loader2, Target, TrendingUp } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { useTranslation } from '@/context/LocaleContext';
-import { createPracticeTest, getSamagraOverview } from '@/services/auth';
+import {
+  SAMAGRA_GUEST_KEY, answerSamagraQuestion, beginPracticeTest, createPracticeTest, getSamagraIndex, getSamagraItems, getSamagraMine,
+  getSamagraRank, joinSamagra, linkSamagraGuest, saveSamagraQuestion, savePracticeAnswer, startSamagraTest, submitPracticeTest,
+} from '@/services/auth';
 import { notify } from '@/utils/notify';
-import { prefillBuilder } from './smartTests';
-import QuestionExplorer from './samagra/QuestionExplorer';
-import { MostAsked, TopicTrends, YearPapers } from './samagra/Sections';
-import { Filters, NO_FILTERS, Named, Overview, Paper, TEXT, nameOf, paperMinutes, samagraPath } from './samagra/shared';
+import s from './samagra/samagra.module.css';
+import { Item, cx } from './samagra/Card';
+import SessionView, { Sess, SessMode, isLive } from './samagra/SessionView';
+import { ProgressView, RankData, RankView } from './samagra/BoardViews';
+import { ModeView, PickView, SetDialog, StartView, Walk } from './samagra/PickView';
+import {
+  Index, Mine, NO_MINE, QLang, SECONDS_PER_QUESTION, SET_MAX, parseIndex, pickSet, poolOf, sortSyllabus, topicRows, weakOf,
+} from './samagra/engine';
+import { Overview, TEXT, samagraPath } from './samagra/shared';
+import { UI } from './samagra/text';
 
-export type Tab = 'questions' | 'papers' | 'trends' | 'hot';
-const YEAR_COLS = 12;
+/** Older links named tabs of earlier versions of the page; they all open the start now. */
+export type Tab = string;
+type View = 'home' | 'q' | 'rank' | 'prog';
+const QL_KEY = 'samagra_qlang';
+const NAME_KEY = 'samagra_guest_name';
+/** The clock, read only in event handlers. */
+const now = () => Date.now();
+
+interface Dialog { title: string; body: string; yes: string; act: () => void }
+
+const LETTERS = ['A', 'B', 'C', 'D', 'E'];
+const itemFromTestRow = (q: Record<string, string | null>): Item => {
+  const letters = LETTERS.filter(l => q[`option${l}`]);
+  return {
+    id: String(q.id), exam: null, year: null, difficulty: null,
+    questionText: q.questionText || '', questionTextHi: q.questionTextHi || null, questionImageUrl: q.questionImageUrl || null,
+    options: Object.fromEntries(letters.map(l => [l, q[`option${l}`] || ''])),
+    optionsHi: Object.fromEntries(letters.map(l => [l, q[`option${l}Hi`] || null])),
+    correctAnswer: '', explanation: null, explanationHi: null,
+  };
+};
+
+const readLocal = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
+const writeLocal = (k: string, v: string | null) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* private mode */ } };
 
 /**
  * initialExam and initialYear come from the page address (/pyq-samagra/upsc, /pyq-samagra/upsc/2026);
- * initialOverview is read on the server so the page's numbers are in its HTML.
+ * initialOverview is read on the server, so the page's heading is in its HTML.
  */
-export default function PyqSamagra({ initialTab = 'questions', initialExam = null, initialYear = null, initialOverview = null }: {
+export default function PyqSamagra({ initialExam = null, initialYear = null, initialOverview = null }: {
   initialTab?: Tab; initialExam?: string | null; initialYear?: number | null; initialOverview?: Overview | null;
 }) {
-  const router = useRouter();
-  const { isAuthenticated, isLoading: authLoading, accessToken } = useAuth();
+  const pathname = usePathname();
+  const { isAuthenticated, isLoading: authLoading, accessToken, user } = useAuth();
   const { locale } = useTranslation();
   const lang = locale === 'hi' ? 'hi' : 'en';
-  const t = TEXT[lang];
-  const name = nameOf(lang);
+  const t = UI[lang];
 
-  const exam = initialExam;
-  const [tab, setTab] = useState<Tab>(initialTab);
-  const [overview, setOverview] = useState<{ key: string; data: Overview | null; error: string }>(
-    initialOverview ? { key: initialExam || '', data: initialOverview, error: '' } : { key: '', data: null, error: '' });
-  const [filters, setFiltersState] = useState<Filters>(initialYear ? { ...NO_FILTERS, year: initialYear } : NO_FILTERS);
-  const fromServer = useRef(!!initialOverview);
-  const [starting, setStarting] = useState<string | null>(null);
-  const setFilters = useCallback((f: Filters) => setFiltersState(f), []);
+  const [idx, setIdx] = useState<Index | null>(null);
+  const [loadErr, setLoadErr] = useState(false);
+  const [guest, setGuest] = useState<{ token: string; name: string } | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const token = readLocal(SAMAGRA_GUEST_KEY);
+    return token ? { token, name: readLocal(NAME_KEY) || '' } : null;
+  });
+  const [mineState, setMine] = useState<Mine>(NO_MINE);
+  const [view, setView] = useState<View>('home');
+  const [walk, setWalk] = useState<Walk | null>(null);
+  const [exam, setExam] = useState(initialExam || '');
+  const [setFor, setSetFor] = useState<string | null>(null);
+  const [sess, setSess] = useState<Sess | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [dlg, setDlg] = useState<Dialog | null>(null);
+  const [rank, setRank] = useState<{ data: RankData | null; error: boolean }>({ data: null, error: false });
+  const [ql, setQlState] = useState<QLang>(() => {
+    if (typeof window !== 'undefined') { const v = readLocal(QL_KEY); if (v === 'hi' || v === 'en' || v === 'both') return v; }
+    return lang;
+  });
+  const setQl = (v: QLang) => { setQlState(v); writeLocal(QL_KEY, v); };
+  const submitting = useRef(false);
 
-  const ovKey = exam || '';
+  const known = isAuthenticated || !!guest;
+  const mine = known ? mineState : NO_MINE;
+  const name = isAuthenticated ? (user?.fullName || '').split(' ')[0] || t.nav.home : guest?.name || '';
+
   useEffect(() => {
-    // The server already read this exam's numbers.
-    if (fromServer.current) { fromServer.current = false; return; }
     let off = false;
-    getSamagraOverview(exam)
-      .then(r => { if (!off) setOverview({ key: ovKey, data: r.success ? r.data : null, error: r.success ? '' : (r.error || TEXT.en.error) }); })
-      .catch(() => { if (!off) setOverview({ key: ovKey, data: null, error: TEXT.en.error }); });
+    getSamagraIndex().then(r => {
+      if (off) return;
+      if (r.success && r.data) setIdx(parseIndex(r.data)); else setLoadErr(true);
+    }).catch(() => { if (!off) setLoadErr(true); });
     return () => { off = true; };
-    // ovKey holds every value the request uses
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ovKey]);
+  }, []);
 
-  const data = overview.data;
-  const ovLoading = overview.key !== ovKey;
-  const years = data?.years || [];
-  const papers = data?.papers || [];
-  const hot = data?.hot || [];
-  const login = () => router.push(`/auth/login/student?redirect=${encodeURIComponent(samagraPath(exam, initialYear))}`);
-  const toQuestions = (f: Partial<Filters>) => {
-    setFiltersState({ ...NO_FILTERS, ...f });
-    setTab('questions');
-    document.getElementById('samagra-top')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
-  const practise = (node: Named | null, year: number | null = null) => {
-    prefillBuilder(exam, node ? [node.id] : [], year);
-    router.push('/practice');
-  };
-  const takePaper = async (p: Paper) => {
-    if (!isAuthenticated) { notify.error(t.loginToTake); login(); return; }
-    const key = `${p.exam}|${p.year}`;
-    setStarting(key);
+  const loadMine = useCallback(() => {
+    if (!isAuthenticated && !guest) return;
+    getSamagraMine(accessToken || undefined).then(r => {
+      if (r.success && r.data) setMine({ right: new Set(r.data.right), wrong: new Set(r.data.wrong), saved: new Set(r.data.saved) });
+    }).catch(() => {});
+  }, [isAuthenticated, accessToken, guest]);
+  useEffect(() => { loadMine(); }, [loadMine]);
+
+  // A guest who logged in: their answers move to the account, and the guest token is no longer needed.
+  useEffect(() => {
+    if (!isAuthenticated || !guest) return;
+    let off = false;
+    linkSamagraGuest(accessToken || undefined).then(r => {
+      if (off || !r.success) return;
+      writeLocal(SAMAGRA_GUEST_KEY, null); writeLocal(NAME_KEY, null);
+      setGuest(null);
+    }).catch(() => {});
+    return () => { off = true; };
+  }, [isAuthenticated, accessToken, guest]);
+
+  const loadRank = useCallback(async (): Promise<RankData | null> => {
     try {
-      const r = await createPracticeTest({ mode: 'PAPER', exam: p.exam, yearFrom: p.year, yearTo: p.year, questions: 200, minutes: paperMinutes(p.exam, p.count) }, accessToken || undefined);
-      if (r.success && r.data) router.push(`/practice/${r.data.id}`);
-      else notify.error(r.error || t.error);
-    } catch { notify.error(t.error); }
-    finally { setStarting(null); }
+      const r = await getSamagraRank(accessToken || undefined);
+      if (r.success && r.data) { setRank({ data: r.data, error: false }); return r.data as RankData; }
+    } catch { /* shown below */ }
+    setRank(x => ({ data: x.data, error: true }));
+    return null;
+  }, [accessToken]);
+  // The student's own rank shows in the bar from the start.
+  useEffect(() => {
+    if (!known) return;
+    let off = false;
+    getSamagraRank(accessToken || undefined).then(r => { if (!off && r.success && r.data) setRank({ data: r.data, error: false }); }).catch(() => {});
+    return () => { off = true; };
+  }, [known, accessToken]);
+
+  const airFor = useCallback(async () => {
+    setSess(x => (x ? { ...x, air: { state: 'loading' } } : x));
+    const d = await loadRank();
+    setSess(x => (x ? { ...x, air: d ? { state: 'ok', rank: d.me?.rank ?? null, total: d.total } : { state: 'error' } } : x));
+  }, [loadRank]);
+
+  const loginHref = `/auth/login/student?redirect=${encodeURIComponent(pathname)}`;
+  const top = () => window.scrollTo({ top: 0 });
+  const join = async (n: string, m: string): Promise<string | null> => {
+    try {
+      const r = await joinSamagra(n, m);
+      if (!r.success || !r.data) return r.error || t.netError;
+      writeLocal(SAMAGRA_GUEST_KEY, r.data.token); writeLocal(NAME_KEY, r.data.name);
+      setGuest({ token: r.data.token, name: r.data.name });
+      setView('home'); setWalk(null); top();
+      return null;
+    } catch { return t.netError; }
   };
 
-  const examsWithQuestions = (data?.exams || []).filter(e => e.count > 0);
-  // The exam and year pages say which exam and year they are about.
-  const examRow = exam ? (data?.exams || []).find(e => e.code === exam) : null;
-  const examName = examRow ? name(examRow) : exam;
-  const heading = examName && initialYear ? t.yearTitle(examName, initialYear) : examName ? t.examTitle(examName) : t.title;
-  const lead = examName && initialYear ? t.yearLead(examName, initialYear) : examName ? t.examLead(examName) : t.lead;
-  const stats = [
-    { icon: BookOpen, value: data?.total ?? 0, label: t.statQuestions },
-    { icon: CalendarRange, value: papers.length, label: t.statPapers },
-    { icon: Layers, value: data?.topicCount ?? 0, label: t.statTopics },
-    { icon: BarChart3, value: exam ? 1 : examsWithQuestions.length, label: t.statExams },
-  ];
-  const tabs: { id: Tab; label: string; icon: typeof BookOpen }[] = [
-    { id: 'questions', label: t.tabs.questions, icon: BookOpen },
-    { id: 'papers', label: t.tabs.papers, icon: CalendarRange },
-    { id: 'trends', label: t.tabs.trends, icon: TrendingUp },
-    { id: 'hot', label: t.tabs.hot, icon: Flame },
-  ];
+  // ── Starting ──
+  const start = async (ids: string[], mode: SessMode, fromSaved = false) => {
+    if (!idx || !ids.length || busy) return;
+    if (isLive(sess)) { notify(t.testRunning); setView('q'); return; }
+    setBusy(true);
+    try {
+      const base: Sess = {
+        mode, ids, items: {}, view: [], i: 0, ans: {}, rev: {}, show: {}, fl: {}, page: 20, neg: 1 / 3,
+        t0: now(), t1: null, end: null, done: false, review: false, testId: null, air: null, fromSaved,
+      };
+      const items: Record<string, Item> = {};
+      if (mode === 'test') {
+        const minutes = Math.min(180, Math.max(1, Math.ceil((ids.length * SECONDS_PER_QUESTION) / 60)));
+        const made = await createPracticeTest({ mode: 'PICK', questionIds: ids, questions: ids.length, minutes }, accessToken || undefined);
+        if (!made.success || !made.data) { notify.error(made.error || t.error); return; }
+        const st = await startSamagraTest(made.data.id, accessToken || '');
+        const begun = st.success ? await beginPracticeTest(made.data.id, accessToken || '') : null;
+        if (!st.success || !st.data || !begun?.success || !begun.data) { notify.error(st.error || begun?.error || t.error); return; }
+        for (const q of st.data.questions) {
+          const meta = idx.byId.get(q.id);
+          items[q.id] = { ...itemFromTestRow(q), exam: meta?.ex ?? null, year: meta?.y || null, difficulty: meta?.d ?? null };
+        }
+        base.testId = made.data.id;
+        base.end = now() + begun.data.secsLeft * 1000;
+      } else {
+        const r = await getSamagraItems(ids, accessToken || undefined);
+        if (!r.success || !r.data) { notify.error(r.error || t.error); return; }
+        for (const q of r.data as Item[]) items[q.id] = q;
+      }
+      const order = ids.filter(id => items[id]);
+      setSess({ ...base, ids: order, view: order.map((_, i) => i), items });
+      setView('q');
+      top();
+    } catch { notify.error(t.error); }
+    finally { setBusy(false); }
+  };
+  const take = (nodeId: string) => {
+    if (!idx || !walk) return;
+    const list = poolOf(idx, exam, nodeId);
+    if (!list.length) { notify(t.noneHere); return; }
+    if (walk.m === 'read') { start(sortSyllabus(idx, list).slice(0, SET_MAX).map(q => q.id), 'read'); return; }
+    setSetFor(nodeId);
+  };
+  const begin = (o: { n: number; atEnd: boolean; year: number }) => {
+    if (!idx || setFor === null) return;
+    const list = pickSet(idx, poolOf(idx, exam, setFor, o.year), o.n, mine);
+    setSetFor(null);
+    start(list.map(q => q.id), o.atEnd ? 'test' : 'learn');
+  };
+
+  // ── In a set ──
+  const update = (f: (x: Sess) => Sess) => setSess(x => (x ? f(x) : x));
+  const answer = (id: string, letter: string) => {
+    if (!sess) return;
+    if (isLive(sess)) {
+      update(x => { const ans = { ...x.ans }; if (letter) ans[id] = letter; else delete ans[id]; return { ...x, ans }; });
+      savePracticeAnswer(sess.testId!, '', id, letter || null, accessToken || '')
+        .then(r => { if (!r.success) notify.error(r.error || t.saveFailed); }).catch(() => notify.error(t.saveFailed));
+      return;
+    }
+    if (sess.mode !== 'learn' || sess.ans[id] || sess.done || !letter) return;
+    update(x => ({ ...x, ans: { ...x.ans, [id]: letter } }));
+    const right = sess.items[id]?.correctAnswer === letter;
+    setMine(m => {
+      const r = new Set(m.right);
+      const w = new Set(m.wrong);
+      if (right) { if (!w.has(id)) r.add(id); } else { w.add(id); r.delete(id); }
+      return { ...m, right: r, wrong: w };
+    });
+    answerSamagraQuestion(id, letter, accessToken || undefined).catch(() => {});
+  };
+  const toggleSave = (id: string) => {
+    const on = !mine.saved.has(id);
+    setMine(m => { const sv = new Set(m.saved); if (on) sv.add(id); else sv.delete(id); return { ...m, saved: sv }; });
+    saveSamagraQuestion(id, on, accessToken || undefined).then(r => { if (!r.success) notify.error(r.error || t.error); }).catch(() => notify.error(t.error));
+  };
+
+  const finishTest = async (timeUp: boolean) => {
+    const x = sess;
+    if (!x || !x.testId || x.done || submitting.current) return;
+    submitting.current = true;
+    setDlg(null);
+    try {
+      const r = await submitPracticeTest(x.testId, { answers: x.ans, timeTakenSecs: Math.round((now() - x.t0) / 1000) }, accessToken || '');
+      if (!r.success || !r.data) { notify.error(r.error || t.error); return; }
+      const items = { ...x.items };
+      for (const d of r.data.details || []) {
+        const it = items[d.questionId];
+        if (!it) continue;
+        items[d.questionId] = {
+          ...it, questionText: d.questionText || it.questionText, questionTextHi: d.questionTextHi || it.questionTextHi,
+          correctAnswer: d.correctAnswer, explanation: d.explanation || null, explanationHi: d.explanationHi || null,
+        };
+      }
+      setSess({ ...x, items, done: true, review: false, t1: Math.min(now(), x.end || Infinity), view: x.ids.map((_, i) => i), fl: {} });
+      if (timeUp) notify(t.timeUp);
+      top();
+      loadMine();
+      airFor();
+    } catch { notify.error(t.error); }
+    finally { submitting.current = false; }
+  };
+  const submit = () => {
+    if (!sess) return;
+    if (sess.mode === 'learn') {
+      update(x => ({ ...x, done: true, review: false, t1: now(), view: x.ids.map((_, i) => i), fl: {} }));
+      top();
+      airFor();
+      return;
+    }
+    const a = Object.keys(sess.ans).length;
+    setDlg({ title: t.submitAsk, body: t.submitBody(a, sess.ids.length - a), yes: t.submit, act: () => finishTest(false) });
+  };
+  const timeUp = useCallback(() => { finishTest(true); },
+    // finishTest reads the session it was made with
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [sess]);
+
+  const goHome = () => { setView('home'); setWalk(null); top(); };
+  const back = () => {
+    if (isLive(sess) && view === 'q') setDlg({ title: t.testRunning, body: t.testRunningBody, yes: t.leave, act: () => { setDlg(null); goHome(); } });
+    else if (view === 'q' && walk) { setView('home'); top(); }
+    else goHome();
+  };
+  // "Practise" or "Take a test" on a topic: the test path, opened at that topic.
+  const onTopic = (id: string) => {
+    if (!idx) return;
+    const path: string[] = [];
+    for (let n = idx.nodes.get(id); n; n = n.parent || undefined) path.unshift(n.id);
+    setExam('');
+    setView('home');
+    const deep = path.length > 2 || !idx.nodes.get(id)?.children.length;
+    setWalk({ m: 'test', ex: '', fo: deep ? path.slice(0, Math.min(2, path.length - 1)) : path, oth: false });
+    if (deep) setSetFor(id);
+    top();
+  };
+  const seeWrong = (id: string) => {
+    if (!idx) return;
+    start(sortSyllabus(idx, idx.qs.filter(q => mine.wrong.has(q.id) && q.ks.includes(id))).slice(0, SET_MAX).map(q => q.id), 'read');
+  };
+  const navTo = (v: 'home' | 'rank' | 'prog' | 'saved') => {
+    if (isLive(sess) && view === 'q') { back(); return; }
+    if (v === 'home') goHome();
+    else if (v === 'rank') { setView('rank'); top(); loadRank(); }
+    else if (v === 'prog') { setView('prog'); top(); }
+    else {
+      if (!idx) return;
+      const list = idx.qs.filter(q => mine.saved.has(q.id));
+      if (!list.length) { notify(t.nothingSaved); return; }
+      start(sortSyllabus(idx, list).slice(0, SET_MAX).map(q => q.id), 'read', true);
+    }
+  };
+  const logout = () => {
+    if (isLive(sess) && view === 'q') { back(); return; }
+    writeLocal(SAMAGRA_GUEST_KEY, null); writeLocal(NAME_KEY, null);
+    setGuest(null); setSess(null); setMine(NO_MINE); setRank({ data: null, error: false }); goHome();
+  };
+
+  // ── Heading of the exam and year pages ──
+  const examRow = initialExam ? initialOverview?.exams.find(e => e.code === initialExam) : null;
+  const examName = examRow ? (lang === 'hi' ? examRow.hi : examRow.en) : initialExam;
+  const T = TEXT[lang];
+  const heading = examName && initialYear ? T.yearTitle(examName, initialYear) : examName ? T.examTitle(examName) : null;
+  const lead = examName && initialYear ? T.yearLead(examName, initialYear) : examName ? T.examLead(examName) : null;
+  const papers = initialOverview?.papers || [];
+  const myRank = rank.data?.me?.rank;
+  const weakest = idx && known ? weakOf(topicRows(idx, mine), 2)[0] || null : null;
+
+  let body: ReactNode = null;
+  if (loadErr) body = <div className={cx('wrap')}><div className={cx('box', 'empty')} style={{ marginTop: 24 }}><p>{t.loadError}</p></div></div>;
+  else if (!idx || authLoading) body = <div className={cx('wrap')}><div className={cx('empty')}>{t.loading}</div></div>;
+  else if (idx.qs.length === 0) body = <div className={cx('wrap')}><div className={cx('box', 'empty')} style={{ marginTop: 24 }}><p>{t.empty}</p></div></div>;
+  else if (!known) body = <StartView t={t} heading={heading} lead={lead} loginHref={loginHref} onJoin={join} />;
+  else if (view === 'q' && sess) {
+    body = (
+      <SessionView idx={idx} t={t} lang={lang} ql={ql} sess={sess} saved={mine.saved} update={update} setQl={setQl}
+        onBack={back} onAnswer={answer} onSave={toggleSave} onSubmit={submit} onTimeUp={timeUp} onTopic={onTopic} onSeeWrong={seeWrong}
+        onRetry={() => start(sess.ids, sess.mode)} onNewSet={goHome} onRank={() => navTo('rank')} onRankAgain={airFor} />
+    );
+  } else if (view === 'rank') {
+    body = <RankView t={t} data={rank.data} error={rank.error} onPractise={goHome} onRetry={() => { setRank(r => ({ data: r.data, error: false })); loadRank(); }} />;
+  } else if (view === 'prog') {
+    body = (
+      <ProgressView idx={idx} t={t} lang={lang} mine={mine} onStart={goHome} onTopic={onTopic} onSeeWrong={seeWrong}
+        onRedoWrong={() => start(sortSyllabus(idx, idx.qs.filter(q => mine.wrong.has(q.id))).slice(0, SET_MAX).map(q => q.id), 'learn')} />
+    );
+  } else if (!walk) {
+    body = (
+      <ModeView idx={idx} t={t} lang={lang} name={name} canResume={!!sess && !sess.done && sess.mode !== 'read'} weak={weakest}
+        onMode={m => { setWalk({ m, ex: exam, fo: [], oth: false }); top(); }} onResume={() => { setView('q'); top(); }} onProgress={() => navTo('prog')} />
+    );
+  } else {
+    body = (
+      <PickView idx={idx} t={t} lang={lang} w={{ ...walk, ex: exam }} heading={heading} notice={m => notify(m)}
+        setW={w => { if (w.ex !== exam) { setExam(w.ex); setWalk({ ...w, fo: [] }); } else setWalk(w); }}
+        onBack={() => { if (!walk.fo.length) setWalk(null); else setWalk({ ...walk, fo: walk.fo.slice(0, -1) }); top(); }}
+        onTake={take} />
+    );
+  }
 
   return (
-    <div className="min-h-screen bg-[var(--bg-color)] font-body">
-      {/* Hero: a dark band with a faint grid of years, the page's numbers and the exam switch */}
-      <section className="relative overflow-hidden bg-slate-950 text-white">
-        <div aria-hidden className="absolute inset-0 opacity-[0.07] select-none pointer-events-none font-heading font-black text-[64px] leading-none tracking-tighter text-amber-400 flex flex-wrap gap-x-10 gap-y-2 p-6 rotate-[-6deg] scale-110">
-          {Array.from({ length: 40 }, (_, i) => <span key={i}>{2025 - (i % 15)}</span>)}
-        </div>
-        <div className="absolute inset-0 bg-gradient-to-r from-slate-950 via-slate-950/90 to-slate-950/40" aria-hidden />
-        <div className="relative max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 pb-8 space-y-6">
-          <div className="space-y-3 max-w-3xl">
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-[0.18em] text-amber-400"><span className="w-6 h-px bg-amber-400" />{t.badge}</span>
-            <h1 className="text-3xl sm:text-4xl font-heading font-black tracking-tight leading-tight">{heading}</h1>
-            <p className="text-sm sm:text-base text-slate-300 leading-relaxed">{lead}</p>
-          </div>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            {stats.map(s => (
-              <div key={s.label} className="rounded-2xl bg-white/5 border border-white/10 px-4 py-3 flex items-center gap-3">
-                <s.icon className="w-5 h-5 text-amber-400 shrink-0" />
-                <div>
-                  <p className="text-xl font-heading font-black tabular-nums leading-none">{ovLoading && !data ? '—' : s.value.toLocaleString('en-IN')}</p>
-                  <p className="text-[11px] text-slate-400 mt-1">{s.label}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {[{ code: null as string | null, label: t.allExams, count: null as number | null }, ...examsWithQuestions.map(e => ({ code: e.code, label: name(e), count: e.count }))].map(e => (
-              <Link key={e.code ?? 'all'} href={samagraPath(e.code)} scroll={false} aria-current={exam === e.code ? 'page' : undefined}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-bold border transition-colors ${exam === e.code ? 'bg-amber-500 text-slate-950 border-amber-500' : 'border-white/20 text-white hover:border-amber-400'}`}>
-                {e.label}{e.count != null && <span className="ml-1 opacity-70 tabular-nums">{e.count}</span>}
-              </Link>
-            ))}
-            <div className="flex-1" />
-            <Link href="/practice" className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-400 hover:text-amber-300"><Target className="w-4 h-4" />{t.builder}</Link>
-            <Link href="/practice/progress" className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-300 hover:text-white"><BarChart3 className="w-4 h-4" />{t.progress}</Link>
+    <div className={s.root}>
+      {sess?.mode === 'read' && view === 'q' && <style media="print">{'header, footer { display: none !important; }'}</style>}
+      {known && idx && (
+        <div className={cx('top')}>
+          <div className={cx('wrap')}>
+            <span className={cx('mark')}>PYQ <b>समग्र</b></span>
+            <nav className={cx('nav')} aria-label="PYQ Samagra">
+              {(['home', 'rank', 'prog', 'saved'] as const).map(v => {
+                const inSaved = view === 'q' && !!sess?.fromSaved;
+                const on = v === 'saved' ? inSaved : view === v || (v === 'home' && view === 'q' && !inSaved);
+                return (
+                  <button key={v} type="button" className={cx(on && 'on')} aria-current={on || undefined} onClick={() => navTo(v)}>
+                    {t.nav[v]}{v === 'saved' ? ` (${mine.saved.size})` : ''}
+                  </button>
+                );
+              })}
+            </nav>
+            <div className={cx('acct')}>
+              <button type="button" onClick={() => navTo('rank')}>{name}{myRank ? <span className={cx('air1')}> · {t.rank} {myRank}</span> : null}</button>
+              {!isAuthenticated && <button type="button" className={cx('out')} onClick={logout}>{t.logout}</button>}
+            </div>
           </div>
         </div>
-      </section>
+      )}
 
-      {/* Section tabs */}
-      <div id="samagra-top" className="sticky top-16 z-20 bg-[var(--bg-color)]/95 backdrop-blur border-b border-[var(--card-border)] scroll-mt-16">
-        <nav className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 flex gap-1 overflow-x-auto">
-          {tabs.map(x => (
-            <button key={x.id} type="button" onClick={() => setTab(x.id)} aria-current={tab === x.id ? 'page' : undefined}
-              className={`inline-flex items-center gap-1.5 px-4 py-3.5 text-sm font-bold whitespace-nowrap border-b-2 -mb-px cursor-pointer transition-colors ${tab === x.id ? 'border-amber-500 text-[var(--text-color)]' : 'border-transparent text-slate-500 hover:text-[var(--text-color)]'}`}>
-              <x.icon className="w-4 h-4" />{x.label}
-            </button>
-          ))}
-        </nav>
-      </div>
-
-      <main className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {overview.error && <p className="bg-[var(--card-bg)] border border-[var(--card-border)] rounded-2xl p-4 text-sm text-red-600">{overview.error}</p>}
-        {ovLoading && !data && <div className="flex justify-center py-16"><Loader2 className="w-6 h-6 animate-spin text-amber-500" /></div>}
-        {data && data.total === 0 && <p className="bg-[var(--card-bg)] border border-[var(--card-border)] rounded-2xl p-8 text-center text-sm text-slate-500">{t.empty}</p>}
-        {data && data.total > 0 && (
-          <div className={ovLoading ? 'opacity-60 transition-opacity' : ''}>
-            {tab === 'questions' && (
-              <QuestionExplorer key={exam || 'all'} exam={exam} years={years} lang={lang} t={t} filters={filters} setFilters={setFilters}
-                isAuthenticated={isAuthenticated} authLoading={authLoading} accessToken={accessToken} onLogin={login} onPractise={practise} />
-            )}
-            {tab === 'papers' && <YearPapers papers={papers} t={t} starting={starting} onTake={takePaper} />}
-            {tab === 'trends' && <TopicTrends data={data} years={years.slice(0, YEAR_COLS)} lang={lang} t={t} onOpen={(year, node) => toQuestions({ year, node })} />}
-            {tab === 'hot' && <MostAsked hot={hot} years={years} lang={lang} t={t} onRead={n => toQuestions({ node: n })} onPractise={n => practise(n)} />}
+      {body}
+      {busy && <div className={cx('dlgBack')}><div className={cx('dlg')}><p style={{ margin: 0 }}>{t.preparing}</p></div></div>}
+      {idx && setFor !== null && (
+        <SetDialog idx={idx} t={t} lang={lang} exam={exam} nodeId={setFor} initialYear={exam === initialExam ? initialYear || 0 : 0}
+          onStart={begin} onClose={() => setSetFor(null)} />
+      )}
+      {dlg && (
+        <div className={cx('dlgBack')} data-samagra-dialog role="dialog" aria-modal="true" aria-label={dlg.title}
+          onClick={e => { if (e.target === e.currentTarget) setDlg(null); }}>
+          <div className={cx('dlg')}>
+            <h2>{dlg.title}</h2><p>{dlg.body}</p>
+            <div className={cx('act')}>
+              <button type="button" className={cx('btn')} onClick={dlg.act}>{dlg.yes}</button>
+              <button type="button" className={cx('btn', 'o')} onClick={() => setDlg(null)}>{t.goBack}</button>
+            </div>
           </div>
-        )}
-      </main>
+        </div>
+      )}
+      {papers.length > 0 && view === 'home' && (
+        <div className={cx('wrap')}>
+          <p className={cx('seo')}>
+            {t.browse}{' '}
+            {[...new Set(papers.map(p => p.exam))].map(e => <Link key={e} href={samagraPath(e)}>{e}</Link>)}
+            {papers.map(p => <Link key={`${p.exam}${p.year}`} href={samagraPath(p.exam, p.year)}>{p.exam} {p.year}</Link>)}
+          </p>
+        </div>
+      )}
     </div>
   );
 }

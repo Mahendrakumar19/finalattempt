@@ -11,6 +11,8 @@ import { EXAM_CODES, detectExam, isExamCode } from '../data/exams';
 export const SOURCE_TYPES = ['FA_TEST', 'PYQ', 'NCERT', 'CA', 'DAILY_QUIZ'] as const;
 export const SKILLS = ['FACT', 'CONCEPT', 'APPLICATION'] as const;
 export const STATUSES = ['AUTO', 'NEEDS_REVIEW', 'REVIEWED', 'FAILED'] as const;
+/** How a question is asked; PYQ Samagra tells a student which kind they slip on most. */
+export const QTYPES = ['DIRECT', 'STATEMENT', 'ASSERTION_REASON', 'MATCH', 'CHRONOLOGY', 'NUMERICAL', 'MAP'] as const;
 /** Exam codes a tag may carry (see data/exams.ts). */
 export const EXAMS = EXAM_CODES;
 
@@ -32,6 +34,10 @@ export interface QuestionTag {
   caMonth: number | null;
   difficulty: number | null;
   skill: string | null;
+  /** One of QTYPES, or null when not known. */
+  qtype: string | null;
+  /** The answer was worked out by AI, not taken from an official answer key. */
+  aiAnswer: boolean;
   confidence: number | null;
   status: TagStatus;
   taggedBy: string | null;
@@ -70,6 +76,8 @@ export function rowToTag(r: any): QuestionTag {
     caMonth: r.ca_month ?? null,
     difficulty: r.difficulty ?? null,
     skill: r.skill ?? null,
+    qtype: r.question_type ?? null,
+    aiAnswer: !!Number(r.ai_answer || 0),
     confidence: r.confidence == null ? null : Number(r.confidence),
     status: r.status || 'AUTO',
     taggedBy: r.tagged_by ?? null,
@@ -100,20 +108,30 @@ async function ensureTaxonomyRows(): Promise<void> {
   }
 }
 
+/** False once MySQL said question_type and ai_answer are missing (migration 2027_09 not run yet). */
+let typeColumns = true;
+
 export async function saveTag(tag: QuestionTag): Promise<void> {
   if (mysqlPool) {
+    const cols = ['question_id', 'exam', 'subject_id', 'topic_id', 'micro_topic_id', 'source_type', 'pyq_year', 'ca_year', 'ca_month',
+      'difficulty', 'skill', 'confidence', 'status', 'tagged_by', 'note'];
+    const values: any[] = [tag.questionId, tag.exam, tag.subjectId, tag.topicId, tag.microTopicId, tag.sourceType, tag.pyqYear, tag.caYear, tag.caMonth,
+      tag.difficulty, tag.skill, tag.confidence, tag.status, tag.taggedBy, tag.note];
+    const run = (withTypes: boolean) => {
+      const c = withTypes ? [...cols, 'question_type', 'ai_answer'] : cols;
+      const v = withTypes ? [...values, tag.qtype ?? null, tag.aiAnswer ? 1 : 0] : values;
+      return mysqlPool!.query(
+        `INSERT INTO question_tags (${c.join(', ')}) VALUES (${c.map(() => '?').join(', ')})
+         ON DUPLICATE KEY UPDATE ${c.slice(1).map(x => `${x} = VALUES(${x})`).join(', ')}`, v);
+    };
     try {
-      await mysqlPool.query(
-        `INSERT INTO question_tags (question_id, exam, subject_id, topic_id, micro_topic_id, source_type, pyq_year, ca_year, ca_month,
-           difficulty, skill, confidence, status, tagged_by, note)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON DUPLICATE KEY UPDATE exam = VALUES(exam), subject_id = VALUES(subject_id), topic_id = VALUES(topic_id),
-           micro_topic_id = VALUES(micro_topic_id), source_type = VALUES(source_type), pyq_year = VALUES(pyq_year),
-           ca_year = VALUES(ca_year), ca_month = VALUES(ca_month), difficulty = VALUES(difficulty), skill = VALUES(skill),
-           confidence = VALUES(confidence), status = VALUES(status), tagged_by = VALUES(tagged_by), note = VALUES(note)`,
-        [tag.questionId, tag.exam, tag.subjectId, tag.topicId, tag.microTopicId, tag.sourceType, tag.pyqYear, tag.caYear, tag.caMonth,
-          tag.difficulty, tag.skill, tag.confidence, tag.status, tag.taggedBy, tag.note]
-      );
+      try { await run(typeColumns); }
+      catch (err: any) {
+        if (!typeColumns || err?.code !== 'ER_BAD_FIELD_ERROR') throw err;
+        console.warn('[QuestionTagger] question_type and ai_answer are missing: run migrations/2027_09_samagra_guests_and_question_types.sql');
+        typeColumns = false;
+        await run(false);
+      }
       return;
     } catch (err: any) {
       if (missingTable(err)) throw new TagError(503, NO_TABLES);
@@ -306,6 +324,8 @@ export interface ManualTagInput {
   caMonth?: number | null;
   difficulty?: number | null;
   skill?: string | null;
+  qtype?: string | null;
+  aiAnswer?: boolean;
   note?: string | null;
 }
 
@@ -327,6 +347,8 @@ export async function setManualTag(questionId: string, input: ManualTagInput, us
     caMonth: input.caMonth !== undefined ? input.caMonth : prev?.caMonth ?? null,
     difficulty: input.difficulty !== undefined ? input.difficulty : prev?.difficulty ?? null,
     skill: input.skill !== undefined ? input.skill : prev?.skill ?? null,
+    qtype: input.qtype !== undefined ? input.qtype : prev?.qtype ?? null,
+    aiAnswer: input.aiAnswer !== undefined ? input.aiAnswer : prev?.aiAnswer ?? false,
     confidence: 1,
     status: 'REVIEWED',
     taggedBy: userId,
@@ -409,6 +431,7 @@ RULES
 - Use ONLY ids from the list. Never invent ids.
 - difficulty: 1 = easy (direct fact), 2 = medium, 3 = hard (several statements, close options, or deep detail).
 - skill: FACT (recall), CONCEPT (understanding), APPLICATION (apply or analyse).
+- qtype, how the question is asked: DIRECT (a plain question), STATEMENT ("consider the following statements"), ASSERTION_REASON, MATCH (match the lists / pairs), CHRONOLOGY (arrange in order), NUMERICAL (calculation or reasoning), MAP (location or map based).
 - exam: "BPSC" only if the question is about Bihar or clearly BPSC-specific, otherwise null (the paper's exam is taken from the test title).
 - confidence: 0 to 1, how sure you are of the id.
 - Questions may be in Hindi; classify them the same way.
@@ -417,10 +440,10 @@ QUESTIONS
 ${qs}
 
 Reply with ONLY this JSON, one entry per question, in the same order:
-{"tags":[{"id":"<the exact id from [id=...]>","node":"<topic id>","difficulty":2,"skill":"CONCEPT","exam":null,"confidence":0.9}]}`;
+{"tags":[{"id":"<the exact id from [id=...]>","node":"<topic id>","difficulty":2,"skill":"CONCEPT","qtype":"STATEMENT","exam":null,"confidence":0.9}]}`;
 }
 
-export interface AiTag { id: string; node: string; difficulty?: number; skill?: string; exam?: string | null; confidence?: number }
+export interface AiTag { id: string; node: string; difficulty?: number; skill?: string; qtype?: string; exam?: string | null; confidence?: number }
 
 /** Turn one AI answer into a tag; an unusable answer gives a FAILED tag. */
 export function tagFromAi(q: QuestionRow, ai: AiTag | undefined, modelName = 'ai'): QuestionTag {
@@ -436,6 +459,7 @@ export function tagFromAi(q: QuestionRow, ai: AiTag | undefined, modelName = 'ai
     sourceType: hints.sourceType,
     pyqYear: hints.pyqYear,
     caYear: null, caMonth: null,
+    qtype: null, aiAnswer: false,
     taggedBy: modelName,
     updatedAt: new Date().toISOString(),
   };
@@ -447,6 +471,7 @@ export function tagFromAi(q: QuestionRow, ai: AiTag | undefined, modelName = 'ai
   const tree = lineage(node.id);
   const difficulty = [1, 2, 3].includes(Number(ai.difficulty)) ? Number(ai.difficulty) : null;
   const skill = SKILLS.includes(String(ai.skill || '').toUpperCase() as any) ? String(ai.skill).toUpperCase() : null;
+  const qtype = QTYPES.includes(String(ai.qtype || '').toUpperCase() as any) ? String(ai.qtype).toUpperCase() : null;
   let confidence = Math.max(0, Math.min(1, Number(ai.confidence)));
   if (!Number.isFinite(confidence)) confidence = 0.5;
   if (!tree.microTopicId) confidence = Math.min(confidence, 0.7); // topic only: always reviewed
@@ -457,6 +482,7 @@ export function tagFromAi(q: QuestionRow, ai: AiTag | undefined, modelName = 'ai
     ...tree,
     difficulty,
     skill,
+    qtype,
     confidence: Math.round(confidence * 1000) / 1000,
     status: confidence < REVIEW_BELOW ? 'NEEDS_REVIEW' : 'AUTO',
     note: paperNote,
@@ -559,7 +585,8 @@ export async function startTagJob(opts: { limit?: number; quizId?: string; retag
           results = batch.map(q => ({ ...tagFromAi(q, undefined), note: `AI call failed: ${String(err?.message || err).slice(0, 200)}` }));
         }
         for (const t of results) {
-          await saveTag(t);
+          // The admin's "answer by AI" mark is not the tagger's to change.
+          await saveTag({ ...t, aiAnswer: tags.get(t.questionId)?.aiAnswer ?? false });
           if (t.status === 'AUTO') job.auto++; else if (t.status === 'NEEDS_REVIEW') job.needsReview++; else job.failed++;
           job.done++;
         }
