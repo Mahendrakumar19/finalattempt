@@ -8,6 +8,7 @@ import { Header, Footer } from '@/components/Header';
 import { StoryCard, Tags } from '@/components/Cards';
 import { LensTabs, type Lens } from '@/components/LensTabs';
 import { ArticleTools } from '@/components/Account';
+import { ViewCount } from '@/components/ViewCount';
 import { JsonLd, ORG, breadcrumbs } from '@/components/JsonLd';
 
 async function load(slug: string, lang: Lang): Promise<NewsPage> {
@@ -68,6 +69,7 @@ export default async function NewsArticle({ params }: PageProps<'/[lang]/news/[s
           <div className="crumb">
             {a.editionDate ? <Link href={href(lang, `/daily/${a.editionDate}`)}>{formatDate(lang, a.editionDate)}</Link> : null}
             {a.editionDate ? ' · ' : ''}{t.sections[a.section] || a.category}
+            <ViewCount slug={a.slug} lang={lang} />
           </div>
           <h1>{a.title}</h1>
           <Tags lang={lang} card={a as any} />

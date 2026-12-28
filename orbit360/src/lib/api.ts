@@ -65,6 +65,17 @@ export const search = (q: string, page: number, lang: Lang, exam: Exam | undefin
   return get<Paged>('/search', lang, exam, { q, page: String(page) }, { cache: 'no-store', headers });
 };
 
+/** Counts one read of a story for this visitor and returns the total (null while counting is switched off). */
+export async function addView(slug: string, clientIp: string): Promise<number | null> {
+  const secret = process.env.ORBIT360_EXCHANGE_SECRET || '';
+  const headers: Record<string, string> = { accept: 'application/json', ...(secret && clientIp ? { 'x-orbit-secret': secret, 'x-orbit-client-ip': clientIp } : {}) };
+  const res = await fetch(`${API}/api/orbit/v1/news/${encodeURIComponent(slug)}/view`, { method: 'POST', headers, cache: 'no-store' });
+  if (!res.ok) return null;
+  const body = await res.json().catch(() => null);
+  const n = body?.data?.views;
+  return typeof n === 'number' ? n : null;
+}
+
 // Existing Final Attempt endpoints (outside /api/orbit/v1)
 export type Video = { youtubeVideoId: string; title: string; description?: string; thumbnail?: string; duration?: string; publishedAt: string };
 export async function getVideos(page: number): Promise<{ videos: Video[]; total: number }> {

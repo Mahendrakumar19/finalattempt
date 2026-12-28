@@ -19,6 +19,9 @@ export interface ApiResponse<T = unknown> {
   code?: string;
 }
 
+/** Where the PYQ Samagra guest token is kept in this browser. */
+export const SAMAGRA_GUEST_KEY = 'samagra_guest_token';
+
 async function apiFetch<T>(
   endpoint: string,
   options?: RequestInit,
@@ -81,6 +84,11 @@ async function apiFetch<T>(
 
   if (resolvedToken) {
     headers['Authorization'] = `Bearer ${resolvedToken}`;
+  }
+
+  // A PYQ Samagra guest (started with name and number) is known to the practice routes by this token.
+  if (endpoint.startsWith('/api/practice/') && typeof window !== 'undefined') {
+    try { const g = localStorage.getItem(SAMAGRA_GUEST_KEY); if (g) headers['x-samagra-guest'] = g; } catch { /* private mode */ }
   }
 
   try {
@@ -583,7 +591,9 @@ export interface PracticeCreateInput {
   questions: number;
   minutes: number;
   /** TOPICS (default): the chosen topics. WEAK: the student's weakest topics. REVIEW: questions due for review. */
-  mode?: 'TOPICS' | 'WEAK' | 'REVIEW' | 'PAPER';
+  mode?: 'TOPICS' | 'WEAK' | 'REVIEW' | 'PAPER' | 'PICK';
+  /** PICK: the questions chosen in PYQ Samagra, in their order. */
+  questionIds?: string[];
 }
 
 const practiceUrl = (id: string, action: string) => `/api/practice/tests/${encodeURIComponent(id)}/${action}`;
@@ -649,6 +659,11 @@ export async function getPracticeProgress(exam: string | null, accessToken?: str
   return apiFetch<any>(`/api/practice/progress${exam ? `?exam=${encodeURIComponent(exam)}` : ''}`, {}, accessToken);
 }
 
+/** Public: today's Orbit360 edition (date, number of stories, the stories as cards). */
+export async function getOrbitHome(lang: 'en' | 'hi') {
+  return apiFetch<any>(`/api/orbit/v1/home?lang=${lang}`, { headers: { 'x-locale': lang } });
+}
+
 /** Public: PYQ Samagra counts by subject, topic and paper year. */
 export async function getSamagraOverview(exam: string | null) {
   return apiFetch<any>(`/api/practice/samagra/overview${exam ? `?exam=${encodeURIComponent(exam)}` : ''}`);
@@ -682,4 +697,44 @@ export async function answerSamagraQuestion(questionId: string, answer: string, 
 export async function saveSamagraQuestion(questionId: string, saved: boolean, accessToken?: string) {
   return apiFetch<{ saved: boolean }>('/api/practice/samagra/save',
     { method: 'POST', body: JSON.stringify({ questionId, saved }) }, accessToken);
+}
+
+/** Public: every PYQ Samagra question as a short row, the exams and the topic tree. */
+export async function getSamagraIndex() {
+  return apiFetch<any>('/api/practice/samagra/index');
+}
+
+/** Public: ids of the PYQ Samagra questions whose text has the words searched for. */
+export async function searchSamagra(q: string) {
+  return apiFetch<string[]>(`/api/practice/samagra/search?q=${encodeURIComponent(q)}`);
+}
+
+/** The student's right, wrong and saved PYQ Samagra questions. */
+export async function getSamagraMine(accessToken?: string) {
+  return apiFetch<{ right: string[]; wrong: string[]; saved: string[] }>('/api/practice/samagra/mine', {}, accessToken);
+}
+
+/** Chosen PYQ Samagra questions with answers and explanations (up to 200). */
+export async function getSamagraItems(ids: string[], accessToken?: string) {
+  return apiFetch<any[]>('/api/practice/samagra/items', { method: 'POST', body: JSON.stringify({ ids }) }, accessToken);
+}
+
+/** Public: the All India Rank list, with the student's own place when logged in. */
+export async function getSamagraRank(accessToken?: string) {
+  return apiFetch<any>('/api/practice/samagra/rank', {}, accessToken);
+}
+
+/** A PYQ Samagra test's questions in their own words: the page shows Hindi and English itself. */
+export async function startSamagraTest(id: string, accessToken: string) {
+  return apiFetch<{ quiz: any; session?: any; questions: any[] }>(practiceUrl(id, 'start'), { headers: { 'x-locale': 'en' } }, accessToken);
+}
+
+/** PYQ Samagra: start with a name and mobile number (no OTP). Gives a token for this browser. */
+export async function joinSamagra(name: string, mobile: string) {
+  return apiFetch<{ token: string; name: string }>('/api/practice/samagra/join', { method: 'POST', body: JSON.stringify({ name, mobile }) });
+}
+
+/** PYQ Samagra: move the guest's record to the account they just logged in with. */
+export async function linkSamagraGuest(accessToken?: string) {
+  return apiFetch<{ linked: boolean }>('/api/practice/samagra/link', { method: 'POST' }, accessToken);
 }

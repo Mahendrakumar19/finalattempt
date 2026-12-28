@@ -38,6 +38,7 @@ import { useTranslation } from '@/context/LocaleContext';
 import { useTheme } from '@/context/ThemeContext';
 import NextImage from 'next/image';
 import PromoOverlayModal from '@/components/PromoOverlayModal';
+import FreeToolsShowcase from '@/components/home/FreeToolsShowcase';
 import { useAutoScroll } from '@/hooks/useAutoScroll';
 
 // Lazy-load below-fold heavy component — deferred until viewport scroll
@@ -592,6 +593,9 @@ export default function Home() {
           </div>
         </div>
       </section>
+
+      {/* 2.5 FREE TOOLS: PYQ Samagra and Orbit360 */}
+      <FreeToolsShowcase />
 
       {/* 3. TWO-COLUMN POPULAR COURSES vs ANNOUNCEMENTS */}
       <section className="max-w-8xl mx-auto w-full px-4 sm:px-6 lg:px-8 pb-12 sm:pb-20">

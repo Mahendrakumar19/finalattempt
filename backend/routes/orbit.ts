@@ -287,6 +287,65 @@ router.get('/search', searchLimiter, async (req, res) => {
   } catch (err) { fail(res, err); }
 });
 
+// ─────────────────────────── Story views ─────────────────────────────────────
+// The Orbit360 server reports one read per visitor; with the shared secret it names the visitor's address.
+// A visitor who opens the same story again within six hours is not counted twice.
+
+const VIEW_WINDOW_MS = 6 * 60 * 60 * 1000;
+const seenViews = new Map<string, number>();
+const knownSlugs = new Set<string>();
+const localViews = new Map<string, number>(); // without MySQL (local runs only)
+let viewsTableMissing = false;
+
+function visitorOf(req: any): string {
+  const client = String(req.headers['x-orbit-client-ip'] || '');
+  return client && /^[0-9a-fA-F:.]{3,45}$/.test(client) && secretMatches(req.headers['x-orbit-secret']) ? client : String(req.ip || '');
+}
+
+/** Counts a read (unless this visitor was just counted) and returns the total, or null when counting is not switched on. */
+async function addView(slug: string, visitor: string): Promise<number | null> {
+  const now = Date.now();
+  const key = `${visitor}|${slug}`;
+  const fresh = !(seenViews.get(key)! > now - VIEW_WINDOW_MS);
+  if (fresh) {
+    seenViews.set(key, now);
+    // Old entries go once the map gets big, so it cannot fill the server's memory
+    if (seenViews.size > 50_000) for (const [k, t] of seenViews) if (t <= now - VIEW_WINDOW_MS || seenViews.size > 40_000) seenViews.delete(k);
+  }
+  if (!mysqlPool) {
+    if (fresh) localViews.set(slug, (localViews.get(slug) || 0) + 1);
+    return localViews.get(slug) || 0;
+  }
+  if (viewsTableMissing) return null;
+  try {
+    if (fresh) await mysqlPool.query('INSERT INTO orbit_article_views (slug, views) VALUES (?, 1) ON DUPLICATE KEY UPDATE views = views + 1', [slug]);
+    const [rows]: any = await mysqlPool.query('SELECT views FROM orbit_article_views WHERE slug = ?', [slug]);
+    return Number(rows?.[0]?.views) || 0;
+  } catch (err: any) {
+    if (err?.errno === 1146) { viewsTableMissing = true; console.warn('[Orbit360] Table orbit_article_views is missing: run migrations/2027_08_orbit_article_views.sql. Views are not counted until then.'); return null; }
+    throw err;
+  }
+}
+
+const viewLimiter = rateLimit({
+  windowMs: 60 * 1000, max: 60, standardHeaders: true, legacyHeaders: false,
+  keyGenerator: (req: any) => ipKeyGenerator(visitorOf(req)),
+});
+
+router.post('/news/:slug/view', viewLimiter, async (req, res) => {
+  try {
+    const slug = String(req.params.slug);
+    if (!/^[A-Za-z0-9_-]{1,160}$/.test(slug)) return res.status(404).json({ success: false, error: 'Article not found.' });
+    // Only real stories get a row
+    if (!knownSlugs.has(slug)) {
+      if (!(await db.getDynamicCurrentAffairArticle(slug, false))) return res.status(404).json({ success: false, error: 'Article not found.' });
+      if (knownSlugs.size > 20_000) knownSlugs.clear();
+      knownSlugs.add(slug);
+    }
+    res.json({ success: true, data: { views: await addView(slug, visitorOf(req)) } });
+  } catch (err) { fail(res, err); }
+});
+
 router.get('/sitemap', async (_req, res) => {
   try {
     const data = await cached('orbit:sitemap', async () => {
