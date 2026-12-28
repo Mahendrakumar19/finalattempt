@@ -10,8 +10,8 @@ import PdfLetterhead, { triggerPdfDownload } from '@/components/PdfLetterhead';
 import { articlePath, categoryLabel, groupByCategory } from '@/utils/caArticles';
 
 const TEXT = {
-  en: { back: 'Back to Current Affairs', loading: 'Loading compilation…', missing: 'This compilation was not found.', empty: 'The articles of this compilation are no longer published.', pdf: 'Download PDF', articles: 'articles' },
-  hi: { back: 'करेंट अफेयर्स पर वापस', loading: 'संकलन लोड हो रहा है…', missing: 'यह संकलन नहीं मिला।', empty: 'इस संकलन के लेख अब प्रकाशित नहीं हैं।', pdf: 'PDF डाउनलोड', articles: 'लेख' },
+  en: { back: 'Back to Current Affairs', loading: 'Loading compilation…', missing: 'This compilation was not found.', empty: 'The articles of this compilation are no longer published.', pdf: 'Download PDF', pdfOther: 'Download PDF (Hindi)', articles: 'articles' },
+  hi: { back: 'करेंट अफेयर्स पर वापस', loading: 'संकलन लोड हो रहा है…', missing: 'यह संकलन नहीं मिला।', empty: 'इस संकलन के लेख अब प्रकाशित नहीं हैं।', pdf: 'PDF डाउनलोड करें', pdfOther: 'PDF डाउनलोड करें (अंग्रेज़ी)', articles: 'लेख' },
 };
 
 function formatDate(date: string, lang: 'en' | 'hi'): string {
@@ -52,6 +52,10 @@ export default function CompilationPage() {
   const loading = loaded?.key !== key;
   const compilation = loading ? null : loaded?.data;
   const hiddenTarget = lang === 'hi' ? 'english' : 'hindi';
+  // The PDF an admin approved, in this language or else the other one. A compilation from before approvals has none: it is printed from this page, with the same watermark.
+  const pdf = compilation?.pdfs?.[lang];
+  const pdfUrl = pdf || compilation?.pdfs?.[lang === 'hi' ? 'en' : 'hi'];
+  const pdfButton = 'no-print px-5 py-3 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold rounded-2xl text-xs flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 w-fit';
   const articles = (compilation?.articles || []).filter(a => (a.publish_target || 'both') !== hiddenTarget);
 
   return (
@@ -79,12 +83,13 @@ export default function CompilationPage() {
                 {formatDate(compilation.fromDate, lang)} – {formatDate(compilation.toDate, lang)} · {articles.length} {t.articles}
               </p>
             </div>
-            {articles.length > 0 && (
-              <button
-                type="button"
-                onClick={() => triggerPdfDownload(compilation.title)}
-                className="no-print px-5 py-3 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold rounded-2xl text-xs flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 w-fit"
-              >
+            {pdfUrl ? (
+              <a href={pdfUrl} target="_blank" rel="noopener noreferrer" className={pdfButton}>
+                <Download className="w-4 h-4" />
+                <span>{pdf ? t.pdf : t.pdfOther}</span>
+              </a>
+            ) : articles.length > 0 && (
+              <button type="button" onClick={() => triggerPdfDownload(compilation.title)} className={pdfButton}>
                 <Download className="w-4 h-4" />
                 <span>{t.pdf}</span>
               </button>

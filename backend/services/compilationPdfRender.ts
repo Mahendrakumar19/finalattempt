@@ -1,15 +1,20 @@
 /**
- * Orbit360 compilation PDFs: the book's HTML and the Puppeteer print. No database or storage here,
- * so it can be tested on its own.
+ * Compilation PDFs for Final Attempt and Orbit360: the book's HTML and the Puppeteer print. No database
+ * or storage here, so it can be tested on its own. The watermark is added afterwards (pdfWatermark.ts).
  *
  * Rendering runs with JavaScript off and blocks every request except the web fonts, so nothing in an
  * article body can run or fetch anything while the PDF is made.
  */
+import type { CompilationSite } from '../db';
+import { COVER_LOGO_PNG } from './brandLogos';
+
 export type PdfLang = 'en' | 'hi';
 export const PDF_LANGS: PdfLang[] = ['en', 'hi'];
 
 const SECTION_ORDER = ['NATIONAL', 'INTERNATIONAL', 'EDITORIAL', 'STATE', 'PLACES', 'ALSO'];
-const T = {
+export const SITE_NAME: Record<CompilationSite, string> = { FA: 'Final Attempt', ORBIT: 'Orbit360' };
+const SITE_HOST: Record<CompilationSite, string> = { FA: 'finalattemptias.com', ORBIT: 'orbit360.in' };
+export const BOOK_TEXT = {
   en: {
     types: { WEEKLY: 'Weekly', MONTHLY: 'Monthly', YEARLY: 'Yearly' } as Record<string, string>,
     title: 'Current Affairs', for: 'For UPSC, BPSC, UPPSC and other State PCS',
@@ -42,7 +47,7 @@ export function printableHtml(html: unknown): string {
 
 export const plain = (html: unknown) => String(html ?? '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 
-function formatDate(lang: PdfLang, ymd: string) {
+export function formatDate(lang: PdfLang, ymd: string) {
   const d = new Date(`${String(ymd).slice(0, 10)}T12:00:00+05:30`);
   if (Number.isNaN(d.getTime())) return String(ymd);
   return new Intl.DateTimeFormat(lang === 'hi' ? 'hi-IN' : 'en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'long', year: 'numeric' }).format(d);
@@ -59,17 +64,20 @@ export function periodLabel(lang: PdfLang, c: { type: string; periodKey: string;
 
 export type Story = { id: string; title: string; summary: string; body: string; section: string; state: string; gs: string | null; date: string; englishOnly: boolean };
 
+/** Stories by section, in reading order. */
+export const groupStories = (stories: Story[]) => SECTION_ORDER.map(section => ({ section, list: stories.filter(x => x.section === section) })).filter(g => g.list.length);
+
 /** The whole book as one HTML document. Exported for testing without a browser. */
-export function bookHtml(lang: PdfLang, c: { type: string; periodKey: string; fromDate: string; toDate: string }, stories: Story[]): string {
-  const t = T[lang];
-  const groups = SECTION_ORDER.map(s => ({ s, list: stories.filter(x => x.section === s) })).filter(g => g.list.length);
+export function bookHtml(site: CompilationSite, lang: PdfLang, c: { type: string; periodKey: string; fromDate: string; toDate: string }, stories: Story[]): string {
+  const t = BOOK_TEXT[lang];
+  const groups = groupStories(stories);
   const label = periodLabel(lang, c);
   const toc = groups.map(g => `
-    <h3>${esc(t.sections[g.s])} <span>${esc(t.stories(g.list.length))}</span></h3>
+    <h3>${esc(t.sections[g.section])} <span>${esc(t.stories(g.list.length))}</span></h3>
     <ol>${g.list.map(x => `<li><a href="#s-${esc(x.id)}">${esc(x.title)}</a>${x.englishOnly ? ` <em>${esc(t.englishOnly)}</em>` : ''}</li>`).join('')}</ol>`).join('');
   const body = groups.map(g => `
     <section class="sec">
-      <h2 class="sec-title">${esc(t.sections[g.s])}</h2>
+      <h2 class="sec-title">${esc(t.sections[g.section])}</h2>
       ${g.list.map(x => `
       <article id="s-${esc(x.id)}"${x.englishOnly ? ' lang="en"' : ''}>
         <div class="meta">${esc(formatDate(lang, x.date))}${x.state ? ` · ${esc(t.states[x.state] || x.state)}` : ''}${x.gs ? ` · <b>${esc(x.gs)}</b>` : ''}</div>
@@ -96,6 +104,8 @@ export function bookHtml(lang: PdfLang, c: { type: string; periodKey: string; fr
   .cover .globe { position: absolute; right: 10mm; top: 15mm; width: 70mm; height: 70mm; border-radius: 50%; border: 1.2mm solid #3A4A80; }
   .cover .brand { font: 700 22pt Inter, sans-serif; letter-spacing: .02em; }
   .cover .brand span { color: #FBB12E; }
+  .cover .brand img { height: 22mm; display: block; }
+  .cover .bar { position: absolute; left: 0; top: 0; bottom: 0; width: 5mm; background: #FBB12E; }
   .cover .kind { margin-top: 70mm; color: #FBB12E; font: 600 14pt Inter, "Noto Sans Devanagari", sans-serif; }
   .cover h1 { color: #fff; font-size: 40pt; margin: 4mm 0 2mm; }
   .cover .period { font-size: 20pt; color: #fff; font-family: Newsreader, "Noto Sans Devanagari", serif; }
@@ -126,14 +136,15 @@ export function bookHtml(lang: PdfLang, c: { type: string; periodKey: string; fr
   .body a { color: #1D4E9E; text-decoration: none; }
 </style></head><body>
 <div class="cover">
-  <div class="globe"></div><div class="ring"></div>
-  <div class="brand">orbit<span>360</span>.in</div>
+  ${site === 'FA'
+    ? `<div class="bar"></div><div class="brand"><img src="data:image/png;base64,${COVER_LOGO_PNG}" alt="Final Attempt"></div>`
+    : '<div class="globe"></div><div class="ring"></div><div class="brand">orbit<span>360</span>.in</div>'}
   <div class="kind">${esc(t.types[c.type] || c.type)}</div>
   <h1>${esc(t.title)}</h1>
   <div class="period">${esc(label)}</div>
   <div class="for">${esc(t.for)}</div>
   <div class="count">${esc(t.stories(stories.length))}</div>
-  <div class="foot"><span>${esc(t.initiative)}</span><span>${esc(t.free)}</span></div>
+  <div class="foot"><span>${esc(site === 'FA' ? SITE_HOST.FA : t.initiative)}</span><span>${esc(t.free)}</span></div>
 </div>
 <div class="toc"><h2>${esc(t.contents)}</h2>${toc}</div>
 ${body}
@@ -144,7 +155,7 @@ ${body}
 
 const ALLOWED = /^(data:|https:\/\/fonts\.googleapis\.com\/|https:\/\/fonts\.gstatic\.com\/)/;
 
-export async function renderPdf(html: string, _lang: PdfLang): Promise<{ buffer: Buffer; pages: number }> {
+export async function renderPdf(html: string, site: CompilationSite): Promise<Buffer> {
   const puppeteer = (await import('puppeteer')).default;
   const browser = await puppeteer.launch({
     headless: true,
@@ -165,12 +176,10 @@ export async function renderPdf(html: string, _lang: PdfLang): Promise<{ buffer:
       displayHeaderFooter: true,
       headerTemplate: '<span></span>',
       // Latin text only: header and footer cannot use the web fonts, and a server may have no Devanagari font
-      footerTemplate: `<div style="width:100%;font-size:8pt;color:#5A6072;padding:0 16mm;display:flex;justify-content:space-between;font-family:Arial,Helvetica,sans-serif"><span>orbit360.in</span><span><span class="pageNumber"></span> / <span class="totalPages"></span></span></div>`,
+      footerTemplate: `<div style="width:100%;font-size:8pt;color:#5A6072;padding:0 16mm;display:flex;justify-content:space-between;font-family:Arial,Helvetica,sans-serif"><span>${SITE_HOST[site]}</span><span><span class="pageNumber"></span> / <span class="totalPages"></span></span></div>`,
       timeout: 300_000,
     });
-    const buffer = Buffer.from(pdf);
-    const pages = (buffer.toString('latin1').match(/\/Type\s*\/Page[^s]/g) || []).length;
-    return { buffer, pages };
+    return Buffer.from(pdf);
   } finally {
     await browser.close().catch(() => {});
   }

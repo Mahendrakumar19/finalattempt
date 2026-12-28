@@ -14,8 +14,8 @@ import { memoryCache } from '../services/cacheService';
 import { authenticate, AuthRequest } from '../middleware/auth';
 import { signAccessToken, signRefreshToken, generateSessionId, refreshTokenExpiry } from '../services/jwt';
 import { requireContentManager } from '../middleware/role';
-import { renderCardPng } from '../services/orbitPdfRender';
-import { PDF_LANGS, PdfLang, PdfError, listPdfRows, publishedPdfUrls, generateDraft, draftFile, publishDraft, unpublish } from '../services/orbitPdf';
+import { renderCardPng } from '../services/compilationPdfRender';
+import { PdfLinks, livePdfLinks } from '../services/compilationReview';
 import { readSite, saveSite, ORBIT_PAGES } from '../services/orbitSettings';
 import { Exam, examParam, articleForExam, sectionOf, gsPaperOf, streakFrom, upper, hasTag } from '../services/orbitShape';
 
@@ -107,7 +107,7 @@ router.get('/home', async (req, res) => {
       const stateCounts = { BIHAR: 0, UP: 0, ARUNACHAL: 0 } as Record<string, number>;
       for (const a of latest) if (upper(a.category) in stateCounts) stateCounts[upper(a.category)]++;
       const recentDays = editions.slice(0, 7).map(ed => ({ date: dateOf(ed), count: (ed.articles || []).filter(a => articleForExam(a, exam)).length }));
-      const monthly = (await db.getCompilations('MONTHLY')).filter((c: any) => c.publishStatus === 'PUBLISHED');
+      const monthly = await db.getLiveCompilations('ORBIT', 'MONTHLY');
       const m: any = monthly.sort((a: any, b: any) => String(b.periodKey).localeCompare(String(a.periodKey)))[0];
       return {
         today,
@@ -208,9 +208,8 @@ router.get('/list', async (req, res) => {
 });
 
 const COMPILATION_TYPES = ['WEEKLY', 'MONTHLY', 'YEARLY'];
-type PdfLinks = Map<string, { en?: string; hi?: string }>;
 // The PDF in the reader's language, plus the other language's when only that one is published
-const compilationSummary = (c: any, lang: 'en' | 'hi', pdfs: PdfLinks) => {
+const compilationSummary = (c: any, lang: 'en' | 'hi', pdfs: Map<string, PdfLinks>) => {
   const p = pdfs.get(c.id) || {};
   return {
     type: c.type, periodKey: c.periodKey, title: lang === 'hi' ? (c.title_hi || c.title) : c.title,
@@ -226,8 +225,8 @@ router.get('/compilations', async (req, res) => {
     const type = String(req.query.type || '').toUpperCase();
     if (type && !COMPILATION_TYPES.includes(type)) return res.status(400).json({ success: false, error: 'Type is weekly, monthly or yearly.' });
     const data = await cached(`orbit:compilations:${type || 'all'}:${lang}`, async () => {
-      const list = (await db.getCompilations(type || undefined)).filter((c: any) => c.publishStatus === 'PUBLISHED');
-      const pdfs = await publishedPdfUrls();
+      const list = await db.getLiveCompilations('ORBIT', type || undefined);
+      const pdfs = await livePdfLinks('ORBIT');
       return list.sort((a: any, b: any) => String(b.fromDate).localeCompare(String(a.fromDate))).map((c: any) => compilationSummary(c, lang, pdfs));
     });
     res.json({ success: true, data });
@@ -239,13 +238,12 @@ router.get('/compilations/:type/:periodKey', async (req, res) => {
     const lang = langOf(req);
     const type = String(req.params.type).toUpperCase();
     const periodKey = String(req.params.periodKey);
-    if (!COMPILATION_TYPES.includes(type) || !/^[0-9A-Za-z-]{4,12}$/.test(periodKey)) return res.status(404).json({ success: false, error: 'Compilation not found.' });
+    if (!COMPILATION_TYPES.includes(type) || !/^[0-9A-Za-z-]{4,40}$/.test(periodKey)) return res.status(404).json({ success: false, error: 'Compilation not found.' });
     const data = await cached(`orbit:compilation:${type}:${periodKey}:${lang}`, async () => {
-      const match = (await db.getCompilations(type)).find((c: any) => c.periodKey === periodKey && c.publishStatus === 'PUBLISHED');
+      const match = (await db.getLiveCompilations('ORBIT', type)).find(c => c.periodKey === periodKey);
       if (!match) return null;
-      const full = await db.getCompilationWithArticles(match.id);
-      if (!full) return null;
-      return { ...compilationSummary(full, lang, await publishedPdfUrls()), articleCount: full.articles.length, articles: await cards(full.articles, lang) };
+      const full = await db.withArticles(match);
+      return { ...compilationSummary(full, lang, await livePdfLinks('ORBIT')), articleCount: full.articles.length, articles: await cards(full.articles, lang) };
     });
     if (!data) return res.status(404).json({ success: false, error: 'Compilation not found.' });
     res.json({ success: true, data });
@@ -350,7 +348,7 @@ router.get('/sitemap', async (_req, res) => {
   try {
     const data = await cached('orbit:sitemap', async () => {
       const editions = await publishedEditions();
-      const compilations = (await db.getCompilations()).filter((c: any) => c.publishStatus === 'PUBLISHED');
+      const compilations = await db.getLiveCompilations('ORBIT');
       return {
         days: editions.map(ed => ({ date: dateOf(ed), updatedAt: ed.updatedAt || null })),
         articles: editions.flatMap(ed => (ed.articles || []).map(a => ({
@@ -579,16 +577,6 @@ router.post('/share-card', async (req, res) => {
   }
 });
 
-// ─────────────────────────── Admin: compilation PDFs ─────────────────────────
-// New PDFs are drafts in private storage; a person checks one and publishes it.
-
-const pdfLang = (v: unknown): PdfLang | null => (PDF_LANGS as string[]).includes(String(v)) ? (v as PdfLang) : null;
-const pdfFail = (res: Response, err: any) => {
-  if (err instanceof PdfError) return res.status(err.status).json({ success: false, error: err.message });
-  console.error('[Orbit360 PDF]', err?.message || err);
-  res.status(500).json({ success: false, error: 'The PDF could not be made. Details are in the server log.' });
-};
-
 // ─────────────────────────── Site settings ────────────────────────────────────
 // Banners, the pinned story, the sidebar promo, social links and the videos list, set in the FA admin.
 router.get('/site', async (_req, res) => {
@@ -606,56 +594,6 @@ router.get('/admin/site', authenticate, requireContentManager, async (_req, res)
 router.put('/admin/site', authenticate, requireContentManager, async (req: AuthRequest, res) => {
   if (!req.body || typeof req.body !== 'object') return res.status(400).json({ success: false, error: 'Send the settings as JSON.' });
   try { res.json({ success: true, data: await saveSite(req.body, String(req.user?.userId || '')) }); } catch (err) { fail(res, err); }
-});
-
-router.get('/admin/pdfs', authenticate, requireContentManager, async (_req, res) => {
-  try {
-    const rows = await listPdfRows();
-    const byKey = new Map(rows.map((r: any) => [`${r.compilation_id}:${r.lang}`, r]));
-    const comps = (await db.getCompilations()).filter((c: any) => c.publishStatus === 'PUBLISHED')
-      .sort((a: any, b: any) => String(b.fromDate).localeCompare(String(a.fromDate)));
-    res.json({ success: true, data: comps.map((c: any) => ({
-      id: c.id, type: c.type, periodKey: c.periodKey, title: c.title, fromDate: c.fromDate, toDate: c.toDate, articleCount: c.articleCount,
-      pdfs: Object.fromEntries(PDF_LANGS.map(l => {
-        const r: any = byKey.get(`${c.id}:${l}`);
-        return [l, r ? {
-          status: r.status, publicUrl: r.public_url, pages: r.pages, bytes: r.bytes, articleCount: r.article_count, englishOnly: r.english_only,
-          error: r.error, generatedAt: r.generated_at, publishedAt: r.published_at,
-          outdated: r.source_updated_at !== String(c.updatedAt || ''),
-        } : null];
-      })),
-    })) });
-  } catch (err) { pdfFail(res, err); }
-});
-
-router.post('/admin/pdfs/:id/:lang/generate', authenticate, requireContentManager, async (req, res) => {
-  const lang = pdfLang(req.params.lang);
-  if (!lang) return res.status(400).json({ success: false, error: 'Language is en or hi.' });
-  try { await generateDraft(String(req.params.id), lang, false); res.status(202).json({ success: true }); } catch (err) { pdfFail(res, err); }
-});
-
-router.get('/admin/pdfs/:id/:lang/draft', authenticate, requireContentManager, async (req, res) => {
-  const lang = pdfLang(req.params.lang);
-  if (!lang) return res.status(400).json({ success: false, error: 'Language is en or hi.' });
-  try {
-    const file = await draftFile(String(req.params.id), lang);
-    res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', `inline; filename="orbit360-draft-${lang}.pdf"`);
-    res.setHeader('Cache-Control', 'private, no-store');
-    res.send(file);
-  } catch (err) { pdfFail(res, err); }
-});
-
-router.post('/admin/pdfs/:id/:lang/publish', authenticate, requireContentManager, async (req: AuthRequest, res) => {
-  const lang = pdfLang(req.params.lang);
-  if (!lang) return res.status(400).json({ success: false, error: 'Language is en or hi.' });
-  try { res.json({ success: true, data: { url: await publishDraft(String(req.params.id), lang, String(req.user?.userId || '')) } }); } catch (err) { pdfFail(res, err); }
-});
-
-router.post('/admin/pdfs/:id/:lang/unpublish', authenticate, requireContentManager, async (req, res) => {
-  const lang = pdfLang(req.params.lang);
-  if (!lang) return res.status(400).json({ success: false, error: 'Language is en or hi.' });
-  try { await unpublish(String(req.params.id), lang); res.json({ success: true }); } catch (err) { pdfFail(res, err); }
 });
 
 export default router;

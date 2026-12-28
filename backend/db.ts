@@ -287,6 +287,19 @@ export interface CurrentAffairCompilation {
   updatedAt: string;
 }
 
+/** The two sites a compilation is approved for, each on its own. */
+export type CompilationSite = 'FA' | 'ORBIT';
+export const COMPILATION_SITES: CompilationSite[] = ['FA', 'ORBIT'];
+export interface CompilationRelease {
+  compilationId: string;
+  site: CompilationSite;
+  status: 'LIVE' | 'DOWN';
+  /** The compilation as it was approved: this is what readers see, whatever is combined later. */
+  snapshot: CurrentAffairCompilation;
+  approvedAt: string | null;
+  approvedBy: string | null;
+}
+
 /** Paper order: admin position first (unplaced last), then oldest created first. */
 function compareAssignmentOrder(a: any, b: any): number {
   const sa = a?.sortOrder == null ? Infinity : Number(a.sortOrder);
@@ -3952,7 +3965,10 @@ class BackendDB {
 
   // ── CURRENT AFFAIRS AGGREGATION & COMPILATIONS ─────────────────────────────
 
+  private compilationTablesReady = false;
+
   private async initCompilationsTable() {
+    if (this.compilationTablesReady) return;
     if (mysqlPool) {
       try {
         await mysqlPool.query(`
@@ -3973,6 +3989,44 @@ class BackendDB {
             updatedAt VARCHAR(50) NOT NULL
           )
         `);
+        // What readers see on each site: a copy taken when an admin approved it
+        await mysqlPool.query(`
+          CREATE TABLE IF NOT EXISTS current_affair_compilation_releases (
+            compilation_id VARCHAR(191) NOT NULL,
+            site           VARCHAR(8)   NOT NULL,
+            status         VARCHAR(8)   NOT NULL,
+            snapshot       LONGTEXT     NOT NULL,
+            approved_at    DATETIME(3)  NULL,
+            approved_by    VARCHAR(64)  NULL,
+            PRIMARY KEY (compilation_id, site)
+          ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        `);
+        // The PDF of each compilation, site and language. draft_key is private; public_url is what readers get.
+        await mysqlPool.query(`
+          CREATE TABLE IF NOT EXISTS current_affair_compilation_files (
+            compilation_id    VARCHAR(191) NOT NULL,
+            site              VARCHAR(8)   NOT NULL,
+            lang              CHAR(2)      NOT NULL,
+            source            VARCHAR(8)   NOT NULL,
+            status            VARCHAR(12)  NOT NULL,
+            job_id            VARCHAR(40)  NULL,
+            file_id           VARCHAR(40)  NULL,
+            file_name         VARCHAR(255) NULL,
+            draft_key         VARCHAR(255) NULL,
+            public_url        VARCHAR(500) NULL,
+            pages             INT          NULL,
+            bytes             INT          NULL,
+            english_only      INT          NULL,
+            source_updated_at VARCHAR(50)  NULL,
+            error             TEXT         NULL,
+            started_at        DATETIME(3)  NULL,
+            made_at           DATETIME(3)  NULL,
+            live_file_id      VARCHAR(40)  NULL,
+            live_at           DATETIME(3)  NULL,
+            PRIMARY KEY (compilation_id, site, lang)
+          ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        `);
+        this.compilationTablesReady = true;
       } catch (err) {
         console.error('[BackendDB] initCompilationsTable MySQL error:', err);
       }
@@ -4012,10 +4066,46 @@ class BackendDB {
     return list.find(c => c.id === key || c.periodKey === key) || null;
   }
 
+  public async getCompilationReleases(): Promise<CompilationRelease[]> {
+    await this.initCompilationsTable();
+    if (!mysqlPool) return [];
+    const [rows]: any = await mysqlPool.query('SELECT * FROM current_affair_compilation_releases');
+    return rows.map((r: any) => ({
+      compilationId: r.compilation_id, site: r.site, status: r.status, snapshot: JSON.parse(r.snapshot),
+      approvedAt: r.approved_at ? new Date(r.approved_at).toISOString() : null, approvedBy: r.approved_by || null
+    }));
+  }
+
+  /**
+   * The compilations readers of one site may see, as they were approved. Everything public must use this:
+   * getCompilations() also holds versions still waiting for review.
+   * Compilations made before reviews existed are 'PUBLISHED' with no release row, and stay visible.
+   */
+  public async getLiveCompilations(site: CompilationSite, type?: string): Promise<CurrentAffairCompilation[]> {
+    const releases = new Map((await this.getCompilationReleases()).filter(r => r.site === site).map(r => [r.compilationId, r] as const));
+    return (await this.getCompilations(type)).flatMap(c => {
+      const release = releases.get(c.id);
+      if (release) return release.status === 'LIVE' ? [{ ...release.snapshot, publishStatus: 'PUBLISHED' as const }] : [];
+      return c.publishStatus === 'PUBLISHED' ? [c] : [];
+    });
+  }
+
+  /** Sets what one site shows. Pass the connection to make it part of a transaction. */
+  public async saveCompilationRelease(compilation: CurrentAffairCompilation, site: CompilationSite, status: 'LIVE' | 'DOWN', adminId: string | null, conn?: any) {
+    const { articles: _articles, ...snapshot } = compilation as any;
+    await (conn || mysqlPool)!.query(
+      `INSERT INTO current_affair_compilation_releases (compilation_id, site, status, snapshot, approved_at, approved_by) VALUES (?, ?, ?, ?, NOW(3), ?)
+       ON DUPLICATE KEY UPDATE status = VALUES(status), snapshot = VALUES(snapshot), approved_at = VALUES(approved_at), approved_by = VALUES(approved_by)`,
+      [compilation.id, site, status, JSON.stringify(snapshot), adminId]);
+  }
+
   /** A compilation with its articles. Anything deleted or unpublished since it was combined is left out. */
   public async getCompilationWithArticles(key: string): Promise<(CurrentAffairCompilation & { articles: DynamicCurrentAffairArticle[] }) | null> {
     const compilation = await this.getCompilationByKey(key);
-    if (!compilation) return null;
+    return compilation ? this.withArticles(compilation) : null;
+  }
+
+  public async withArticles(compilation: CurrentAffairCompilation): Promise<CurrentAffairCompilation & { articles: DynamicCurrentAffairArticle[] }> {
     const editions = await this.getDynamicCurrentAffairsEditions(false);
     const byId = new Map(editions.flatMap(ed => ed.articles || []).map(art => [art.id, art] as const));
     const articles = (compilation.articleIds || []).map(id => byId.get(id)).filter((a): a is DynamicCurrentAffairArticle => Boolean(a));
@@ -4046,10 +4136,20 @@ class BackendDB {
     return articles;
   }
 
+  /** Saves a newly combined version for review. A version readers already see is kept for them first. */
   private async saveCompilationRecord(record: CurrentAffairCompilation) {
     await this.initCompilationsTable();
     if (mysqlPool) {
       try {
+        // Made before reviews existed: live with no release row, so copy it before it is overwritten
+        const [old]: any = await mysqlPool.query("SELECT * FROM current_affair_compilations WHERE id = ? AND publishStatus = 'PUBLISHED'", [record.id]);
+        if (old[0]) {
+          const json = (v: any, empty: any) => (typeof v === 'string' ? JSON.parse(v) : (v || empty));
+          const snapshot = JSON.stringify({ ...old[0], articleIds: json(old[0].articleIds, []), categoryStats: json(old[0].categoryStats, {}), availableMonths: json(old[0].availableMonths, []), missingMonths: json(old[0].missingMonths, []) });
+          for (const site of COMPILATION_SITES) {
+            await mysqlPool.query("INSERT IGNORE INTO current_affair_compilation_releases (compilation_id, site, status, snapshot) VALUES (?, ?, 'LIVE', ?)", [record.id, site, snapshot]);
+          }
+        }
         await mysqlPool.query(
           `INSERT INTO current_affair_compilations
              (id, type, periodKey, title, fromDate, toDate, articleIds, articleCount, categoryStats, availableMonths, missingMonths, publishStatus, createdAt, updatedAt)
@@ -4085,6 +4185,7 @@ class BackendDB {
         return;
       } catch (err) {
         console.error('[BackendDB] saveCompilationRecord MySQL error:', err);
+        throw new Error('The compilation could not be saved in the database. Nothing was changed for readers.');
       }
     }
 
@@ -4151,7 +4252,7 @@ class BackendDB {
       articleIds: preview.articleIds,
       articleCount: preview.articleCount,
       categoryStats: preview.categoryStats,
-      publishStatus: 'PUBLISHED',
+      publishStatus: 'DRAFT', // readers see it once an admin approves it
       createdAt: timestamp,
       updatedAt: timestamp
     };
@@ -4222,7 +4323,7 @@ class BackendDB {
       articleIds: preview.articleIds,
       articleCount: preview.articleCount,
       categoryStats: preview.categoryStats,
-      publishStatus: 'PUBLISHED',
+      publishStatus: 'DRAFT', // readers see it once an admin approves it
       createdAt: timestamp,
       updatedAt: timestamp
     };
@@ -4310,7 +4411,7 @@ class BackendDB {
       categoryStats: preview.categoryStats,
       availableMonths: preview.availableMonths,
       missingMonths: preview.missingMonths,
-      publishStatus: 'PUBLISHED',
+      publishStatus: 'DRAFT', // readers see it once an admin approves it
       createdAt: timestamp,
       updatedAt: timestamp
     };

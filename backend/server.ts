@@ -35,7 +35,8 @@ import questionTagsRouter from './routes/questionTags';
 import practiceRouter from './routes/practice';
 import pyqImportsRouter from './routes/pyqImports';
 import { startInstallmentCron } from './jobs/installmentCron';
-import { startOrbitPdfCron } from './services/orbitPdf';
+import compilationReviewRouter from './routes/compilationReview';
+import { livePdfLinks, makeFilesAfterCombine } from './services/compilationReview';
 import { verifyEmailConnection } from './services/email';
 import { ContentLocalizer, getTargetLang } from './services/contentLocalizer';
 import { memoryCache } from './services/cacheService';
@@ -186,6 +187,7 @@ app.use('/api/test-series/purchase', testSeriesPurchaseRouter);
 app.use('/api/installments', installmentsRouter);
 app.use('/api/progress', progressRouter);
 app.use('/api/orbit/v1', orbitRouter); // Orbit360 (orbit360.in)
+app.use('/api/admin/compilations', compilationReviewRouter); // review and approval for both sites
 app.use('/api/question-tags', questionTagsRouter); // question bank tags (Practice Lab)
 app.use('/api/practice', practiceRouter); // practice tests built from PYQs (Practice Lab)
 app.use('/api/admin/pyq-imports', pyqImportsRouter); // admin: PYQ papers (PDF) to PYQ Samagra questions
@@ -1241,7 +1243,8 @@ app.get('/api/dynamic-current-affairs/compilations', async (req, res) => {
   try {
     const targetLang = getTargetLang(req);
     const type = req.query.type as string | undefined;
-    const list = await db.getCompilations(type);
+    const pdfs = await livePdfLinks('FA');
+    const list = (await db.getLiveCompilations('FA', type)).map(c => ({ ...c, pdfs: pdfs.get(c.id) || {} }));
     const localized = await ContentLocalizer.localizeEntityList(
       'current_affairs_compilation',
       list,
@@ -1258,11 +1261,13 @@ app.get('/api/dynamic-current-affairs/compilations', async (req, res) => {
 app.get('/api/dynamic-current-affairs/compilations/:key', async (req, res) => {
   try {
     const targetLang = getTargetLang(req);
-    const compilation: any = await db.getCompilationWithArticles(req.params.key);
-    if (!compilation) {
+    // Only what an admin has approved for Final Attempt: a version waiting for review answers 404 here
+    const live = (await db.getLiveCompilations('FA')).find(c => c.id === req.params.key || c.periodKey === req.params.key);
+    if (!live) {
       res.status(404).json({ success: false, error: 'Compilation not found.' });
       return;
     }
+    const compilation: any = { ...await db.withArticles(live), pdfs: (await livePdfLinks('FA')).get(live.id) || {} };
     // Article bodies stay out: a year of them is tens of megabytes. Each article links to its own page.
     const digest = compilation.articles.map(({ content, content_hi, ...art }: any) => art);
     compilation.articles = await ContentLocalizer.localizeEntityList(
@@ -1292,7 +1297,8 @@ app.post('/api/admin/dynamic-current-affairs/combine/weekly', authenticate, requ
   try {
     const { fromDate, toDate } = req.body;
     const result = await db.combineWeekly(fromDate, toDate);
-    res.json({ success: true, message: 'Weekly Current Affairs combined successfully.', data: result });
+    makeFilesAfterCombine(result.compilation.id);
+    res.json({ success: true, message: 'Weekly Current Affairs combined. It is waiting for approval.', data: result });
   } catch (err: any) {
     res.status(400).json({ success: false, error: err.message });
   }
@@ -1312,7 +1318,8 @@ app.post('/api/admin/dynamic-current-affairs/combine/monthly', authenticate, req
   try {
     const { year, month } = req.body;
     const result = await db.combineMonthly(year, month);
-    res.json({ success: true, message: 'Monthly Current Affairs combined successfully.', data: result });
+    makeFilesAfterCombine(result.compilation.id);
+    res.json({ success: true, message: 'Monthly Current Affairs combined. It is waiting for approval.', data: result });
   } catch (err: any) {
     res.status(400).json({ success: false, error: err.message });
   }
@@ -1332,7 +1339,8 @@ app.post('/api/admin/dynamic-current-affairs/combine/yearly', authenticate, requ
   try {
     const { year, combineAvailableOnly } = req.body;
     const result = await db.combineYearly(year, Boolean(combineAvailableOnly));
-    res.json({ success: true, message: 'Yearly Current Affairs combined successfully.', data: result });
+    makeFilesAfterCombine(result.compilation.id);
+    res.json({ success: true, message: 'Yearly Current Affairs combined. It is waiting for approval.', data: result });
   } catch (err: any) {
     res.status(400).json({ success: false, error: err.message });
   }
@@ -1733,7 +1741,6 @@ httpServer.listen(PORT, () => {
 
   // Installment reminders + suspension (INSTALLMENT_CRON=on on the server only)
   startInstallmentCron();
-  startOrbitPdfCron();
 
   const THIRTY_MINUTES_MS = 30 * 60 * 1000;
   setInterval(async () => {

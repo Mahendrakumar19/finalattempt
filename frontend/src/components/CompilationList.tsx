@@ -32,7 +32,7 @@ export default function CompilationList({ type, heading }: { type: CurrentAffair
             <Layers className="w-4 h-4 mt-0.5 text-blue-500 shrink-0" />
             <span className="min-w-0">
               <span className="block text-xs font-extrabold text-slate-900 dark:text-white">{item.title}</span>
-              <span className="block text-[11px] text-slate-500 mt-1">{item.articleCount} articles · read or save as PDF</span>
+              <span className="block text-[11px] text-slate-500 mt-1">{item.articleCount} articles{item.pdfs?.en || item.pdfs?.hi ? ' · read or download PDF' : ''}</span>
             </span>
           </Link>
         ))}

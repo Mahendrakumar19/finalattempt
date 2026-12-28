@@ -1,7 +1,7 @@
 'use client';
 
 // Orbit360 (orbit360.in) site settings: banners, the pinned story, the sidebar promo, social links and videos.
-// Stories, quizzes and PDFs come from Current Affairs, Daily Quiz and Orbit360 PDFs; this tab is everything else.
+// Stories, quizzes and PDFs come from Current Affairs, Daily Quiz and Compilation Review; this tab is everything else.
 import { useEffect, useState } from 'react';
 import { Globe2, Loader2, Plus, Save, Trash2, Upload, ExternalLink } from 'lucide-react';
 import { adminHeaders, warnIfRefused } from '@/utils/adminAuth';
@@ -103,7 +103,7 @@ export default function OrbitSiteAdmin() {
             <h2 className="text-lg font-black text-slate-900 dark:text-white flex items-center gap-2"><Globe2 size={18} /> Orbit360 site</h2>
             <p className="text-sm text-slate-500 mt-1 max-w-2xl">
               What appears on orbit360.in besides the news itself. Stories come from <b>Current Affairs</b>, quizzes from <b>Daily Quiz</b>
-              (a quiz whose category contains “Mega” shows as the monthly mega quiz), and PDFs from <b>Orbit360 PDFs</b>.
+              (a quiz whose category contains “Mega” shows as the monthly mega quiz), and PDFs from <b>Compilation Review</b>.
             </p>
           </div>
           <div className="flex items-center gap-2">

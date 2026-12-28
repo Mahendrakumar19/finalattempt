@@ -84,12 +84,12 @@ const InstallmentsAdmin = dynamic(() => import('@/components/admin/InstallmentsA
 const QuestionTagsAdmin = dynamic(() => import('@/components/admin/QuestionTagsAdmin'));
 const PyqImportAdmin = dynamic(() => import('@/components/admin/PyqImportAdmin'));
 const SamagraLeadsAdmin = dynamic(() => import('@/components/admin/SamagraLeadsAdmin'));
-const OrbitPdfsAdmin = dynamic(() => import('@/components/admin/OrbitPdfsAdmin'));
+const CompilationReviewAdmin = dynamic(() => import('@/components/admin/CompilationReviewAdmin'));
 const OrbitSiteAdmin = dynamic(() => import('@/components/admin/OrbitSiteAdmin'));
 const MockLeaderboardCMS = dynamic(() => import('@/components/admin/MockLeaderboardCMS'));
 const ClaudeCurrentAffairsModal = dynamic(() => import('@/components/admin/ClaudeCurrentAffairsModal').then(m => m.ClaudeCurrentAffairsModal));
 
-type AdminTab = 'Dashboard' | 'Installments' | 'Receipts' | 'Student Chats' | 'Book Orders' | 'Books & Publications' | 'Offers & Notifications' | 'Home' | 'About' | 'Contact' | 'PYQ' | 'NCERT' | 'Publications' | 'Useful Documents' | 'Rapid Revision' | 'Value Addition' | 'Toppers Copies' | 'Quick Revision' | 'Blogs' | 'Paper Results' | 'Users' | 'Courses' | 'Test Series' | 'Daily Quiz' | 'Question Tags' | 'PYQ Importer' | 'Mains Evaluation' | 'Leads' | 'Media Library' | 'Exams & Syllabus' | 'Current Affairs' | 'Orbit360 PDFs' | 'Orbit360 Site' | 'System Rules' | 'Super Admin Console';
+type AdminTab = 'Dashboard' | 'Installments' | 'Receipts' | 'Student Chats' | 'Book Orders' | 'Books & Publications' | 'Offers & Notifications' | 'Home' | 'About' | 'Contact' | 'PYQ' | 'NCERT' | 'Publications' | 'Useful Documents' | 'Rapid Revision' | 'Value Addition' | 'Toppers Copies' | 'Quick Revision' | 'Blogs' | 'Paper Results' | 'Users' | 'Courses' | 'Test Series' | 'Daily Quiz' | 'Question Tags' | 'PYQ Importer' | 'Mains Evaluation' | 'Leads' | 'Media Library' | 'Exams & Syllabus' | 'Current Affairs' | 'Compilation Review' | 'Orbit360 Site' | 'System Rules' | 'Super Admin Console';
 
 
 
@@ -348,7 +348,9 @@ export default function AdminPortal() {
         const urlParams = new URLSearchParams(window.location.search);
         const urlTab = urlParams.get('tab') as AdminTab | null;
         const savedTab = localStorage.getItem('admin_active_tab') as AdminTab | null;
-        const validTab = urlTab || savedTab;
+        const lastTab = urlTab || savedTab;
+        // The tab's name before it covered both sites
+        const validTab = (lastTab as string) === 'Orbit360 PDFs' ? 'Compilation Review' : lastTab;
         if (validTab) {
           setActiveTab(validTab);
         }
@@ -1133,7 +1135,7 @@ export default function AdminPortal() {
     try {
       const res = await db.combineWeekly(weeklyFromDate, weeklyToDate);
       if (res && res.success) {
-        setAggregationMsg({ type: 'success', text: `Weekly Current Affairs (${weeklyFromDate} – ${weeklyToDate}) combined successfully! ${res.data?.isUpdate ? '(Updated existing compilation)' : '(Created new compilation)'}` });
+        setAggregationMsg({ type: 'success', text: `Weekly Current Affairs (${weeklyFromDate} – ${weeklyToDate}) combined. ${res.data?.isUpdate ? 'If it was already live, readers keep the older version until you approve this one.' : 'Readers cannot see it yet.'} Check and approve it in Compilation Review.` });
         setIsPreviewModalOpen(false);
       } else {
         setAggregationMsg({ type: 'error', text: res?.error || 'Failed combining weekly current affairs.' });
@@ -1166,7 +1168,7 @@ export default function AdminPortal() {
     try {
       const res = await db.combineMonthly(monthlyYear, monthlyMonth);
       if (res && res.success) {
-        setAggregationMsg({ type: 'success', text: `Monthly Current Affairs for ${monthlyYear}-${monthlyMonth} combined successfully! ${res.data?.isUpdate ? '(Updated existing compilation)' : '(Created new compilation)'}` });
+        setAggregationMsg({ type: 'success', text: `Monthly Current Affairs for ${monthlyYear}-${monthlyMonth} combined. ${res.data?.isUpdate ? 'If it was already live, readers keep the older version until you approve this one.' : 'Readers cannot see it yet.'} Check and approve it in Compilation Review.` });
         setIsPreviewModalOpen(false);
       } else {
         setAggregationMsg({ type: 'error', text: res?.error || 'Failed combining monthly current affairs.' });
@@ -1199,7 +1201,7 @@ export default function AdminPortal() {
     try {
       const res = await db.combineYearly(yearlyYear, yearlyCombineAvailableOnly);
       if (res && res.success) {
-        setAggregationMsg({ type: 'success', text: `Yearly Current Affairs Review for ${yearlyYear} combined successfully! ${res.data?.isUpdate ? '(Updated existing compilation)' : '(Created new compilation)'}` });
+        setAggregationMsg({ type: 'success', text: `Yearly Current Affairs Review for ${yearlyYear} combined. ${res.data?.isUpdate ? 'If it was already live, readers keep the older version until you approve this one.' : 'Readers cannot see it yet.'} Check and approve it in Compilation Review.` });
         setIsPreviewModalOpen(false);
       } else {
         setAggregationMsg({ type: 'error', text: res?.error || 'Failed combining yearly current affairs.' });
@@ -1432,7 +1434,7 @@ export default function AdminPortal() {
                 category: 'Content & Downloads',
                 items: [
                   ...(settings.featureFlags?.currentAffairsFilters !== false ? [{ id: 'Current Affairs', icon: FileText }] : []),
-                  { id: 'Orbit360 PDFs', icon: FileText },
+                  { id: 'Compilation Review', icon: FileText },
                   { id: 'Orbit360 Site', icon: Globe },
                   { id: 'NCERT', icon: BookOpen },
                   { id: 'PYQ', icon: Layers },
@@ -1465,7 +1467,7 @@ export default function AdminPortal() {
                 }
                 if (adminRole === 'content_manager') {
                   return [
-                    'Dashboard', 'Current Affairs', 'Orbit360 PDFs', 'Orbit360 Site', 'NCERT', 'PYQ', 'Rapid Revision', 'Quick Revision', 'Toppers Copies',
+                    'Dashboard', 'Current Affairs', 'Compilation Review', 'Orbit360 Site', 'NCERT', 'PYQ', 'Rapid Revision', 'Quick Revision', 'Toppers Copies',
                     'Value Addition', 'Useful Documents', 'Blogs', 'Daily Quiz', 'Question Tags', 'PYQ Importer', 'Exams & Syllabus'
                   ].includes(tab.id);
                 }
@@ -1731,9 +1733,9 @@ export default function AdminPortal() {
           <AdminChatPanel adminToken={adminToken || ''} />
         )}
 
-        {/* TAB: ORBIT360 PDFS (draft compilation PDFs waiting for review) */}
-        {activeTab === 'Orbit360 PDFs' && (
-          <OrbitPdfsAdmin />
+        {/* TAB: COMPILATION REVIEW (approval of weekly, monthly and yearly compilations for both sites) */}
+        {activeTab === 'Compilation Review' && (
+          <CompilationReviewAdmin />
         )}
 
         {/* TAB: ORBIT360 SITE (banners, pinned story, promo, videos, social links) */}
@@ -4838,6 +4840,9 @@ export default function AdminPortal() {
                       : 'bg-red-500/10 border-red-500/30 text-red-600 dark:text-red-400'
                   }`}>
                     <span>{aggregationMsg.text}</span>
+                    {aggregationMsg.type === 'success' && (
+                      <button onClick={() => setActiveTab('Compilation Review')} className="ml-auto shrink-0 px-3 py-1.5 rounded-lg bg-emerald-600 text-white cursor-pointer">Open Compilation Review</button>
+                    )}
                     <button onClick={() => setAggregationMsg(null)} className="text-slate-400 hover:text-slate-600 cursor-pointer">✕</button>
                   </div>
                 )}

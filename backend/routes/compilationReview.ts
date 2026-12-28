@@ -1,0 +1,81 @@
+/** /api/admin/compilations: review and approval of current-affairs compilations for Final Attempt and Orbit360. */
+import { Router, Response, NextFunction } from 'express';
+import multer from 'multer';
+import { authenticate, AuthRequest } from '../middleware/auth';
+import { requireAdmin, requireContentManager } from '../middleware/role';
+import { COMPILATION_SITES, CompilationSite } from '../db';
+import { PDF_LANGS, PdfLang } from '../services/compilationPdfRender';
+import { ReviewError, approve, draftPdf, reviewList, startPdf, takeDown, uploadPdf, wordFile } from '../services/compilationReview';
+
+const router = Router();
+const MAX_MB = 80;
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_MB * 1024 * 1024, files: 1 } }).single('file');
+
+/** Runs a handler with the checked site and language, and turns errors into answers. */
+const handle = (fn: (req: AuthRequest, res: Response, at: { id: string; site: CompilationSite; lang: PdfLang }) => Promise<unknown>) =>
+  async (req: AuthRequest, res: Response) => {
+    const site = String(req.params.site || 'FA').toUpperCase() as CompilationSite, lang = String(req.params.lang || 'en') as PdfLang;
+    if (!COMPILATION_SITES.includes(site)) return res.status(400).json({ success: false, error: 'Site is FA or ORBIT.' });
+    if (!PDF_LANGS.includes(lang)) return res.status(400).json({ success: false, error: 'Language is en or hi.' });
+    try {
+      await fn(req, res, { id: String(req.params.id || ''), site, lang });
+    } catch (err: any) {
+      if (err instanceof ReviewError) return res.status(err.status).json({ success: false, error: err.message });
+      console.error('[Compilations]', err?.message || err);
+      res.status(500).json({ success: false, error: 'That could not be done. Details are in the server log.' });
+    }
+  };
+
+const receivePdf = (req: AuthRequest, res: Response, next: NextFunction) => upload(req as any, res as any, (err: any) => {
+  if (err) return res.status(400).json({ success: false, error: err.code === 'LIMIT_FILE_SIZE' ? `The PDF is larger than ${MAX_MB} MB.` : 'The file could not be uploaded.' });
+  next();
+});
+
+const sendFile = (res: Response, buffer: Buffer, mime: string, disposition: string) => {
+  res.setHeader('Content-Type', mime);
+  res.setHeader('Content-Disposition', disposition);
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.send(buffer);
+};
+
+router.use(authenticate, requireContentManager);
+
+router.get('/', handle(async (_req, res) => { res.json({ success: true, data: await reviewList() }); }));
+
+router.get('/:id/:site/:lang/word', handle(async (_req, res, { id, site, lang }) => {
+  const { buffer, name } = await wordFile(id, site, lang);
+  sendFile(res, buffer, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', `attachment; filename="${name}"`);
+}));
+
+router.get('/:id/:site/:lang/pdf', handle(async (_req, res, { id, site, lang }) => {
+  sendFile(res, await draftPdf(id, site, lang), 'application/pdf', 'inline; filename="review.pdf"');
+}));
+
+router.post('/:id/:site/:lang/make', handle(async (_req, res, { id, site, lang }) => {
+  await startPdf(id, site, lang);
+  res.status(202).json({ success: true });
+}));
+
+router.post('/:id/:site/:lang/upload', receivePdf, handle(async (req, res, { id, site, lang }) => {
+  const file = (req as any).file;
+  if (!file) throw new ReviewError('Choose a PDF to upload.');
+  // The name and type come from the browser; the first bytes say what the file is
+  if (!file.buffer.subarray(0, 1024).includes('%PDF-')) throw new ReviewError('Only a PDF can be uploaded here. In Word, use File > Save As > PDF first.');
+  // Browsers send the name as UTF-8, multer reads it as Latin-1
+  await uploadPdf(id, site, lang, file.buffer, Buffer.from(String(file.originalname), 'latin1').toString('utf8'));
+  res.json({ success: true });
+}));
+
+// Only a full admin decides what readers see
+router.post('/:id/:site/approve', requireAdmin, handle(async (req, res, { id, site }) => {
+  const files = req.body?.files || {};
+  await approve(id, site, String(req.body?.version || ''), { en: files.en ? String(files.en) : undefined, hi: files.hi ? String(files.hi) : undefined }, String(req.user?.userId || ''));
+  res.json({ success: true });
+}));
+
+router.post('/:id/:site/take-down', requireAdmin, handle(async (req, res, { id, site }) => {
+  await takeDown(id, site, String(req.user?.userId || ''));
+  res.json({ success: true });
+}));
+
+export default router;

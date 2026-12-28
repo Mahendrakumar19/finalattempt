@@ -288,6 +288,8 @@ export interface CurrentAffairCompilation {
   publishStatus: 'PUBLISHED' | 'DRAFT';
   createdAt: string;
   updatedAt: string;
+  /** Approved, watermarked PDFs by language */
+  pdfs?: { en?: string; hi?: string };
   /** Only on a single compilation, without the article bodies */
   articles?: DynamicCurrentAffairArticle[];
 }

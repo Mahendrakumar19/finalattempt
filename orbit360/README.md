@@ -108,15 +108,15 @@ Two points to know:
 
 ## Compilation PDFs (Phase 5)
 
-- The backend makes a PDF in English and one in Hindi for every published weekly, monthly and yearly compilation (`backend/services/orbitPdf.ts`; the book layout is in `orbitPdfRender.ts`).
-- The book has a cover, a table of contents and sections (national, international, editorial, state, places, also in news). Hindi uses only text the team wrote in Hindi. A story with no Hindi yet appears in English and is marked so.
-- A new file is a **draft** in the private bucket. In the FA admin panel, "Orbit360 PDFs" lists every draft. Someone opens it, checks it and publishes it. Only then does the link appear on orbit360.in.
-- When a compilation changes, a new draft is made and the live PDF stays live until the new one is published. A page with no PDF in its own language links to the other language's PDF.
+- When a weekly, monthly or yearly compilation is combined, the backend makes a PDF in English and one in Hindi for each site, Final Attempt and Orbit360 (`backend/services/compilationReview.ts`; the book layout is in `compilationPdfRender.ts`).
+- Nothing of a new compilation is visible until an admin approves it for that site in the FA admin panel, under "Compilation Review". There an admin can also download it as a Word file and upload their own PDF per site and language.
+- Every PDF gets the site's logo watermark (`pdfWatermark.ts`), including uploaded ones. Until approval they are in private storage.
+- Combining a live compilation again changes nothing for readers until the new version is approved. A page with no PDF in its own language links to the other language's PDF.
+- Hindi uses only text the team wrote in Hindi. A story with no Hindi yet appears in English and is marked so.
 - Printing runs with JavaScript off, and every request except the web fonts is blocked.
 
 Server settings (backend):
-- `MINIO_ENABLED=true`: PDFs are stored in MinIO.
-- `ORBIT_PDF_CRON=on`: makes missing or outdated drafts every 6 hours. Without it, drafts are made only from the admin panel.
+- `MINIO_ENABLED=true`: PDFs are stored in MinIO. Without it they are kept on the backend server's persistent disk and served from `BACKEND_URL`.
 - Puppeteer needs Chrome and its system libraries on the server (`npx puppeteer browsers install chrome`).
 
 ## Search engines and sharing (Phase 6)
