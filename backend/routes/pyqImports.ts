@@ -34,7 +34,8 @@ router.get('/', async (_req, res) => {
   try {
     const papers = await importer.listPapers();
     const drafts = importer.draftSummaries();
-    res.json({ success: true, data: papers.map(p => ({ ...p, draft: drafts[p.id] || null })) });
+    const queued = importer.queuedPapers();
+    res.json({ success: true, data: papers.map(p => ({ ...p, draft: drafts[p.id] || null, queued: queued.indexOf(p.id) + 1 || null, queueError: drafts[p.id] ? null : importer.queueErrorOf(p.id) })) });
   } catch (err) { fail(res, err); }
 });
 
@@ -59,6 +60,19 @@ router.post('/upload', (req, res, next) => uploadFields(req, res, err => {
     void _p;
     res.status(201).json({ success: true, data: { id: p.id, paperName: p.paperName, year: p.year, examCode: p.examCode, questionPaper: qp, answerKey: p.answerKey ? { name: p.answerKey.name, size: p.answerKey.size } : null } });
   } catch (err) { fail(res, err); }
+});
+
+// Read many papers one after another in the background.
+router.post('/queue', (req, res) => {
+  try {
+    const ids = z.array(z.string().min(1).max(64)).min(1).max(100).parse(req.body?.ids);
+    res.status(202).json({ success: true, data: { added: importer.queueImports(ids), queued: importer.queuedPapers().length } });
+  } catch (err) { fail(res, err); }
+});
+
+router.delete('/queue/:pyqId', (req, res) => {
+  try { res.json({ success: true, data: { removed: importer.unqueue(id(req)) } }); }
+  catch (err) { fail(res, err); }
 });
 
 router.delete('/uploaded/:pyqId', (req, res) => {

@@ -436,6 +436,8 @@ export function readUpload(storagePath: string): Buffer {
 
 const DRAFT_DIR = path.join(PERSISTENT_DIR, 'pyq-imports');
 const running = new Set<string>();
+/** The background reading of each paper, so the queue can wait for one to finish. */
+const runs = new Map<string, Promise<void>>();
 
 function draftFile(pyqId: string): string {
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(pyqId)) throw new ImportError(400, 'Unknown paper.');
@@ -503,7 +505,7 @@ export async function startImport(pyqId: string, opts: { series?: string | null;
   saveDraft(draft);
   running.add(pyqId);
 
-  (async () => {
+  const job = (async () => {
     try {
       let keys: Record<string, Record<number, string>> = {};
       if (ak) {
@@ -559,6 +561,8 @@ export async function startImport(pyqId: string, opts: { series?: string | null;
       saveDraft(draft);
     }
   })();
+  runs.set(pyqId, job);
+  job.finally(() => runs.delete(pyqId));
   return draft;
 }
 
@@ -662,4 +666,60 @@ export function deleteDraft(pyqId: string): void {
   const d = getDraft(pyqId);
   if (d?.status === 'SAVED') throw new ImportError(409, 'A saved paper cannot be discarded here; its questions are in the question bank.');
   if (fs.existsSync(f)) fs.unlinkSync(f);
+}
+
+// ── Reading many papers one after another ──
+// Kept in memory: a server restart empties the queue (the paper being read then shows as stopped).
+
+const queue: string[] = [];
+let queueRunning = false;
+/** Why a queued paper could not start (it never got a draft), until it is queued or started again. */
+const queueErrors = new Map<string, string>();
+export const queueErrorOf = (id: string) => queueErrors.get(id) || null;
+
+/** Papers waiting in the queue, in order. */
+export const queuedPapers = () => [...queue];
+
+/** Adds papers to the queue; papers already read, saved, queued or being read are left out. Returns how many were added. */
+export function queueImports(ids: string[]): number {
+  let added = 0;
+  for (const id of ids) {
+    draftFile(id); // checks the id
+    const d = getDraft(id);
+    if (queue.includes(id) || running.has(id) || (d && d.status !== 'FAILED')) continue;
+    queue.push(id);
+    queueErrors.delete(id);
+    added++;
+  }
+  void runQueue();
+  return added;
+}
+
+/** Takes a paper out of the queue before its turn. */
+export function unqueue(id: string): boolean {
+  const i = queue.indexOf(id);
+  if (i < 0) return false;
+  queue.splice(i, 1);
+  return true;
+}
+
+async function runQueue(): Promise<void> {
+  if (queueRunning) return;
+  queueRunning = true;
+  try {
+    while (queue.length) {
+      // One paper at a time: each already reads two pages at once, and Gemini limits how fast it answers.
+      if (running.size) { await Promise.race([...runs.values()]).catch(() => {}); continue; }
+      const id = queue.shift()!;
+      try {
+        await startImport(id);
+        await runs.get(id)?.catch(() => {});
+      } catch (err: any) {
+        console.warn(`[PyqImporter] queued paper ${id} could not start:`, err?.message || err);
+        queueErrors.set(id, String(err?.message || err).slice(0, 200));
+      }
+    }
+  } finally {
+    queueRunning = false;
+  }
 }
