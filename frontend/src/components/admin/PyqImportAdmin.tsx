@@ -1,7 +1,7 @@
 'use client';
 
-// PYQ Importer: turns the site's own Prelims PYQ papers (the PDFs under Downloads → PYQ, with their official
-// answer keys) into questions for PYQ Samagra. The scanned pages are read by AI in the background; an admin then
+// PYQ Importer: turns the site's own Prelims PYQ papers (the PDFs under Downloads → PYQ, or a PDF uploaded here
+// directly, with their official answer keys) into questions for PYQ Samagra. The scanned pages are read by AI in the background; an admin then
 // checks each question, fixes what is wrong, and saves the paper to the question bank, where topic tagging starts.
 import { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, FileText, Loader2, Play, RefreshCw, Save, Trash2, UploadCloud } from 'lucide-react';
@@ -16,6 +16,7 @@ type Letter = typeof L[number];
 type Paper = {
   id: string; paperName: string; year: number; examCode: string | null; examName: string;
   questionPaper: { name: string; size: number } | null; answerKey: { name: string; size: number } | null;
+  uploaded?: boolean;
   draft: { status: string; questions: number; included: number; savedQuizId: string | null } | null;
 };
 type Q = {
@@ -60,6 +61,12 @@ export default function PyqImportAdmin() {
     return () => { off = true; };
   }, [reload]);
 
+  const remove = async (p: Paper) => {
+    if (!window.confirm(`Remove the uploaded paper "${p.paperName}" and its reading? This cannot be undone.`)) return;
+    try { await call(`/uploaded/${p.id}`, { method: 'DELETE' }); notify.success('Paper removed.'); setReload(r => r + 1); }
+    catch (e) { notify.error((e as Error).message); }
+  };
+
   if (openId) return <DraftView pyqId={openId} onBack={() => { setOpenId(null); setReload(r => r + 1); }} />;
 
   const start = async (p: Paper) => {
@@ -80,6 +87,7 @@ export default function PyqImportAdmin() {
           Papers without an answer key can be read, but each answer must be filled in by hand.
         </p>
       </div>
+      <UploadPaper onUploaded={() => setReload(r => r + 1)} />
       {error && <p className={`${CARD} text-sm text-red-600`}>{error}</p>}
       {!papers && !error && <div className="flex justify-center py-10"><Loader2 className="w-6 h-6 animate-spin text-amber-500" /></div>}
       {papers && (
@@ -99,7 +107,7 @@ export default function PyqImportAdmin() {
                   <tr key={p.id} className="border-b border-slate-100 dark:border-slate-800/60">
                     <td className="py-2 pr-3 font-bold text-slate-800 dark:text-slate-100">{p.examCode || p.examName || '—'}</td>
                     <td className="pr-3 tabular-nums">{p.year}</td>
-                    <td className="pr-3 text-slate-700 dark:text-slate-300">{p.paperName}{p.questionPaper && <span className="text-xs text-slate-400"> · {mb(p.questionPaper.size)}</span>}</td>
+                    <td className="pr-3 text-slate-700 dark:text-slate-300">{p.uploaded && <span className="mr-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300">Uploaded</span>}{p.paperName}{p.questionPaper && <span className="text-xs text-slate-400"> · {mb(p.questionPaper.size)}</span>}</td>
                     <td className="pr-3">{p.answerKey ? <span className="text-emerald-600 font-bold text-xs">Yes</span> : <span className="text-slate-400 text-xs">No</span>}</td>
                     <td className="pr-3">
                       {st ? <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${st.cls}`}>{st.label}{p.draft!.questions ? ` · ${p.draft!.included}/${p.draft!.questions}` : ''}</span> : <span className="text-xs text-slate-400">Not started</span>}
@@ -110,6 +118,9 @@ export default function PyqImportAdmin() {
                       ) : (
                         <button type="button" disabled={!p.questionPaper} onClick={() => start(p)} className={`${BTN} bg-amber-500 text-slate-950`}><Play className="w-3.5 h-3.5" />Read paper</button>
                       )}
+                      {p.uploaded && p.draft?.status !== 'SAVED' && p.draft?.status !== 'RUNNING' && (
+                        <button type="button" onClick={() => remove(p)} className={`${BTN} ml-1.5 text-red-600 border border-red-200 dark:border-red-900`} aria-label={`Remove ${p.paperName}`}><Trash2 className="w-3.5 h-3.5" /></button>
+                      )}
                     </td>
                   </tr>
                 );
@@ -118,6 +129,90 @@ export default function PyqImportAdmin() {
           </table>
         </div>
       )}
+    </div>
+  );
+}
+
+/** Upload a paper PDF straight into the importer: it does not appear under Downloads on the site. */
+function UploadPaper({ onUploaded }: { onUploaded: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [exams, setExams] = useState<{ code: string; en: string }[]>([]);
+  const [exam, setExam] = useState('');
+  const [year, setYear] = useState(String(new Date().getFullYear()));
+  const [paperName, setPaperName] = useState('');
+  const [paper, setPaper] = useState<File | null>(null);
+  const [key, setKey] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [formKey, setFormKey] = useState(0);
+
+  useEffect(() => {
+    if (!open || exams.length) return;
+    fetch(`${BACKEND_URL}/api/question-tags/exams`).then(r => r.json()).then(b => { if (b.success) setExams(b.data); }).catch(() => {});
+  }, [open, exams.length]);
+
+  const suggested = exam && year ? `${exam} Prelims ${year} GS Paper I` : '';
+  const submit = async () => {
+    if (!paper) { notify.error('Choose the question paper PDF.'); return; }
+    if (!exam) { notify.error('Choose the exam.'); return; }
+    const fd = new FormData();
+    fd.append('paper', paper);
+    if (key) fd.append('key', key);
+    fd.append('exam', exam);
+    fd.append('year', year);
+    fd.append('paperName', paperName.trim() || suggested);
+    setBusy(true);
+    try {
+      const res = await fetch(`${API}/upload`, { method: 'POST', headers: adminHeaders(), body: fd });
+      warnIfRefused(res.status);
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok || !body.success) throw new Error(body.error || (res.status === 413 ? 'The file is too large for the server.' : `Upload failed (${res.status}).`));
+      notify.success('Paper uploaded. Press "Read paper" to start.');
+      setPaper(null); setKey(null); setPaperName(''); setFormKey(k => k + 1); setOpen(false);
+      onUploaded();
+    } catch (e) { notify.error((e as Error).message); }
+    finally { setBusy(false); }
+  };
+
+  if (!open) {
+    return (
+      <div className={`${CARD} flex flex-wrap items-center justify-between gap-3`}>
+        <p className="text-sm text-slate-600 dark:text-slate-300">A paper that is not under Downloads? Upload its PDF here. It is used only for importing and is not shown on the site.</p>
+        <button type="button" onClick={() => setOpen(true)} className={`${BTN} bg-blue-700 text-white`}><UploadCloud className="w-3.5 h-3.5" />Upload a paper PDF</button>
+      </div>
+    );
+  }
+  return (
+    <div className={`${CARD} space-y-3`} key={formKey}>
+      <h3 className="text-sm font-black text-slate-900 dark:text-white">Upload a paper PDF</h3>
+      <div className="grid md:grid-cols-3 gap-3">
+        <label className="text-xs font-bold text-slate-600 dark:text-slate-300">Exam
+          <select value={exam} onChange={e => setExam(e.target.value)} className={`${INPUT} mt-1`}>
+            <option value="">Choose the exam</option>
+            {exams.map(x => <option key={x.code} value={x.code}>{x.en}</option>)}
+          </select>
+        </label>
+        <label className="text-xs font-bold text-slate-600 dark:text-slate-300">Year
+          <input value={year} onChange={e => setYear(e.target.value.replace(/\D/g, '').slice(0, 4))} inputMode="numeric" className={`${INPUT} mt-1`} />
+        </label>
+        <label className="text-xs font-bold text-slate-600 dark:text-slate-300">Paper name
+          <input value={paperName} onChange={e => setPaperName(e.target.value)} placeholder={suggested || 'e.g. UPSC Prelims 2025 GS Paper I'} maxLength={150} className={`${INPUT} mt-1`} />
+        </label>
+      </div>
+      <p className="text-[11px] text-slate-500">Write &ldquo;CSAT&rdquo; or &ldquo;Paper II&rdquo; in the name for a CSAT paper; otherwise it is read as GS Paper I.</p>
+      <div className="grid md:grid-cols-2 gap-3">
+        <label className="text-xs font-bold text-slate-600 dark:text-slate-300">Question paper (PDF, required)
+          <input type="file" accept="application/pdf,.pdf" onChange={e => setPaper(e.target.files?.[0] || null)} className="mt-1 block w-full text-xs" />
+        </label>
+        <label className="text-xs font-bold text-slate-600 dark:text-slate-300">Official answer key (PDF, if you have it)
+          <input type="file" accept="application/pdf,.pdf" onChange={e => setKey(e.target.files?.[0] || null)} className="mt-1 block w-full text-xs" />
+        </label>
+      </div>
+      <div className="flex gap-2">
+        <button type="button" disabled={busy} onClick={submit} className={`${BTN} bg-amber-500 text-slate-950`}>
+          {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <UploadCloud className="w-3.5 h-3.5" />}Upload
+        </button>
+        <button type="button" disabled={busy} onClick={() => setOpen(false)} className={`${BTN} border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200`}>Cancel</button>
+      </div>
     </div>
   );
 }

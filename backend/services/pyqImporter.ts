@@ -10,7 +10,7 @@ import sharp from 'sharp';
 import { PDFParse } from 'pdf-parse';
 import { PERSISTENT_DIR, lmsDB } from '../db';
 import { autoNewsAgent } from './autoNewsAgent';
-import { detectExam } from '../data/exams';
+import { detectExam, isExamCode } from '../data/exams';
 
 export class ImportError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -331,6 +331,8 @@ export interface PaperInfo {
   id: string; paperName: string; year: number; stage: string; examCode: string | null; examName: string;
   questionPaper: { path: string; name: string; size: number } | null;
   answerKey: { path: string; name: string; size: number } | null;
+  /** Uploaded in the importer itself, not under Downloads. */
+  uploaded?: boolean;
 }
 
 async function prismaClient(): Promise<any> {
@@ -338,21 +340,85 @@ async function prismaClient(): Promise<any> {
   return (mod as any).prisma;
 }
 
+// ── Papers uploaded in the importer itself (not shown under Downloads) ──
+// Kept in <data>/uploads/pyq-import/<id>/ as paper.pdf, key.pdf and meta.json.
+
+const OWN_DIR = path.join(PERSISTENT_DIR, 'uploads', 'pyq-import');
+const OWN_PREFIX = 'up-';
+export const OWN_MAX_BYTES = 60 * 1024 * 1024;
+
+interface OwnMeta { id: string; paperName: string; year: number; examCode: string | null; createdAt: string; paperFile: string; keyFile: string | null }
+
+const isPdf = (b: Buffer) => b.length > 4 && b.subarray(0, 5).toString('latin1') === '%PDF-';
+
+function ownPapers(): PaperInfo[] {
+  if (!fs.existsSync(OWN_DIR)) return [];
+  const out: PaperInfo[] = [];
+  for (const id of fs.readdirSync(OWN_DIR)) {
+    try {
+      const dir = path.join(OWN_DIR, id);
+      const m: OwnMeta = JSON.parse(fs.readFileSync(path.join(dir, 'meta.json'), 'utf8'));
+      const file = (name: string, label: string) => {
+        const full = path.join(dir, name);
+        return fs.existsSync(full) ? { path: `uploads/pyq-import/${id}/${name}`, name: label, size: fs.statSync(full).size } : null;
+      };
+      out.push({
+        id: m.id, paperName: m.paperName, year: m.year, stage: 'PRELIMS', examCode: m.examCode, examName: m.examCode || '',
+        questionPaper: file('paper.pdf', m.paperFile), answerKey: m.keyFile ? file('key.pdf', m.keyFile) : null, uploaded: true,
+      });
+    } catch { /* skip a broken folder */ }
+  }
+  return out;
+}
+
+/** Saves a paper PDF (and its answer key, if given) for import. Returns the new paper. */
+export function addOwnPaper(input: { paperName: string; year: number; examCode: string | null; paper: { buffer: Buffer; name: string }; key?: { buffer: Buffer; name: string } | null }): PaperInfo {
+  const paperName = input.paperName.replace(/\s+/g, ' ').trim().slice(0, 150);
+  if (!paperName) throw new ImportError(400, 'Give the paper a name, for example "UPSC Prelims 2025 GS Paper I".');
+  if (!(input.year >= 1979 && input.year <= 2100)) throw new ImportError(400, 'Give the year of the paper.');
+  if (input.examCode && !isExamCode(input.examCode)) throw new ImportError(400, 'Unknown exam.');
+  if (!isPdf(input.paper.buffer)) throw new ImportError(400, 'The question paper must be a PDF file.');
+  if (input.key && !isPdf(input.key.buffer)) throw new ImportError(400, 'The answer key must be a PDF file.');
+  const id = `${OWN_PREFIX}${crypto.randomBytes(6).toString('hex')}`;
+  const dir = path.join(OWN_DIR, id);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'paper.pdf'), input.paper.buffer);
+  if (input.key) fs.writeFileSync(path.join(dir, 'key.pdf'), input.key.buffer);
+  const meta: OwnMeta = {
+    id, paperName, year: input.year, examCode: input.examCode, createdAt: new Date().toISOString(),
+    paperFile: path.basename(input.paper.name || 'paper.pdf').slice(0, 120), keyFile: input.key ? path.basename(input.key.name || 'key.pdf').slice(0, 120) : null,
+  };
+  fs.writeFileSync(path.join(dir, 'meta.json'), JSON.stringify(meta, null, 1));
+  return ownPapers().find(p => p.id === id)!;
+}
+
+/** Removes an uploaded paper and its draft. A paper saved to the question bank stays (its questions are in use). */
+export function removeOwnPaper(id: string): void {
+  if (!id.startsWith(OWN_PREFIX) || !/^[A-Za-z0-9_-]{1,64}$/.test(id)) throw new ImportError(400, 'Only papers uploaded here can be removed here.');
+  if (running.has(id)) throw new ImportError(409, 'This paper is still being read.');
+  const d = getDraft(id);
+  if (d?.status === 'SAVED') throw new ImportError(409, 'This paper is saved to the question bank, so it cannot be removed.');
+  const f = draftFile(id);
+  if (fs.existsSync(f)) fs.unlinkSync(f);
+  fs.rmSync(path.join(OWN_DIR, id), { recursive: true, force: true });
+}
+
 /** Prelims papers with a question paper PDF: the only ones with multiple-choice questions. */
 export async function listPapers(): Promise<PaperInfo[]> {
+  const own = ownPapers();
   const prisma = await prismaClient();
-  const rows = await prisma.pYQ.findMany({
+  const rows: PaperInfo[] = (await prisma.pYQ.findMany({
     where: { stage: 'PRELIMS', questionPaperMediaId: { not: null } },
     include: { exam: true, questionPaper: true, answerKey: true },
     orderBy: [{ year: 'desc' }, { paperName: 'asc' }],
-  });
-  return rows.map((r: any) => ({
+  })).map((r: any) => ({
     id: r.id, paperName: r.paperName, year: r.year, stage: r.stage,
     examCode: detectExam(`${r.exam?.code || ''} ${r.exam?.name || ''}`) || detectExam(r.paperName),
     examName: r.exam?.name || '',
     questionPaper: r.questionPaper ? { path: r.questionPaper.storagePath, name: r.questionPaper.originalName || r.questionPaper.fileName, size: r.questionPaper.size } : null,
     answerKey: r.answerKey ? { path: r.answerKey.storagePath, name: r.answerKey.originalName || r.answerKey.fileName, size: r.answerKey.size } : null,
   }));
+  return [...own, ...rows].sort((a: PaperInfo, b: PaperInfo) => b.year - a.year || a.paperName.localeCompare(b.paperName));
 }
 
 /** Reads an uploaded PDF from the server's upload folders. Only paths inside them are allowed. */
@@ -420,7 +486,7 @@ export async function startImport(pyqId: string, opts: { series?: string | null;
   if (prev?.status === 'SAVED' && !opts.replace) throw new ImportError(409, 'This paper is already saved to the question bank. Read it again to replace those questions.');
   // A paper read again keeps pointing at the quiz it will replace, also when the new reading is started over.
   const replacesQuizId = prev?.status === 'SAVED' ? prev.savedQuizId : prev?.replacesQuizId ?? null;
-  const paper = (await listPapers()).find(p => p.id === pyqId);
+  const paper = ownPapers().find(p => p.id === pyqId) || (await listPapers()).find(p => p.id === pyqId);
   if (!paper) throw new ImportError(404, 'Paper not found, or it is not a Prelims paper.');
   if (!paper.questionPaper) throw new ImportError(400, 'This paper has no question paper PDF.');
   const qp = readUpload(paper.questionPaper.path);

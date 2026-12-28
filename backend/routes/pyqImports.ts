@@ -4,6 +4,7 @@
 
 import { Router, Request, Response } from 'express';
 import { z } from 'zod';
+import multer from 'multer';
 import { authenticate, AuthRequest } from '../middleware/auth';
 import { requireContentManager } from '../middleware/role';
 import * as importer from '../services/pyqImporter';
@@ -35,6 +36,34 @@ router.get('/', async (_req, res) => {
     const drafts = importer.draftSummaries();
     res.json({ success: true, data: papers.map(p => ({ ...p, draft: drafts[p.id] || null })) });
   } catch (err) { fail(res, err); }
+});
+
+// A paper PDF uploaded here directly (with its answer key, if there is one), instead of under Downloads → PYQ.
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: importer.OWN_MAX_BYTES, files: 2 } });
+const uploadFields = upload.fields([{ name: 'paper', maxCount: 1 }, { name: 'key', maxCount: 1 }]);
+router.post('/upload', (req, res, next) => uploadFields(req, res, err => {
+  if (!err) { next(); return; }
+  const tooBig = err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE';
+  res.status(tooBig ? 413 : 400).json({ success: false, error: tooBig ? 'A file is larger than 60 MB.' : `The upload failed: ${err.message}` });
+}), (req, res) => {
+  try {
+    const files = (req.files || {}) as Record<string, Express.Multer.File[]>;
+    const paper = files.paper?.[0];
+    if (!paper) { res.status(400).json({ success: false, error: 'Choose the question paper PDF.' }); return; }
+    const key = files.key?.[0];
+    const p = importer.addOwnPaper({
+      paperName: String(req.body?.paperName || ''), year: Number(req.body?.year), examCode: req.body?.exam ? String(req.body.exam) : null,
+      paper: { buffer: paper.buffer, name: paper.originalname }, key: key ? { buffer: key.buffer, name: key.originalname } : null,
+    });
+    const { path: _p, ...qp } = p.questionPaper!;
+    void _p;
+    res.status(201).json({ success: true, data: { id: p.id, paperName: p.paperName, year: p.year, examCode: p.examCode, questionPaper: qp, answerKey: p.answerKey ? { name: p.answerKey.name, size: p.answerKey.size } : null } });
+  } catch (err) { fail(res, err); }
+});
+
+router.delete('/uploaded/:pyqId', (req, res) => {
+  try { importer.removeOwnPaper(id(req)); res.json({ success: true }); }
+  catch (err) { fail(res, err); }
 });
 
 router.get('/:pyqId', (req, res) => {
