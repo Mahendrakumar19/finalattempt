@@ -944,10 +944,16 @@ app.get('/api/dynamic-current-affairs/editions', requireAdminForDrafts, async (r
     // ?lite=1: only what a calendar / list needs (no article bodies). The full list is several MB.
     const lite = req.query.lite === '1' || req.query.lite === 'true';
     const cacheKey = `ca:editions:${targetLang}:${includeDrafts}:${targetFilter || 'all'}${lite ? ':lite' : ''}`;
+    // ?limit=N: only the N newest editions (the home page's What's New needs a handful, not the whole archive)
+    const limit = Math.min(Math.max(parseInt(String(req.query.limit || ''), 10) || 0, 0), 100);
+    const send = (list: any[]) => res.json({
+      success: true,
+      data: limit ? [...list].sort((a, b) => String(b.publishDate || '').localeCompare(String(a.publishDate || ''))).slice(0, limit) : list,
+    });
 
     if (!includeDrafts) {
       const cached = memoryCache.get(cacheKey);
-      if (cached) return res.json({ success: true, data: cached });
+      if (cached) return send(cached as any[]);
     }
 
     const editions = await db.getDynamicCurrentAffairsEditions(includeDrafts);
@@ -1012,7 +1018,7 @@ app.get('/api/dynamic-current-affairs/editions', requireAdminForDrafts, async (r
       memoryCache.set(cacheKey, result, 300, 'current_affairs');
     }
 
-    res.json({ success: true, data: result });
+    send(result);
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -1482,13 +1488,25 @@ app.get('/api/blogs', async (req, res) => {
     const isAdmin = req.query.includeDrafts === 'true' && isStaffRequest(req);
     const targetFilter = req.query.target === 'hindi' || req.query.target === 'english' ? req.query.target : undefined;
     const cacheKey = `blogs:list:${targetLang}:${targetFilter || 'all'}`;
+    // ?lite=1: cards only, without the article bodies (the full list is most of a megabyte); a short blurb
+    // stands in where a post has none
+    const lite = !isAdmin && (req.query.lite === '1' || req.query.lite === 'true');
+    const BODY_KEYS = ['content', 'content_hi', 'content_en'];
+    const textOf = (html: unknown) => String(html || '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+    const shape = (list: any) => !lite || !Array.isArray(list) ? list : list.map((b: any) => {
+      const o: any = {};
+      for (const [k, v] of Object.entries(b || {})) if (!BODY_KEYS.includes(k)) o[k] = v;
+      if (!o.blurb) o.blurb = textOf(b.content).slice(0, 280);
+      if (!o.blurb_hi && b.content_hi) o.blurb_hi = textOf(b.content_hi).slice(0, 280);
+      return o;
+    });
     
     if (!isAdmin) {
       const cached = memoryCache.get(cacheKey);
       if (cached) {
         res.setHeader('Vary', 'Accept-Language, x-locale, Cookie');
         res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300, stale-while-revalidate=600');
-        return res.json(cached);
+        return res.json(shape(cached));
       }
     }
 
@@ -1525,11 +1543,11 @@ app.get('/api/blogs', async (req, res) => {
         ['content']
       );
       if (!isAdmin) memoryCache.set(cacheKey, localized, 300, 'blogs');
-      return res.json(localized);
+      return res.json(shape(localized));
     }
 
     if (!isAdmin) memoryCache.set(cacheKey, list, 300, 'blogs');
-    res.json(list);
+    res.json(shape(list));
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }

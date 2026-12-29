@@ -2,6 +2,7 @@
 'use client';
 
 import { useState, useEffect, useRef, useMemo, useSyncExternalStore } from 'react';
+import { preload } from 'react-dom';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { testSeriesPath } from '@/utils/testSeriesSlug';
@@ -122,7 +123,17 @@ function YoutubeFacade({ videoId, title }: { videoId: string; title: string }) {
 }
 // ─────────────────────────────────────────────────────────────────────────────
 
-export default function Home() {
+/** Hero banner lists from the site settings, read on the server so the first HTML can show them. */
+export interface InitialHero { heroImageUrl: string; heroMobileImageUrl: string }
+
+/** A banner through the Next image optimizer: a WebP or AVIF of the width the screen needs, not the full upload. */
+const optimized = (url: string, w: number) => `/_next/image?url=${encodeURIComponent(url)}&w=${w}&q=75`;
+const srcSetOf = (url: string, widths: number[]) =>
+  url.startsWith('data:') ? undefined : widths.map(w => `${optimized(url, w)} ${w}w`).join(', ');
+const PHONE_WIDTHS = [640, 828, 1080];
+const WIDE_WIDTHS = [1080, 1920, 3840];
+
+export default function Home({ initialHero }: { initialHero?: InitialHero }) {
   const { theme } = useTheme();
   const isDark = theme === 'dark';
 
@@ -132,8 +143,8 @@ export default function Home() {
     heroTitle: 'The Next Generation Mentorship & Learning Platform',
     heroSubtitle: 'Empowering aspirants through personalized mentorship, high-quality content, strategic preparation, an innovative AI-powered learning ecosystem and continuous performance tracking - everything designed with one goal: to help make this attempt your final attempt."Let\'s Make Your Attempt Final with FINAL ATTEMPT "',
     tagline: 'Welcome to FINAL ATTEMPT',
-    heroImageUrl: '',
-    heroMobileImageUrl: undefined as string | undefined // undefined until settings load
+    heroImageUrl: initialHero?.heroImageUrl ?? '',
+    heroMobileImageUrl: initialHero?.heroMobileImageUrl as string | undefined // undefined until settings load
   });
   const [promoBanner, setPromoBanner] = useState<PromoBannerConfig | null>(null);
   const [liveCourses, setLiveCourses] = useState<Course[]>([]);
@@ -182,7 +193,15 @@ export default function Home() {
   const cachedMobileHero = useSyncExternalStore(noopSubscribe, readCachedMobileHero, () => '');
   const mobileHeroImages = useMemo(() => (heroSettings.heroMobileImageUrl ?? cachedMobileHero)
     .split(',').map(img => resolveUrl(img.trim())).filter(Boolean), [heroSettings.heroMobileImageUrl, cachedMobileHero]);
-  const usePhoneBanners = isPhone && mobileHeroImages.length > 0;
+  const hasPhoneBanners = mobileHeroImages.length > 0;
+  const usePhoneBanners = isPhone && hasPhoneBanners;
+  // Ask for the first banner straight from the HTML head, the phone one or the wide one by screen width
+  if (heroImages[0]) {
+    preload(heroImages[0], { as: 'image', fetchPriority: 'high', imageSizes: '100vw', imageSrcSet: srcSetOf(heroImages[0], WIDE_WIDTHS), media: hasPhoneBanners ? '(min-width: 640px)' : undefined });
+  }
+  if (hasPhoneBanners) {
+    preload(mobileHeroImages[0], { as: 'image', fetchPriority: 'high', imageSizes: '100vw', imageSrcSet: srcSetOf(mobileHeroImages[0], PHONE_WIDTHS), media: '(max-width: 639px)' });
+  }
   const shownHeroImages = usePhoneBanners ? mobileHeroImages : heroImages;
   const shownIndex = shownHeroImages.length ? activeImageIndex % shownHeroImages.length : 0;
 
@@ -194,16 +213,15 @@ export default function Home() {
     return () => clearInterval(interval);
   }, [shownHeroImages.length]);
 
-  // Instant background preloader for hero carousel images
+  // Only the first banner loads with the page; the rest of the slider joins once the page has finished loading
+  const [sliderReady, setSliderReady] = useState(false);
   useEffect(() => {
-    if (heroImages.length === 0) return;
-    heroImages.forEach((src) => {
-      if (typeof window !== 'undefined') {
-        const img = new window.Image();
-        img.src = src;
-      }
-    });
-  }, [heroImages]);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const start = () => { timer = setTimeout(() => setSliderReady(true), 2500); };
+    if (document.readyState === 'complete') start();
+    else window.addEventListener('load', start, { once: true });
+    return () => { window.removeEventListener('load', start); if (timer) clearTimeout(timer); };
+  }, []);
 
   const pillarsGridRef = useRef<HTMLDivElement | null>(null);
 
@@ -234,7 +252,8 @@ export default function Home() {
             heroTitle: s.heroTitle || prev.heroTitle,
             heroSubtitle: s.heroSubtitle || prev.heroSubtitle,
             tagline: s.tagline || prev.tagline,
-            heroImageUrl: s.heroImageUrl || '',
+            // An answer without the key (the offline fallback) keeps the banners the server already sent
+            heroImageUrl: 'heroImageUrl' in s ? (s.heroImageUrl || '') : prev.heroImageUrl,
             // Only a real server answer carries this key; the offline fallback must not wipe the cached phone banners
             heroMobileImageUrl: 'heroMobileImageUrl' in s ? (s.heroMobileImageUrl || '') : prev.heroMobileImageUrl
           }));
@@ -265,12 +284,12 @@ export default function Home() {
           setLatestVideos(videosData.videos.slice(0, 3) as unknown as YoutubeVideoItem[]);
         }
 
-        const blogs = await db.getBlogs();
+        const blogs = await db.getBlogSummaries();
         if (blogs && blogs.length > 0) {
           setBlogsList(blogs as unknown as BlogItem[]);
         }
 
-        const caEditions = await db.getDynamicCurrentAffairsEditions(false);
+        const caEditions = await db.getRecentCurrentAffairsEditions(8);
         if (caEditions && caEditions.length > 0) {
           setLiveCaEditions(caEditions as unknown as Record<string, unknown>[]);
         }
@@ -455,49 +474,62 @@ export default function Home() {
 
       {/* 1. HERO BANNER SLIDER (FULL BLEED EDGE-TO-EDGE NO MARGINS) */}
       <section className="relative w-full overflow-hidden bg-[var(--bg-color)]">
-        {heroImages[0] && !usePhoneBanners && (
-          <link rel="preload" as="image" href={heroImages[0]} fetchPriority="high" />
-        )}
         {shownHeroImages.length > 0 && (
-          <div className={`relative w-full ${usePhoneBanners ? 'aspect-[4/3]' : 'aspect-[3840/1326]'} overflow-hidden bg-slate-950 shadow-md`}>
+          // Phone or wide banner is chosen by CSS and <picture>, not by script, so the first HTML already has the right shape
+          <div className={`relative w-full ${hasPhoneBanners ? 'aspect-[4/3] sm:aspect-[3840/1326]' : 'aspect-[3840/1326]'} overflow-hidden bg-slate-950 shadow-md`}>
             {/* Shimmer Placeholder Skeleton */}
             <div className="absolute inset-0 bg-gradient-to-r from-slate-950 via-slate-900 to-slate-950 animate-pulse pointer-events-none" />
 
-            {shownHeroImages.map((url, idx) => (
-              <img
-                key={url}
-                src={url}
-                alt={idx === 0 && !usePhoneBanners ? FIXED_HERO_ALT : `Hero Banner Slide ${idx + 1}`}
-                fetchPriority={idx === 0 ? "high" : "low"}
-                loading={idx === 0 ? "eager" : "lazy"}
-                decoding={idx === 0 ? "sync" : "async"}
-                referrerPolicy="no-referrer"
-                onError={(e) => {
-                  const target = e.currentTarget;
-                  if (!target.dataset.retried) {
-                    target.dataset.retried = "true";
-                    target.src = url.startsWith('/') ? url : `/${url}`;
-                  }
-                }}
-                className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-700 ease-in-out ${
-                  idx === shownIndex ? 'opacity-100 z-10' : 'opacity-0 z-0'
-                }`}
-              />
-            ))}
+            {shownHeroImages.map((_, idx) => {
+              if (idx > 0 && !sliderReady) return null;
+              const wide = heroImages[idx % heroImages.length];
+              const phone = hasPhoneBanners ? mobileHeroImages[idx % mobileHeroImages.length] : wide;
+              return (
+                <picture key={`${idx}:${wide}:${phone}`}>
+                  {hasPhoneBanners && <source media="(min-width: 640px)" srcSet={srcSetOf(wide, WIDE_WIDTHS)} sizes="100vw" />}
+                  <img
+                    src={phone}
+                    srcSet={srcSetOf(phone, hasPhoneBanners ? PHONE_WIDTHS : WIDE_WIDTHS)}
+                    sizes="100vw"
+                    alt={idx === 0 && !usePhoneBanners ? FIXED_HERO_ALT : `Hero Banner Slide ${idx + 1}`}
+                    fetchPriority={idx === 0 ? "high" : "low"}
+                    loading={idx === 0 ? "eager" : "lazy"}
+                    decoding={idx === 0 ? "sync" : "async"}
+                    referrerPolicy="no-referrer"
+                    onError={(e) => {
+                      // The optimizer could not read it: fall back to the file as uploaded
+                      const target = e.currentTarget;
+                      if (!target.dataset.retried) {
+                        target.dataset.retried = "true";
+                        target.parentElement?.querySelectorAll('source').forEach(el => el.remove());
+                        target.removeAttribute('srcset');
+                        target.src = phone;
+                      }
+                    }}
+                    className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-700 ease-in-out ${
+                      idx === shownIndex ? 'opacity-100 z-10' : 'opacity-0 z-0'
+                    }`}
+                  />
+                </picture>
+              );
+            })}
 
             {/* Slider Indicator Dots */}
             {shownHeroImages.length > 1 && (
-              <div className="absolute inset-x-0 bottom-1 sm:bottom-4 z-20 flex items-center justify-center gap-1.5 sm:gap-2">
+              <div className="absolute inset-x-0 bottom-0 sm:bottom-2 z-20 flex items-center justify-center">
                 {shownHeroImages.map((_, idx) => (
+                  // A 24px tap area round each small dot
                   <button
                     key={idx}
                     type="button"
                     onClick={() => setActiveImageIndex(idx)}
                     aria-label={`Go to hero slide ${idx + 1}`}
-                    className={`h-1.5 sm:h-2 rounded-full transition-all cursor-pointer ${
-                      idx === shownIndex ? 'w-4 sm:w-8 bg-amber-500 shadow-md' : 'w-1.5 sm:w-2 bg-white/70 hover:bg-white'
-                    }`}
-                  />
+                    className="group/dot min-w-6 h-6 px-[3px] sm:px-1 flex items-center justify-center cursor-pointer"
+                  >
+                    <span className={`block h-1.5 sm:h-2 rounded-full transition-all ${
+                      idx === shownIndex ? 'w-4 sm:w-8 bg-amber-500 shadow-md' : 'w-1.5 sm:w-2 bg-white/70 group-hover/dot:bg-white'
+                    }`} />
+                  </button>
                 ))}
               </div>
             )}
@@ -1732,11 +1764,9 @@ export default function Home() {
                         src="/app-screenshot.png"
                         alt="Final Attempt iOS Mobile App Showcase"
                         fill
-                        unoptimized
                         sizes="(max-width: 640px) 245px, 265px"
                         className="object-contain object-top select-none pointer-events-none"
                         style={{ imageRendering: '-webkit-optimize-contrast' }}
-                        priority
                       />
 
                       {/* iOS Subtle Screen Glare overlay */}
@@ -1787,8 +1817,9 @@ export default function Home() {
             ) : (
               <form onSubmit={handleSubmitLead} className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
                 <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">{t('home.fullName')}</label>
+                  <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider" htmlFor="home-lead-name">{t('home.fullName')}</label>
                   <input
+                    id="home-lead-name"
                     type="text"
                     required
                     placeholder={t('home.enterName', 'Enter your name')}
@@ -1798,8 +1829,9 @@ export default function Home() {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">{t('home.mobileNumber')}</label>
+                  <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider" htmlFor="home-lead-mobile">{t('home.mobileNumber')}</label>
                   <input
+                    id="home-lead-mobile"
                     type="tel"
                     required
                     pattern="[0-9]{10}"
@@ -1810,8 +1842,9 @@ export default function Home() {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">{t('home.targetExam')}</label>
+                  <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider" htmlFor="home-lead-exam">{t('home.targetExam')}</label>
                   <select
+                    id="home-lead-exam"
                     value={targetExam}
                     onChange={(e) => setTargetExam(e.target.value)}
                     className="w-full px-4 py-3 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"

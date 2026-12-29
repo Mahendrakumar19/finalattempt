@@ -779,6 +779,20 @@ class FinalAttemptDB {
     return sorted;
   }
 
+  /** Blog cards without the article bodies, for lists such as the home page; open a post with getBlogById. */
+  public async getBlogSummaries() {
+    const locale = this.getLocale();
+    const cacheKey = `blogs_lite_cache_${locale}`;
+    const cached = this.getCachedData<unknown[]>(cacheKey, 60000);
+    if (cached) return cached;
+
+    const data = await this.apiFetch('/api/blogs?lite=1');
+    const list = Array.isArray(data) ? data : (data?.data || blogData);
+    const sorted = [...list].reverse();
+    this.setCachedData(cacheKey, sorted);
+    return sorted;
+  }
+
   public async getBlogById(id: string) {
     const locale = this.getLocale();
     const cacheKey = `blog_id_${id}_${locale}`;
@@ -1202,6 +1216,19 @@ class FinalAttemptDB {
   }
 
   // Dynamic Current Affairs API calls
+  /** The newest published editions in the light form, for a short list such as the home page's What's New. */
+  public async getRecentCurrentAffairsEditions(limit: number): Promise<DynamicCurrentAffairEdition[]> {
+    const cacheKey = `ca_editions_recent_${limit}_${this.getLocale()}`;
+    const cached = this.getCachedData<DynamicCurrentAffairEdition[]>(cacheKey, 30000);
+    if (cached && Array.isArray(cached)) return cached;
+    const data = await this.apiFetch(`/api/dynamic-current-affairs/editions?includeDrafts=false&lite=1&limit=${limit}`);
+    const list: DynamicCurrentAffairEdition[] = Array.isArray(data) ? data : (data && data.success && Array.isArray(data.data) ? data.data : []);
+    // An older server ignores ?limit and sends every edition: keep the newest ones here as well
+    const result = [...list].sort((x, y) => String(y.publishDate || '').localeCompare(String(x.publishDate || ''))).slice(0, limit);
+    if (data && (Array.isArray(data) || data.success)) this.setCachedData(cacheKey, result);
+    return result;
+  }
+
   public async getDynamicCurrentAffairsEditions(includeDrafts: boolean = false): Promise<DynamicCurrentAffairEdition[]> {
     const locale = this.getLocale();
     // Public pages only need dates, titles and categories: ask for the light list (the full one is several MB)

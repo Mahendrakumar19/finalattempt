@@ -66,27 +66,36 @@ const card = 'group relative overflow-hidden rounded-[1.75rem] flex flex-col sha
 
 function Points({ items, className }: { items: readonly string[]; className: string }) {
   return (
-    <ul className={`relative grid grid-cols-3 gap-3 px-5 sm:px-8 py-3 sm:py-3.5 text-[11.5px] sm:text-[13.5px] font-medium leading-snug ${className}`}>
+    <ul className={`relative grid grid-cols-3 gap-2 sm:gap-3 px-4 sm:px-8 py-2.5 sm:py-3.5 text-[11px] sm:text-[13.5px] font-medium leading-snug ${className}`}>
       {items.map(p => <li key={p}>{p}</li>)}
     </ul>
   );
 }
 
+/** Card body. Phones: title and text across the card, then the button beside a cropped drawing.
+ * Wider screens: title, text and button, with the drawing under them. */
+function Body({ title, body, bodyColor, cta, art }: { title: string; body: string; bodyColor: string; cta: React.ReactNode; art: React.ReactNode }) {
+  return (
+    <div className="relative px-4 sm:px-8 pt-5 sm:pt-8">
+      <h3 className="font-heading font-black tracking-tight leading-[0.95] text-[1.9rem] sm:text-5xl">{title}</h3>
+      <p className={`mt-2 sm:mt-3 max-w-sm text-[13px] sm:text-[15px] leading-snug sm:leading-relaxed ${bodyColor}`}>{body}</p>
+      <div className="mt-2 sm:mt-0 flex items-end justify-between gap-2 sm:block">
+        <div className="shrink-0 pb-4 sm:pb-0 sm:mt-5">{cta}</div>
+        <div className="flex-1 min-w-0 max-w-[220px] sm:max-w-none sm:min-h-[160px] sm:mt-4 flex items-end justify-center sm:-mx-8">{art}</div>
+      </div>
+    </div>
+  );
+}
+
+const pill = 'inline-flex items-center gap-1.5 sm:gap-2 whitespace-nowrap rounded-full px-4 sm:px-5 py-2 sm:py-2.5 text-[13px] sm:text-sm font-bold transition-colors';
+
 export function SamagraCard({ className = '' }: { className?: string }) {
   const t = TEXT[useLang()].samagra;
   return (
     <Link href="/pyq-samagra" className={`${card} bg-gradient-to-b from-[#0D1435] to-[#16215E] text-white focus-visible:outline-[#FF9F1C] ${className}`}>
-      <div className="relative px-5 sm:px-8 pt-6 sm:pt-8">
-        <h3 className="font-heading font-black tracking-tight leading-[0.95] text-4xl sm:text-5xl">{t.title}</h3>
-        <p className="mt-3 max-w-sm text-sm sm:text-[15px] text-[#C9D0F0] leading-relaxed">{t.body}</p>
-        <span className="mt-5 inline-flex items-center gap-2 rounded-full bg-[#FF9F1C] group-hover:bg-[#FFB040] px-5 py-2.5 text-sm font-bold text-[#0E1538] transition-colors">
-          {t.cta}<ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
-        </span>
-      </div>
-      <div className="relative flex-1 min-h-[130px] sm:min-h-[160px] flex items-end justify-center mt-4">
-        <AnswerSheet />
-      </div>
-      <Points items={t.points} className="bg-[#0B1130] text-white" />
+      <Body title={t.title} body={t.body} bodyColor="text-[#C9D0F0]" art={<AnswerSheet />}
+        cta={<span className={`${pill} bg-[#FF9F1C] group-hover:bg-[#FFB040] text-[#0E1538]`}>{t.cta}<ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" /></span>} />
+      <Points items={t.points} className="mt-auto bg-[#0B1130] text-white" />
     </Link>
   );
 }
@@ -97,17 +106,9 @@ export function OrbitCard({ className = '' }: { className?: string }) {
   return (
     <a href={lang === 'hi' ? 'https://orbit360.in/hi' : 'https://orbit360.in'} target="_blank" rel="noopener"
       className={`${card} bg-gradient-to-b from-[#FF9F1C] to-[#FFC45E] text-[#0E1538] focus-visible:outline-[#0E1538] ${className}`}>
-      <div className="relative px-5 sm:px-8 pt-6 sm:pt-8">
-        <h3 className="font-heading font-black tracking-tight leading-[0.95] text-4xl sm:text-5xl">{t.title}</h3>
-        <p className="mt-3 max-w-sm text-sm sm:text-[15px] text-[#1E2550] leading-relaxed">{t.body}</p>
-        <span className="mt-5 inline-flex items-center gap-2 rounded-full bg-[#0E1538] group-hover:bg-[#1B2566] px-5 py-2.5 text-sm font-bold text-white transition-colors">
-          {t.cta}<ArrowUpRight className="w-4 h-4 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 transition-transform" />
-        </span>
-      </div>
-      <div className="relative flex-1 min-h-[130px] sm:min-h-[160px] flex items-end justify-center mt-1">
-        <OrbitGlobe />
-      </div>
-      <Points items={t.points} className="bg-[#FFD68C] text-[#0E1538]" />
+      <Body title={t.title} body={t.body} bodyColor="text-[#1E2550]" art={<OrbitGlobe />}
+        cta={<span className={`${pill} bg-[#0E1538] group-hover:bg-[#1B2566] text-white`}>{t.cta}<ArrowUpRight className="w-4 h-4 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 transition-transform" /></span>} />
+      <Points items={t.points} className="mt-auto bg-[#FFD68C] text-[#0E1538]" />
     </a>
   );
 }
@@ -130,7 +131,7 @@ function AnswerSheet() {
   });
   stops.push([0.85, rest], [1, rest]);
   return (
-    <svg viewBox="0 0 560 300" className="w-full max-w-[380px] h-auto block" aria-hidden>
+    <svg viewBox="0 0 560 300" preserveAspectRatio="xMidYMax slice" className="w-full h-[100px] sm:h-auto max-w-[380px] block" aria-hidden>
       <path d="M78 300 L52 78 Q50 62 66 58 L150 36 L150 300 Z" fill="#4A5BB0" />
       <path d="M482 300 L508 86 Q510 70 494 66 L410 44 L410 300 Z" fill="#6E82CF" />
       <rect x="148" y="8" width="264" height="320" rx="16" fill="#fff" />
@@ -194,7 +195,7 @@ function OrbitGlobe() {
     </g>
   );
   return (
-    <svg viewBox="0 0 560 300" className="w-full max-w-[400px] h-auto block" aria-hidden>
+    <svg viewBox="0 0 560 300" className="w-full h-auto max-w-[400px] block" aria-hidden>
       <defs>
         <clipPath id="ftc-globe"><circle cx="292" cy="190" r="108" /></clipPath>
         <clipPath id="ftc-front"><rect x="0" y="196" width="600" height="200" /></clipPath>

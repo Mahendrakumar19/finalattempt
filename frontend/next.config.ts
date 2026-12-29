@@ -48,7 +48,8 @@ const nextConfig: NextConfig = {
       { source: '/:path*', headers: SECURITY_HEADERS },
       // Images and fonts in /public: a day in the browser, longer on a CDN, refreshed in the background
       {
-        source: '/:all*(svg|png|jpg|jpeg|webp|avif|gif|ico|woff|woff2)',
+        // _next/static is left out: Next marks those files immutable for a year, and this rule would cut that to a day
+        source: '/:all((?!_next/).*\\.(?:svg|png|jpg|jpeg|webp|avif|gif|ico|woff|woff2))',
         headers: [{ key: 'Cache-Control', value: 'public, max-age=86400, s-maxage=604800, stale-while-revalidate=604800' }],
       },
     ];
