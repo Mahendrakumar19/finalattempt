@@ -174,7 +174,7 @@ export default function CompilationReviewAdmin() {
           </p>
         )}
         <div className="flex flex-wrap gap-1.5">
-          <button disabled={!!busy} onClick={() => open(row, site, lang, 'word')} className={`${BTN} ${PLAIN}`}>{icon(`${key}:word`, FileType2)} Word file</button>
+          <button disabled={!!busy} onClick={() => open(row, site, lang, 'word')} title="The full magazine design as an editable Word file" className={`${BTN} ${PLAIN}`}>{icon(`${key}:word`, FileType2)} Download Word</button>
           {f?.hasDraft && f.status === 'READY' && <button disabled={!!busy} onClick={() => open(row, site, lang, 'pdf')} className={`${BTN} bg-slate-800 text-white`}>{icon(`${key}:pdf`, Eye)} Open PDF</button>}
           <button disabled={off} onClick={() => pick(row, site, lang)} className={`${BTN} ${PLAIN}`}>{icon(`${key}:upload`, Upload)} Upload PDF</button>
           <button disabled={off} onClick={() => make(row, site, lang)} className={`${BTN} ${PLAIN}`}>{icon(`${key}:make`, RefreshCw)} {f ? 'Make again' : 'Make PDF'}</button>
@@ -215,8 +215,8 @@ export default function CompilationReviewAdmin() {
           <div>
             <h2 className="text-lg font-black text-slate-900 dark:text-white flex items-center gap-2"><FileText size={18} /> Compilation Review</h2>
             <p className="text-xs text-slate-500 mt-1 max-w-2xl">
-              A new weekly, monthly or yearly compilation stays hidden until you approve it, separately for each site. To change a file, download the Word file,
-              edit it, save it as PDF and upload it. Use Choose topics to decide which articles are printed in full and in which chapter. Every PDF gets the site&apos;s watermark. Edits in Word change only the PDF, not the articles on the website.
+              A new weekly, monthly or yearly compilation stays hidden until you approve it, separately for each site. To change a file, use Download Word: it has the same design as the PDF, with text, tables and pictures you can edit. Then
+              save it as PDF from Word and upload it; the page numbers in the contents fill in when you save. Use Choose topics to decide which articles are printed in full and in which chapter. Every PDF gets the site&apos;s watermark. Edits in Word change only the PDF, not the articles on the website.
             </p>
           </div>
           <div className="flex items-center gap-2">

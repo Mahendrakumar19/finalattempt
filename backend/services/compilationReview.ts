@@ -7,18 +7,21 @@
  * later changes nothing for readers until the new version is approved too.
  */
 import crypto from 'crypto';
+import QRCode from 'qrcode';
 import fs from 'fs';
 import path from 'path';
-import { db, mysqlPool, PERSISTENT_DIR, COMPILATION_SITES, CompilationSite, CurrentAffairCompilation, DynamicCurrentAffairArticle } from '../db';
+import { db, lmsDB, istTodayDateString, normalizeDailyQuizDate, mysqlPool, PERSISTENT_DIR, COMPILATION_SITES, CompilationSite, CurrentAffairCompilation, DynamicCurrentAffairArticle } from '../db';
 import { ContentLocalizer } from './contentLocalizer';
 import { minioStorage } from './minioStorage';
 import { memoryCache } from './cacheService';
 import { sectionOf, isStateCategory } from './orbitShape';
-import { PdfLang, PDF_LANGS, Story, renderBook, plain, esc } from './compilationPdfRender';
+import { PdfLang, PDF_LANGS, SITE_HOST, Story, bookChapters, leadEntries, renderBook, plain, esc } from './compilationPdfRender';
 import { CHAPTERS, Chapter, DIGEST, MODES, Mode, Topic, sameHeadline, suggestTopics, titleWords } from './magazinePlan';
 import { digestItems, embedPictures, firstPicture, gist, printBody } from './magazineContent';
 import { compilationDocx } from './compilationWord';
 import { PdfReadError, watermarkPdf } from './pdfWatermark';
+import { quizByArticle } from './topicQuiz';
+import { Cover, coverPicture } from './magazineCover';
 
 export class ReviewError extends Error {
   constructor(message: string, public status = 400) { super(message); }
@@ -127,14 +130,50 @@ async function topicsOf(c: Combined): Promise<(Topic & { suggested: Pick<Topic, 
   });
 }
 
-const GS: Partial<Record<Chapter, string>> = {
-  POLITY: 'GS2', IR: 'GS2', ECONOMY: 'GS3', SECURITY: 'GS3', ENVIRONMENT: 'GS3', SOCIAL: 'GS2', SCIENCE: 'GS3', CULTURE: 'GS1', ETHICS: 'GS4', SCHEMES: 'GS2',
-};
+/** The quiz link and QR code of every topic that readers can already take a quiz on. A magazine without them is still a magazine. */
+async function topicQuizzes(site: CompilationSite, lang: PdfLang, topics: Topic[], articles: DynamicCurrentAffairArticle[]): Promise<Map<string, NonNullable<Story['quiz']>>> {
+  const out = new Map<string, NonNullable<Story['quiz']>>();
+  try {
+    const items = articles.map(a => ({ id: a.id, title: a.title, summary: a.summary || '', content: a.content || a.keyHighlights || '', date: String(a.publishedDate).slice(0, 10) })).filter(a => a.date);
+    if (!items.length) return out;
+    const days = items.map(a => a.date).sort();
+    const today = istTodayDateString();
+    const last = new Date(Date.parse(`${days[days.length - 1]}T12:00:00Z`) + 2 * 86_400_000).toISOString().slice(0, 10);
+    const open = (await lmsDB.getAllDailyQuizzes()).filter((x: any) => {
+      const date = normalizeDailyQuizDate(x.publishDate);
+      return x.slug && x.isPublished !== false && !x.hasCustomHtml && date >= days[0] && date <= last && date <= today;
+    });
+    const quizzes = [];
+    // Both addresses open the quiz; the shorter one gives a coarser code that is easier to scan
+    for (const x of open) quizzes.push({ slug: [String(x.id), String(x.slug)].sort((m, n) => m.length - n.length)[0], date: normalizeDailyQuizDate(x.publishDate), questions: (await lmsDB.getDailyQuizQuestions(x.id)).map((y: any) => String(y.questionText || '')) });
+    const bySlug = new Map<string, Promise<NonNullable<Story['quiz']>>>();
+    const code = (slug: string) => {
+      if (!bySlug.has(slug)) {
+        const url = `https://${SITE_HOST[site]}${site === 'FA' ? '/daily-quiz/' : lang === 'hi' ? '/hi/quiz/' : '/quiz/'}${encodeURIComponent(slug)}`;
+        bySlug.set(slug, QRCode.toBuffer(url, { margin: 2, scale: 8, errorCorrectionLevel: 'M' }).then(b => ({ url, png: b.toString('base64') })));
+      }
+      return bySlug.get(slug)!;
+    };
+    const matched = quizByArticle(quizzes, items);
+    const printed = new Set(topics.filter(t => t.mode !== 'SKIP').map(t => t.articleId));
+    for (const t of topics) {
+      const slug = t.subject !== DIGEST && matched.get(t.articleId);
+      // An article left out because another one covers the same news hands its quiz to that one
+      const id = printed.has(t.articleId) ? t.articleId : t.duplicateOf;
+      if (slug && id && printed.has(id) && (id === t.articleId || !matched.has(id))) out.set(id, await code(slug));
+    }
+  } catch (e: any) {
+    console.error('[CompilationReview] Quiz codes left out:', e?.message || e);
+  }
+  return out;
+}
 
 /** Stories of the magazine in its language. Hindi uses the Hindi text the team wrote; no machine translation. */
-async function storiesFor(lang: PdfLang, c: Combined): Promise<Story[]> {
-  const topics = new Map((await topicsOf(c)).map(t => [t.articleId, t] as const));
+async function storiesFor(site: CompilationSite, lang: PdfLang, c: Combined): Promise<Story[]> {
+  const placed = await topicsOf(c);
+  const topics = new Map(placed.map(t => [t.articleId, t] as const));
   const articles = await dated(c.articles);
+  const quizzes = await topicQuizzes(site, lang, placed, articles);
   const localized = await ContentLocalizer.localizeEntityList('current_affair_article', articles, ['title', 'summary', 'content'], lang, ['summary', 'content']);
   // A daily note repeats news that has its own article. One that was left out must not come back that way.
   const own = localized.filter((a: any) => topics.get(a.id)!.subject !== DIGEST).map((a: any) => titleWords(plain(a.title)));
@@ -145,7 +184,6 @@ async function storiesFor(lang: PdfLang, c: Combined): Promise<Story[]> {
     const full = mode === 'FULL' && subject !== DIGEST;
     // A year of maps would make the file too heavy to download, so there only the places keep theirs
     const body = printBody(/<[a-z]/i.test(content) ? content : `<p>${esc(content).replace(/\n+/g, '</p><p>')}</p>`, full && (place || c.type !== 'YEARLY'));
-    const papers = (a.tags || []).map((t: any) => String(t).toUpperCase()).filter((t: string) => /^GS[1-4]$/.test(t)).sort();
     const main = full && !place;
     return {
       id: String(a.id),
@@ -154,7 +192,8 @@ async function storiesFor(lang: PdfLang, c: Combined): Promise<Story[]> {
       body: main ? await embedPictures(body) : gist(body, plain(a.summary), place && full ? 5 : 3),
       picture: place && full ? await embedPictures(firstPicture(body)) : '',
       items: subject === DIGEST ? digestItems(body).filter(x => { const w = titleWords(x.title); return !own.some((o: string[]) => sameHeadline(o, w)); }) : [],
-      labels: [...(sectionOf(a) === 'EDITORIAL' ? [lang === 'hi' ? 'संपादकीय' : 'Editorial'] : []), ...(papers.length ? papers : [GS[subject as Chapter] || ''])].filter(Boolean),
+      labels: sectionOf(a) === 'EDITORIAL' ? [lang === 'hi' ? 'संपादकीय' : 'Editorial'] : [],
+      quiz: quizzes.get(a.id) || null,
       state: isStateCategory(a.category) ? String(a.category).toUpperCase() : '',
       date: a.publishedDate,
       // A story saved without Hindi has its English text copied into the Hindi fields, so look at the script
@@ -163,9 +202,23 @@ async function storiesFor(lang: PdfLang, c: Combined): Promise<Story[]> {
   }));
 }
 
+/** The cover, with photos of the main stories first and other full articles after them. */
+async function coverFor(site: CompilationSite, lang: PdfLang, c: Combined, stories: Story[]): Promise<Cover | null> {
+  try {
+    const photo = new Map(c.articles.map(a => [String(a.id), a.media?.find(m => m.type === 'COVER')?.url || /https?:\/\/[^"'\s]*\/ca-cover-[^"'\s]+/.exec(a.content || '')?.[0] || ''] as const));
+    const lead = leadEntries(bookChapters(lang, stories)).map(e => e.story!.id);
+    const others = stories.filter(s => s.full && s.subject !== 'PLACES').map(s => s.id);
+    return await coverPicture(site, [...lead, ...others].map(id => photo.get(id) || '').filter(Boolean));
+  } catch (e: any) {
+    console.error('[CompilationReview] Plain cover used:', e?.message || e);
+    return null;
+  }
+}
+
 export async function wordFile(id: string, site: CompilationSite, lang: PdfLang): Promise<{ buffer: Buffer; name: string }> {
   const c = await db.withArticles(await getCompilation(id));
-  return { buffer: await compilationDocx(site, lang, c, await storiesFor(lang, c)), name: `${fileBase(c, site, lang)}.docx` };
+  const stories = await storiesFor(site, lang, c);
+  return { buffer: await compilationDocx(site, lang, c, stories, await coverFor(site, lang, c, stories)), name: `${fileBase(c, site, lang)}.docx` };
 }
 
 // ─────────────────────────── Topics: what goes where ─────────────────────────
@@ -245,9 +298,9 @@ export async function startPdf(id: string, site: CompilationSite, lang: PdfLang,
 async function makePdf(id: string, site: CompilationSite, lang: PdfLang, job: string): Promise<void> {
   if ((await getFile(id, site, lang))?.job_id !== job) return; // replaced while it waited
   const c = await db.withArticles(await getCompilation(id));
-  const stories = await storiesFor(lang, c);
+  const stories = await storiesFor(site, lang, c);
   if (!stories.length) throw new Error('This compilation has no published articles to print. Check its topics.');
-  const { buffer, pages } = await watermarkPdf(await renderBook(site, lang, c, stories), site);
+  const { buffer, pages } = await watermarkPdf(await renderBook(site, lang, c, stories, await coverFor(site, lang, c, stories)), site);
   await storeDraft(c, site, lang, buffer, pages, { source: 'SYSTEM', fileName: null, englishOnly: stories.filter(s => s.englishOnly).length, job });
 }
 

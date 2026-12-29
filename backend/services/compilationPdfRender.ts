@@ -8,43 +8,44 @@
 import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFRef, PDFString } from 'pdf-lib';
 import type { CompilationSite } from '../db';
 import { COVER_LOGO_PNG } from './brandLogos';
+import { COVER, Cover } from './magazineCover';
 import { CHAPTERS, Chapter, DIGEST, sameHeadline, titleWords } from './magazinePlan';
 
 export type PdfLang = 'en' | 'hi';
 export const PDF_LANGS: PdfLang[] = ['en', 'hi'];
 
 export const SITE_NAME: Record<CompilationSite, string> = { FA: 'Final Attempt', ORBIT: 'Orbit360' };
-const SITE_HOST: Record<CompilationSite, string> = { FA: 'finalattemptias.com', ORBIT: 'orbit360.in' };
+export const SITE_HOST: Record<CompilationSite, string> = { FA: 'finalattemptias.com', ORBIT: 'orbit360.in' };
 export const BOOK_TEXT = {
   en: {
     types: { WEEKLY: 'Weekly', MONTHLY: 'Monthly', YEARLY: 'Yearly' } as Record<string, string>,
     kinds: { WEEKLY: 'Weekly Magazine', MONTHLY: 'Monthly Magazine', YEARLY: 'Yearly Compilation' } as Record<string, string>,
     title: 'Current Affairs', for: 'For UPSC, BPSC, UPPSC and other State PCS',
-    initiative: 'A Final Attempt initiative', contents: 'Contents', shorts: 'News in Shorts', editorial: 'Editorial',
+    initiative: 'A Final Attempt initiative', contents: 'Contents', issue: 'In this issue', numbers: ['Chapters', 'Topics', 'Maps', 'Topics with a quiz'], shorts: 'News in Shorts', editorial: 'Editorial',
     chapters: {
       POLITY: 'Polity and Governance', IR: 'International Relations', ECONOMY: 'Economy', SECURITY: 'Security and Defence', ENVIRONMENT: 'Environment and Geography',
       SOCIAL: 'Social Issues', SCIENCE: 'Science and Technology', CULTURE: 'History, Art and Culture', ETHICS: 'Ethics', SCHEMES: 'Schemes in News',
       STATE: 'State Special', PLACES: 'Places in News', PERSONALITIES: 'Personalities in News',
     } as Record<Chapter, string>,
     states: { BIHAR: 'Bihar', UP: 'Uttar Pradesh', ARUNACHAL: 'Arunachal Pradesh' } as Record<string, string>,
-    englishOnly: '', free: 'Free to read and share for study. Not for sale.',
+    englishOnly: '', free: 'Free to read and share for study. Not for sale.', quiz: 'Scan the code to take the quiz on this topic',
     guide: 'How to use this magazine',
-    guideRows: [['Box', 'Static background to revise along with the news'], ['Figure', 'Key numbers, timelines and groups for quick recall'], ['GS label', 'The Mains paper a topic belongs to'], ['News in Shorts', 'Brief facts, useful for Prelims']],
+    guideRows: [['Box', 'Static background to revise along with the news'], ['Figure', 'Key numbers, timelines and groups for quick recall'], ['QR code', 'Scan it to take the quiz that has questions on that topic'], ['News in Shorts', 'Brief facts, useful for Prelims']],
   },
   hi: {
     types: { WEEKLY: 'साप्ताहिक', MONTHLY: 'मासिक', YEARLY: 'वार्षिक' } as Record<string, string>,
     kinds: { WEEKLY: 'साप्ताहिक पत्रिका', MONTHLY: 'मासिक पत्रिका', YEARLY: 'वार्षिक संकलन' } as Record<string, string>,
     title: 'समसामयिकी', for: 'UPSC, BPSC, UPPSC और अन्य राज्य PCS के लिए',
-    initiative: 'फ़ाइनल अटेम्प्ट की पहल', contents: 'विषय-सूची', shorts: 'संक्षिप्त समाचार', editorial: 'संपादकीय',
+    initiative: 'फ़ाइनल अटेम्प्ट की पहल', contents: 'विषय-सूची', issue: 'इस अंक में', numbers: ['अध्याय', 'विषय', 'मानचित्र', 'क्विज़ वाले विषय'], shorts: 'संक्षिप्त समाचार', editorial: 'संपादकीय',
     chapters: {
       POLITY: 'राजव्यवस्था और शासन', IR: 'अंतरराष्ट्रीय संबंध', ECONOMY: 'अर्थव्यवस्था', SECURITY: 'सुरक्षा और रक्षा', ENVIRONMENT: 'पर्यावरण और भूगोल',
       SOCIAL: 'सामाजिक मुद्दे', SCIENCE: 'विज्ञान एवं प्रौद्योगिकी', CULTURE: 'इतिहास, कला एवं संस्कृति', ETHICS: 'नीतिशास्त्र', SCHEMES: 'चर्चित योजनाएँ',
       STATE: 'राज्य विशेष', PLACES: 'चर्चित स्थल', PERSONALITIES: 'चर्चित व्यक्तित्व',
     } as Record<Chapter, string>,
     states: { BIHAR: 'बिहार', UP: 'उत्तर प्रदेश', ARUNACHAL: 'अरुणाचल प्रदेश' } as Record<string, string>,
-    englishOnly: '(अभी केवल अंग्रेज़ी में)', free: 'पढ़ाई के लिए पढ़ने और साझा करने हेतु निःशुल्क। बिक्री के लिए नहीं।',
+    englishOnly: '(अभी केवल अंग्रेज़ी में)', quiz: 'इस विषय की क्विज़ के लिए कोड स्कैन करें', free: 'पढ़ाई के लिए पढ़ने और साझा करने हेतु निःशुल्क। बिक्री के लिए नहीं।',
     guide: 'इस पत्रिका का उपयोग कैसे करें',
-    guideRows: [['बॉक्स', 'समाचार के साथ दोहराने योग्य स्थैतिक जानकारी'], ['चित्र', 'मुख्य आँकड़े, समयरेखा और वर्गीकरण'], ['GS लेबल', 'विषय मुख्य परीक्षा के किस प्रश्नपत्र से जुड़ा है'], ['संक्षिप्त समाचार', 'प्रारंभिक परीक्षा के लिए उपयोगी संक्षिप्त तथ्य']],
+    guideRows: [['बॉक्स', 'समाचार के साथ दोहराने योग्य स्थैतिक जानकारी'], ['चित्र', 'मुख्य आँकड़े, समयरेखा और वर्गीकरण'], ['QR कोड', 'इसे स्कैन करके उस क्विज़ को हल करें जिसमें इस विषय के प्रश्न हैं'], ['संक्षिप्त समाचार', 'प्रारंभिक परीक्षा के लिए उपयोगी संक्षिप्त तथ्य']],
   },
 };
 
@@ -74,9 +75,29 @@ export type Story = {
   id: string; title: string; subject: Chapter | typeof DIGEST; full: boolean; body: string; picture: string;
   items: { title: string; body: string }[]; // the parts of a daily "Also in News" note
   labels: string[]; state: string; date: string; englishOnly: boolean;
+  quiz?: { url: string; png: string } | null; // a quiz with questions on this topic, and its QR code
 };
 export type Entry = { id: string; no: string; title: string; story: Story | null; body: string };
 export type BookChapter = { id: string; no: string; key: Chapter | typeof DIGEST; name: string; full: Entry[]; shortsNo: string; shorts: Entry[] };
+
+/** The explanations in front of the magazine. The one about QR codes is only there when a topic has one. */
+export const guideRows = (lang: PdfLang, chapters: BookChapter[]) => {
+  const codes = chapters.some(ch => ch.key !== DIGEST && [...ch.full, ...ch.shorts].some(e => e.story?.quiz));
+  return BOOK_TEXT[lang].guideRows.filter(([name]) => codes || !name.startsWith('QR'));
+};
+
+/** The main stories named on the cover: the first full article of each subject. */
+export const leadEntries = (chapters: BookChapter[]): Entry[] =>
+  chapters.filter(ch => ch.full.length && !['PLACES', 'PERSONALITIES', 'STATE', DIGEST].includes(ch.key)).map(ch => ch.full[0]).slice(0, 6);
+
+/** What the magazine holds, for the band at the foot of the cover. */
+export function coverNumbers(lang: PdfLang, chapters: BookChapter[]): [number, string][] {
+  const names = BOOK_TEXT[lang].numbers;
+  const all = chapters.flatMap(ch => [...ch.full, ...ch.shorts]);
+  const maps = all.filter(e => /class="fa-pic"/.test(`${e.story?.picture || ''}${e.body}`)).length;
+  const quizzes = chapters.filter(ch => ch.key !== DIGEST).flatMap(ch => [...ch.full, ...ch.shorts]).filter(e => e.story?.quiz).length;
+  return ([[chapters.length, names[0]], [all.length, names[1]], [maps, names[2]], [quizzes, names[3]]] as [number, string][]).filter(([n]) => n > 0);
+}
 
 /** Chapters with their numbers: full articles first, then the chapter's shorts. The PDF and the Word file both use this. */
 export function bookChapters(lang: PdfLang, stories: Story[]): BookChapter[] {
@@ -110,10 +131,11 @@ export function bookChapters(lang: PdfLang, stories: Story[]): BookChapter[] {
 const cssText = (s: string) => `"${s.replace(/["\\\n<]/g, ' ')}"`;
 
 /** The whole magazine as one HTML document. `pages` holds the page of each entry, known after a first print. */
-export function bookHtml(site: CompilationSite, lang: PdfLang, c: Period, stories: Story[], pages: Record<string, number> = {}): string {
+export function bookHtml(site: CompilationSite, lang: PdfLang, c: Period, stories: Story[], pages: Record<string, number> = {}, cover: Cover | null = null): string {
   const t = BOOK_TEXT[lang];
   const chapters = bookChapters(lang, stories);
   const label = periodLabel(lang, c);
+  const lead = leadEntries(chapters);
   const line = (cls: string, id: string, no: string, title: string) =>
     `<li class="${cls}"><a href="#${id}"><span class="n">${no}</span><span class="x">${esc(title)}</span><span class="p">${pages[id] || ''}</span></a></li>`;
   const only = (e: Entry) => (e.story?.englishOnly && t.englishOnly ? ` ${t.englishOnly}` : '');
@@ -126,33 +148,40 @@ export function bookHtml(site: CompilationSite, lang: PdfLang, c: Period, storie
   ].join('')).join('');
 
   const en = (e: Entry) => (e.story?.englishOnly ? ' lang="en"' : '');
+  // The code stands beside the heading; on a screen it is a link
+  const withCode = (e: Entry, top: string, hint: boolean) => {
+    const quiz = e.story?.quiz;
+    if (!quiz) return top;
+    return `<div class="head"><div>${top}${hint ? `<a class="hint" href="${esc(quiz.url)}">${esc(t.quiz)}</a>` : ''}</div><a href="${esc(quiz.url)}"><img src="data:image/png;base64,${quiz.png}" alt="${esc(t.quiz)}"></a></div>`;
+  };
   const full = (ch: BookChapter, e: Entry) => {
     const s = e.story!;
     const labels = [s.state && (t.states[s.state] || s.state), ...s.labels].filter(Boolean).map(x => `<b>${esc(x)}</b>`).join('');
-    if (ch.key === 'PLACES') return `<article class="place"${en(e)}><h2 id="${e.id}"><i>${e.no}</i><span>${esc(e.title)}</span></h2>${s.picture}<div>${e.body}</div></article>`;
-    return `<article${en(e)}><h2 id="${e.id}"><i>${e.no}</i><span>${esc(e.title)}</span></h2>${labels ? `<div class="labels">${labels}</div>` : ''}<div class="body">${e.body}</div></article>`;
+    if (ch.key === 'PLACES') return `<article class="place"${en(e)}>${withCode(e, `<h2 id="${e.id}"><i>${e.no}</i><span>${esc(e.title)}</span></h2>`, true)}${s.picture}<div>${e.body}</div></article>`;
+    return `<article${en(e)}>${withCode(e, `<h2 id="${e.id}"><i>${e.no}</i><span>${esc(e.title)}</span></h2>${labels ? `<div class="labels">${labels}</div>` : ''}`, true)}<div class="body">${e.body}</div></article>`;
   };
+  const shortHead = (e: Entry) => `<h3 id="${e.id}"><i>${e.no}</i><span>${esc(e.title)}</span></h3>`;
   const shorts = (ch: BookChapter) => (ch.shorts.length ? `${ch.shortsNo ? `<h2 class="shorts-title" id="s-${ch.no}"><i>${ch.shortsNo}</i><span>${esc(t.shorts)}</span></h2>` : ''}
-    <div class="shorts">${ch.shorts.map(e => `<div class="short"${en(e)}><h3 id="${e.id}"><i>${e.no}</i><span>${esc(e.title)}</span></h3>${e.body}</div>`).join('')}</div>` : '');
+    <div class="shorts">${ch.shorts.map(e => `<div class="short"${en(e)}>${ch.key === DIGEST ? shortHead(e) : withCode(e, shortHead(e), false)}${e.body}</div>`).join('')}</div>` : '');
   const body = chapters.map(ch => `<section class="chapter"><h1 id="${ch.id}"><span>${ch.no}</span>${esc(ch.name)}</h1>${ch.full.map(e => full(ch, e)).join('')}${shorts(ch)}</section>`).join('');
   const rule = 'border-bottom: .4mm solid #F28C00; padding-bottom: 1.5mm; margin-bottom: 3mm; vertical-align: bottom;';
 
   return `<!DOCTYPE html><html lang="${lang}"><head><meta charset="utf-8"><title>${esc(`${t.kinds[c.type] || ''} ${t.title}: ${label}`.trim())}</title>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Noto+Sans+Devanagari:wght@400;600;700;800&display=block" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800&family=Noto+Sans+Devanagari:wght@400;600;700&display=block" rel="stylesheet">
 <style>
   @page { size: A4; margin: 19mm 14mm 15mm;
-    @top-left { content: ${cssText(SITE_NAME[site])}; font: 700 10pt Inter, Arial; color: #0C1E3B; ${rule} }
+    @top-left { content: ${cssText(SITE_NAME[site])}; font: 700 10pt Poppins, Arial; color: #0C1E3B; ${rule} }
     @top-center { content: ""; ${rule} }
-    @top-right { content: ${cssText(`${t.title} | ${label}`)}; font: 600 8.5pt Inter, "Noto Sans Devanagari", Arial; color: #5A6072; text-align: right; ${rule} }
-    @bottom-left { content: ${cssText(SITE_HOST[site])}; font: 8pt Inter, Arial; color: #5A6072; }
-    @bottom-right { content: counter(page); font: 700 9pt Inter, Arial; color: #0C1E3B; } }
+    @top-right { content: ${cssText(`${t.title} | ${label}`)}; font: 600 8.5pt Poppins, "Noto Sans Devanagari", Arial; color: #5A6072; text-align: right; ${rule} }
+    @bottom-left { content: ${cssText(SITE_HOST[site])}; font: 8pt Poppins, Arial; color: #5A6072; }
+    @bottom-right { content: counter(page); font: 700 9pt Poppins, Arial; color: #0C1E3B; } }
   @page :first { margin: 0;
     @top-left { content: none; border: 0; } @top-center { content: none; border: 0; } @top-right { content: none; border: 0; }
     @bottom-left { content: none; } @bottom-right { content: none; } }
   * { box-sizing: border-box; }
   :root { color-scheme: light; }
-  body { margin: 0; background: #fff; color: #1A1F2E; font: 9.3pt/1.45 Inter, "Noto Sans Devanagari", sans-serif; }
-  html[lang="hi"] body { font-family: "Noto Sans Devanagari", Inter, sans-serif; line-height: 1.55; }
+  body { margin: 0; background: #fff; color: #1A1F2E; font: 8.8pt/1.5 Poppins, "Noto Sans Devanagari", sans-serif; }
+  html[lang="hi"] body { font-size: 9pt; line-height: 1.6; }
   h1, h2, h3 { line-height: 1.3; break-after: avoid; }
   p { margin: 0 0 1.2mm; orphans: 2; widows: 2; }
   ul, ol { margin: 0 0 1.2mm; padding-left: 5mm; }
@@ -161,19 +190,26 @@ export function bookHtml(site: CompilationSite, lang: PdfLang, c: Period, storie
   a { color: inherit; text-decoration: none; }
   h2 i, h3 i { font-style: normal; color: #A85B00; flex: none; }
 
-  .cover { height: 296.5mm; background: #0C1E3B; color: #fff; display: flex; flex-direction: column; break-after: page; }
-  .cover .top { border-bottom: 1mm solid #F28C00; padding: 16mm 18mm 11mm; display: flex; justify-content: space-between; align-items: center; gap: 10mm; }
-  .cover .top img { height: 13.5mm; }
-  .cover .word { font: 800 27pt Inter, sans-serif; } .cover .word span { color: #FBB12E; }
-  .cover .when { background: #F28C00; color: #0C1E3B; font-weight: 800; font-size: 14pt; padding: 2.5mm 6mm; border-radius: 2mm; text-align: center; }
-  .cover .mid { padding: 22mm 18mm 0; }
-  .cover .kind { color: #FBB12E; font-weight: 700; font-size: 17pt; }
-  .cover .name { font-size: 52pt; font-weight: 800; line-height: 1.15; margin: 3mm 0 5mm; }
-  .cover .for { color: #C9CEDF; font-size: 12.5pt; }
-  .cover ol { list-style: none; margin: 14mm 18mm 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 0 10mm; }
-  .cover li { border-top: .3mm solid #3A4A70; margin: 0; padding: 3.4mm 0; font-size: 12pt; font-weight: 600; display: flex; gap: 4mm; }
-  .cover li b { color: #FBB12E; width: 8mm; }
-  .cover .foot { margin-top: auto; padding: 0 18mm 14mm; color: #C9CEDF; font-size: 10pt; display: flex; justify-content: space-between; gap: 10mm; }
+  .cover { height: 296.5mm; background: #0C1E3B center top / 210mm 297mm no-repeat; color: #fff; position: relative; break-after: page; overflow: hidden; box-shadow: 0 1mm #0C1E3B; }
+  .cover > * { position: absolute; left: 14mm; right: 14mm; }
+  .cover .top { top: 13mm; display: flex; justify-content: space-between; align-items: center; gap: 8mm; }
+  .cover .top img { height: 13mm; }
+  .cover .word { font-weight: 800; font-size: 26pt; } .cover .word span { color: #FBB12E; }
+  .cover .when { background: #F28C00; color: #0C1E3B; font-weight: 700; font-size: 12.5pt; line-height: 1.3; padding: 2mm 5mm; border-radius: 2mm; text-align: center; max-width: 74mm; }
+  .cover .mid { top: 40mm; }
+  .cover .kind { display: inline-block; background: #FBB12E; color: #0C1E3B; font-weight: 700; font-size: 14pt; line-height: 1.3; padding: 1.3mm 4mm; }
+  .cover .name { font-size: ${lang === 'hi' ? 60 : 62}pt; font-weight: 800; line-height: ${lang === 'hi' ? 1.35 : 0.98}; margin: ${lang === 'hi' ? '3mm 0 4mm' : '4mm 0 3.5mm'}; max-width: 150mm; }
+  .cover .for { color: #fff; font-size: 11.5pt; font-weight: 600; }
+  .cover .issue { top: ${COVER.photosTop + COVER.photosHeight + 6}mm; }
+  .cover .issue b.t { color: #FBB12E; font-size: 12pt; }
+  .cover ol { list-style: none; margin: 1.5mm 0 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 0 8mm; }
+  .cover li { border-top: .25mm solid #3A4A70; margin: 0; padding: 1.7mm 0; font-size: 9.2pt; line-height: 1.35; font-weight: 600; display: flex; gap: 3mm; }
+  .cover li b { color: #FBB12E; flex: none; min-width: 7mm; }
+  .cover .chapters { top: 122mm; } .cover .chapters li { font-size: 12pt; padding: 3.2mm 0; }
+  .cover .stats { top: 259mm; height: 22mm; left: 0; right: 0; padding: 0 14mm; background: #F28C00; display: flex; align-items: center; color: #0C1E3B; }
+  .cover .stats div { flex: 1; text-align: center; font-size: 9.5pt; font-weight: 600; line-height: 1.3; } .cover .stats div + div { border-left: .3mm solid #0C1E3B; }
+  .cover .stats b { display: block; font-size: 19pt; font-weight: 800; line-height: 1.15; }
+  .cover .foot { top: 285.5mm; color: #C9CEDF; font-size: 8.6pt; display: flex; justify-content: space-between; gap: 10mm; }
 
   .toc { break-after: page; }
   .toc > h1 { font-size: 19pt; color: #0C1E3B; margin: 0 0 4mm; }
@@ -196,14 +232,18 @@ export function bookHtml(site: CompilationSite, lang: PdfLang, c: Period, storie
   .chapter > h1 span { color: #FBB12E; }
   article { margin: 0 0 7mm; }
   article::after { content: ""; display: block; clear: both; }
-  article > h2, .shorts-title { background: #E8EEF8; color: #0C1E3B; font-size: 12.5pt; margin: 0 0 1.5mm; padding: 2mm 4mm; display: flex; gap: 3mm; clear: both; }
+  article h2, .shorts-title { background: #E8EEF8; color: #0C1E3B; font-size: 12.5pt; margin: 0 0 1.5mm; padding: 2mm 4mm; display: flex; gap: 3mm; clear: both; }
   .shorts-title { margin-bottom: 3mm; }
+  .head { display: flex; gap: 3mm; align-items: flex-start; clear: both; break-inside: avoid; break-after: avoid; margin-bottom: 1mm; }
+  .head > div { flex: 1; } .head > a { flex: none; } .head img { display: block; width: 19mm; height: 19mm; image-rendering: pixelated; }
+  .hint { display: block; font-size: 8.4pt; font-weight: 600; color: #A85B00; }
+  .short .head img { width: 16mm; height: 16mm; }
   .labels { display: flex; gap: 2mm; margin-bottom: 1mm; break-after: avoid; }
   .labels b { font-size: 8pt; color: #A85B00; border: .25mm solid #E9B667; border-radius: 1mm; padding: .2mm 2mm; }
-  .body h3 { font-size: 10.4pt; font-weight: 700; color: #0C1E3B; margin: 2.2mm 0 .8mm; }
+  .body h3 { font-size: 9.6pt; font-weight: 700; color: #0C1E3B; margin: 2.4mm 0 1.2mm; background: #F1F5FB; border-left: 1mm solid #F28C00; padding: .7mm 2.5mm; }
   .fa-conclusion { border-top: .25mm solid #D5DAE5; padding-top: 1.5mm; margin-top: 2.5mm; }
   .fa-box { clear: both; background: #FFF6E6; border: .25mm solid #EBC98F; border-radius: 1.5mm; padding: 2mm 4mm; margin: 2.5mm 0; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
-  .body .fa-box h3 { margin: 0 0 1mm; } .fa-box ul { margin: 0; }
+  .body .fa-box h3 { margin: 0 0 1mm; padding: 0; background: none; border: 0; font-size: 10pt; } .fa-box ul { margin: 0; }
   .fa-pic { float: right; clear: right; width: 40%; margin: 1mm 0 3mm 5mm; border: .25mm solid #CBD5E1; border-radius: 1.5mm; padding: 1mm; break-inside: avoid; }
   .fa-pic img { width: 100%; max-height: 80mm; object-fit: contain; display: block; }
   figcaption { font-size: 7.5pt; color: #5A6072; text-align: center; }
@@ -229,14 +269,16 @@ export function bookHtml(site: CompilationSite, lang: PdfLang, c: Period, storie
   .short h3 { font-size: 9.8pt; color: #0C1E3B; margin: 0 0 1mm; border-bottom: .3mm solid #C6D2E8; padding-bottom: 1mm; display: flex; gap: 2mm; }
   .short p, .short li { font-size: 8.9pt; }
 </style></head><body>
-<div class="cover">
-  <div class="top">${site === 'FA' ? `<img src="data:image/png;base64,${COVER_LOGO_PNG}" alt="Final Attempt">` : '<div class="word">orbit<span>360</span>.in</div>'}<div class="when">${esc(label)}</div></div>
+<div class="cover"${cover ? ` style="background-image:url(data:image/jpeg;base64,${cover.jpeg.toString('base64')})"` : ''}>
+  <div class="top">${site === 'FA' ? `<img src="data:image/png;base64,${COVER_LOGO_PNG}" alt="Final Attempt">` : '<div class="word">orbit<span>360</span>.in</div>'}<div class="when">${esc(label).replace('– ', '–<br>')}</div></div>
   <div class="mid"><div class="kind">${esc(t.kinds[c.type] || c.type)}</div><div class="name">${esc(t.title)}</div><div class="for">${esc(t.for)}</div></div>
-  <ol>${chapters.map(ch => `<li><b>${ch.no}</b>${esc(ch.name)}</li>`).join('')}</ol>
+  ${cover?.photos && lead.length ? `<div class="issue"><b class="t">${esc(t.issue)}</b><ol>${lead.map(e => `<li><b>${e.no}</b><span>${esc(e.title)}</span></li>`).join('')}</ol></div>`
+    : `<ol class="chapters">${chapters.map(ch => `<li><b>${ch.no}</b>${esc(ch.name)}</li>`).join('')}</ol>`}
+  <div class="stats">${coverNumbers(lang, chapters).map(([n, name]) => `<div><b>${n}</b>${esc(name)}</div>`).join('')}</div>
   <div class="foot"><span>${esc(site === 'FA' ? SITE_HOST.FA : t.initiative)}</span><span>${esc(t.free)}</span></div>
 </div>
 <div class="toc"><h1>${esc(t.contents)}</h1><ul>${toc}</ul>
-  <div class="guide"><b>${esc(t.guide)}</b><dl>${t.guideRows.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')}</dl></div></div>
+  <div class="guide"><b>${esc(t.guide)}</b><dl>${guideRows(lang, chapters).map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')}</dl></div></div>
 ${body}
 </body></html>`;
 }
@@ -270,7 +312,7 @@ export async function targetPages(pdf: Buffer): Promise<Record<string, number>> 
 }
 
 /** Prints the magazine twice: the first print tells on which page everything lands, the second has those numbers in the contents. */
-export async function renderBook(site: CompilationSite, lang: PdfLang, c: Period, stories: Story[]): Promise<Buffer> {
+export async function renderBook(site: CompilationSite, lang: PdfLang, c: Period, stories: Story[], cover: Cover | null = null): Promise<Buffer> {
   const puppeteer = (await import('puppeteer')).default;
   const browser = await puppeteer.launch({
     headless: true,
@@ -292,11 +334,11 @@ export async function renderBook(site: CompilationSite, lang: PdfLang, c: Period
         await page.close().catch(() => {});
       }
     };
-    let pages = await targetPages(await print(bookHtml(site, lang, c, stories)));
-    let pdf = await print(bookHtml(site, lang, c, stories, pages));
+    let pages = await targetPages(await print(bookHtml(site, lang, c, stories, {}, cover)));
+    let pdf = await print(bookHtml(site, lang, c, stories, pages, cover));
     const now = await targetPages(pdf);
     // A page number can push a contents line over, which moves everything after it
-    if (JSON.stringify(now) !== JSON.stringify(pages)) { pages = now; pdf = await print(bookHtml(site, lang, c, stories, pages)); }
+    if (JSON.stringify(now) !== JSON.stringify(pages)) { pages = now; pdf = await print(bookHtml(site, lang, c, stories, pages, cover)); }
     return pdf;
   } finally {
     await browser.close().catch(() => {});
