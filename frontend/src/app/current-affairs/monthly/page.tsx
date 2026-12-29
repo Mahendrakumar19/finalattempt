@@ -60,6 +60,7 @@ export default function MonthlyEditionsLanding() {
               { name: 'Weekly Focus', href: '/current-affairs/weekly' },
               { name: 'Monthly Magazine', href: '/current-affairs/monthly', active: true },
               { name: 'Year End Reviews', href: '/current-affairs/yearly' },
+              { name: 'Magazines and PDFs', href: '/current-affairs/documents' },
             ].map(item => (
               <Link
                 key={item.name}

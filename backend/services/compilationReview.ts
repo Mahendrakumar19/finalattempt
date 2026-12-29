@@ -64,14 +64,14 @@ const DRAFT_DIR = path.join(PERSISTENT_DIR, 'compilation-drafts');
 const PUBLIC_DIR = path.join(PERSISTENT_DIR, 'uploads'); // served by GET /api/files/:filename
 const DISK = 'disk:';
 
-async function saveDraft(name: string, buffer: Buffer): Promise<string> {
+export async function saveDraft(name: string, buffer: Buffer): Promise<string> {
   if (minioStorage.isEnabled()) return (await minioStorage.uploadBuffer(`compilations/drafts/${name}`, buffer, 'application/pdf', true)).key;
   await fs.promises.mkdir(DRAFT_DIR, { recursive: true });
   await fs.promises.writeFile(path.join(DRAFT_DIR, name), buffer);
   return DISK + name;
 }
 
-async function readDraft(key: string): Promise<Buffer> {
+export async function readDraft(key: string): Promise<Buffer> {
   if (key.startsWith(DISK)) return fs.promises.readFile(path.join(DRAFT_DIR, path.basename(key.slice(DISK.length))));
   const chunks: Buffer[] = [];
   for await (const c of await minioStorage.getObject(key, true) as any) chunks.push(Buffer.isBuffer(c) ? c : Buffer.from(c));
@@ -79,17 +79,25 @@ async function readDraft(key: string): Promise<Buffer> {
 }
 
 /** Best effort: a draft nobody uses any more is only wasted space. */
-function dropDraft(key: string | null | undefined) {
+export function dropDraft(key: string | null | undefined) {
   if (!key) return;
   const job = key.startsWith(DISK) ? fs.promises.unlink(path.join(DRAFT_DIR, path.basename(key.slice(DISK.length)))) : minioStorage.deleteObject(key, true);
   Promise.resolve(job).catch(() => {});
 }
 
-async function savePublic(name: string, buffer: Buffer): Promise<string> {
+export async function savePublic(name: string, buffer: Buffer): Promise<string> {
   if (minioStorage.isEnabled()) return (await minioStorage.uploadBuffer(`compilations/${name}`, buffer, 'application/pdf', false)).url;
   await fs.promises.mkdir(PUBLIC_DIR, { recursive: true });
   await fs.promises.writeFile(path.join(PUBLIC_DIR, name), buffer);
   return `${(process.env.BACKEND_URL || 'https://finalattemptias.com').replace(/\/+$/, '')}/api/files/${name}`;
+}
+
+/** Best effort: deletes a file that savePublic made. */
+export function removePublic(url: string | null | undefined) {
+  if (!url) return;
+  const name = path.basename(new URL(url, 'https://x').pathname);
+  const job = minioStorage.isEnabled() ? minioStorage.deleteObject(`compilations/${name}`, false) : fs.promises.unlink(path.join(PUBLIC_DIR, name));
+  Promise.resolve(job).catch(() => {});
 }
 
 const fileBase = (c: { type: string; periodKey: string }, site: CompilationSite, lang: PdfLang) =>

@@ -287,6 +287,7 @@ export default function Header() {
               { label: t('mega.ca.weekly'),   href: weeklyPath(), desc: t('mega.ca.weeklyDesc'), icon: IC.weekly  },
               { label: t('mega.ca.monthly'),href: `/current-affairs/monthly/${MONTH_NAMES[new Date().getMonth()]}-${new Date().getFullYear()}`,    desc: t('mega.ca.monthlyDesc'),        icon: IC.monthly },
               { label: t('mega.ca.yearly'),href: `/current-affairs/yearly/${new Date().getFullYear()}`,                                            desc: t('mega.ca.yearlyDesc'),        icon: IC.yearly  },
+              { label: t('mega.ca.documents'), href: '/current-affairs/documents', desc: t('mega.ca.documentsDesc'), icon: IC.download },
             ],
           },
           { heading: t('mega.ca.topics'), items: [

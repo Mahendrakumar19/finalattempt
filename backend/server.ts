@@ -36,6 +36,8 @@ import practiceRouter from './routes/practice';
 import pyqImportsRouter from './routes/pyqImports';
 import { startInstallmentCron } from './jobs/installmentCron';
 import compilationReviewRouter from './routes/compilationReview';
+import caDocumentsRouter from './routes/caDocuments';
+import { liveDocuments } from './services/caDocuments';
 import { livePdfLinks, makeFilesAfterCombine } from './services/compilationReview';
 import { verifyEmailConnection } from './services/email';
 import { ContentLocalizer, getTargetLang } from './services/contentLocalizer';
@@ -188,6 +190,7 @@ app.use('/api/installments', installmentsRouter);
 app.use('/api/progress', progressRouter);
 app.use('/api/orbit/v1', orbitRouter); // Orbit360 (orbit360.in)
 app.use('/api/admin/compilations', compilationReviewRouter); // review and approval for both sites
+app.use('/api/admin/current-affairs-documents', caDocumentsRouter); // magazines and other PDFs added by hand
 app.use('/api/question-tags', questionTagsRouter); // question bank tags (Practice Lab)
 app.use('/api/practice', practiceRouter); // practice tests built from PYQs (Practice Lab)
 app.use('/api/admin/pyq-imports', pyqImportsRouter); // admin: PYQ papers (PDF) to PYQ Samagra questions
@@ -1235,6 +1238,16 @@ app.put('/api/admin/dynamic-current-affairs/edition/:id/publish', authenticate, 
     res.json({ success: ok });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Magazines, practice sets and other PDFs added by hand and published on this site
+app.get('/api/current-affairs-documents', async (_req, res) => {
+  try {
+    res.json({ success: true, data: await liveDocuments('FA') });
+  } catch (err: any) {
+    console.error('[CurrentAffairsDocuments]', err?.message || err);
+    res.status(500).json({ success: false, error: 'The documents could not be loaded.' });
   }
 });
 

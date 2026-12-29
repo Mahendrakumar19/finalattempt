@@ -34,6 +34,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${baseUrl}/current-affairs/weekly`,       lastModified: now, changeFrequency: 'weekly',  priority: 0.8 },
     { url: `${baseUrl}/current-affairs/monthly`,      lastModified: now, changeFrequency: 'monthly', priority: 0.75 },
     { url: `${baseUrl}/current-affairs/yearly`,       lastModified: now, changeFrequency: 'yearly',  priority: 0.6 },
+    { url: `${baseUrl}/current-affairs/documents`,    lastModified: now, changeFrequency: 'weekly',  priority: 0.7 },
     { url: `${baseUrl}/current-affairs/videos`,       lastModified: now, changeFrequency: 'weekly',  priority: 0.7 },
     { url: `${baseUrl}/downloads`,                    lastModified: now, changeFrequency: 'weekly',  priority: 0.8 },
     { url: `${baseUrl}/downloads/pyq`,                lastModified: now, changeFrequency: 'weekly',  priority: 0.85 },

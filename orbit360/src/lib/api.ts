@@ -56,6 +56,9 @@ export class RateLimited extends Error {}
 export const getEditions = (month: string, lang: Lang) => get<{ date: string; count: number }[]>(`/editions`, lang, undefined, { month });
 export const getList = (lang: Lang, filters: Record<string, string>, exam?: Exam) => get<Paged>('/list', lang, exam, filters);
 export const getCompilations = (lang: Lang, type?: string) => get<Compilation[]>('/compilations', lang, undefined, type ? { type } : {});
+export type OrbitDocument = { id: string; title: string; kind: 'MAGAZINE' | 'PRACTICE' | 'NOTES' | 'OTHER'; lang: 'en' | 'hi' | 'both'; date: string; pages: number; bytes: number; url: string };
+/** PDFs added by hand. The archive still opens when they cannot be loaded. */
+export const getDocuments = (lang: Lang) => get<OrbitDocument[]>('/documents', lang).catch(() => [] as OrbitDocument[]);
 export const getCompilation = (type: string, period: string, lang: Lang) =>
   get<CompilationFull>(`/compilations/${encodeURIComponent(type)}/${encodeURIComponent(period)}`, lang);
 /** Search is limited per visitor, so the visitor's address goes along with the shared secret. */

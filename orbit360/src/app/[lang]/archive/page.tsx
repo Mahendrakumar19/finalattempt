@@ -2,7 +2,7 @@ import Link from 'next/link';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { dict, formatDate, formatMonth, href, isLang, type Lang } from '@/lib/i18n';
-import { getCompilations, getEditions, type Compilation } from '@/lib/api';
+import { getCompilations, getDocuments, getEditions, type Compilation, type OrbitDocument } from '@/lib/api';
 import { Header, Footer } from '@/components/Header';
 import { compPath, periodLabel } from '@/components/Compilation';
 
@@ -74,13 +74,31 @@ function CompList({ lang, title, list }: { lang: Lang; title: string; list: Comp
   );
 }
 
+function DocList({ lang, title, list }: { lang: Lang; title: string; list: OrbitDocument[] }) {
+  const t = dict(lang);
+  if (list.length === 0) return null;
+  return (
+    <section className="box" aria-label={title}>
+      <h2>{title}</h2>
+      <div className="comp-list">
+        {list.map(d => (
+          <div key={d.id} className="comp">
+            <h3><a href={d.url} target="_blank" rel="noopener" type="application/pdf">{d.title}</a></h3>
+            <span className="meta">{formatDate(lang, d.date)} · {t.docLangs[d.lang]} · {t.pagesCount(d.pages)} · {t.pdf}</span>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 export default async function ArchivePage({ params, searchParams }: PageProps<'/[lang]/archive'>) {
   const { lang } = await params;
   if (!isLang(lang)) notFound();
   const t = dict(lang);
   const raw = String((await searchParams).month || '');
   const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(raw) && raw <= istToday().slice(0, 7) ? raw : istToday().slice(0, 7);
-  const [editions, comps] = await Promise.all([getEditions(month, lang), getCompilations(lang)]);
+  const [editions, comps, docs] = await Promise.all([getEditions(month, lang), getCompilations(lang), getDocuments(lang)]);
   const days = new Map(editions.map(e => [e.date, e.count]));
   const by = (type: string) => comps.filter(c => c.type === type);
 
@@ -92,10 +110,11 @@ export default async function ArchivePage({ params, searchParams }: PageProps<'/
         <div className="g2">
           <Calendar lang={lang} month={month} days={days} />
           <aside className="side">
-            {comps.length === 0 && <p className="empty">{t.noCompilations}</p>}
+            {comps.length === 0 && docs.length === 0 && <p className="empty">{t.noCompilations}</p>}
             <CompList lang={lang} title={t.compTypes.MONTHLY} list={by('MONTHLY')} />
             <CompList lang={lang} title={t.compTypes.WEEKLY} list={by('WEEKLY')} />
             <CompList lang={lang} title={t.compTypes.YEARLY} list={by('YEARLY')} />
+            {['MAGAZINE', 'PRACTICE', 'NOTES', 'OTHER'].map(k => <DocList key={k} lang={lang} title={t.docKinds[k]} list={docs.filter(d => d.kind === k)} />)}
           </aside>
         </div>
       </main>

@@ -273,6 +273,11 @@ export interface DynamicCurrentAffairEdition {
   updatedAt?: string;
 }
 
+export interface CurrentAffairDocument {
+  id: string; title: string; kind: 'MAGAZINE' | 'PRACTICE' | 'NOTES' | 'OTHER'; lang: 'en' | 'hi' | 'both';
+  date: string; pages: number; bytes: number; url: string;
+}
+
 export interface CurrentAffairCompilation {
   id: string;
   type: 'WEEKLY' | 'MONTHLY' | 'YEARLY';
@@ -1352,6 +1357,13 @@ class FinalAttemptDB {
     const url = type ? `/api/dynamic-current-affairs/compilations?type=${type}` : '/api/dynamic-current-affairs/compilations';
     const res = await this.apiFetch(url);
     return res?.data || [];
+  }
+
+  /** Magazines, practice sets and other PDFs added by hand. Throws when they cannot be loaded. */
+  public async getCurrentAffairDocuments(): Promise<CurrentAffairDocument[]> {
+    const res = await this.apiFetch('/api/current-affairs-documents');
+    if (!res?.success) throw new Error('Documents could not be loaded');
+    return res.data;
   }
 
   public async getCompilationByKey(key: string): Promise<CurrentAffairCompilation | null> {

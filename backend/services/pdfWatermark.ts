@@ -14,14 +14,15 @@ export class PdfReadError extends Error {}
 
 export async function watermarkPdf(input: Buffer, site: CompilationSite): Promise<{ buffer: Buffer; pages: number }> {
   let doc: PDFDocument;
+  let pages: ReturnType<PDFDocument['getPages']>;
   try {
     doc = await PDFDocument.load(input);
+    pages = doc.getPages(); // a damaged file can load and fail only here
   } catch (e: any) {
     throw new PdfReadError(/encrypt/i.test(String(e?.message))
       ? 'This PDF is locked (password or copy protection). Save it again without protection, then upload it.'
       : 'This file could not be read as a PDF.');
   }
-  const pages = doc.getPages();
   if (!pages.length) throw new PdfReadError('This PDF has no pages.');
   const logo = await doc.embedPng(Buffer.from(WATERMARK_PNG[site], 'base64'));
 

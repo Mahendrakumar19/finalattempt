@@ -235,7 +235,7 @@ export default function CurrentAffairsHindiLanding() {
       title: 'डाउनलोड व संग्रह',
       cap: 'दैनिक और मासिक PDF',
       cols: [
-        { h: 'संस्करण', items: [{ t: 'वीकली फ़ोकस', href: '/current-affairs/weekly?lang=hi' }, { t: 'मासिक पत्रिका', href: '/current-affairs/monthly?lang=hi' }, { t: 'ORBIT 360° वार्षिक', href: '/current-affairs/yearly?lang=hi' }, { t: 'सभी डाउनलोड', href: '/downloads' }] },
+        { h: 'संस्करण', items: [{ t: 'वीकली फ़ोकस', href: '/current-affairs/weekly?lang=hi' }, { t: 'मासिक पत्रिका', href: '/current-affairs/monthly?lang=hi' }, { t: 'ORBIT 360° वार्षिक', href: '/current-affairs/yearly?lang=hi' }, { t: 'पत्रिकाएँ और PDF', href: '/current-affairs/documents?lang=hi' }, { t: 'सभी डाउनलोड', href: '/downloads' }] },
       ],
     },
     {

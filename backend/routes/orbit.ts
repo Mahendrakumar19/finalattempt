@@ -16,6 +16,7 @@ import { signAccessToken, signRefreshToken, generateSessionId, refreshTokenExpir
 import { requireContentManager } from '../middleware/role';
 import { renderCardPng } from '../services/compilationPdfRender';
 import { PdfLinks, livePdfLinks } from '../services/compilationReview';
+import { liveDocuments } from '../services/caDocuments';
 import { readSite, saveSite, ORBIT_PAGES } from '../services/orbitSettings';
 import { Exam, examParam, articleForExam, sectionOf, gsPaperOf, streakFrom, upper, hasTag } from '../services/orbitShape';
 
@@ -230,6 +231,12 @@ router.get('/compilations', async (req, res) => {
       return list.sort((a: any, b: any) => String(b.fromDate).localeCompare(String(a.fromDate))).map((c: any) => compilationSummary(c, lang, pdfs));
     });
     res.json({ success: true, data });
+  } catch (err) { fail(res, err); }
+});
+
+router.get('/documents', async (_req, res) => {
+  try {
+    res.json({ success: true, data: await cached('orbit:documents', () => liveDocuments('ORBIT')) });
   } catch (err) { fail(res, err); }
 });
 

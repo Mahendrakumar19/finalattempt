@@ -240,7 +240,7 @@ export default function CurrentAffairsLanding() {
       title: 'Downloads & Archives',
       cap: 'Daily & monthly PDFs',
       cols: [
-        { h: 'Periodic Editions', items: [{ t: 'Weekly Focus', href: '/current-affairs/weekly' }, { t: 'Monthly Magazine', href: '/current-affairs/monthly' }, { t: 'ORBIT 360° Yearly', href: '/current-affairs/yearly' }, { t: 'All Downloads', href: '/downloads' }] },
+        { h: 'Periodic Editions', items: [{ t: 'Weekly Focus', href: '/current-affairs/weekly' }, { t: 'Monthly Magazine', href: '/current-affairs/monthly' }, { t: 'ORBIT 360° Yearly', href: '/current-affairs/yearly' }, { t: 'Magazines and PDFs', href: '/current-affairs/documents' }, { t: 'All Downloads', href: '/downloads' }] },
       ],
     },
     {

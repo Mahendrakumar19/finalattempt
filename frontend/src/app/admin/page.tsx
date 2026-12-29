@@ -84,6 +84,7 @@ const InstallmentsAdmin = dynamic(() => import('@/components/admin/InstallmentsA
 const QuestionTagsAdmin = dynamic(() => import('@/components/admin/QuestionTagsAdmin'));
 const PyqImportAdmin = dynamic(() => import('@/components/admin/PyqImportAdmin'));
 const SamagraLeadsAdmin = dynamic(() => import('@/components/admin/SamagraLeadsAdmin'));
+const CaDocumentsAdmin = dynamic(() => import('@/components/admin/CaDocumentsAdmin'));
 const CompilationReviewAdmin = dynamic(() => import('@/components/admin/CompilationReviewAdmin'));
 const OrbitSiteAdmin = dynamic(() => import('@/components/admin/OrbitSiteAdmin'));
 const MockLeaderboardCMS = dynamic(() => import('@/components/admin/MockLeaderboardCMS'));
@@ -255,7 +256,7 @@ export default function AdminPortal() {
   const [isGeneratingCover, setIsGeneratingCover] = useState(false);
   const [coverIdea, setCoverIdea] = useState('');
   const [autoDraftDate, setAutoDraftDate] = useState(() => new Date().toLocaleDateString('en-CA'));
-  const [caSubTab, setCaSubTab] = useState<'daily' | 'aggregation'>('daily');
+  const [caSubTab, setCaSubTab] = useState<'daily' | 'aggregation' | 'documents'>('daily');
   const [booksSubTab, setBooksSubTab] = useState<'orders' | 'publications'>('orders');
 
   // Aggregation controls & preview states
@@ -4582,7 +4583,7 @@ export default function AdminPortal() {
         {activeTab === 'Current Affairs' && (
           <div className="space-y-6">
             {/* Sub-tabs Selector */}
-            <div className="flex flex-wrap gap-2 bg-slate-100/85 dark:bg-white/[0.02] p-1.5 rounded-2xl max-w-2xl">
+            <div className="flex flex-wrap gap-2 bg-slate-100/85 dark:bg-white/[0.02] p-1.5 rounded-2xl max-w-4xl">
               <button
                 type="button"
                 onClick={() => setCaSubTab('daily')}
@@ -4605,9 +4606,20 @@ export default function AdminPortal() {
               >
                 ⚡ Content Aggregator (Weekly, Monthly, Yearly)
               </button>
+              <button
+                type="button"
+                onClick={() => setCaSubTab('documents')}
+                className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  caSubTab === 'documents'
+                    ? 'bg-amber-500 text-slate-950 shadow-sm'
+                    : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                }`}
+              >
+                📚 PDF Library (Magazines, Practice PDFs, Notes)
+              </button>
             </div>
 
-            {caSubTab === 'daily' ? (
+            {caSubTab === 'documents' ? <CaDocumentsAdmin /> : caSubTab === 'daily' ? (
               <div className="space-y-6 animate-in fade-in duration-200">
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                   <div>
