@@ -3861,6 +3861,22 @@ class BackendDB {
     return true;
   }
 
+  /** Sets the Hindi title of articles whose Hindi title has no Hindi in it. Nothing else of the article is touched. */
+  public async fillHindiTitles(titles: Map<string, string>): Promise<number> {
+    if (!mysqlPool) throw new Error('The database is not connected.');
+    if (!titles.size) return 0;
+    const [rows]: any = await mysqlPool.query('SELECT id, title_hi FROM current_affair_articles WHERE id IN (?)', [[...titles.keys()]]);
+    let saved = 0;
+    for (const r of rows) {
+      if (/[\u0900-\u097F]/.test(r.title_hi || '')) continue;
+      // Only if it is still what was just read, so a title someone types right now is not lost
+      const [done]: any = await mysqlPool.query('UPDATE current_affair_articles SET title_hi = ? WHERE id = ? AND title_hi <=> ?', [titles.get(r.id), r.id, r.title_hi]);
+      saved += done.affectedRows;
+    }
+    this.editionsCache = null;
+    return saved;
+  }
+
   public async deleteDynamicCurrentAffairArticle(id: string): Promise<boolean> {
     this.editionsCache = null;
     if (mysqlPool) {

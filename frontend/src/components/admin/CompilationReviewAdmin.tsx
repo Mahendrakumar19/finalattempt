@@ -3,10 +3,11 @@
 // Review of weekly, monthly and yearly compilations. Each site (Final Attempt, Orbit360) has its own PDFs and its
 // own approval. Readers see nothing of a new compilation until it is approved here for their site.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CheckCircle2, Eye, FileText, FileType2, ListChecks, Loader2, RefreshCw, Undo2, Upload } from 'lucide-react';
+import { CheckCircle2, Eye, FileText, FileType2, Languages, ListChecks, Loader2, RefreshCw, Undo2, Upload } from 'lucide-react';
 import { adminHeaders, warnIfRefused } from '@/utils/adminAuth';
 import { notify } from '@/utils/notify';
 import CompilationTopics from './CompilationTopics';
+import HindiTitles from './HindiTitles';
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:5000';
 const API = `${BACKEND_URL}/api/admin/compilations`;
@@ -62,6 +63,7 @@ export default function CompilationReviewAdmin() {
   const [busy, setBusy] = useState('');
   const [type, setType] = useState<'ALL' | Row['type']>('ALL');
   const [topicsOf, setTopicsOf] = useState<Row | null>(null);
+  const [titlesOf, setTitlesOf] = useState<Row | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   const target = useRef<{ row: Row; site: Site; lang: Lang } | null>(null);
 
@@ -186,7 +188,7 @@ export default function CompilationReviewAdmin() {
         {f && (
           <p className="text-[11px] text-slate-500 mb-2 break-words">
             {f.status === 'READY' && [f.source === 'UPLOAD' && f.fileName, f.pages && `${f.pages} pages`, size(f.bytes), f.madeAt && when(f.madeAt)].filter(Boolean).join(' · ')}
-            {f.status === 'READY' && lang === 'hi' && f.englishOnly ? <span className="block text-amber-700 mt-0.5">{f.englishOnly} stories have no Hindi text yet and appear in English.</span> : null}
+            {f.status === 'READY' && lang === 'hi' && f.englishOnly ? <span className="block text-amber-700 mt-0.5">{f.englishOnly} stories have their title or text in English. Use Hindi titles above to add the missing titles.</span> : null}
             {f.status === 'FAILED' && <span className="block text-red-600">{f.error}</span>}
           </p>
         )}
@@ -265,6 +267,7 @@ export default function CompilationReviewAdmin() {
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-[11px] text-slate-500">{row.fromDate} to {row.toDate} · {row.articleCount} stories</span>
                 <button disabled={!!busy} onClick={() => setTopicsOf(row)} className={`${BTN} ${PLAIN}`}><ListChecks size={12} /> Choose topics</button>
+                {SITES.some(s => row.sites[s].files.hi?.englishOnly) && <button disabled={!!busy} onClick={() => setTitlesOf(row)} className={`${BTN} ${PLAIN}`}><Languages size={12} /> Hindi titles</button>}
               </div>
             </div>
             {row.quizzes && (
@@ -279,6 +282,7 @@ export default function CompilationReviewAdmin() {
           </div>
         ))}
       </div>
+      {titlesOf && <HindiTitles key={titlesOf.id} id={titlesOf.id} title={titlesOf.title} call={call} onClose={() => { setTitlesOf(null); load(); }} />}
       {topicsOf && <CompilationTopics key={topicsOf.id} id={topicsOf.id} title={topicsOf.title} call={call} onClose={() => setTopicsOf(null)} onSaved={() => { setTopicsOf(null); load(); }} />}
     </div>
   );
