@@ -1,11 +1,11 @@
 /** The Word file of a compilation: what an admin downloads to check or edit before approving. */
 import * as cheerio from 'cheerio';
 import {
-  AlignmentType, BorderStyle, Document, ExternalHyperlink, Footer, Header, HeadingLevel, LevelFormat, Packer, PageNumber,
+  AlignmentType, BorderStyle, Document, ExternalHyperlink, Footer, Header, HeadingLevel, ImageRun, LevelFormat, Packer, PageNumber,
   Paragraph, ParagraphChild, Table, TableCell, TableRow, TextRun, WidthType,
 } from 'docx';
 import type { CompilationSite } from '../db';
-import { BOOK_TEXT, PdfLang, SITE_NAME, Story, formatDate, groupStories, periodLabel } from './compilationPdfRender';
+import { BOOK_TEXT, Entry, PdfLang, SITE_NAME, Story, bookChapters, formatDate, periodLabel } from './compilationPdfRender';
 
 type Style = { bold?: boolean; italics?: boolean; superScript?: boolean; subScript?: boolean };
 type Block = Paragraph | Table;
@@ -14,7 +14,28 @@ const BLOCKS = new Set(['p', 'div', 'section', 'article', 'header', 'footer', 'a
 // Control characters are not allowed in a Word file and would stop it from opening
 const text = (s: string) => s.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, '').replace(/\s+/g, ' ');
 
-/** Article HTML as Word paragraphs, lists and tables. */
+/** Width and height written in a JPEG's frame header. */
+function jpegSize(b: Buffer): { width: number; height: number } | null {
+  for (let i = 2; i + 9 < b.length && b[i] === 0xFF; i += 2 + b.readUInt16BE(i + 2)) {
+    if (b[i + 1] >= 0xC0 && b[i + 1] <= 0xC2) return { height: b.readUInt16BE(i + 5), width: b.readUInt16BE(i + 7) };
+  }
+  return null;
+}
+
+/** A map or figure already embedded in the HTML as a JPEG, at most about 12 cm wide. */
+function pictureBlock(src: string): Paragraph | null {
+  const m = /^data:image\/jpeg;base64,(.+)$/.exec(src);
+  const data = m && Buffer.from(m[1], 'base64');
+  const size = data && jpegSize(data);
+  if (!data || !size) return null;
+  const scale = Math.min(1, 450 / size.width, 420 / size.height);
+  return new Paragraph({
+    alignment: AlignmentType.CENTER, spacing: { before: 80, after: 100 },
+    children: [new ImageRun({ type: 'jpg', data, transformation: { width: Math.round(size.width * scale), height: Math.round(size.height * scale) } })],
+  });
+}
+
+/** Article HTML as Word paragraphs, lists, tables and pictures. */
 export function htmlToBlocks(html: string, nextList: () => number): Block[] {
   const $ = cheerio.load(`<body>${html}</body>`);
   const out: Block[] = [];
@@ -52,6 +73,11 @@ export function htmlToBlocks(html: string, nextList: () => number): Block[] {
       target.push(new Paragraph({ spacing: { after: 100 }, ...para, ...listProps, children }));
     };
     for (const n of nodes) {
+      if (n.type === 'tag' && n.name === 'img') {
+        const picture = pictureBlock(String(n.attribs?.src || ''));
+        if (picture) { flush(); target.push(picture); }
+        continue;
+      }
       const isBlock = n.type === 'tag' && (BLOCKS.has(n.name) || $(n).find([...BLOCKS].join(',')).length > 0);
       if (!isBlock) { if (n.type === 'text' || n.type === 'tag') loose.push(n); continue; }
       flush();
@@ -106,17 +132,20 @@ export async function compilationDocx(site: CompilationSite, lang: PdfLang, c: {
 
   const children: Block[] = [
     new Paragraph({ heading: HeadingLevel.TITLE, children: [new TextRun(`${t.types[c.type] || c.type} ${t.title}`)] }),
-    new Paragraph({ spacing: { after: 300 }, children: [new TextRun({ text: `${label} · ${t.stories(stories.length)}`, color: '5A6072', size: 24 })] }),
+    new Paragraph({ spacing: { after: 300 }, children: [new TextRun({ text: label, color: '5A6072', size: 24 })] }),
   ];
-  groupStories(stories).forEach((group, gi) => {
-    children.push(new Paragraph({ heading: HeadingLevel.HEADING_1, pageBreakBefore: gi > 0, children: [new TextRun(t.sections[group.section])] }));
-    for (const s of group.list) {
-      children.push(new Paragraph({ heading: HeadingLevel.HEADING_2, children: [new TextRun(text(s.title))] }));
-      const meta = [formatDate(lang, s.date), s.state && (t.states[s.state] || s.state), s.gs, s.englishOnly && t.englishOnly].filter(Boolean).join(' · ');
-      children.push(new Paragraph({ spacing: { after: 80 }, children: [new TextRun({ text: meta, color: '5A6072', size: 18 })] }));
-      if (s.summary) children.push(new Paragraph({ spacing: { after: 120 }, children: [new TextRun({ text: text(s.summary), italics: true })] }));
-      children.push(...htmlToBlocks(s.body, nextList));
-    }
+  bookChapters(lang, stories).forEach((ch, i) => {
+    children.push(new Paragraph({ heading: HeadingLevel.HEADING_1, pageBreakBefore: i > 0, children: [new TextRun(`${ch.no}. ${ch.name}`)] }));
+    const add = (e: Entry, heading: typeof HeadingLevel.HEADING_2 | typeof HeadingLevel.HEADING_3) => {
+      const s = e.story!;
+      children.push(new Paragraph({ heading, children: [new TextRun(text(`${e.no} ${e.title}`))] }));
+      const meta = [formatDate(lang, s.date), s.state && (t.states[s.state] || s.state), ...s.labels, s.englishOnly && t.englishOnly].filter(Boolean).join(' · ');
+      children.push(new Paragraph({ keepNext: true, spacing: { after: 80 }, children: [new TextRun({ text: meta, color: '5A6072', size: 18 })] }));
+      children.push(...htmlToBlocks((heading === HeadingLevel.HEADING_2 ? s.picture : '') + e.body, nextList));
+    };
+    for (const e of ch.full) add(e, HeadingLevel.HEADING_2);
+    if (ch.shortsNo && ch.shorts.length) children.push(new Paragraph({ heading: HeadingLevel.HEADING_2, children: [new TextRun(`${ch.shortsNo} ${t.shorts}`)] }));
+    for (const e of ch.shorts) add(e, HeadingLevel.HEADING_3);
   });
 
   const level = (format: any, mark: (l: number) => string) => [0, 1, 2, 3].map(l => ({
@@ -128,7 +157,7 @@ export async function compilationDocx(site: CompilationSite, lang: PdfLang, c: {
     styles: {
       default: {
         document: { run: { font, size: 21 }, paragraph: { spacing: { line: 276 } } },
-        title: heading(48, 0), heading1: heading(34, 240), heading2: heading(27, 260), heading4: heading(22, 160),
+        title: heading(48, 0), heading1: heading(34, 240), heading2: heading(27, 260), heading3: heading(24, 200), heading4: heading(22, 160),
       },
     },
     numbering: { config: [

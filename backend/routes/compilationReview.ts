@@ -5,7 +5,7 @@ import { authenticate, AuthRequest } from '../middleware/auth';
 import { requireAdmin, requireContentManager } from '../middleware/role';
 import { COMPILATION_SITES, CompilationSite } from '../db';
 import { PDF_LANGS, PdfLang } from '../services/compilationPdfRender';
-import { ReviewError, approve, draftPdf, reviewList, startPdf, takeDown, uploadPdf, wordFile } from '../services/compilationReview';
+import { ReviewError, approve, draftPdf, listTopics, reviewList, saveTopics, startPdf, takeDown, uploadPdf, wordFile } from '../services/compilationReview';
 
 const router = Router();
 const MAX_MB = 80;
@@ -41,6 +41,14 @@ const sendFile = (res: Response, buffer: Buffer, mime: string, disposition: stri
 router.use(authenticate, requireContentManager);
 
 router.get('/', handle(async (_req, res) => { res.json({ success: true, data: await reviewList() }); }));
+
+// Chapter and length of each article. Changes only what waits for review, never what readers already see.
+router.get('/:id/topics', handle(async (_req, res, { id }) => { res.json({ success: true, data: await listTopics(id) }); }));
+
+router.post('/:id/topics', handle(async (req, res, { id }) => {
+  await saveTopics(id, String(req.body?.version || ''), req.body?.changes);
+  res.json({ success: true });
+}));
 
 router.get('/:id/:site/:lang/word', handle(async (_req, res, { id, site, lang }) => {
   const { buffer, name } = await wordFile(id, site, lang);

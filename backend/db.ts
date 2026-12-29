@@ -4026,6 +4026,16 @@ class BackendDB {
             PRIMARY KEY (compilation_id, site, lang)
           ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
         `);
+        // Where an admin moved an article in the magazine, or how much of it to print. NULL means: as suggested.
+        await mysqlPool.query(`
+          CREATE TABLE IF NOT EXISTS current_affair_compilation_topics (
+            compilation_id VARCHAR(191) NOT NULL,
+            article_id     VARCHAR(191) NOT NULL,
+            subject        VARCHAR(20)  NULL,
+            mode           VARCHAR(8)   NULL,
+            PRIMARY KEY (compilation_id, article_id)
+          ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        `);
         this.compilationTablesReady = true;
       } catch (err) {
         console.error('[BackendDB] initCompilationsTable MySQL error:', err);

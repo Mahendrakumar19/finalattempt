@@ -3,9 +3,10 @@
 // Review of weekly, monthly and yearly compilations. Each site (Final Attempt, Orbit360) has its own PDFs and its
 // own approval. Readers see nothing of a new compilation until it is approved here for their site.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CheckCircle2, Eye, FileText, FileType2, Loader2, RefreshCw, Undo2, Upload } from 'lucide-react';
+import { CheckCircle2, Eye, FileText, FileType2, ListChecks, Loader2, RefreshCw, Undo2, Upload } from 'lucide-react';
 import { adminHeaders, warnIfRefused } from '@/utils/adminAuth';
 import { notify } from '@/utils/notify';
+import CompilationTopics from './CompilationTopics';
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:5000';
 const API = `${BACKEND_URL}/api/admin/compilations`;
@@ -58,6 +59,7 @@ export default function CompilationReviewAdmin() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState('');
   const [type, setType] = useState<'ALL' | Row['type']>('ALL');
+  const [topicsOf, setTopicsOf] = useState<Row | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   const target = useRef<{ row: Row; site: Site; lang: Lang } | null>(null);
 
@@ -214,7 +216,7 @@ export default function CompilationReviewAdmin() {
             <h2 className="text-lg font-black text-slate-900 dark:text-white flex items-center gap-2"><FileText size={18} /> Compilation Review</h2>
             <p className="text-xs text-slate-500 mt-1 max-w-2xl">
               A new weekly, monthly or yearly compilation stays hidden until you approve it, separately for each site. To change a file, download the Word file,
-              edit it, save it as PDF and upload it. Every PDF gets the site&apos;s watermark. Edits in Word change only the PDF, not the articles on the website.
+              edit it, save it as PDF and upload it. Use Choose topics to decide which articles are printed in full and in which chapter. Every PDF gets the site&apos;s watermark. Edits in Word change only the PDF, not the articles on the website.
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -243,12 +245,16 @@ export default function CompilationReviewAdmin() {
                 <span className="text-[10px] font-black uppercase tracking-wide text-blue-700 dark:text-blue-400 mr-2">{row.type.toLowerCase()}</span>
                 <span className="font-bold text-sm text-slate-900 dark:text-white break-words">{row.title}</span>
               </div>
-              <span className="text-[11px] text-slate-500">{row.fromDate} to {row.toDate} · {row.articleCount} stories</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[11px] text-slate-500">{row.fromDate} to {row.toDate} · {row.articleCount} stories</span>
+                <button disabled={!!busy} onClick={() => setTopicsOf(row)} className={`${BTN} ${PLAIN}`}><ListChecks size={12} /> Choose topics</button>
+              </div>
             </div>
             <div className="grid lg:grid-cols-2 gap-3">{SITES.map(site => renderSite(row, site))}</div>
           </div>
         ))}
       </div>
+      {topicsOf && <CompilationTopics key={topicsOf.id} id={topicsOf.id} title={topicsOf.title} call={call} onClose={() => setTopicsOf(null)} onSaved={() => { setTopicsOf(null); load(); }} />}
     </div>
   );
 }

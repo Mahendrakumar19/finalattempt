@@ -1,49 +1,54 @@
 /**
- * Compilation PDFs for Final Attempt and Orbit360: the book's HTML and the Puppeteer print. No database
+ * The compilation magazine of Final Attempt and Orbit360: its chapters, its HTML and the Puppeteer print. No database
  * or storage here, so it can be tested on its own. The watermark is added afterwards (pdfWatermark.ts).
  *
  * Rendering runs with JavaScript off and blocks every request except the web fonts, so nothing in an
- * article body can run or fetch anything while the PDF is made.
+ * article body can run or fetch anything while the PDF is made. Pictures are already inside the HTML.
  */
+import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFRef, PDFString } from 'pdf-lib';
 import type { CompilationSite } from '../db';
 import { COVER_LOGO_PNG } from './brandLogos';
+import { CHAPTERS, Chapter, DIGEST, sameHeadline, titleWords } from './magazinePlan';
 
 export type PdfLang = 'en' | 'hi';
 export const PDF_LANGS: PdfLang[] = ['en', 'hi'];
 
-const SECTION_ORDER = ['NATIONAL', 'INTERNATIONAL', 'EDITORIAL', 'STATE', 'PLACES', 'ALSO'];
 export const SITE_NAME: Record<CompilationSite, string> = { FA: 'Final Attempt', ORBIT: 'Orbit360' };
 const SITE_HOST: Record<CompilationSite, string> = { FA: 'finalattemptias.com', ORBIT: 'orbit360.in' };
 export const BOOK_TEXT = {
   en: {
     types: { WEEKLY: 'Weekly', MONTHLY: 'Monthly', YEARLY: 'Yearly' } as Record<string, string>,
+    kinds: { WEEKLY: 'Weekly Magazine', MONTHLY: 'Monthly Magazine', YEARLY: 'Yearly Compilation' } as Record<string, string>,
     title: 'Current Affairs', for: 'For UPSC, BPSC, UPPSC and other State PCS',
-    initiative: 'A Final Attempt initiative', contents: 'Contents', stories: (n: number) => `${n} stories`,
-    sections: { NATIONAL: 'National', INTERNATIONAL: 'International', EDITORIAL: 'Editorial', STATE: 'State special', PLACES: 'Places in news', ALSO: 'Also in news' } as Record<string, string>,
+    initiative: 'A Final Attempt initiative', contents: 'Contents', shorts: 'News in Shorts', editorial: 'Editorial',
+    chapters: {
+      POLITY: 'Polity and Governance', IR: 'International Relations', ECONOMY: 'Economy', SECURITY: 'Security and Defence', ENVIRONMENT: 'Environment and Geography',
+      SOCIAL: 'Social Issues', SCIENCE: 'Science and Technology', CULTURE: 'History, Art and Culture', ETHICS: 'Ethics', SCHEMES: 'Schemes in News',
+      STATE: 'State Special', PLACES: 'Places in News', PERSONALITIES: 'Personalities in News',
+    } as Record<Chapter, string>,
     states: { BIHAR: 'Bihar', UP: 'Uttar Pradesh', ARUNACHAL: 'Arunachal Pradesh' } as Record<string, string>,
-    englishOnly: '', free: 'Free to read and share for study. Not for sale.', page: 'Page',
+    englishOnly: '', free: 'Free to read and share for study. Not for sale.',
+    guide: 'How to use this magazine',
+    guideRows: [['Box', 'Static background to revise along with the news'], ['Figure', 'Key numbers, timelines and groups for quick recall'], ['GS label', 'The Mains paper a topic belongs to'], ['News in Shorts', 'Brief facts, useful for Prelims']],
   },
   hi: {
     types: { WEEKLY: 'साप्ताहिक', MONTHLY: 'मासिक', YEARLY: 'वार्षिक' } as Record<string, string>,
-    title: 'करेंट अफेयर्स', for: 'UPSC, BPSC, UPPSC और अन्य राज्य PCS के लिए',
-    initiative: 'फ़ाइनल अटेम्प्ट की पहल', contents: 'विषय-सूची', stories: (n: number) => `${n} ख़बरें`,
-    sections: { NATIONAL: 'राष्ट्रीय', INTERNATIONAL: 'अंतरराष्ट्रीय', EDITORIAL: 'संपादकीय', STATE: 'राज्य विशेष', PLACES: 'चर्चित स्थल', ALSO: 'अन्य ख़बरें' } as Record<string, string>,
+    kinds: { WEEKLY: 'साप्ताहिक पत्रिका', MONTHLY: 'मासिक पत्रिका', YEARLY: 'वार्षिक संकलन' } as Record<string, string>,
+    title: 'समसामयिकी', for: 'UPSC, BPSC, UPPSC और अन्य राज्य PCS के लिए',
+    initiative: 'फ़ाइनल अटेम्प्ट की पहल', contents: 'विषय-सूची', shorts: 'संक्षिप्त समाचार', editorial: 'संपादकीय',
+    chapters: {
+      POLITY: 'राजव्यवस्था और शासन', IR: 'अंतरराष्ट्रीय संबंध', ECONOMY: 'अर्थव्यवस्था', SECURITY: 'सुरक्षा और रक्षा', ENVIRONMENT: 'पर्यावरण और भूगोल',
+      SOCIAL: 'सामाजिक मुद्दे', SCIENCE: 'विज्ञान एवं प्रौद्योगिकी', CULTURE: 'इतिहास, कला एवं संस्कृति', ETHICS: 'नीतिशास्त्र', SCHEMES: 'चर्चित योजनाएँ',
+      STATE: 'राज्य विशेष', PLACES: 'चर्चित स्थल', PERSONALITIES: 'चर्चित व्यक्तित्व',
+    } as Record<Chapter, string>,
     states: { BIHAR: 'बिहार', UP: 'उत्तर प्रदेश', ARUNACHAL: 'अरुणाचल प्रदेश' } as Record<string, string>,
-    englishOnly: '(अभी केवल अंग्रेज़ी में)', free: 'पढ़ाई के लिए पढ़ने और साझा करने हेतु निःशुल्क। बिक्री के लिए नहीं।', page: 'पृष्ठ',
+    englishOnly: '(अभी केवल अंग्रेज़ी में)', free: 'पढ़ाई के लिए पढ़ने और साझा करने हेतु निःशुल्क। बिक्री के लिए नहीं।',
+    guide: 'इस पत्रिका का उपयोग कैसे करें',
+    guideRows: [['बॉक्स', 'समाचार के साथ दोहराने योग्य स्थैतिक जानकारी'], ['चित्र', 'मुख्य आँकड़े, समयरेखा और वर्गीकरण'], ['GS लेबल', 'विषय मुख्य परीक्षा के किस प्रश्नपत्र से जुड़ा है'], ['संक्षिप्त समाचार', 'प्रारंभिक परीक्षा के लिए उपयोगी संक्षिप्त तथ्य']],
   },
 };
 
 export const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
-
-/** Article HTML for print: no scripts, frames, forms, handlers or images (images make yearly books huge). */
-export function printableHtml(html: unknown): string {
-  return String(html ?? '')
-    .replace(/<\s*(script|style|iframe|object|embed|form|svg|video|audio|noscript)[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, '')
-    .replace(/<\s*(script|iframe|object|embed|link|meta|img|source|input|button)[^>]*\/?>/gi, '')
-    .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-    .replace(/\s(style|class|id)\s*=\s*("[^"]*"|'[^']*')/gi, '')
-    .replace(/(href)\s*=\s*(["'])\s*javascript:[^"']*\2/gi, '$1="#"');
-}
 
 export const plain = (html: unknown) => String(html ?? '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 
@@ -62,91 +67,176 @@ export function periodLabel(lang: PdfLang, c: { type: string; periodKey: string;
   return `${formatDate(lang, c.fromDate)} – ${formatDate(lang, c.toDate)}`;
 }
 
-export type Story = { id: string; title: string; summary: string; body: string; section: string; state: string; gs: string | null; date: string; englishOnly: boolean };
+type Period = { type: string; periodKey: string; fromDate: string; toDate: string };
 
-/** Stories by section, in reading order. */
-export const groupStories = (stories: Story[]) => SECTION_ORDER.map(section => ({ section, list: stories.filter(x => x.section === section) })).filter(g => g.list.length);
+/** One article, ready to print. `body` is the full text, or only its gist when the article goes in the shorts. */
+export type Story = {
+  id: string; title: string; subject: Chapter | typeof DIGEST; full: boolean; body: string; picture: string;
+  items: { title: string; body: string }[]; // the parts of a daily "Also in News" note
+  labels: string[]; state: string; date: string; englishOnly: boolean;
+};
+export type Entry = { id: string; no: string; title: string; story: Story | null; body: string };
+export type BookChapter = { id: string; no: string; key: Chapter | typeof DIGEST; name: string; full: Entry[]; shortsNo: string; shorts: Entry[] };
 
-/** The whole book as one HTML document. Exported for testing without a browser. */
-export function bookHtml(site: CompilationSite, lang: PdfLang, c: { type: string; periodKey: string; fromDate: string; toDate: string }, stories: Story[]): string {
+/** Chapters with their numbers: full articles first, then the chapter's shorts. The PDF and the Word file both use this. */
+export function bookChapters(lang: PdfLang, stories: Story[]): BookChapter[] {
   const t = BOOK_TEXT[lang];
-  const groups = groupStories(stories);
-  const label = periodLabel(lang, c);
-  const toc = groups.map(g => `
-    <h3>${esc(t.sections[g.section])} <span>${esc(t.stories(g.list.length))}</span></h3>
-    <ol>${g.list.map(x => `<li><a href="#s-${esc(x.id)}">${esc(x.title)}</a>${x.englishOnly ? ` <em>${esc(t.englishOnly)}</em>` : ''}</li>`).join('')}</ol>`).join('');
-  const body = groups.map(g => `
-    <section class="sec">
-      <h2 class="sec-title">${esc(t.sections[g.section])}</h2>
-      ${g.list.map(x => `
-      <article id="s-${esc(x.id)}"${x.englishOnly ? ' lang="en"' : ''}>
-        <div class="meta">${esc(formatDate(lang, x.date))}${x.state ? ` · ${esc(t.states[x.state] || x.state)}` : ''}${x.gs ? ` · <b>${esc(x.gs)}</b>` : ''}</div>
-        <h3>${esc(x.title)}</h3>
-        ${x.summary ? `<p class="lede">${esc(x.summary)}</p>` : ''}
-        <div class="body">${x.body}</div>
-      </article>`).join('')}
-    </section>`).join('');
+  const out: BookChapter[] = [];
+  for (const key of CHAPTERS) {
+    const list = stories.filter(s => s.subject === key);
+    if (!list.length) continue;
+    const no = String(out.length + 1);
+    const entry = (s: Story, n: string): Entry => ({ id: `a-${n.replace(/\./g, '-')}`, no: n, title: s.title, story: s, body: s.body });
+    const full = list.filter(s => s.full).map((s, i) => entry(s, `${no}.${i + 1}`));
+    const shortsNo = `${no}.${full.length + 1}`;
+    const shorts = list.filter(s => !s.full).map((s, i) => entry(s, `${shortsNo}.${i + 1}`));
+    out.push({ id: `c-${no}`, no, key, name: t.chapters[key], full, shortsNo, shorts });
+  }
+  // The daily notes repeat news that has its own article, and each other
+  const seen = stories.filter(s => s.subject !== DIGEST).map(s => titleWords(s.title));
+  const no = String(out.length + 1);
+  const shorts: Entry[] = [];
+  for (const s of stories) if (s.subject === DIGEST) for (const item of s.items) {
+    const words = titleWords(item.title);
+    if (seen.some(w => sameHeadline(w, words))) continue;
+    seen.push(words);
+    const n = `${no}.${shorts.length + 1}`;
+    shorts.push({ id: `a-${n.replace(/\./g, '-')}`, no: n, title: item.title, story: s, body: item.body });
+  }
+  if (shorts.length) out.push({ id: `c-${no}`, no, key: DIGEST, name: t.shorts, full: [], shortsNo: '', shorts });
+  return out;
+}
 
-  return `<!DOCTYPE html><html lang="${lang}"><head><meta charset="utf-8">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,700&family=Noto+Sans+Devanagari:wght@400;600;700&display=block" rel="stylesheet">
+const cssText = (s: string) => `"${s.replace(/["\\\n<]/g, ' ')}"`;
+
+/** The whole magazine as one HTML document. `pages` holds the page of each entry, known after a first print. */
+export function bookHtml(site: CompilationSite, lang: PdfLang, c: Period, stories: Story[], pages: Record<string, number> = {}): string {
+  const t = BOOK_TEXT[lang];
+  const chapters = bookChapters(lang, stories);
+  const label = periodLabel(lang, c);
+  const line = (cls: string, id: string, no: string, title: string) =>
+    `<li class="${cls}"><a href="#${id}"><span class="n">${no}</span><span class="x">${esc(title)}</span><span class="p">${pages[id] || ''}</span></a></li>`;
+  const only = (e: Entry) => (e.story?.englishOnly && t.englishOnly ? ` ${t.englishOnly}` : '');
+  const toc = chapters.map(ch => [
+    line('ch', ch.id, ch.no, ch.name),
+    ...ch.full.map(e => line('ar', e.id, e.no, e.title + only(e))),
+    ch.shortsNo && ch.shorts.length ? line('ar', `s-${ch.no}`, ch.shortsNo, t.shorts) : '',
+    // A year has well over a thousand of these
+    ...(c.type === 'YEARLY' ? [] : ch.shorts.map(e => line('sh', e.id, e.no, e.title + only(e)))),
+  ].join('')).join('');
+
+  const en = (e: Entry) => (e.story?.englishOnly ? ' lang="en"' : '');
+  const full = (ch: BookChapter, e: Entry) => {
+    const s = e.story!;
+    const labels = [s.state && (t.states[s.state] || s.state), ...s.labels].filter(Boolean).map(x => `<b>${esc(x)}</b>`).join('');
+    if (ch.key === 'PLACES') return `<article class="place"${en(e)}><h2 id="${e.id}"><i>${e.no}</i><span>${esc(e.title)}</span></h2>${s.picture}<div>${e.body}</div></article>`;
+    return `<article${en(e)}><h2 id="${e.id}"><i>${e.no}</i><span>${esc(e.title)}</span></h2>${labels ? `<div class="labels">${labels}</div>` : ''}<div class="body">${e.body}</div></article>`;
+  };
+  const shorts = (ch: BookChapter) => (ch.shorts.length ? `${ch.shortsNo ? `<h2 class="shorts-title" id="s-${ch.no}"><i>${ch.shortsNo}</i><span>${esc(t.shorts)}</span></h2>` : ''}
+    <div class="shorts">${ch.shorts.map(e => `<div class="short"${en(e)}><h3 id="${e.id}"><i>${e.no}</i><span>${esc(e.title)}</span></h3>${e.body}</div>`).join('')}</div>` : '');
+  const body = chapters.map(ch => `<section class="chapter"><h1 id="${ch.id}"><span>${ch.no}</span>${esc(ch.name)}</h1>${ch.full.map(e => full(ch, e)).join('')}${shorts(ch)}</section>`).join('');
+  const rule = 'border-bottom: .4mm solid #F28C00; padding-bottom: 1.5mm; margin-bottom: 3mm; vertical-align: bottom;';
+
+  return `<!DOCTYPE html><html lang="${lang}"><head><meta charset="utf-8"><title>${esc(`${t.kinds[c.type] || ''} ${t.title}: ${label}`.trim())}</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Noto+Sans+Devanagari:wght@400;600;700;800&display=block" rel="stylesheet">
 <style>
-  @page { size: A4; margin: 18mm 16mm 20mm; }
-  @page :first { margin: 0; }
+  @page { size: A4; margin: 19mm 14mm 15mm;
+    @top-left { content: ${cssText(SITE_NAME[site])}; font: 700 10pt Inter, Arial; color: #0C1E3B; ${rule} }
+    @top-center { content: ""; ${rule} }
+    @top-right { content: ${cssText(`${t.title} | ${label}`)}; font: 600 8.5pt Inter, "Noto Sans Devanagari", Arial; color: #5A6072; text-align: right; ${rule} }
+    @bottom-left { content: ${cssText(SITE_HOST[site])}; font: 8pt Inter, Arial; color: #5A6072; }
+    @bottom-right { content: counter(page); font: 700 9pt Inter, Arial; color: #0C1E3B; } }
+  @page :first { margin: 0;
+    @top-left { content: none; border: 0; } @top-center { content: none; border: 0; } @top-right { content: none; border: 0; }
+    @bottom-left { content: none; } @bottom-right { content: none; } }
   * { box-sizing: border-box; }
   :root { color-scheme: light; }
-  html { background: #fff; }
-  body { margin: 0; font: 10.5pt/1.55 Inter, "Noto Sans Devanagari", sans-serif; color: #14182A; }
-  html[lang="hi"] body { font-family: "Noto Sans Devanagari", Inter, sans-serif; line-height: 1.7; }
-  h1, h2, h3 { font-family: Newsreader, "Noto Sans Devanagari", serif; color: #0C1E3B; line-height: 1.25; }
-  html[lang="hi"] h1, html[lang="hi"] h2, html[lang="hi"] h3 { font-family: "Noto Sans Devanagari", serif; }
-  .cover { height: 297mm; background: #0C1E3B; color: #fff; padding: 30mm 22mm; display: flex; flex-direction: column; page-break-after: always; position: relative; overflow: hidden; }
-  .cover .ring { position: absolute; right: -60mm; top: -40mm; width: 200mm; height: 80mm; border: 2.2mm solid #FBB12E; border-radius: 50%; transform: rotate(-25deg); opacity: .8; }
-  .cover .globe { position: absolute; right: 10mm; top: 15mm; width: 70mm; height: 70mm; border-radius: 50%; border: 1.2mm solid #3A4A80; }
-  .cover .brand { font: 700 22pt Inter, sans-serif; letter-spacing: .02em; }
-  .cover .brand span { color: #FBB12E; }
-  .cover .brand img { height: 22mm; display: block; }
-  .cover .bar { position: absolute; left: 0; top: 0; bottom: 0; width: 5mm; background: #FBB12E; }
-  .cover .kind { margin-top: 70mm; color: #FBB12E; font: 600 14pt Inter, "Noto Sans Devanagari", sans-serif; }
-  .cover h1 { color: #fff; font-size: 40pt; margin: 4mm 0 2mm; }
-  .cover .period { font-size: 20pt; color: #fff; font-family: Newsreader, "Noto Sans Devanagari", serif; }
-  .cover .for { margin-top: 8mm; color: #C9CEDF; font-size: 13pt; }
-  .cover .count { margin-top: 4mm; color: #C9CEDF; }
-  .cover .foot { margin-top: auto; color: #A9B0C6; font-size: 10pt; display: flex; justify-content: space-between; gap: 10mm; }
-  .toc { page-break-after: always; }
-  .toc h2 { font-size: 22pt; margin: 0 0 6mm; }
-  .toc h3 { font: 700 11pt Inter, "Noto Sans Devanagari", sans-serif; color: #7A4A04; margin: 5mm 0 2mm; }
-  .toc h3 span { color: #5A6072; font-weight: 400; }
-  .toc ol { margin: 0; padding-left: 6mm; }
-  .toc li { margin: 1mm 0; }
-  .toc a { color: inherit; text-decoration: none; }
-  .toc em { color: #5A6072; font-size: 9pt; }
-  .sec-title { font: 700 15pt Inter, "Noto Sans Devanagari", sans-serif; color: #fff; background: #0C1E3B; padding: 3mm 5mm; border-radius: 2mm; margin: 0 0 5mm; break-after: avoid; }
-  .sec { break-before: page; }
-  article { margin: 0 0 7mm; padding-bottom: 5mm; border-bottom: .3mm solid #E4E0D6; }
-  article h3 { font-size: 15pt; margin: 1mm 0 2mm; break-after: avoid; }
-  .meta { color: #5A6072; font-size: 9pt; }
-  .meta b { color: #0C1E3B; }
-  .lede { font-size: 11pt; color: #3B4157; margin: 0 0 3mm; }
-  .body h2, .body h3, .body h4 { font-size: 12pt; margin: 4mm 0 1.5mm; font-family: Inter, "Noto Sans Devanagari", sans-serif; break-after: avoid; }
-  .body p { margin: 0 0 2mm; }
-  .body ul, .body ol { margin: 0 0 2mm; padding-left: 6mm; }
-  .body table { border-collapse: collapse; width: 100%; margin: 2mm 0; font-size: 9.5pt; break-inside: avoid; }
-  .body th, .body td { border: .3mm solid #D9D4C8; padding: 1.2mm 2mm; text-align: left; vertical-align: top; }
-  .body th { background: #F1EDE3; }
-  .body a { color: #1D4E9E; text-decoration: none; }
+  body { margin: 0; background: #fff; color: #1A1F2E; font: 9.3pt/1.45 Inter, "Noto Sans Devanagari", sans-serif; }
+  html[lang="hi"] body { font-family: "Noto Sans Devanagari", Inter, sans-serif; line-height: 1.55; }
+  h1, h2, h3 { line-height: 1.3; break-after: avoid; }
+  p { margin: 0 0 1.2mm; orphans: 2; widows: 2; }
+  ul, ol { margin: 0 0 1.2mm; padding-left: 5mm; }
+  li { margin: .3mm 0; }
+  li::marker { color: #A85B00; }
+  a { color: inherit; text-decoration: none; }
+  h2 i, h3 i { font-style: normal; color: #A85B00; flex: none; }
+
+  .cover { height: 296.5mm; background: #0C1E3B; color: #fff; display: flex; flex-direction: column; break-after: page; }
+  .cover .top { border-bottom: 1mm solid #F28C00; padding: 16mm 18mm 11mm; display: flex; justify-content: space-between; align-items: center; gap: 10mm; }
+  .cover .top img { height: 13.5mm; }
+  .cover .word { font: 800 27pt Inter, sans-serif; } .cover .word span { color: #FBB12E; }
+  .cover .when { background: #F28C00; color: #0C1E3B; font-weight: 800; font-size: 14pt; padding: 2.5mm 6mm; border-radius: 2mm; text-align: center; }
+  .cover .mid { padding: 22mm 18mm 0; }
+  .cover .kind { color: #FBB12E; font-weight: 700; font-size: 17pt; }
+  .cover .name { font-size: 52pt; font-weight: 800; line-height: 1.15; margin: 3mm 0 5mm; }
+  .cover .for { color: #C9CEDF; font-size: 12.5pt; }
+  .cover ol { list-style: none; margin: 14mm 18mm 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 0 10mm; }
+  .cover li { border-top: .3mm solid #3A4A70; margin: 0; padding: 3.4mm 0; font-size: 12pt; font-weight: 600; display: flex; gap: 4mm; }
+  .cover li b { color: #FBB12E; width: 8mm; }
+  .cover .foot { margin-top: auto; padding: 0 18mm 14mm; color: #C9CEDF; font-size: 10pt; display: flex; justify-content: space-between; gap: 10mm; }
+
+  .toc { break-after: page; }
+  .toc > h1 { font-size: 19pt; color: #0C1E3B; margin: 0 0 4mm; }
+  .toc ul { columns: 2; column-gap: 9mm; list-style: none; margin: 0; padding: 0; }
+  .toc li { break-inside: avoid; margin: 0; }
+  .toc a { display: flex; gap: 2mm; font-size: 8.8pt; line-height: 1.4; padding: .6mm 0; }
+  .toc .n { flex: none; min-width: 9mm; } .toc .x { flex: 1; } .toc .p { font-weight: 600; }
+  .toc .ch { break-after: avoid; }
+  .toc .ch a { font-weight: 700; color: #0C1E3B; font-size: 10pt; border-bottom: .3mm solid #F28C00; margin: 3mm 0 1mm; }
+  .toc .ch:first-child a { margin-top: 0; }
+  .toc .ar a { font-weight: 600; }
+  .toc .sh a { padding-left: 4mm; font-size: 8.2pt; color: #3B4157; } .toc .sh .n { min-width: 12mm; }
+  .guide { margin-top: 9mm; background: #FFF6E6; border-radius: 2mm; padding: 4mm 5mm; break-inside: avoid; }
+  .guide b { font-size: 11pt; color: #0C1E3B; }
+  .guide dl { display: grid; grid-template-columns: 36mm 1fr; gap: 1mm 3mm; margin: 2mm 0 0; } .guide dt { font-weight: 700; } .guide dd { margin: 0; }
+
+  .chapter { break-before: ${c.type === 'WEEKLY' ? 'auto' : 'page'}; }
+  .toc + .chapter { break-before: auto; }
+  .chapter > h1 { background: #0C1E3B; color: #fff; font-size: 16pt; font-weight: 800; margin: 0 0 5mm; padding: 3mm 5mm; border-radius: 1.5mm; display: flex; gap: 5mm; clear: both; }
+  .chapter > h1 span { color: #FBB12E; }
+  article { margin: 0 0 7mm; }
+  article::after { content: ""; display: block; clear: both; }
+  article > h2, .shorts-title { background: #E8EEF8; color: #0C1E3B; font-size: 12.5pt; margin: 0 0 1.5mm; padding: 2mm 4mm; display: flex; gap: 3mm; clear: both; }
+  .shorts-title { margin-bottom: 3mm; }
+  .labels { display: flex; gap: 2mm; margin-bottom: 1mm; break-after: avoid; }
+  .labels b { font-size: 8pt; color: #A85B00; border: .25mm solid #E9B667; border-radius: 1mm; padding: .2mm 2mm; }
+  .body h3 { font-size: 10.4pt; font-weight: 700; color: #0C1E3B; margin: 2.2mm 0 .8mm; }
+  .fa-conclusion { border-top: .25mm solid #D5DAE5; padding-top: 1.5mm; margin-top: 2.5mm; }
+  .fa-box { clear: both; background: #FFF6E6; border: .25mm solid #EBC98F; border-radius: 1.5mm; padding: 2mm 4mm; margin: 2.5mm 0; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+  .body .fa-box h3 { margin: 0 0 1mm; } .fa-box ul { margin: 0; }
+  .fa-pic { float: right; clear: right; width: 40%; margin: 1mm 0 3mm 5mm; border: .25mm solid #CBD5E1; border-radius: 1.5mm; padding: 1mm; break-inside: avoid; }
+  .fa-pic img { width: 100%; max-height: 80mm; object-fit: contain; display: block; }
+  figcaption { font-size: 7.5pt; color: #5A6072; text-align: center; }
+  .fa-fig { clear: both; margin: 2.5mm 0; break-inside: avoid; border: .25mm solid #C6D2E8; border-radius: 1.5mm; padding: 2.5mm 3mm; background: #F6F9FD; }
+  .fa-fig > figcaption { font-size: 9.6pt; font-weight: 700; color: #0C1E3B; margin-bottom: 2mm; }
+  .fa-stats, .fa-flow, .fa-timeline, .fa-tree { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2.5mm; }
+  :is(.fa-stats, .fa-flow, .fa-timeline, .fa-tree) > li { flex: 1 1 28mm; margin: 0; font-size: 8.5pt; line-height: 1.4; background: #fff; border: .25mm solid #D5DDEC; border-radius: 1mm; padding: 2mm 2.5mm; position: relative; }
+  :is(.fa-flow, .fa-timeline, .fa-tree) > li > b { color: #0C1E3B; font-size: 9.4pt; }
+  .fa-stats > li > b { color: #0C1E3B; font-size: 13pt; line-height: 1.25; display: block; } .fa-stats span { color: #4A5166; }
+  .fa-flow { gap: 2.5mm 6mm; }
+  .fa-flow > li:not(:last-child)::after { content: "→"; position: absolute; right: -5.4mm; top: 50%; transform: translateY(-50%); font-size: 12pt; color: #A85B00; font-weight: 700; }
+  .fa-timeline > li { border-top: 1mm solid #F28C00; }
+  .fa-tree > li { flex-basis: 40%; border-top: 1mm solid #0C1E3B; } .fa-tree ul { margin: 0; padding-left: 3.5mm; }
+  table { border-collapse: collapse; width: 100%; font-size: 8.7pt; margin: 1.5mm 0; }
+  th, td { border: .25mm solid #C6D2E8; padding: 1.3mm 2mm; text-align: left; vertical-align: top; background: #fff; overflow-wrap: anywhere; }
+  th { background: #0C1E3B; color: #fff; }
+  tr { break-inside: avoid; }
+  .place { break-inside: avoid; }
+  .place > .fa-pic { float: left; clear: left; width: 46%; margin: 1mm 5mm 1mm 0; }
+  .place ul { padding-left: 0; list-style-position: inside; }
+  .shorts { columns: 2; column-gap: 8mm; margin-bottom: 7mm; }
+  .short { margin-bottom: 4mm; break-inside: avoid; }
+  .short h3 { font-size: 9.8pt; color: #0C1E3B; margin: 0 0 1mm; border-bottom: .3mm solid #C6D2E8; padding-bottom: 1mm; display: flex; gap: 2mm; }
+  .short p, .short li { font-size: 8.9pt; }
 </style></head><body>
 <div class="cover">
-  ${site === 'FA'
-    ? `<div class="bar"></div><div class="brand"><img src="data:image/png;base64,${COVER_LOGO_PNG}" alt="Final Attempt"></div>`
-    : '<div class="globe"></div><div class="ring"></div><div class="brand">orbit<span>360</span>.in</div>'}
-  <div class="kind">${esc(t.types[c.type] || c.type)}</div>
-  <h1>${esc(t.title)}</h1>
-  <div class="period">${esc(label)}</div>
-  <div class="for">${esc(t.for)}</div>
-  <div class="count">${esc(t.stories(stories.length))}</div>
+  <div class="top">${site === 'FA' ? `<img src="data:image/png;base64,${COVER_LOGO_PNG}" alt="Final Attempt">` : '<div class="word">orbit<span>360</span>.in</div>'}<div class="when">${esc(label)}</div></div>
+  <div class="mid"><div class="kind">${esc(t.kinds[c.type] || c.type)}</div><div class="name">${esc(t.title)}</div><div class="for">${esc(t.for)}</div></div>
+  <ol>${chapters.map(ch => `<li><b>${ch.no}</b>${esc(ch.name)}</li>`).join('')}</ol>
   <div class="foot"><span>${esc(site === 'FA' ? SITE_HOST.FA : t.initiative)}</span><span>${esc(t.free)}</span></div>
 </div>
-<div class="toc"><h2>${esc(t.contents)}</h2>${toc}</div>
+<div class="toc"><h1>${esc(t.contents)}</h1><ul>${toc}</ul>
+  <div class="guide"><b>${esc(t.guide)}</b><dl>${t.guideRows.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')}</dl></div></div>
 ${body}
 </body></html>`;
 }
@@ -155,36 +245,63 @@ ${body}
 
 const ALLOWED = /^(data:|https:\/\/fonts\.googleapis\.com\/|https:\/\/fonts\.gstatic\.com\/)/;
 
-export async function renderPdf(html: string, site: CompilationSite): Promise<Buffer> {
+/** The page (from 1) of every link target in a PDF printed by Chrome. */
+export async function targetPages(pdf: Buffer): Promise<Record<string, number>> {
+  const doc = await PDFDocument.load(pdf, { updateMetadata: false });
+  const pageNo = new Map(doc.getPages().map((p, i) => [p.ref.toString(), i + 1] as const));
+  const out: Record<string, number> = {};
+  const add = (name: string, value: unknown) => {
+    let v: any = value instanceof PDFRef ? doc.context.lookup(value) : value;
+    if (v instanceof PDFDict) v = v.lookup(PDFName.of('D'));
+    const page = v instanceof PDFArray ? v.get(0) : null;
+    if (page instanceof PDFRef && pageNo.has(page.toString())) out[name] = pageNo.get(page.toString())!;
+  };
+  const dests = doc.catalog.lookup(PDFName.of('Dests'));
+  if (dests instanceof PDFDict) for (const [k, v] of dests.entries()) add(k.decodeText(), v);
+  const walk = (node: any) => {
+    if (!(node instanceof PDFDict)) return;
+    const names = node.lookup(PDFName.of('Names')), kids = node.lookup(PDFName.of('Kids'));
+    if (names instanceof PDFArray) for (let i = 0; i + 1 < names.size(); i += 2) { const k = names.lookup(i); if (k instanceof PDFString || k instanceof PDFHexString) add(k.decodeText(), names.get(i + 1)); }
+    if (kids instanceof PDFArray) for (let i = 0; i < kids.size(); i++) walk(kids.lookup(i));
+  };
+  const tree = doc.catalog.lookup(PDFName.of('Names'));
+  if (tree instanceof PDFDict) walk(tree.lookup(PDFName.of('Dests')));
+  return out;
+}
+
+/** Prints the magazine twice: the first print tells on which page everything lands, the second has those numbers in the contents. */
+export async function renderBook(site: CompilationSite, lang: PdfLang, c: Period, stories: Story[]): Promise<Buffer> {
   const puppeteer = (await import('puppeteer')).default;
   const browser = await puppeteer.launch({
     headless: true,
     args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--font-render-hinting=none'],
   });
   try {
-    const page = await browser.newPage();
-    await page.setJavaScriptEnabled(false);
-    await page.setRequestInterception(true);
-    page.on('request', r => (ALLOWED.test(r.url()) || r.url() === 'about:blank' ? r.continue() : r.abort()));
-    await page.setContent(html, { waitUntil: 'load', timeout: 120_000 });
-    // Web fonts load after the page; Hindi printed before Noto Devanagari arrives would fall back to a system font
-    await page.evaluate('document.fonts.ready.then(() => true)').catch(() => {});
-    const pdf = await page.pdf({
-      format: 'A4',
-      printBackground: true,
-      preferCSSPageSize: true,
-      displayHeaderFooter: true,
-      headerTemplate: '<span></span>',
-      // Latin text only: header and footer cannot use the web fonts, and a server may have no Devanagari font
-      footerTemplate: `<div style="width:100%;font-size:8pt;color:#5A6072;padding:0 16mm;display:flex;justify-content:space-between;font-family:Arial,Helvetica,sans-serif"><span>${SITE_HOST[site]}</span><span><span class="pageNumber"></span> / <span class="totalPages"></span></span></div>`,
-      timeout: 300_000,
-    });
-    return Buffer.from(pdf);
+    const print = async (html: string) => {
+      const page = await browser.newPage();
+      try {
+        await page.setJavaScriptEnabled(false);
+        await page.setRequestInterception(true);
+        page.on('request', r => (ALLOWED.test(r.url()) || r.url() === 'about:blank' ? r.continue() : r.abort()));
+        await page.setContent(html, { waitUntil: 'load', timeout: 180_000 });
+        // Web fonts load after the page; Hindi printed before Noto Devanagari arrives would fall back to a system font
+        await page.evaluate('document.fonts.ready.then(() => true)').catch(() => {});
+        // The outline gives the PDF its bookmarks
+        return Buffer.from(await page.pdf({ printBackground: true, preferCSSPageSize: true, outline: true, tagged: true, timeout: 300_000 }));
+      } finally {
+        await page.close().catch(() => {});
+      }
+    };
+    let pages = await targetPages(await print(bookHtml(site, lang, c, stories)));
+    let pdf = await print(bookHtml(site, lang, c, stories, pages));
+    const now = await targetPages(pdf);
+    // A page number can push a contents line over, which moves everything after it
+    if (JSON.stringify(now) !== JSON.stringify(pages)) { pages = now; pdf = await print(bookHtml(site, lang, c, stories, pages)); }
+    return pdf;
   } finally {
     await browser.close().catch(() => {});
   }
 }
-
 
 // ─────────────────────────── Share cards (Hindi) ─────────────────────────────
 // Link-preview images for Hindi pages. The Orbit360 app draws English cards itself, but its image

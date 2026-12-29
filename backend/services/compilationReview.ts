@@ -13,8 +13,10 @@ import { db, mysqlPool, PERSISTENT_DIR, COMPILATION_SITES, CompilationSite, Curr
 import { ContentLocalizer } from './contentLocalizer';
 import { minioStorage } from './minioStorage';
 import { memoryCache } from './cacheService';
-import { sectionOf, gsPaperOf, isStateCategory } from './orbitShape';
-import { PdfLang, PDF_LANGS, Story, bookHtml, renderPdf, printableHtml, plain, esc } from './compilationPdfRender';
+import { sectionOf, isStateCategory } from './orbitShape';
+import { PdfLang, PDF_LANGS, Story, renderBook, plain, esc } from './compilationPdfRender';
+import { CHAPTERS, Chapter, DIGEST, MODES, Mode, Topic, sameHeadline, suggestTopics, titleWords } from './magazinePlan';
+import { digestItems, embedPictures, firstPicture, gist, printBody } from './magazineContent';
 import { compilationDocx } from './compilationWord';
 import { PdfReadError, watermarkPdf } from './pdfWatermark';
 
@@ -97,31 +99,111 @@ const fileBase = (c: { type: string; periodKey: string }, site: CompilationSite,
 
 const HINDI = /[\u0900-\u097F]/;
 
-/** Stories of a compilation in the book's language. Hindi uses the Hindi text the team wrote; no machine translation. */
-async function storiesFor(lang: PdfLang, articles: DynamicCurrentAffairArticle[]): Promise<Story[]> {
-  const dateOf = new Map<string, string>();
-  for (const ed of await db.getDynamicCurrentAffairsEditions(false)) for (const a of ed.articles || []) dateOf.set(a.id, String(ed.publishDate).slice(0, 10));
+type Combined = CurrentAffairCompilation & { articles: DynamicCurrentAffairArticle[] };
+type Choice = { article_id: string; subject: string | null; mode: string | null };
+
+/** The day each article appeared. Articles carry their own date, but the edition is what the website goes by. */
+async function dated(articles: DynamicCurrentAffairArticle[]): Promise<DynamicCurrentAffairArticle[]> {
+  const day = new Map<string, string>();
+  for (const ed of await db.getDynamicCurrentAffairsEditions(false)) for (const a of ed.articles || []) day.set(a.id, String(ed.publishDate).slice(0, 10));
+  return articles.map(a => ({ ...a, publishedDate: day.get(a.id) || String(a.publishedDate || '').slice(0, 10) }));
+}
+
+/** Chapter and length of every article: the admin's choice where there is one, otherwise the suggestion. */
+async function topicsOf(c: Combined): Promise<(Topic & { suggested: Pick<Topic, 'subject' | 'mode'> })[]> {
+  const chosen = new Map((await q<Choice[]>('SELECT article_id, subject, mode FROM current_affair_compilation_topics WHERE compilation_id = ?', [c.id])).map(r => [r.article_id, r] as const));
+  return suggestTopics(c.type, await dated(c.articles)).map(t => {
+    const own = chosen.get(t.articleId);
+    const subject = t.subject !== DIGEST && CHAPTERS.includes(own?.subject as Chapter) ? own!.subject as Chapter : t.subject;
+    return { ...t, subject, mode: MODES.includes(own?.mode as Mode) ? own!.mode as Mode : t.mode, suggested: { subject: t.subject, mode: t.mode } };
+  });
+}
+
+const GS: Partial<Record<Chapter, string>> = {
+  POLITY: 'GS2', IR: 'GS2', ECONOMY: 'GS3', SECURITY: 'GS3', ENVIRONMENT: 'GS3', SOCIAL: 'GS2', SCIENCE: 'GS3', CULTURE: 'GS1', ETHICS: 'GS4', SCHEMES: 'GS2',
+};
+
+/** Stories of the magazine in its language. Hindi uses the Hindi text the team wrote; no machine translation. */
+async function storiesFor(lang: PdfLang, c: Combined): Promise<Story[]> {
+  const topics = new Map((await topicsOf(c)).map(t => [t.articleId, t] as const));
+  const articles = await dated(c.articles);
   const localized = await ContentLocalizer.localizeEntityList('current_affair_article', articles, ['title', 'summary', 'content'], lang, ['summary', 'content']);
-  return localized.map((a: any) => {
+  // A daily note repeats news that has its own article. One that was left out must not come back that way.
+  const own = localized.filter((a: any) => topics.get(a.id)!.subject !== DIGEST).map((a: any) => titleWords(plain(a.title)));
+  return Promise.all(localized.filter((a: any) => topics.get(a.id)!.mode !== 'SKIP').map(async (a: any): Promise<Story> => {
+    const { subject, mode } = topics.get(a.id)!;
     const content = a.content || a.keyHighlights || '';
+    const place = subject === 'PLACES';
+    const full = mode === 'FULL' && subject !== DIGEST;
+    // A year of maps would make the file too heavy to download, so there only the places keep theirs
+    const body = printBody(/<[a-z]/i.test(content) ? content : `<p>${esc(content).replace(/\n+/g, '</p><p>')}</p>`, full && (place || c.type !== 'YEARLY'));
+    const papers = (a.tags || []).map((t: any) => String(t).toUpperCase()).filter((t: string) => /^GS[1-4]$/.test(t)).sort();
+    const main = full && !place;
     return {
       id: String(a.id),
-      title: plain(a.title),
-      summary: plain(a.summary),
-      body: printableHtml(/<[a-z]/i.test(content) ? content : `<p>${esc(content).replace(/\n+/g, '</p><p>')}</p>`),
-      section: sectionOf(a),
+      title: place ? plain(a.title).replace(/^(places? in news|चर्चित स्थान|चर्चित स्थल|चर्चा में स्थान)\s*[:：-]\s*/i, '') : plain(a.title),
+      subject, full,
+      body: main ? await embedPictures(body) : gist(body, plain(a.summary), place && full ? 5 : 3),
+      picture: place && full ? await embedPictures(firstPicture(body)) : '',
+      items: subject === DIGEST ? digestItems(body).filter(x => { const w = titleWords(x.title); return !own.some((o: string[]) => sameHeadline(o, w)); }) : [],
+      labels: [...(sectionOf(a) === 'EDITORIAL' ? [lang === 'hi' ? 'संपादकीय' : 'Editorial'] : []), ...(papers.length ? papers : [GS[subject as Chapter] || ''])].filter(Boolean),
       state: isStateCategory(a.category) ? String(a.category).toUpperCase() : '',
-      gs: gsPaperOf(a),
-      date: dateOf.get(a.id) || String(a.publishedDate || '').slice(0, 10),
+      date: a.publishedDate,
       // A story saved without Hindi has its English text copied into the Hindi fields, so look at the script
       englishOnly: lang === 'hi' && !(HINDI.test(a.title) && HINDI.test(content)),
     };
-  });
+  }));
 }
 
 export async function wordFile(id: string, site: CompilationSite, lang: PdfLang): Promise<{ buffer: Buffer; name: string }> {
   const c = await db.withArticles(await getCompilation(id));
-  return { buffer: await compilationDocx(site, lang, c, await storiesFor(lang, c.articles)), name: `${fileBase(c, site, lang)}.docx` };
+  return { buffer: await compilationDocx(site, lang, c, await storiesFor(lang, c)), name: `${fileBase(c, site, lang)}.docx` };
+}
+
+// ─────────────────────────── Topics: what goes where ─────────────────────────
+
+export async function listTopics(id: string) {
+  const c = await db.withArticles(await getCompilation(id));
+  const articles = new Map((await dated(c.articles)).map(a => [a.id, a] as const));
+  return {
+    version: c.updatedAt, type: c.type,
+    topics: (await topicsOf(c)).map(t => {
+      const a = articles.get(t.articleId)!;
+      return { ...t, title: a.title, url: `/current-affairs/daily/${a.publishedDate}/${String(a.category || 'national').toLowerCase().replace(/\s+/g, '-')}/${a.slug}`, date: a.publishedDate, duplicateTitle: t.duplicateOf ? articles.get(t.duplicateOf)?.title || null : null };
+    }),
+  };
+}
+
+/**
+ * Saves an admin's choices and makes the PDFs again. Only the articles sent are touched; null goes back to the suggestion.
+ * The compilation gets a new version, so PDFs made before this can no longer be approved by accident.
+ */
+export async function saveTopics(id: string, version: string, changes: unknown): Promise<void> {
+  const c = await getCompilation(id);
+  if (!Array.isArray(changes) || !changes.length || changes.length > 5000) throw new ReviewError('There is nothing to save.');
+  const known = new Set(c.articleIds);
+  const rows = changes.map((x: any) => {
+    const subject = x?.subject ?? null, mode = x?.mode ?? null;
+    if (!known.has(x?.articleId)) throw new ReviewError('An article in this list is no longer part of the compilation. Refresh and try again.', 409);
+    if (subject !== null && !CHAPTERS.includes(subject)) throw new ReviewError('That chapter does not exist.');
+    if (mode !== null && !MODES.includes(mode)) throw new ReviewError('Choose full article, short or leave out.');
+    return [id, String(x.articleId), subject, mode];
+  });
+  await db.getCompilationReleases(); // makes the tables on a server that does not have them yet
+  const conn = await mysqlPool!.getConnection();
+  try {
+    await conn.beginTransaction();
+    const [bumped]: any = await conn.query('UPDATE current_affair_compilations SET updatedAt = ? WHERE id = ? AND updatedAt = ?', [new Date().toISOString(), id, version]);
+    if (!bumped.affectedRows) throw new ReviewError('This compilation changed after you opened it. Refresh and try again.', 409);
+    await conn.query('INSERT INTO current_affair_compilation_topics (compilation_id, article_id, subject, mode) VALUES ? ON DUPLICATE KEY UPDATE subject = VALUES(subject), mode = VALUES(mode)', [rows]);
+    await conn.commit();
+  } catch (e) {
+    await conn.rollback().catch(() => {});
+    throw e;
+  } finally {
+    conn.release();
+  }
+  makeFilesAfterCombine(id);
 }
 
 let busy: Promise<unknown> = Promise.resolve();
@@ -136,10 +218,10 @@ function serially<T>(job: () => Promise<T>): Promise<T> {
 const stuck = (r: FileRow) => r.status === 'GENERATING' && (!r.started_at || Date.now() - new Date(r.started_at).getTime() > 3600_000);
 
 /** Starts making the PDF and returns at once: a yearly book takes minutes. Any live PDF stays live. */
-export async function startPdf(id: string, site: CompilationSite, lang: PdfLang): Promise<void> {
+export async function startPdf(id: string, site: CompilationSite, lang: PdfLang, takeOver = false): Promise<void> {
   await getCompilation(id);
   const row = await getFile(id, site, lang);
-  if (row?.status === 'GENERATING' && !stuck(row)) throw new ReviewError('This PDF is already being made. Wait for it to finish.', 409);
+  if (!takeOver && row?.status === 'GENERATING' && !stuck(row)) throw new ReviewError('This PDF is already being made. Wait for it to finish.', 409);
   // The job owns the row only while its id is on it: an upload or a newer job takes it over
   const job = crypto.randomUUID();
   await q(
@@ -155,9 +237,9 @@ export async function startPdf(id: string, site: CompilationSite, lang: PdfLang)
 async function makePdf(id: string, site: CompilationSite, lang: PdfLang, job: string): Promise<void> {
   if ((await getFile(id, site, lang))?.job_id !== job) return; // replaced while it waited
   const c = await db.withArticles(await getCompilation(id));
-  const stories = await storiesFor(lang, c.articles);
-  if (!stories.length) throw new Error('None of the articles in this compilation are published any more.');
-  const { buffer, pages } = await watermarkPdf(await renderPdf(bookHtml(site, lang, c, stories), site), site);
+  const stories = await storiesFor(lang, c);
+  if (!stories.length) throw new Error('This compilation has no published articles to print. Check its topics.');
+  const { buffer, pages } = await watermarkPdf(await renderBook(site, lang, c, stories), site);
   await storeDraft(c, site, lang, buffer, pages, { source: 'SYSTEM', fileName: null, englishOnly: stories.filter(s => s.englishOnly).length, job });
 }
 
@@ -194,12 +276,12 @@ export async function uploadPdf(id: string, site: CompilationSite, lang: PdfLang
   }
 }
 
-/** After a compilation is combined: makes its PDFs for review. A PDF an admin uploaded is left alone. */
+/** After a compilation or its topics change: makes its PDFs for review, replacing any still being made. A PDF an admin uploaded is left alone. */
 export function makeFilesAfterCombine(id: string): void {
   (async () => {
     for (const site of COMPILATION_SITES) for (const lang of PDF_LANGS) {
       if ((await getFile(id, site, lang))?.source === 'UPLOAD') continue;
-      await startPdf(id, site, lang).catch(e => { if (!(e instanceof ReviewError && e.status === 409)) throw e; });
+      await startPdf(id, site, lang, true);
     }
   })().catch(e => console.error(`[Compilations] files after combine ${id}:`, e?.message || e));
 }
