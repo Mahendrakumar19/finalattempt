@@ -1391,28 +1391,66 @@ async function initializeMySQLTables(pool: mysql.Pool) {
 
     // 19. Ensure Critical High-Traffic Performance Indexes
     const perfIndexes = [
-      // Blogs: list queries filter by status, publish_target, and sort by publishDate
+      // Blogs: list queries filter by status, publish_target, category and sort by publishDate
       { table: 'blogs', index: 'idx_blogs_perf', sql: 'CREATE INDEX idx_blogs_perf ON blogs (status, publish_target, publishDate)' },
+      { table: 'blogs', index: 'idx_blogs_category_perf', sql: 'CREATE INDEX idx_blogs_category_perf ON blogs (category, status, publishDate)' },
       { table: 'blogs', index: 'idx_blogs_slug', sql: 'CREATE INDEX idx_blogs_slug ON blogs (slug)' },
       
-      // Dynamic Current Affairs: list queries filter by publishStatus and sort by publishedDate
+      // Dynamic Current Affairs: editions, articles, media & compilations
+      { table: 'current_affair_editions', index: 'idx_cae_publish_date', sql: 'CREATE INDEX idx_cae_publish_date ON current_affair_editions (publishDate)' },
       { table: 'current_affair_articles', index: 'idx_ca_perf', sql: 'CREATE INDEX idx_ca_perf ON current_affair_articles (publishStatus, publishedDate)' },
       { table: 'current_affair_articles', index: 'idx_ca_edition', sql: 'CREATE INDEX idx_ca_edition ON current_affair_articles (editionId, publishStatus)' },
+      { table: 'current_affair_articles', index: 'idx_ca_edition_created', sql: 'CREATE INDEX idx_ca_edition_created ON current_affair_articles (editionId, publishStatus, createdAt)' },
+      { table: 'current_affair_articles', index: 'idx_ca_cat_status_date', sql: 'CREATE INDEX idx_ca_cat_status_date ON current_affair_articles (category, publishStatus, publishedDate)' },
+      { table: 'current_affair_articles', index: 'idx_ca_slug', sql: 'CREATE INDEX idx_ca_slug ON current_affair_articles (slug)' },
+      { table: 'current_affair_media', index: 'idx_cam_article', sql: 'CREATE INDEX idx_cam_article ON current_affair_media (articleId)' },
+      { table: 'current_affair_compilations', index: 'idx_cac_type_period', sql: 'CREATE INDEX idx_cac_type_period ON current_affair_compilations (type, periodKey)' },
       
       // Daily Quizzes: queries filter by publishDate and isPublished
       { table: 'daily_quizzes', index: 'idx_dq_perf', sql: 'CREATE INDEX idx_dq_perf ON daily_quizzes (publishDate, isPublished)' },
       { table: 'daily_quizzes', index: 'idx_dq_slug', sql: 'CREATE INDEX idx_dq_slug ON daily_quizzes (slug)' },
       { table: 'daily_quiz_questions', index: 'idx_dqq_quiz', sql: 'CREATE INDEX idx_dqq_quiz ON daily_quiz_questions (quizId, createdAt)' },
 
-      // LMS Quizzes & Questions
+      // LMS Courses, Sections, Lessons, Quizzes & Attempts
+      { table: 'lms_courses', index: 'idx_lms_courses_slug', sql: 'CREATE INDEX idx_lms_courses_slug ON lms_courses (slug)' },
+      { table: 'lms_courses', index: 'idx_lms_courses_pub', sql: 'CREATE INDEX idx_lms_courses_pub ON lms_courses (isPublished, createdAt)' },
+      { table: 'lms_sections', index: 'idx_lms_sections_course_order', sql: 'CREATE INDEX idx_lms_sections_course_order ON lms_sections (courseId, isPublished, orderIndex)' },
+      { table: 'lms_lessons', index: 'idx_lms_lessons_section_order', sql: 'CREATE INDEX idx_lms_lessons_section_order ON lms_lessons (sectionId, isPublished, orderIndex)' },
+      { table: 'lms_lessons', index: 'idx_lms_lessons_live_key', sql: 'CREATE INDEX idx_lms_lessons_live_key ON lms_lessons (liveStreamKey, isPublished)' },
       { table: 'lms_quizzes', index: 'idx_lms_quizzes_perf', sql: 'CREATE INDEX idx_lms_quizzes_perf ON lms_quizzes (courseId, isPublished, createdAt)' },
       { table: 'lms_questions', index: 'idx_lms_questions_quiz_order', sql: 'CREATE INDEX idx_lms_questions_quiz_order ON lms_questions (quizId, orderIndex)' },
       { table: 'lms_quiz_attempts', index: 'idx_lms_attempts_user_quiz', sql: 'CREATE INDEX idx_lms_attempts_user_quiz ON lms_quiz_attempts (userId, quizId, submittedAt)' },
+      { table: 'lms_quiz_attempts', index: 'idx_lms_attempts_quiz_status', sql: 'CREATE INDEX idx_lms_attempts_quiz_status ON lms_quiz_attempts (quizId, status, submittedAt)' },
       { table: 'lms_enrollments', index: 'idx_lms_enrollments_user_course', sql: 'CREATE INDEX idx_lms_enrollments_user_course ON lms_enrollments (userId, courseId, enrolledAt)' },
+      { table: 'lms_enrollments', index: 'idx_lms_enrollments_course_user', sql: 'CREATE INDEX idx_lms_enrollments_course_user ON lms_enrollments (courseId, userId)' },
+      { table: 'lms_assignment_submissions', index: 'idx_lms_sub_assign_user', sql: 'CREATE INDEX idx_lms_sub_assign_user ON lms_assignment_submissions (assignmentId, userId)' },
+      { table: 'lms_assignment_submissions', index: 'idx_lms_sub_user_time', sql: 'CREATE INDEX idx_lms_sub_user_time ON lms_assignment_submissions (userId, submittedAt)' },
+      { table: 'course_progress', index: 'idx_course_progress_student_course', sql: 'CREATE INDEX idx_course_progress_student_course ON course_progress (studentId, courseId)' },
 
-      // Test Series & Hierarchy
+      // Chat & Doubts (high-frequency messaging & Q&A)
+      { table: 'lms_chat_messages', index: 'idx_chat_msg_room_created', sql: 'CREATE INDEX idx_chat_msg_room_created ON lms_chat_messages (roomId, createdAt)' },
+      { table: 'lms_doubts', index: 'idx_doubts_course_created', sql: 'CREATE INDEX idx_doubts_course_created ON lms_doubts (courseId, createdAt)' },
+      { table: 'lms_doubts', index: 'idx_doubts_lesson_created', sql: 'CREATE INDEX idx_doubts_lesson_created ON lms_doubts (lessonId, createdAt)' },
+      { table: 'lms_doubt_replies', index: 'idx_doubt_replies_doubt_created', sql: 'CREATE INDEX idx_doubt_replies_doubt_created ON lms_doubt_replies (doubtId, createdAt)' },
+
+      // Auth & Sessions
+      { table: 'user_sessions', index: 'idx_user_sessions_user_exp', sql: 'CREATE INDEX idx_user_sessions_user_exp ON user_sessions (userId, expiresAt)' },
+      { table: 'otp_verifications', index: 'idx_otp_identifier_exp', sql: 'CREATE INDEX idx_otp_identifier_exp ON otp_verifications (identifier, expiresAt)' },
+
+      // CMS Pages, Resources, Notifications & YouTube
+      { table: 'custom_pages', index: 'idx_custom_pages_loc_pub', sql: 'CREATE INDEX idx_custom_pages_loc_pub ON custom_pages (showLocation, isPublished, displayOrder)' },
+      { table: 'custom_pages', index: 'idx_custom_pages_slug_pub', sql: 'CREATE INDEX idx_custom_pages_slug_pub ON custom_pages (slug, isPublished)' },
+      { table: 'resources', index: 'idx_resources_cat_sub', sql: 'CREATE INDEX idx_resources_cat_sub ON resources (category, subcategory)' },
+      { table: 'resources', index: 'idx_resources_downloads', sql: 'CREATE INDEX idx_resources_downloads ON resources (downloadCount)' },
+      { table: 'app_notifications', index: 'idx_app_notif_created', sql: 'CREATE INDEX idx_app_notif_created ON app_notifications (createdAt)' },
+      { table: 'youtube_videos', index: 'idx_yt_videos_published', sql: 'CREATE INDEX idx_yt_videos_published ON youtube_videos (publishedAt)' },
+
+      // Test Series, Orders & Entitlements
       { table: 'TestSeries', index: 'idx_testseries_exam_pub', sql: 'CREATE INDEX idx_testseries_exam_pub ON TestSeries (examId, isPublished)' },
       { table: 'TestSeries', index: 'idx_testseries_slug', sql: 'CREATE INDEX idx_testseries_slug ON TestSeries (slug)' },
+      { table: 'orders', index: 'idx_orders_user_status', sql: 'CREATE INDEX idx_orders_user_status ON orders (user_id, status)' },
+      { table: 'orders', index: 'idx_orders_series_status', sql: 'CREATE INDEX idx_orders_series_status ON orders (series_id, status)' },
+      { table: 'user_entitlements', index: 'idx_entitlements_user_series', sql: 'CREATE INDEX idx_entitlements_user_series ON user_entitlements (user_id, series_id, status)' },
 
       // Leads & Book Orders
       { table: 'leads', index: 'idx_leads_created', sql: 'CREATE INDEX idx_leads_created ON leads (createdAt)' },
