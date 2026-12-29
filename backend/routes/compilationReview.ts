@@ -5,7 +5,7 @@ import { authenticate, AuthRequest } from '../middleware/auth';
 import { requireAdmin, requireContentManager } from '../middleware/role';
 import { COMPILATION_SITES, CompilationSite } from '../db';
 import { PDF_LANGS, PdfLang } from '../services/compilationPdfRender';
-import { ReviewError, approve, draftPdf, listTopics, reviewList, saveTopics, startPdf, takeDown, uploadPdf, wordFile } from '../services/compilationReview';
+import { ReviewError, approve, draftPdf, listTopics, makeQuizzes, reviewList, saveTopics, startPdf, takeDown, uploadPdf, wordFile } from '../services/compilationReview';
 
 const router = Router();
 const MAX_MB = 80;
@@ -49,6 +49,9 @@ router.post('/:id/topics', handle(async (req, res, { id }) => {
   await saveTopics(id, String(req.body?.version || ''), req.body?.changes);
   res.json({ success: true });
 }));
+
+// Topic quizzes this compilation still lacks; they are written in the background, a few minutes for ten topics
+router.post('/:id/quizzes', handle(async (_req, res, { id }) => { res.json({ success: true, data: { missing: await makeQuizzes(id) } }); }));
 
 router.get('/:id/:site/:lang/word', handle(async (_req, res, { id, site, lang }) => {
   const { buffer, name } = await wordFile(id, site, lang);

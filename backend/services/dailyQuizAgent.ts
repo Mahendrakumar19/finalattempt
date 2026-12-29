@@ -34,7 +34,7 @@ function formatDateLabel(date: string, locale: string): string {
   return d.toLocaleDateString(locale, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 }
 
-function clean(value: unknown, max = 2000): string {
+export function clean(value: unknown, max = 2000): string {
   return String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 }
 
@@ -49,7 +49,7 @@ function articleDigest(art: DynamicCurrentAffairArticle, idx: number): string {
   ].filter(Boolean).join('\n');
 }
 
-interface GeneratedQuestion {
+export interface GeneratedQuestion {
   questionText: string;
   questionTextHi?: string;
   optionA: string; optionB: string; optionC: string; optionD: string;
@@ -59,7 +59,7 @@ interface GeneratedQuestion {
   explanationHi?: string;
 }
 
-function validateQuestions(raw: any): GeneratedQuestion[] {
+export function validateQuestions(raw: any): GeneratedQuestion[] {
   const list: any[] = Array.isArray(raw?.questions) ? raw.questions : Array.isArray(raw) ? raw : [];
   const out: GeneratedQuestion[] = [];
   const seen = new Set<string>();

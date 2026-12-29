@@ -8,7 +8,7 @@
 import { Router, Response } from 'express';
 import crypto from 'crypto';
 import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
-import { db, authDB, mysqlPool, istTodayDateString, isCalendarDate, DynamicCurrentAffairArticle, DynamicCurrentAffairEdition } from '../db';
+import { db, authDB, lmsDB, topicQuizId, mysqlPool, istTodayDateString, isCalendarDate, DynamicCurrentAffairArticle, DynamicCurrentAffairEdition } from '../db';
 import { ContentLocalizer, getTargetLang } from '../services/contentLocalizer';
 import { memoryCache } from '../services/cacheService';
 import { authenticate, AuthRequest } from '../middleware/auth';
@@ -172,11 +172,13 @@ router.get('/news/:slug', async (req, res) => {
         ['content', 'summary', 'whyInNews', 'context', 'background', 'keyHighlights', 'importantFacts', 'examRelevance', 'previousContext', 'wayForward', 'keyTakeaways']
       );
       const near = [siblings[at - 1], siblings[at + 1]].map(a => a || null);
+      const quiz = await lmsDB.getDailyQuizById(topicQuizId(article.id)).catch(() => null);
       const [prev, next] = await Promise.all(near.map(async a => (a ? (await cards([a], lang))[0] : null)));
       return {
         article: { ...full, section, gsPaper: gsPaperOf(article), editionDate: ed ? dateOf(ed) : null },
         previous: prev,
         next,
+        topicQuiz: quiz && quiz.isPublished !== false ? { id: quiz.id, totalQuestions: quiz.totalQuestions } : null,
         related: await cards(related, lang),
       };
     });

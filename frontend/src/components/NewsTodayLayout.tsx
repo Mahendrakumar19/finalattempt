@@ -14,6 +14,7 @@ import {
 import { db, DynamicCurrentAffairEdition, DynamicCurrentAffairArticle } from '@/services/db';
 import PdfLetterhead, { triggerPdfDownload } from '@/components/PdfLetterhead';
 import ArticleStudyTools from '@/components/ArticleStudyTools';
+import TopicQuizLink from '@/components/TopicQuizLink';
 import { toHouseHtml } from '@/utils/houseHtml';
 import { sanitizeArticleHtml } from '@/utils/sanitizeArticleHtml';
 import { stripMediaCredits } from '@/utils/stripMediaCredits';
@@ -930,6 +931,8 @@ export default function NewsTodayLayout({
                       </p>
                     </div>
                   )}
+
+                  {activeArticle?.id && processedHtml && <TopicQuizLink key={activeArticle.id} articleId={activeArticle.id} lang={isHindiArticle ? 'hi' : 'en'} />}
 
                   {/* 3. TAGS AT BOTTOM (EXCLUSIVELY) */}
                   {activeArticle?.tags && activeArticle.tags.length > 0 && (

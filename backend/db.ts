@@ -166,6 +166,10 @@ export function istTodayDateString(now: Date = new Date()): string {
   return now.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 }
 
+/** A quiz on one current-affairs article (topicQuizAgent.ts). It has a page of its own but is not a daily quiz. */
+const TOPIC_SOURCE = 'topic';
+export const topicQuizId = (articleId: string) => `tq-${articleId}`;
+
 /** Normalise a stored publish date (string, Date or datetime) to YYYY-MM-DD in IST. */
 /** Link slug of a daily quiz. Some were saved without one, or with their id in its place. */
 function dailyQuizSlug(quiz: any, publishDate: string): string {
@@ -8963,11 +8967,54 @@ class LmsDB {
     }
   }
 
+  /** The quizzes on single articles, without their questions. Drafts included. */
+  public async getTopicQuizzes(): Promise<{ id: string; articleId: string; title: string; title_hi: string | null; publishDate: string; isPublished: boolean; totalQuestions: number; createdAt: Date }[]> {
+    await this.initDailyQuizTables();
+    if (!mysqlPool) return [];
+    const [rows]: any = await mysqlPool.query(
+      `SELECT q.id, q.slug, q.title, q.title_hi, q.description, q.description_hi, q.publishDate, q.isPublished, q.timeLimitMins, q.difficulty, q.category, q.passingScore, q.source, q.createdAt,
+         (SELECT COUNT(*) FROM daily_quiz_questions x WHERE x.quizId = q.id) AS totalQuestions
+       FROM daily_quizzes q WHERE q.source = ? ORDER BY q.publishDate DESC, q.createdAt DESC`, [TOPIC_SOURCE]);
+    return rows.map((r: any) => ({
+      ...r, articleId: String(r.id).slice(topicQuizId('').length), publishDate: normalizeDailyQuizDate(r.publishDate),
+      isPublished: r.isPublished === null ? true : Boolean(r.isPublished), totalQuestions: Number(r.totalQuestions),
+    }));
+  }
+
+  /** Saves a topic quiz with all its questions, or nothing. False when the article already has one. */
+  public async createTopicQuiz(articleId: string, quiz: { title: string; title_hi: string; description: string; description_hi: string; publishDate: string }, questions: any[]): Promise<boolean> {
+    await this.initDailyQuizTables();
+    if (!mysqlPool) throw new Error('The database is not connected.');
+    const id = topicQuizId(articleId), now = Date.now();
+    const conn = await mysqlPool.getConnection();
+    try {
+      await conn.beginTransaction();
+      await conn.query('INSERT INTO daily_quizzes SET ?', [{
+        id, slug: id, ...quiz, timeLimitMins: questions.length, totalQuestions: questions.length, difficulty: 'MEDIUM', category: 'Current Affairs Topic',
+        attemptsCount: 0, passingScore: 40, isFree: 1, isPublished: 1, source: TOPIC_SOURCE, createdAt: new Date(now),
+      }]);
+      for (const [i, x] of questions.entries()) {
+        await conn.query('INSERT INTO daily_quiz_questions SET ?', [{
+          id: `${id}-q${i + 1}`, quizId: id, questionText: x.questionText, optionA: x.optionA, optionB: x.optionB, optionC: x.optionC, optionD: x.optionD,
+          correctAnswer: x.correctAnswer, explanation: x.explanation || '', questionTextHi: x.questionTextHi || null, optionAHi: x.optionAHi || null, optionBHi: x.optionBHi || null,
+          optionCHi: x.optionCHi || null, optionDHi: x.optionDHi || null, explanationHi: x.explanationHi || null, marks: 1, negativeMarks: 0.33,
+          createdAt: new Date(now + i * 1000), // questions are read back in this order
+        }]);
+      }
+      await conn.commit();
+      return true;
+    } catch (err: any) {
+      await conn.rollback().catch(() => {});
+      if (err?.code === 'ER_DUP_ENTRY') return false;
+      throw err;
+    } finally { conn.release(); }
+  }
+
   public async getAllDailyQuizzes(): Promise<any[]> {
     await this.initDailyQuizTables();
     if (mysqlPool) {
       try {
-        const [rows]: any = await mysqlPool.query('SELECT * FROM daily_quizzes ORDER BY publishDate DESC, createdAt DESC');
+        const [rows]: any = await mysqlPool.query("SELECT * FROM daily_quizzes WHERE source IS NULL OR source <> 'topic' ORDER BY publishDate DESC, createdAt DESC");
         if (Array.isArray(rows) && rows.length > 0) {
           return rows.map((r: any) => {
             const { customHtml, ...rest } = r;
@@ -8986,7 +9033,7 @@ class LmsDB {
       }
     }
 
-    const store = (db.localStore as any).dynamicDailyQuizzes || [];
+    const store = ((db.localStore as any).dynamicDailyQuizzes || []).filter((q: any) => q.source !== TOPIC_SOURCE);
     return store.map((q: any) => ({ ...q, slug: dailyQuizSlug(q, normalizeDailyQuizDate(q.publishDate)) }));
   }
 

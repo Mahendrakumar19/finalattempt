@@ -248,12 +248,15 @@ export default function DailyQuizCMS({}: DailyQuizCMSProps = {}) {
     }
   }, []);
 
+  // Daily quizzes, or the automatic ones made from single articles
+  const [kind, setKind] = useState<'daily' | 'topic'>('daily');
+
   // Fetch all daily quizzes (admin list: drafts and scheduled ones included)
   const loadQuizzes = useCallback(async () => {
     setLoading(true);
     setListError(null);
     try {
-      const data = await db.getAdminDailyQuizzes<DailyQuiz>();
+      const data = await (kind === 'topic' ? db.getAdminTopicQuizzes<DailyQuiz>() : db.getAdminDailyQuizzes<DailyQuiz>());
       setQuizzes(data || []);
       if (data && data.length > 0) {
         setSelectedQuizId(prev => {
@@ -269,11 +272,11 @@ export default function DailyQuizCMS({}: DailyQuizCMSProps = {}) {
     } finally {
       setLoading(false);
     }
-  }, [handleSelectQuizForQuestions]);
+  }, [handleSelectQuizForQuestions, kind]);
 
   useEffect(() => {
     let isSubscribed = true;
-    db.getAdminDailyQuizzes<DailyQuiz>()
+    (kind === 'topic' ? db.getAdminTopicQuizzes<DailyQuiz>() : db.getAdminDailyQuizzes<DailyQuiz>())
       .then(data => {
         if (!isSubscribed) return;
         setQuizzes(data || []);
@@ -294,7 +297,7 @@ export default function DailyQuizCMS({}: DailyQuizCMSProps = {}) {
         if (isSubscribed) setLoading(false);
       });
     return () => { isSubscribed = false; };
-  }, [handleSelectQuizForQuestions]);
+  }, [handleSelectQuizForQuestions, kind]);
 
   // Selected Quiz object
   const currentSelectedQuiz = useMemo(() => {
@@ -984,7 +987,7 @@ export default function DailyQuizCMS({}: DailyQuizCMSProps = {}) {
             <div className="flex items-center gap-2">
               <BookOpen className="w-4 h-4 text-amber-500" />
               <h3 className="font-heading font-bold text-sm text-[var(--text-color)]">
-                Daily Quiz Sets ({quizzes.length})
+                {kind === 'topic' ? 'Topic Quizzes' : 'Daily Quiz Sets'} ({quizzes.length})
               </h3>
             </div>
             <button
@@ -995,6 +998,23 @@ export default function DailyQuizCMS({}: DailyQuizCMSProps = {}) {
               <RefreshCw className="w-3.5 h-3.5" />
             </button>
           </div>
+
+          <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl">
+            {(['daily', 'topic'] as const).map(k => (
+              <button
+                key={k}
+                onClick={() => { if (k === kind) return; setKind(k); setQuizzes([]); setSelectedQuizId(null); setQuestions([]); setListError(null); setLoading(true); }}
+                className={`py-1.5 rounded-lg text-xs font-bold cursor-pointer ${kind === k ? 'bg-white dark:bg-slate-900 text-[var(--text-color)] shadow-xs' : 'text-slate-500'}`}
+              >
+                {k === 'daily' ? 'Daily' : 'Topic (automatic)'}
+              </button>
+            ))}
+          </div>
+          {kind === 'topic' && (
+            <p className="text-[11px] text-slate-500">
+              Each current affairs article gets its own quiz automatically. Correct or unpublish questions here. If you delete a quiz, a new one is written for that article.
+            </p>
+          )}
 
           {/* Search Quizzes */}
           <div className="relative">

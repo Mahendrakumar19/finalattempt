@@ -24,7 +24,7 @@ export type Article = Record<string, any> & {
   id: string; slug: string; title: string; summary: string; content: string; category: string;
   section: string; gsPaper: string | null; editionDate: string | null; title_hi?: string;
 };
-export type NewsPage = { article: Article; previous: Card | null; next: Card | null; related: Card[] };
+export type NewsPage = { article: Article; previous: Card | null; next: Card | null; related: Card[]; topicQuiz?: { id: string; totalQuestions: number } | null };
 
 export class NotFound extends Error {}
 

@@ -30,7 +30,7 @@ export const BOOK_TEXT = {
     states: { BIHAR: 'Bihar', UP: 'Uttar Pradesh', ARUNACHAL: 'Arunachal Pradesh' } as Record<string, string>,
     englishOnly: '', free: 'Free to read and share for study. Not for sale.', quiz: 'Scan the code to take the quiz on this topic',
     guide: 'How to use this magazine',
-    guideRows: [['Box', 'Static background to revise along with the news'], ['Figure', 'Key numbers, timelines and groups for quick recall'], ['QR code', 'Scan it to take the quiz that has questions on that topic'], ['News in Shorts', 'Brief facts, useful for Prelims']],
+    guideRows: [['Box', 'Static background to revise along with the news'], ['Figure', 'Key numbers, timelines and groups for quick recall'], ['QR code', 'Scan it to take the quiz on that topic'], ['News in Shorts', 'Brief facts, useful for Prelims']],
   },
   hi: {
     types: { WEEKLY: 'साप्ताहिक', MONTHLY: 'मासिक', YEARLY: 'वार्षिक' } as Record<string, string>,
@@ -45,7 +45,7 @@ export const BOOK_TEXT = {
     states: { BIHAR: 'बिहार', UP: 'उत्तर प्रदेश', ARUNACHAL: 'अरुणाचल प्रदेश' } as Record<string, string>,
     englishOnly: '(अभी केवल अंग्रेज़ी में)', quiz: 'इस विषय की क्विज़ के लिए कोड स्कैन करें', free: 'पढ़ाई के लिए पढ़ने और साझा करने हेतु निःशुल्क। बिक्री के लिए नहीं।',
     guide: 'इस पत्रिका का उपयोग कैसे करें',
-    guideRows: [['बॉक्स', 'समाचार के साथ दोहराने योग्य स्थैतिक जानकारी'], ['चित्र', 'मुख्य आँकड़े, समयरेखा और वर्गीकरण'], ['QR कोड', 'इसे स्कैन करके उस क्विज़ को हल करें जिसमें इस विषय के प्रश्न हैं'], ['संक्षिप्त समाचार', 'प्रारंभिक परीक्षा के लिए उपयोगी संक्षिप्त तथ्य']],
+    guideRows: [['बॉक्स', 'समाचार के साथ दोहराने योग्य स्थैतिक जानकारी'], ['चित्र', 'मुख्य आँकड़े, समयरेखा और वर्गीकरण'], ['QR कोड', 'इसे स्कैन करके उस विषय की क्विज़ हल करें'], ['संक्षिप्त समाचार', 'प्रारंभिक परीक्षा के लिए उपयोगी संक्षिप्त तथ्य']],
   },
 };
 
@@ -75,7 +75,7 @@ export type Story = {
   id: string; title: string; subject: Chapter | typeof DIGEST; full: boolean; body: string; picture: string;
   items: { title: string; body: string }[]; // the parts of a daily "Also in News" note
   labels: string[]; state: string; date: string; englishOnly: boolean;
-  quiz?: { url: string; png: string } | null; // a quiz with questions on this topic, and its QR code
+  quiz?: { url: string; png: string } | null; // the quiz on this article, and its QR code
 };
 export type Entry = { id: string; no: string; title: string; story: Story | null; body: string };
 export type BookChapter = { id: string; no: string; key: Chapter | typeof DIGEST; name: string; full: Entry[]; shortsNo: string; shorts: Entry[] };

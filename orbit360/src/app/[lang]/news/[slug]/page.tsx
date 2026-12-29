@@ -41,7 +41,7 @@ export default async function NewsArticle({ params }: PageProps<'/[lang]/news/[s
   const { lang, slug } = await params;
   if (!isLang(lang)) notFound();
   const t = dict(lang);
-  const [{ article: a, previous, next, related }, quizzes] = await Promise.all([load(slug, lang), getQuizList(lang).catch(() => null)]);
+  const [{ article: a, previous, next, related, topicQuiz }, quizzes] = await Promise.all([load(slug, lang), getQuizList(lang).catch(() => null)]);
   const dayQuiz = quizForDate(quizzes, a.editionDate);
   const path = `/news/${a.slug}`;
   const why = fieldHtml(a.whyInNews || a.context);
@@ -97,7 +97,8 @@ export default async function NewsArticle({ params }: PageProps<'/[lang]/news/[s
               <Link className="btn ghost" href={href(lang === 'en' ? 'hi' : 'en', path)} hrefLang={lang === 'en' ? 'hi' : 'en'}>{t.readOther}</Link>
             )}
             {a.editionDate && <Link className="btn ghost" href={href(lang, `/daily/${a.editionDate}`)}>{t.backToEdition}</Link>}
-            {dayQuiz && a.editionDate && <Link className="btn" href={href(lang, `/quiz/${dayQuiz.slug || dayQuiz.id}`)}>{t.quizOfDay(formatDate(lang, a.editionDate))}</Link>}
+            {topicQuiz && <Link className="btn" href={href(lang, `/quiz/${topicQuiz.id}`)}>{t.quizOfTopic(topicQuiz.totalQuestions)}</Link>}
+            {dayQuiz && a.editionDate && <Link className={topicQuiz ? 'btn ghost' : 'btn'} href={href(lang, `/quiz/${dayQuiz.slug || dayQuiz.id}`)}>{t.quizOfDay(formatDate(lang, a.editionDate))}</Link>}
           </div>
           {(previous || next) && (
             <nav className="near" aria-label={t.moreToday}>

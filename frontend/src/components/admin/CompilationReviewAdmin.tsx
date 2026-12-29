@@ -25,6 +25,8 @@ interface SiteState { live: boolean; newVersion: boolean; approvedAt: string | n
 interface Row {
   id: string; type: 'WEEKLY' | 'MONTHLY' | 'YEARLY'; title: string; fromDate: string; toDate: string; articleCount: number; version: string;
   sites: Record<Site, SiteState>;
+  /** Quizzes made from single articles; their QR codes are printed beside the topics. */
+  quizzes: { total: number; ready: number; lastMadeAt: string | null; running: boolean; waiting: number; error: string | null };
 }
 
 const LANGS: Lang[] = ['en', 'hi'];
@@ -76,6 +78,14 @@ export default function CompilationReviewAdmin() {
     return () => clearTimeout(t);
   }, [making, rows, load]);
 
+  // Quizzes take longer, so look less often
+  const writing = (rows || []).some(r => r.quizzes?.running);
+  useEffect(() => {
+    if (!writing || making) return;
+    const t = setTimeout(load, 20_000);
+    return () => clearTimeout(t);
+  }, [writing, making, rows, load]);
+
   const run = async (key: string, path: string, init: Parameters<typeof call>[1]) => {
     setBusy(key);
     const r = await call(path, init);
@@ -124,6 +134,12 @@ export default function CompilationReviewAdmin() {
     run(`${row.id}:${site}:down`, `${at(row, site)}/take-down`, { method: 'POST' });
   };
 
+  const makeQuizzes = async (row: Row) => {
+    if (await run(`${row.id}:quizzes`, `/${encodeURIComponent(row.id)}/quizzes`, { method: 'POST' })) {
+      notify('The missing quizzes are being written, about one a minute. You can leave this page. Then use Make again, so that the PDF gets their QR codes.');
+    }
+  };
+
   // These files need the admin login, so they are fetched here and opened from memory
   const open = async (row: Row, site: Site, lang: Lang, kind: 'word' | 'pdf') => {
     const tab = kind === 'pdf' ? window.open('', '_blank') : null;
@@ -164,6 +180,7 @@ export default function CompilationReviewAdmin() {
           {f?.status === 'FAILED' && <span className={`${TAG} bg-red-100 text-red-700`}>Failed</span>}
           {f?.status === 'READY' && (f.isLive ? <span className={`${TAG} bg-emerald-100 text-emerald-700`}>Live</span> : <span className={`${TAG} bg-amber-100 text-amber-800`}>To check</span>)}
           {f?.status === 'READY' && <span className={`${TAG} bg-slate-100 text-slate-600`}>{f.source === 'UPLOAD' ? 'Your upload' : 'Made from articles'}</span>}
+          {f?.status === 'READY' && f.source === 'SYSTEM' && f.madeAt && row.quizzes?.lastMadeAt && row.quizzes.lastMadeAt > f.madeAt && <span className={`${TAG} bg-orange-100 text-orange-700`}>New quizzes since: make again for their QR codes</span>}
           {f?.status === 'READY' && f.outdated && <span className={`${TAG} bg-orange-100 text-orange-700`}>From an older version</span>}
         </div>
         {f && (
@@ -250,6 +267,14 @@ export default function CompilationReviewAdmin() {
                 <button disabled={!!busy} onClick={() => setTopicsOf(row)} className={`${BTN} ${PLAIN}`}><ListChecks size={12} /> Choose topics</button>
               </div>
             </div>
+            {row.quizzes && (
+              <div className="flex flex-wrap items-center gap-2 mb-3 text-[11px] text-slate-600 dark:text-slate-300">
+                <span><b>Topic quizzes:</b> {row.quizzes.ready} of {row.quizzes.total} ready</span>
+                {row.quizzes.ready < row.quizzes.total && <button disabled={!!busy} onClick={() => makeQuizzes(row)} className={`${BTN} ${PLAIN}`}>{icon(`${row.id}:quizzes`, ListChecks)} Make missing quizzes</button>}
+                {writing && row.quizzes.ready < row.quizzes.total && <span className="text-blue-700 dark:text-blue-400">Writing quizzes{row.quizzes.waiting > 0 ? `, ${row.quizzes.waiting} waiting` : ''}</span>}
+                {row.quizzes.error && row.quizzes.ready < row.quizzes.total && <span className="text-red-600">Last try stopped: {row.quizzes.error}</span>}
+              </div>
+            )}
             <div className="grid lg:grid-cols-2 gap-3">{SITES.map(site => renderSite(row, site))}</div>
           </div>
         ))}

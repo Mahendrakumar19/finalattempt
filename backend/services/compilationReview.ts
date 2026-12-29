@@ -10,7 +10,7 @@ import crypto from 'crypto';
 import QRCode from 'qrcode';
 import fs from 'fs';
 import path from 'path';
-import { db, lmsDB, istTodayDateString, normalizeDailyQuizDate, mysqlPool, PERSISTENT_DIR, COMPILATION_SITES, CompilationSite, CurrentAffairCompilation, DynamicCurrentAffairArticle } from '../db';
+import { db, lmsDB, istTodayDateString, mysqlPool, PERSISTENT_DIR, COMPILATION_SITES, CompilationSite, CurrentAffairCompilation, DynamicCurrentAffairArticle } from '../db';
 import { ContentLocalizer } from './contentLocalizer';
 import { minioStorage } from './minioStorage';
 import { memoryCache } from './cacheService';
@@ -20,7 +20,7 @@ import { CHAPTERS, Chapter, DIGEST, MODES, Mode, Topic, sameHeadline, suggestTop
 import { digestItems, embedPictures, firstPicture, gist, printBody } from './magazineContent';
 import { compilationDocx } from './compilationWord';
 import { PdfReadError, watermarkPdf } from './pdfWatermark';
-import { quizByArticle } from './topicQuiz';
+import { hasTopic, topicQuizAgent } from './topicQuizAgent';
 import { Cover, coverPicture } from './magazineCover';
 
 export class ReviewError extends Error {
@@ -130,42 +130,28 @@ async function topicsOf(c: Combined): Promise<(Topic & { suggested: Pick<Topic, 
   });
 }
 
-/** The quiz link and QR code of every topic that readers can already take a quiz on. A magazine without them is still a magazine. */
-async function topicQuizzes(site: CompilationSite, lang: PdfLang, topics: Topic[], articles: DynamicCurrentAffairArticle[]): Promise<Map<string, NonNullable<Story['quiz']>>> {
-  const out = new Map<string, NonNullable<Story['quiz']>>();
+/** The link and QR code of each article's own quiz. A magazine without them is still a magazine. */
+async function topicQuizzes(site: CompilationSite, lang: PdfLang, articleIds: string[]): Promise<Map<string, NonNullable<Story['quiz']>>> {
   try {
-    const items = articles.map(a => ({ id: a.id, title: a.title, summary: a.summary || '', content: a.content || a.keyHighlights || '', date: String(a.publishedDate).slice(0, 10) })).filter(a => a.date);
-    if (!items.length) return out;
-    const days = items.map(a => a.date).sort();
-    const today = istTodayDateString();
-    const last = new Date(Date.parse(`${days[days.length - 1]}T12:00:00Z`) + 2 * 86_400_000).toISOString().slice(0, 10);
-    const open = (await lmsDB.getAllDailyQuizzes()).filter((x: any) => {
-      const date = normalizeDailyQuizDate(x.publishDate);
-      return x.slug && x.isPublished !== false && !x.hasCustomHtml && date >= days[0] && date <= last && date <= today;
-    });
-    const quizzes = [];
-    // Both addresses open the quiz; the shorter one gives a coarser code that is easier to scan
-    for (const x of open) quizzes.push({ slug: [String(x.id), String(x.slug)].sort((m, n) => m.length - n.length)[0], date: normalizeDailyQuizDate(x.publishDate), questions: (await lmsDB.getDailyQuizQuestions(x.id)).map((y: any) => String(y.questionText || '')) });
-    const bySlug = new Map<string, Promise<NonNullable<Story['quiz']>>>();
-    const code = (slug: string) => {
-      if (!bySlug.has(slug)) {
-        const url = `https://${SITE_HOST[site]}${site === 'FA' ? '/daily-quiz/' : lang === 'hi' ? '/hi/quiz/' : '/quiz/'}${encodeURIComponent(slug)}`;
-        bySlug.set(slug, QRCode.toBuffer(url, { margin: 2, scale: 8, errorCorrectionLevel: 'M' }).then(b => ({ url, png: b.toString('base64') })));
-      }
-      return bySlug.get(slug)!;
-    };
-    const matched = quizByArticle(quizzes, items);
-    const printed = new Set(topics.filter(t => t.mode !== 'SKIP').map(t => t.articleId));
-    for (const t of topics) {
-      const slug = t.subject !== DIGEST && matched.get(t.articleId);
-      // An article left out because another one covers the same news hands its quiz to that one
-      const id = printed.has(t.articleId) ? t.articleId : t.duplicateOf;
-      if (slug && id && printed.has(id) && (id === t.articleId || !matched.has(id))) out.set(id, await code(slug));
-    }
+    const wanted = new Set(articleIds), today = istTodayDateString();
+    const open = (await lmsDB.getTopicQuizzes()).filter(x => wanted.has(x.articleId) && x.isPublished && x.totalQuestions > 0 && x.publishDate <= today);
+    return new Map(await Promise.all(open.map(async x => {
+      const url = `https://${SITE_HOST[site]}${site === 'FA' ? '/daily-quiz/' : lang === 'hi' ? '/hi/quiz/' : '/quiz/'}${encodeURIComponent(x.id)}`;
+      return [x.articleId, { url, png: (await QRCode.toBuffer(url, { margin: 2, scale: 8, errorCorrectionLevel: 'M' })).toString('base64') }] as const;
+    })));
   } catch (e: any) {
     console.error('[CompilationReview] Quiz codes left out:', e?.message || e);
+    return new Map();
   }
-  return out;
+}
+
+/** Asks for the quizzes this compilation still lacks. They are written in the background. */
+export async function makeQuizzes(id: string): Promise<number> {
+  const c = await db.withArticles(await getCompilation(id));
+  const have = new Set((await lmsDB.getTopicQuizzes()).map(x => x.articleId));
+  const missing = c.articles.filter(a => hasTopic(a) && !have.has(a.id)).map(a => a.id);
+  if (missing.length) topicQuizAgent.request(missing);
+  return missing.length;
 }
 
 /** Stories of the magazine in its language. Hindi uses the Hindi text the team wrote; no machine translation. */
@@ -173,7 +159,7 @@ async function storiesFor(site: CompilationSite, lang: PdfLang, c: Combined): Pr
   const placed = await topicsOf(c);
   const topics = new Map(placed.map(t => [t.articleId, t] as const));
   const articles = await dated(c.articles);
-  const quizzes = await topicQuizzes(site, lang, placed, articles);
+  const quizzes = await topicQuizzes(site, lang, c.articles.map(a => a.id));
   const localized = await ContentLocalizer.localizeEntityList('current_affair_article', articles, ['title', 'summary', 'content'], lang, ['summary', 'content']);
   // A daily note repeats news that has its own article. One that was left out must not come back that way.
   const own = localized.filter((a: any) => topics.get(a.id)!.subject !== DIGEST).map((a: any) => titleWords(plain(a.title)));
@@ -360,7 +346,14 @@ const iso = (d: Date | null) => (d ? new Date(d).toISOString() : null);
 export async function reviewList() {
   const releases = new Map((await db.getCompilationReleases()).map(r => [`${r.compilationId}:${r.site}`, r] as const));
   const files = new Map((await q<FileRow[]>('SELECT * FROM current_affair_compilation_files')).map(r => [`${r.compilation_id}:${r.site}:${r.lang}`, r] as const));
+  const quizzes = new Map((await lmsDB.getTopicQuizzes().catch(() => [])).map(x => [x.articleId, x] as const));
+  const topics = new Set((await db.getDynamicCurrentAffairsEditions(false)).flatMap(ed => (ed.articles || []).filter(hasTopic).map(a => a.id)));
+  const quizState = (articleIds: string[]) => {
+    const own = articleIds.filter(id => topics.has(id)), made = own.flatMap(id => quizzes.get(id) || []);
+    return { total: own.length, ready: made.length, lastMadeAt: made.length ? iso(made.map(m => new Date(m.createdAt)).sort((a, b) => +b - +a)[0]) : null, ...topicQuizAgent.state() };
+  };
   return (await db.getCompilations()).map(c => ({
+    quizzes: quizState(c.articleIds || []),
     id: c.id, type: c.type, title: c.title, fromDate: c.fromDate, toDate: c.toDate, articleCount: c.articleCount, version: c.updatedAt,
     sites: Object.fromEntries(COMPILATION_SITES.map(site => {
       const release = releases.get(`${c.id}:${site}`);

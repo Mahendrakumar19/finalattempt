@@ -2,8 +2,9 @@ import crypto from 'crypto';
 import { Router, Request, Response } from 'express';
 import { authenticate, optionalAuth, isStaffRequest, AuthRequest } from '../middleware/auth';
 import { requireStudent, requireAdmin } from '../middleware/role';
-import { db, lmsDB, istTodayDateString, normalizeDailyQuizDate } from '../db';
+import { db, lmsDB, istTodayDateString, normalizeDailyQuizDate, topicQuizId } from '../db';
 import { dailyQuizAgent } from '../services/dailyQuizAgent';
+import { topicQuizAgent } from '../services/topicQuizAgent';
 import { ContentLocalizer, getTargetLang } from '../services/contentLocalizer';
 import { AdapterFactory } from '../services/documentEngine/adapters/AdapterFactory';
 import { QnaExtractor } from '../services/documentEngine/extraction/QnaExtractor';
@@ -370,6 +371,27 @@ router.get('/daily/list', optionalAuth, async (req: AuthRequest, res: Response) 
     }
     memoryCache.set(cacheKey, data, 300, 'daily_quizzes');
     res.json({ success: true, data });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// The quiz on one current-affairs article, or null while it has none
+router.get('/topic/:articleId', async (req: Request, res: Response) => {
+  try {
+    const id = String(req.params.articleId);
+    if (!/^[A-Za-z0-9_-]{1,90}$/.test(id)) return res.json({ success: true, data: null });
+    const quiz = await lmsDB.getDailyQuizById(topicQuizId(id));
+    res.json({ success: true, data: isDailyQuizPublic(quiz) ? { id: quiz.id, totalQuestions: quiz.totalQuestions } : null });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Admin: every topic quiz, and what the automatic writer is doing
+router.get('/admin/topic', authenticate, requireAdmin, async (_req: AuthRequest, res: Response) => {
+  try {
+    res.json({ success: true, data: await lmsDB.getTopicQuizzes(), state: topicQuizAgent.state() });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
   }

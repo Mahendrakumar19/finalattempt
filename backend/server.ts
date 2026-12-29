@@ -53,6 +53,7 @@ import { ArticleCoverService, coverImageHtml } from './services/articleCoverServ
 import { getIdCardData, renderIdCardPng, renderIdCardPortraitPng, verifyByToken } from './services/idCardService';
 import { listReceiptsForUser, getReceiptForUser, getReceiptByNumber, receiptView, renderReceiptPng, pngToPdf, resendReceiptEmail, listReceiptsForAdmin } from './services/receiptService';
 import { dailyQuizAgent } from './services/dailyQuizAgent';
+import { topicQuizAgent } from './services/topicQuizAgent';
 const app = express();
 const PORT = process.env.PORT || 5000;
 
@@ -1808,6 +1809,14 @@ httpServer.listen(PORT, () => {
     };
     setTimeout(runDailyQuizAutogen, 60 * 1000);
     setInterval(runDailyQuizAutogen, THIRTY_MINUTES_MS);
+  }
+
+  // ── Topic quizzes ─────────────────────────────────────────────────────────
+  // Every 30 minutes, write a quiz for the newest current-affairs articles that have none, then a few older ones.
+  // Set TOPIC_QUIZ_AUTOGEN=off to disable (e.g. a local backend pointed at the live database).
+  if (String(process.env.TOPIC_QUIZ_AUTOGEN || '').toLowerCase() !== 'off') {
+    setTimeout(() => topicQuizAgent.kick(), 5 * 60 * 1000);
+    setInterval(() => topicQuizAgent.kick(), THIRTY_MINUTES_MS);
   }
 
   // ── Daily "Places in News" ────────────────────────────────────────────────

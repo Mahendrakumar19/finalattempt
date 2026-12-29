@@ -966,6 +966,19 @@ class FinalAttemptDB {
     throw new Error(res?.error || 'Could not load daily quizzes from the server.');
   }
 
+  /** The quiz made from one current-affairs article, or null. */
+  public async getTopicQuiz(articleId: string): Promise<{ id: string; totalQuestions: number } | null> {
+    const res = await this.apiFetch(`/api/quizzes/topic/${encodeURIComponent(articleId)}`);
+    return res?.success ? res.data : null;
+  }
+
+  /** Admin: the automatic quizzes on single articles. Throws if the server refuses. */
+  public async getAdminTopicQuizzes<T = DailyQuizItem>(): Promise<T[]> {
+    const res = await this.apiFetch('/api/quizzes/admin/topic');
+    if (res && res.success && Array.isArray(res.data)) return res.data;
+    throw new Error(res?.error || 'Could not load topic quizzes from the server.');
+  }
+
   /** Admin: publish or unpublish a daily quiz. */
   public async setDailyQuizPublished<T = DailyQuizItem>(id: string, isPublished: boolean): Promise<T> {
     const res = await this.apiFetch(`/api/quizzes/admin/daily/${encodeURIComponent(id)}/publish`, {
