@@ -276,6 +276,8 @@ export interface DynamicCurrentAffairEdition {
 export interface CurrentAffairDocument {
   id: string; title: string; kind: 'MAGAZINE' | 'PRACTICE' | 'NOTES' | 'OTHER'; lang: 'en' | 'hi' | 'both';
   date: string; pages: number; bytes: number; url: string;
+  /** Cover image, or null when none was uploaded. */
+  cover: string | null;
 }
 
 export interface CurrentAffairCompilation {

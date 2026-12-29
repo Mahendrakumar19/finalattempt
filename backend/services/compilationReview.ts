@@ -88,8 +88,8 @@ export function dropDraft(key: string | null | undefined) {
   Promise.resolve(job).catch(() => {});
 }
 
-export async function savePublic(name: string, buffer: Buffer): Promise<string> {
-  if (minioStorage.isEnabled()) return (await minioStorage.uploadBuffer(`compilations/${name}`, buffer, 'application/pdf', false)).url;
+export async function savePublic(name: string, buffer: Buffer, type = 'application/pdf'): Promise<string> {
+  if (minioStorage.isEnabled()) return (await minioStorage.uploadBuffer(`compilations/${name}`, buffer, type, false)).url;
   await fs.promises.mkdir(PUBLIC_DIR, { recursive: true });
   await fs.promises.writeFile(path.join(PUBLIC_DIR, name), buffer);
   return `${(process.env.BACKEND_URL || 'https://finalattemptias.com').replace(/\/+$/, '')}/api/files/${name}`;

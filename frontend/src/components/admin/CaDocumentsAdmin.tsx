@@ -3,7 +3,7 @@
 // Magazines, practice sets, notes and other PDFs uploaded by hand for Current Affairs. A new upload stays hidden
 // until it is published, separately for Final Attempt and Orbit360.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Check, Eye, EyeOff, FileText, Loader2, Pencil, RefreshCw, Trash2, Upload, X } from 'lucide-react';
+import { Check, Eye, EyeOff, FileText, ImagePlus, Loader2, Pencil, RefreshCw, Trash2, Upload, X } from 'lucide-react';
 import { adminHeaders, warnIfRefused } from '@/utils/adminAuth';
 import { notify } from '@/utils/notify';
 
@@ -13,12 +13,14 @@ const PLAIN = 'border border-slate-300 dark:border-slate-700 text-slate-700 dark
 const FIELD = 'w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm text-slate-900 dark:text-white';
 const TAG = 'text-[11px] font-bold px-2 py-0.5 rounded-full';
 const MAX_MB = 80;
+const COVER_MB = 5;
+const COVER_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
 type Kind = 'MAGAZINE' | 'PRACTICE' | 'NOTES' | 'OTHER';
 type Lang = 'en' | 'hi' | 'both';
 type Site = 'FA' | 'ORBIT';
 interface Details { title: string; kind: Kind; lang: Lang; date: string }
-interface Doc extends Details { id: string; fileName: string; pages: number; bytes: number; live: Record<Site, string | null> }
+interface Doc extends Details { id: string; fileName: string; pages: number; bytes: number; live: Record<Site, string | null>; cover: string | null }
 
 const KINDS: Record<Kind, string> = { MAGAZINE: 'Magazine', PRACTICE: 'Practice PDF', NOTES: 'Notes', OTHER: 'Other document' };
 const LANGS: Record<Lang, string> = { en: 'English', hi: 'Hindi', both: 'English and Hindi' };
@@ -132,6 +134,19 @@ export default function CaDocumentsAdmin() {
   const remove = (doc: Doc) => {
     if (confirm(`Delete "${doc.title}" and its file? This cannot be undone.`)) run(`${doc.id}:delete`, `/${doc.id}`, { method: 'DELETE' });
   };
+  const uploadCover = async (doc: Doc, input: HTMLInputElement) => {
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    if (!COVER_TYPES.includes(file.type)) return notify('The cover must be a JPG, PNG or WebP image.');
+    if (file.size > COVER_MB * 1048576) return notify(`The cover image must be ${COVER_MB} MB or smaller.`);
+    const body = new FormData();
+    body.append('file', file);
+    if (await run(`${doc.id}:cover`, `/${doc.id}/cover`, { method: 'PUT', form: body })) notify('Cover saved.');
+  };
+  const dropCover = (doc: Doc) => {
+    if (confirm(`Remove the cover of "${doc.title}"? Readers will see a plain card in its place.`)) run(`${doc.id}:cover`, `/${doc.id}/cover`, { method: 'DELETE' });
+  };
   const saveEdit = async () => {
     if (editing && await run(`${editing.id}:save`, `/${editing.id}`, { method: 'PUT', json: editing.value })) setEditing(null);
   };
@@ -146,7 +161,7 @@ export default function CaDocumentsAdmin() {
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4">
         <div>
           <h3 className="text-lg font-black text-slate-900 dark:text-white flex items-center gap-2"><FileText size={18} /> PDF Library</h3>
-          <p className="text-xs text-slate-500 mt-1 max-w-2xl">Upload your own magazines, practice PDFs, notes and other documents. A new file stays hidden until you publish it on a site. Readers get it with that site&apos;s watermark.</p>
+          <p className="text-xs text-slate-500 mt-1 max-w-2xl">Upload your own magazines, practice PDFs, notes and other documents. A new file stays hidden until you publish it on a site. Readers get it with that site&apos;s watermark. Add a cover image (JPG, PNG or WebP, up to {COVER_MB} MB, portrait 3:4 looks best) so it shows as a card.</p>
         </div>
         {files.length === 0 ? (
           <button onClick={() => picker.current?.click()} onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); pick(e.dataTransfer.files); }}
@@ -183,7 +198,21 @@ export default function CaDocumentsAdmin() {
 
       <div className="grid gap-3">
         {shown.map(doc => (
-          <div key={doc.id} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-3">
+          <div key={doc.id} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 flex flex-col sm:flex-row gap-4">
+            <div className="w-32 shrink-0 space-y-1.5">
+              <div className="aspect-[3/4] rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 flex items-center justify-center">
+                {busy === `${doc.id}:cover` ? <Loader2 size={18} className="animate-spin text-slate-500" />
+                  // eslint-disable-next-line @next/next/no-img-element -- a small admin preview of the uploaded file
+                  : doc.cover ? <img src={doc.cover} alt={`Cover of ${doc.title}`} className="w-full h-full object-cover" loading="lazy" />
+                  : <span className="text-[11px] font-bold text-slate-500 text-center px-2">No cover</span>}
+              </div>
+              <label className={`${BTN} ${PLAIN} w-full ${busy ? 'opacity-50 pointer-events-none' : ''}`}>
+                <ImagePlus size={14} /> {doc.cover ? 'Replace' : 'Add cover'}
+                <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" disabled={!!busy} aria-label={`Cover image for ${doc.title}`} onChange={e => uploadCover(doc, e.currentTarget)} />
+              </label>
+              {doc.cover && <button disabled={!!busy} onClick={() => dropCover(doc)} className={`${BTN} w-full text-red-600 hover:bg-red-50 dark:hover:bg-red-500/10`}><X size={14} /> Remove</button>}
+            </div>
+            <div className="flex-1 min-w-0 space-y-3">
             {editing?.id === doc.id ? (
               <>
                 <DetailFields value={editing.value} onChange={value => setEditing({ id: doc.id, value })} />
@@ -217,6 +246,7 @@ export default function CaDocumentsAdmin() {
                   </span>
                 </div>
               ))}
+            </div>
             </div>
           </div>
         ))}

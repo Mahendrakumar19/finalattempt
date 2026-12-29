@@ -5,11 +5,13 @@ import { authenticate, AuthRequest } from '../middleware/auth';
 import { requireAdmin, requireContentManager } from '../middleware/role';
 import { COMPILATION_SITES, CompilationSite } from '../db';
 import { ReviewError } from '../services/compilationReview';
-import { addDocument, deleteDocument, hideDocument, listDocuments, previewDocument, publishDocument, updateDocument } from '../services/caDocuments';
+import { addDocument, deleteDocument, hideDocument, listDocuments, previewDocument, publishDocument, removeCover, setCover, updateDocument } from '../services/caDocuments';
 
 const router = Router();
 const MAX_MB = 80;
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_MB * 1024 * 1024, files: 1 } }).single('file');
+const COVER_MB = 5;
+const coverUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: COVER_MB * 1024 * 1024, files: 1 } }).single('file');
 
 const handle = (fn: (req: AuthRequest, res: Response, id: string, site: CompilationSite) => Promise<unknown>) => async (req: AuthRequest, res: Response) => {
   const site = String(req.params.site || 'FA').toUpperCase() as CompilationSite;
@@ -29,6 +31,11 @@ const receivePdf = (req: AuthRequest, res: Response, next: NextFunction) => uplo
   next();
 });
 
+const receiveCover = (req: AuthRequest, res: Response, next: NextFunction) => coverUpload(req as any, res as any, (err: any) => {
+  if (err) return res.status(400).json({ success: false, error: err.code === 'LIMIT_FILE_SIZE' ? `The image is larger than ${COVER_MB} MB.` : 'The image could not be uploaded.' });
+  next();
+});
+
 router.use(authenticate, requireContentManager);
 
 router.get('/', handle(async (_req, res) => { res.json({ success: true, data: await listDocuments() }); }));
@@ -44,6 +51,13 @@ router.post('/', receivePdf, handle(async (req, res) => {
 }));
 
 router.put('/:id', handle((req, _res, id) => updateDocument(id, req.body)));
+
+router.put('/:id/cover', receiveCover, handle(async (req, res, id) => {
+  const file = (req as any).file;
+  if (!file) throw new ReviewError('Choose an image for the cover.');
+  res.json({ success: true, data: { cover: await setCover(id, file.buffer) } });
+}));
+router.delete('/:id/cover', handle((_req, _res, id) => removeCover(id)));
 
 router.get('/:id/:site/pdf', handle(async (_req, res, id, site) => {
   const pdf = await previewDocument(id, site);
