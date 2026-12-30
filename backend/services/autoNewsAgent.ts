@@ -4,7 +4,7 @@ import { db, DynamicCurrentAffairEdition, DynamicCurrentAffairArticle } from '..
 import { ArticleCoverService, ArticlePicture, coverImageHtml, findContextMap, findPersonPhoto, findPoliticalMap } from './articleCoverService';
 import { VISUAL_PROMPT_JSON, VISUAL_PROMPT_RULES, renderVisualHtml, visualSectionIndex, yearsAreInNote } from './articleVisuals';
 import { readEnvList } from './envConfig';
-import { NEWS_STYLE_GUIDE, boldLeadLabel, styleProblems } from './newsStyle';
+import { NEWS_STYLE_GUIDE, boldLeadLabel, missingChallengesAt, styleProblems } from './newsStyle';
 import { isHiddenSource } from './hiddenSources';
 
 export interface RawNewsItem {
@@ -525,7 +525,8 @@ ${VISUAL_PROMPT_JSON}
     "sections": [
     { "heading": "About <Subject>", "points": ["<plain one-sentence definition with **key term** in bold>", "**<Label>:** <fact with **number** or **name** in bold>", { "text": "**<Label>:** <fact>", "sub": ["E.g., <concrete example>"] }] },
     { "heading": "<Significance / Key Provisions / Implications for India …>", "points": ["**<Label>:** …", "**Others:** …, …, etc."] },
-    { "heading": "Way Forward", "points": ["**<Label>:** <what should be done>"] }
+    { "heading": "Concerns and Challenges", "points": ["**<Label>:** <what the difficulty is and why it matters>"] },
+    { "heading": "Way Forward", "points": ["**<Label>:** <what should be done about it>"] }
     ],
     "conclusion": ["<1–2 sentence closing paragraph with the key idea in **bold**>"],
     "box": { "heading": "<Initiatives Taken / About <related body> / Key Judgments>", "points": ["**<Label>:** …"] }
@@ -570,6 +571,39 @@ IMPORTANT: your previous attempt copied whole phrases from the coaching-site sou
         if (retryShare > MAX_COPIED_SHARE) throw new Error(`the note repeats ${Math.round(retryShare * 100)}% of the Drishti text`);
         note = retry;
       }
+    }
+    return this.withChallenges(note, material);
+  }
+
+  /**
+   * A note that gives a way forward also says what the challenges are. When the writer left them out, only that
+   * section is written and put before the way forward, in both languages; the rest of the note stays as it is.
+   */
+  public async withChallenges(note: any, material: string): Promise<any> {
+    const en: any[] = Array.isArray(note?.en?.sections) ? note.en.sections : [], hi: any[] = Array.isArray(note?.hi?.sections) ? note.hi.sections : [];
+    const at = missingChallengesAt(en.map(s => String(s?.heading || '')));
+    if (at < 0) return note;
+    try {
+      const reply = await this.generateJson(`This current-affairs note for UPSC / State PCS aspirants has a way forward but does not say what the challenges are. Write the missing section, in BOTH English and Hindi.
+- 3 to 5 points on what makes THIS issue hard, as far as they apply: gaps in funding, staff, law, data, technology, federal coordination, equity, environment, geopolitics.
+- Each point is 15–40 words, starts with a bold label of 1–4 words and a colon ("**Funding Gap:** …"), explains the difficulty and why it matters, and puts 1–2 key terms in **bold**.
+- Use only facts from the note and the source, plus well-established static facts. Never invent numbers, dates or quotes. State general difficulties without numbers.
+- Do not repeat points of the note. Neutral tone, no opinions. The Hindi points say the same in natural exam Hindi (Devanagari).
+- Name the problems that the way forward answers.
+Return ONLY JSON: {"en":["**<Label>:** …"],"hi":["**<लेबल>:** …"]}
+
+The note:
+${JSON.stringify({ title: note.title, intro: note.en.intro, sections: en })}
+
+Source:
+${material.slice(0, 6000)}`, 3000, 60000);
+      const points = toPoints(reply?.en).slice(0, 5), pointsHi = toPoints(reply?.hi).slice(0, 5);
+      if (points.length < 2) throw new Error('too few points came back');
+      en.splice(at, 0, { heading: 'Concerns and Challenges', points });
+      const atHi = missingChallengesAt(hi.map(s => String(s?.heading || '')));
+      if (hi.length && pointsHi.length >= 2) hi.splice(atHi >= 0 ? atHi : Math.min(at, hi.length), 0, { heading: 'चिंताएँ एवं चुनौतियाँ', points: pointsHi });
+    } catch (err: any) {
+      console.warn(`[AutoNewsAgent] "${note.title}" stays without a challenges section:`, err?.message || err);
     }
     return note;
   }

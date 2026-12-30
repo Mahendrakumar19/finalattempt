@@ -9,16 +9,16 @@
  */
 
 /** Headings that fit each kind of news. The writer picks the kind and adapts the headings to the topic. */
-const KIND_TEMPLATES = `- report / index / survey: "Key Findings of the Report" (numbers, ranks, India's position) → "Key Concerns" or "Drivers of …" → "Recommendations" or "Way Forward". Name the report and the body that released it in the intro.
-- scheme / mission / programme: "About <Scheme>" with labelled facts in this order: Launched (year), Ministry or Implemented by, Objective, Beneficiaries or Coverage, Key Features, Funding where known → "Achievements" or "Significance" → "Challenges" → "Way Forward".
-- bill / act / rules / policy: "Need for the <Bill>" → "Key Provisions" → "Concerns" or "Criticism" → "Way Forward".
+const KIND_TEMPLATES = `- report / index / survey: "Key Findings of the Report" (numbers, ranks, India's position) → "Drivers of …" → "Concerns and Challenges" → "Recommendations" or "Way Forward". Name the report and the body that released it in the intro.
+- scheme / mission / programme: "About <Scheme>" with labelled facts in this order: Launched (year), Ministry or Implemented by, Objective, Beneficiaries or Coverage, Key Features, Funding where known → "Achievements" or "Significance" → "Concerns and Challenges" → "Way Forward".
+- bill / act / rules / policy: "Need for the <Bill>" → "Key Provisions" → "Concerns and Challenges" → "Way Forward".
 - court judgment: "Key Observations of the Court" → "Constitutional / Legal Provisions" (articles, sections, earlier landmark cases with year) → "Significance" → "Concerns" where relevant.
-- bilateral visit / agreement / summit: "Key Outcomes" (agreements, MoUs) → "Significance of India–<Country> Relations" (Trade & Investment, Energy, Defence & Security, Connectivity, Diaspora) → "Challenges" → "Way Ahead".
-- international event affecting India: "About <Issue>" → "Implications for India" → "Way Ahead for India".
-- science / technology / defence platform: "About <Technology>" (what it is, how it works, developed by) → "Significance" or "Applications" → "Challenges" → "Way Ahead".
-- environment / species / disaster: "About <Subject>" (definition, causes or features, location, protection status) → "Impacts" → "Measures Taken" → "Way Forward".
+- bilateral visit / agreement / summit: "Key Outcomes" (agreements, MoUs) → "Significance of India–<Country> Relations" (Trade & Investment, Energy, Defence & Security, Connectivity, Diaspora) → "Concerns and Challenges" → "Way Ahead".
+- international event affecting India: "About <Issue>" → "Implications for India" → "Concerns and Challenges" → "Way Ahead for India".
+- science / technology / defence platform: "About <Technology>" (what it is, how it works, developed by) → "Significance" or "Applications" → "Concerns and Challenges" → "Way Ahead".
+- environment / species / disaster: "About <Subject>" (definition, causes or features, location, protection status) → "Impacts" → "Measures Taken" → "Concerns and Challenges" → "Way Forward".
 - institution / constitutional or statutory body: "About <Body>" (Mandate, Constitutional/legal basis, Composition, Functions) → "Issues" → "Reforms Suggested".
-- economy data (GDP, inflation, trade, budget items): "Key Highlights" (numbers with comparison to last year) → "Reasons" or "Drivers" → "Concerns" → "Way Forward".
+- economy data (GDP, inflation, trade, budget items): "Key Highlights" (numbers with comparison to last year) → "Reasons" or "Drivers" → "Concerns and Challenges" → "Way Forward".
 - place in news: "Political Features" (location, capital, bordering countries, coastline) → "Geographical Features" (relief, rivers, climate, resources).
 - personality in news: "About <Name> (birth–death years)" → "Key Contributions" → a final point "**Values:** …".`;
 
@@ -27,8 +27,9 @@ export const NEWS_STYLE_GUIDE = `HOW THE NOTE MUST READ (follow exactly; this is
 1. Intro (the news peg, shown under a "Why in News?" heading that the site adds itself): 1–2 sentences, 20–45 words, written as plain news. Who did what, where, and why it matters, with the **name of the report / scheme / body / law in bold**. Do not write the "Why in News" label yourself, and no background yet.
    - You may add ONE context point after it (e.g. "This is in line with India's commitments under the **Kigali Amendment**.").
 
-2. Sections: pick the kind of news and use its headings (adapt the words to the topic; 2–4 sections, then a Way Forward / Way Ahead section when the news has challenges or recommendations):
+2. Sections: pick the kind of news and use its headings (adapt the words to the topic; 2–4 sections, then the challenges and a Way Forward / Way Ahead section when the news has any):
 ${KIND_TEMPLATES}
+   - "Concerns and Challenges" and "Way Forward" always come as a pair. A note with a "Way Forward" / "Way Ahead" / "Recommendations" section MUST have a section headed "Concerns and Challenges" (Hindi: "चिंताएँ एवं चुनौतियाँ") just before it, with 3–5 explained points on what makes the issue hard: gaps in funding, staff, law, data, technology, federal coordination, equity, environment, geopolitics, as they apply to THIS topic. Each Way Forward point then answers one of those challenges. If the news has no real challenge, leave out both.
    - A heading may be a question when it introduces a concept, e.g. "What is the BMI Pool?".
 
 3. Points (the heart of the note):
@@ -59,6 +60,14 @@ ${KIND_TEMPLATES}
    - Use only well-established static facts here; leave a line out rather than guess a number.
 
 7. Hindi ("hi"): the same structure, points and bold labels, written in natural exam Hindi (Devanagari) as good Hindi-medium coaching notes are, e.g. "**उद्देश्य:** …", "**उदाहरण:** …". Keep scheme/Act names and abbreviations as commonly written (e.g. "राष्ट्रीय सुरक्षा अधिनियम (NSA)").`;
+
+const WAY_FORWARD = /way\s*(forward|ahead)|road\s*ahead|recommendation|आगे की (राह|दिशा)|आगे का (रास्ता|मार्ग)|सिफ़?ारिश|सुझाव/i;
+const CHALLENGES = /challenge|concern|criticism|limitation|\bissues?\b|obstacle|hurdle|चुनौती|चुनौतिय|चिंता|आलोचना|समस्या|सीमाएँ|सीमाएं/i;
+
+/** Where the challenges section is missing: the position of the Way Forward it belongs before, or -1. */
+export function missingChallengesAt(headings: string[]): number {
+  return headings.some(h => CHALLENGES.test(h)) ? -1 : headings.findIndex(h => WAY_FORWARD.test(h));
+}
 
 interface StylePoint { text: string; sub: string[] }
 interface StyleNote {

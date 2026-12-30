@@ -416,7 +416,7 @@ export async function renderPlaceMap(target: MapTarget): Promise<Buffer | null> 
 
   const labels = new Labels();
   labels.reserveBox(W - 92, 20, W - 8, 104); // compass
-  labels.reserveBox(W - 246, H - 120, W - 8, H - 12); // legend and site name
+  labels.reserveBox(W - 182, H - 106, W - 8, H - 12); // legend and site name
   labels.reserveBox(8, H - 104, 330, H - 30); // scale bar
   if (shape) labels.reserveBox(W / 2 - 150, H - 50, W / 2 + 150, H - 26); // OpenStreetMap credit
   const inView = ([lon, la]: Position) => lon > view.bounds[0] && lon < view.bounds[2] && la > view.bounds[1] && la < view.bounds[3];
@@ -426,23 +426,23 @@ export async function renderPlaceMap(target: MapTarget): Promise<Buffer | null> 
   if (point && isWaterBody) {
     const sea = layer('seas').find(f => norm(String(f.properties.name || '')) === norm(name));
     const at: Position = sea?.geometry && inView(sea.geometry.coordinates) ? sea.geometry.coordinates : point;
-    labels.add(name.toUpperCase(), view.x(at[0]), view.y(at[1]), 34, { weight: 800, italic: true, fill: COLORS.sea, spacing: 6, halo: false });
+    labels.add(name.toUpperCase(), view.x(at[0]), view.y(at[1]), 26, { weight: 800, italic: true, fill: COLORS.sea, spacing: 4, halo: false });
   } else if (point && shape) {
     const lp = labelSpots({ ...shape, properties: { lx: point[0], ly: point[1] } }, view)[0] || point;
-    labels.add(name, view.x(lp[0]), view.y(lp[1]) + 9, 26, { weight: 800, fill: COLORS.focusLabel });
+    labels.add(name, view.x(lp[0]), view.y(lp[1]) + 7, 21, { weight: 800, fill: COLORS.focusLabel });
   } else if (point) {
     const x = view.x(point[0]), y = view.y(point[1]);
     parts.push(`<circle cx="${x}" cy="${y}" r="13" fill="#dc2626" fill-opacity="0.22"/><circle cx="${x}" cy="${y}" r="7" fill="#dc2626" stroke="#ffffff" stroke-width="2.5"/>`);
     labels.reserve(x, y, 14);
-    const placed = labels.add(name, x, y - 22, 26, { weight: 800, fill: '#991b1b' }) || labels.add(name, x, y + 42, 26, { weight: 800, fill: '#991b1b' });
-    if (!placed) labels.add(name, x + 16, y + 8, 22, { weight: 800, fill: '#991b1b', anchor: 'start' });
+    const placed = labels.add(name, x, y - 20, 21, { weight: 800, fill: '#991b1b' }) || labels.add(name, x, y + 36, 21, { weight: 800, fill: '#991b1b' });
+    if (!placed) labels.add(name, x + 16, y + 7, 19, { weight: 800, fill: '#991b1b', anchor: 'start' });
   }
 
   // the highlighted Indian state's name before any city can take its place
   if (focusState) {
     const p: Position = [Number(focusState.properties.lon), Number(focusState.properties.lat)];
     const spots = [p, ...labelSpots({ ...focusState, properties: { lx: p[0], ly: p[1] } }, view)];
-    for (const [lon, la] of spots) if (labels.add(String(focusState.properties.name).toUpperCase(), view.x(lon), view.y(la), 28, { weight: 800, fill: COLORS.focusLabel, spacing: 2 })) break;
+    for (const [lon, la] of spots) if (labels.add(String(focusState.properties.name).toUpperCase(), view.x(lon), view.y(la), 22, { weight: 800, fill: COLORS.focusLabel, spacing: 1 })) break;
   }
   // nothing else is written across the place's outline
   if (shape) {
@@ -459,7 +459,7 @@ export async function renderPlaceMap(target: MapTarget): Promise<Buffer | null> 
     const [lon, la] = p.geometry!.coordinates;
     const x = view.x(lon), y = view.y(la);
     const cap = Number(p.properties.cap) === 1;
-    if (!labels.add(String(p.properties.name), x + 9, y + 6, cap ? 19 : 16, { weight: cap ? 700 : 500, fill: '#292524', anchor: 'start' })) continue;
+    if (!labels.add(String(p.properties.name), x + 9, y + 5, cap ? 16 : 14, { weight: 700, fill: '#292524', anchor: 'start' })) continue;
     cityMarks.push(cap
       ? `<rect x="${x - 5}" y="${y - 5}" width="10" height="10" fill="#b91c1c" stroke="#ffffff" stroke-width="1.5"/>`
       : `<circle cx="${x}" cy="${y}" r="4.5" fill="#ffffff" stroke="#292524" stroke-width="2"/>`);
@@ -479,8 +479,8 @@ export async function renderPlaceMap(target: MapTarget): Promise<Buffer | null> 
   for (const { f, w } of countryLabels) {
     const focus = f === focusCountry && !point && !shape;
     const text = String(f.properties.short || f.properties.name).toUpperCase();
-    const size = Math.round(Math.max(15, Math.min(focus ? 38 : 30, w / Math.max(6, text.length) / 1.1)));
-    const style = { weight: focus ? 800 : 700, fill: focus ? COLORS.focusLabel : COLORS.label, spacing: size > 20 ? 3 : 1.5 };
+    const size = Math.round(Math.max(14, Math.min(focus ? 27 : 21, w / Math.max(6, text.length) / 1.1)));
+    const style = { weight: 800, fill: focus ? COLORS.focusLabel : COLORS.label, spacing: 1 };
     // the country's name never sits on the highlighted state (e.g. "INDIA" across Arunachal Pradesh)
     for (const [lon, la] of labelSpots(f, view).filter(p => (!focusState || !contains(focusState, p)) && offShape(p))) {
       if (labels.add(text, view.x(lon), view.y(la), size, style)) break;
@@ -494,7 +494,7 @@ export async function renderPlaceMap(target: MapTarget): Promise<Buffer | null> 
       if (!inView(p) || !contains(f, p)) continue;
       const focus = f === focusState;
       if (focus) continue; // already named
-      labels.add(focus ? String(f.properties.name).toUpperCase() : String(f.properties.name), view.x(p[0]), view.y(p[1]), focus ? 28 : 15, { weight: focus ? 800 : 600, fill: focus ? COLORS.focusLabel : '#78716c', spacing: focus ? 2 : 0 });
+      labels.add(focus ? String(f.properties.name).toUpperCase() : String(f.properties.name), view.x(p[0]), view.y(p[1]), focus ? 22 : 13, { weight: focus ? 800 : 700, fill: focus ? COLORS.focusLabel : '#57534e', spacing: focus ? 2 : 0 });
     }
   }
 
@@ -504,7 +504,7 @@ export async function renderPlaceMap(target: MapTarget): Promise<Buffer | null> 
     const [lon, la] = f.geometry!.coordinates;
     const own = point && norm(String(f.properties.name)) === norm(name);
     if (own && isWaterBody) continue;
-    labels.add(String(f.properties.name), view.x(lon), view.y(la), own ? 26 : 18, { weight: own ? 800 : 600, italic: true, fill: COLORS.sea, halo: false });
+    labels.add(String(f.properties.name), view.x(lon), view.y(la), own ? 21 : 15, { weight: own ? 800 : 700, italic: true, fill: COLORS.sea, halo: false });
   }
 
   // north arrow, scale bar, legend and frame
@@ -514,10 +514,10 @@ export async function renderPlaceMap(target: MapTarget): Promise<Buffer | null> 
   const nice = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000].reverse().find(k => k / kmPerPx <= 190) || 1;
   const barW = nice / kmPerPx;
   const scale = `<g transform="translate(28,${H - 70})"><rect x="-12" y="-26" width="${(barW + 70).toFixed(0)}" height="50" rx="8" fill="#ffffff" fill-opacity="0.88" stroke="#cbd5e1"/><rect width="${(barW / 2).toFixed(1)}" height="8" fill="#1e293b"/><rect x="${(barW / 2).toFixed(1)}" width="${(barW / 2).toFixed(1)}" height="8" fill="#ffffff" stroke="#1e293b"/><text x="0" y="-8" font-size="13" font-weight="700" fill="#1e293b">0</text><text x="${barW.toFixed(1)}" y="-8" font-size="13" font-weight="700" text-anchor="middle" fill="#1e293b">${nice} km</text><text x="${(barW + 10).toFixed(1)}" y="20" font-size="12" fill="#64748b">approx.</text></g>`;
-  const legend = `<g transform="translate(${W - 238},${H - 96})"><rect width="220" height="76" rx="8" fill="#ffffff" fill-opacity="0.9" stroke="#cbd5e1"/><rect x="14" y="14" width="10" height="10" fill="#b91c1c" stroke="#ffffff" stroke-width="1.5"/><text x="32" y="24" font-size="14" font-weight="600" fill="#1e293b">National capital</text><circle cx="19" cy="42" r="4.5" fill="#ffffff" stroke="#292524" stroke-width="2"/><text x="32" y="47" font-size="14" font-weight="600" fill="#1e293b">City</text><rect x="12" y="56" width="16" height="11" rx="2" fill="${COLORS.focus}" stroke="${COLORS.focusEdge}" stroke-width="1.5"/><text x="32" y="66" font-size="14" font-weight="600" fill="#1e293b">In the news</text></g>`;
+  const legend = `<g transform="translate(${W - 174},${H - 80})" font-size="12" font-weight="700" fill="#1e293b"><rect width="158" height="62" rx="7" fill="#ffffff" fill-opacity="0.9" stroke="#cbd5e1"/><rect x="12" y="11" width="9" height="9" fill="#b91c1c" stroke="#ffffff" stroke-width="1.5"/><text x="28" y="20">National capital</text><circle cx="16.5" cy="32" r="4" fill="#ffffff" stroke="#292524" stroke-width="2"/><text x="28" y="36">City</text><rect x="9.5" y="43" width="14" height="10" rx="2" fill="${COLORS.focus}" stroke="${COLORS.focusEdge}" stroke-width="1.5"/><text x="28" y="52">In the news</text></g>`;
   // OpenStreetMap outlines must be credited; the credit goes on the map itself
   const osm = shape ? `<text x="${W / 2}" y="${H - 34}" font-size="12" font-weight="600" text-anchor="middle" fill="#334155" stroke="#ffffff" stroke-width="3" paint-order="stroke">Outline © OpenStreetMap contributors</text>` : '';
-  const brand = `<text x="${W - 22}" y="${H - 108}" font-size="14" font-weight="800" letter-spacing="1.5" text-anchor="end" fill="#1e293b" fill-opacity="0.55">FINALATTEMPTIAS.COM</text>`;
+  const brand = `<text x="${W - 22}" y="${H - 90}" font-size="12" font-weight="800" letter-spacing="0.5" text-anchor="end" fill="#1e293b" fill-opacity="0.55">FINALATTEMPTIAS.COM</text>`;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="${FONT}">
 ${parts.join('\n')}
 ${cityMarks.join('')}
