@@ -4,7 +4,7 @@ import { db, DynamicCurrentAffairEdition, DynamicCurrentAffairArticle } from '..
 import { ArticleCoverService, ArticlePicture, coverImageHtml, findContextMap, findPersonPhoto, findPoliticalMap } from './articleCoverService';
 import { VISUAL_PROMPT_JSON, VISUAL_PROMPT_RULES, renderVisualHtml, visualSectionIndex, yearsAreInNote } from './articleVisuals';
 import { readEnvList } from './envConfig';
-import { CHALLENGES_HEADING, NEWS_STYLE_GUIDE, STRAY_SCRIPT, boldLeadLabel, missingChallengesAt, styleProblems } from './newsStyle';
+import { BRACKETED_SCRIPT, CHALLENGES_HEADING, NEWS_STYLE_GUIDE, STRAY_SCRIPT, boldLeadLabel, missingChallengesAt, styleProblems } from './newsStyle';
 import { isHiddenSource } from './hiddenSources';
 
 export interface RawNewsItem {
@@ -598,8 +598,9 @@ IMPORTANT: your previous attempt copied whole phrases from the coaching-site sou
   /**
    * The AI sometimes puts letters of another script inside a Hindi word ("मौصमी"). Has only those texts of the note
    * written again, and changes nothing else. A point that is still wrong after two tries is left out.
+   * `lines` gives the whole line around a text that is only a part of one.
    */
-  public async fixStrayLetters(note: any): Promise<void> {
+  public async fixStrayLetters(note: any, lines?: Map<string, string>): Promise<void> {
     type Slot = { get: () => string; set: (v: string) => void; drop?: () => void };
     const find = () => {
       const slots: Slot[] = [];
@@ -617,8 +618,7 @@ IMPORTANT: your previous attempt copied whole phrases from the coaching-site sou
     const numbers = (s: string) => (s.replace(/[०-९]/g, d => String(d.charCodeAt(0) - 0x966)).match(/\d+/g) || []).sort().join();
 
     // A foreign letter shown in brackets, such as the shape of a river bend, only needs the brackets taken out
-    const brackets = new RegExp(`\\s*\\((?:${STRAY_SCRIPT.source}|\\s)+\\)`, 'g');
-    find().forEach(s => s.set(s.get().replace(brackets, '')));
+    find().forEach(s => s.set(s.get().replace(BRACKETED_SCRIPT, '')));
 
     for (let round = 0; round < 2; round++) {
       const slots = find();
@@ -626,14 +626,14 @@ IMPORTANT: your previous attempt copied whole phrases from the coaching-site sou
       try {
         const reply = await this.generateJson(`Each text below has letters of a wrong script (Arabic, Chinese, Bengali or another) inside Hindi or English words by mistake.
 Correct only those words, listed as "wrong" with each text; write the plain Hindi word that fits when the meaning is another language's. A Hindi text must be entirely in Devanagari, apart from English names and abbreviations already in it; an English text entirely in Latin letters.
-Keep every other word, number, punctuation mark and ** exactly as it is. Example: "मौصमी मछली" becomes "मौसमी मछली".
+Keep every other word, number, punctuation mark and ** exactly as it is. Example: "मौصमी मछली" becomes "मौसमी मछली".${lines ? '\nA text can be only a part of a line. "line" shows the whole line, so that the corrected words fit its grammar; return the corrected text alone, never the line.' : ''}
 Return ONLY JSON: {"texts":["<text 1 corrected>","<text 2 corrected>"]}, with all ${slots.length} texts in the same order.
 
-${JSON.stringify(slots.map(s => ({ text: s.get(), wrong: s.get().split(/[\s*()]+/).filter(w => STRAY_SCRIPT.test(w)) })), null, 1)}`, 6000, 60000);
+${JSON.stringify(slots.map(s => ({ text: s.get(), line: lines?.get(s.get()), wrong: s.get().split(/[\s*()]+/).filter(w => STRAY_SCRIPT.test(w)) })), null, 1)}`, 6000, 60000);
         const texts = Array.isArray(reply?.texts) && reply.texts.length === slots.length ? reply.texts : [];
         slots.forEach((s, i) => {
-          const old = s.get(), now = String(texts[i] ?? '').trim();
-          const same = now.length > old.length * 0.8 && now.length < old.length * 1.25 + 5 && numbers(now) === numbers(old);
+          const old = s.get(), now = String(texts[i] ?? '').replace(/\u3002/g, /[\u0900-\u097F]/.test(old) ? '।' : '.').trim();
+          const same = now.length > old.length * 0.8 - 8 && now.length < old.length * 1.25 + 5 && numbers(now) === numbers(old);
           if (now && same && !STRAY_SCRIPT.test(now)) s.set(now);
         });
       } catch (err: any) {

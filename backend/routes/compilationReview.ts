@@ -7,6 +7,7 @@ import { COMPILATION_SITES, CompilationSite } from '../db';
 import { PDF_LANGS, PdfLang } from '../services/compilationPdfRender';
 import { ReviewError, approve, draftPdf, listTopics, makeQuizzes, reviewList, saveTopics, startPdf, takeDown, uploadPdf, wordFile } from '../services/compilationReview';
 import { listMissingChallenges, saveChallenges, suggestChallenges } from '../services/articleChallenges';
+import { listWrongLetters, saveWrongLetters, suggestWrongLetters } from '../services/wrongLetters';
 import { saveHindiTitles, suggestHindiTitles } from '../services/hindiTitles';
 
 const router = Router();
@@ -43,6 +44,11 @@ const sendFile = (res: Response, buffer: Buffer, mime: string, disposition: stri
 router.use(authenticate, requireContentManager);
 
 router.get('/', handle(async (_req, res) => { res.json({ success: true, data: await reviewList() }); }));
+
+// Letters of another script inside words of published articles: AI suggests the right word, the admin checks and saves
+router.get('/wrong-letters', handle(async (_req, res) => { res.json({ success: true, data: { count: (await listWrongLetters()).length } }); }));
+router.post('/wrong-letters/suggest', handle(async (_req, res) => { res.json({ success: true, data: await suggestWrongLetters() }); }));
+router.post('/wrong-letters', handle(async (req, res) => { res.json({ success: true, data: { saved: await saveWrongLetters(req.body?.fixes) } }); }));
 
 // Chapter and length of each article. Changes only what waits for review, never what readers already see.
 router.get('/:id/topics', handle(async (_req, res, { id }) => { res.json({ success: true, data: await listTopics(id) }); }));

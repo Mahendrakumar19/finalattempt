@@ -9,6 +9,7 @@ import { notify } from '@/utils/notify';
 import ArticleChallenges from './ArticleChallenges';
 import CompilationTopics from './CompilationTopics';
 import HindiTitles from './HindiTitles';
+import WrongLetters from './WrongLetters';
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:5000';
 const API = `${BACKEND_URL}/api/admin/compilations`;
@@ -68,6 +69,8 @@ export default function CompilationReviewAdmin() {
   const [topicsOf, setTopicsOf] = useState<Row | null>(null);
   const [challengesOf, setChallengesOf] = useState<Row | null>(null);
   const [titlesOf, setTitlesOf] = useState<Row | null>(null);
+  const [wrongLetters, setWrongLetters] = useState(0);
+  const [fixing, setFixing] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const target = useRef<{ row: Row; site: Site; lang: Lang } | null>(null);
 
@@ -76,6 +79,8 @@ export default function CompilationReviewAdmin() {
     if (r.success) { setRows(r.data); setError(''); } else { setRows(old => old || []); setError(r.error || 'Could not load the list.'); }
   }, []);
   useEffect(() => { Promise.resolve().then(load); }, [load]);
+  const countWrong = useCallback(() => call('/wrong-letters').then(r => { if (r.success) setWrongLetters(r.data.count); }), []);
+  useEffect(() => { Promise.resolve().then(countWrong); }, [countWrong]);
   // While a PDF is being made, check again every few seconds
   const making = (rows || []).some(r => SITES.some(s => LANGS.some(l => r.sites[s].files[l]?.status === 'GENERATING')));
   useEffect(() => {
@@ -257,6 +262,12 @@ export default function CompilationReviewAdmin() {
       </div>
 
       {error && <div className="p-3 rounded-xl bg-red-50 text-red-700 text-xs font-bold">{error}</div>}
+      {wrongLetters > 0 && (
+        <div className="p-3 rounded-xl bg-amber-50 text-amber-900 text-xs font-bold flex flex-wrap items-center justify-between gap-2">
+          <span>{wrongLetters === 1 ? 'One published text has' : `${wrongLetters} published texts have`} letters of another language inside a word.</span>
+          <button onClick={() => setFixing(true)} className={`${BTN} bg-amber-600 hover:bg-amber-700 text-white`}><Languages size={12} /> Correct the words</button>
+        </div>
+      )}
       {rows === null && <div className="p-6 text-center text-slate-500 text-sm"><Loader2 className="inline animate-spin mr-2" size={16} />Loading…</div>}
       {rows && !error && shown.length === 0 && <div className="p-6 text-center text-slate-500 text-sm">No compilations yet. Combine one in Current Affairs first.</div>}
 
@@ -287,6 +298,7 @@ export default function CompilationReviewAdmin() {
           </div>
         ))}
       </div>
+      {fixing && <WrongLetters call={call} onClose={() => { setFixing(false); countWrong(); load(); }} />}
       {challengesOf && <ArticleChallenges key={challengesOf.id} id={challengesOf.id} title={challengesOf.title} call={call} onClose={() => { setChallengesOf(null); load(); }} />}
       {titlesOf && <HindiTitles key={titlesOf.id} id={titlesOf.id} title={titlesOf.title} call={call} onClose={() => { setTitlesOf(null); load(); }} />}
       {topicsOf && <CompilationTopics key={topicsOf.id} id={topicsOf.id} title={topicsOf.title} call={call} onClose={() => setTopicsOf(null)} onSaved={() => { setTopicsOf(null); load(); }} />}

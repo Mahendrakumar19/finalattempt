@@ -65,7 +65,10 @@ const WAY_FORWARD = /way\s*(forward|ahead)|road\s*ahead|recommendation|आगे
 const CHALLENGES = /challenge|concern|criticism|limitation|\bissues?\b|obstacle|hurdle|चुनौती|चुनौतिय|चिंता|आलोचना|समस्या|सीमाएँ|सीमाएं/i;
 
 /** Letters of other scripts (Arabic, Chinese, Bengali, Tamil, Cyrillic and others) that the AI sometimes slips into Hindi. */
-export const STRAY_SCRIPT = /[\u0400-\u04FF\u0590-\u06FF\u0980-\u0E7F\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF\uFB50-\uFDFF\uFE70-\uFEFC]/;
+export const STRAY_SCRIPT = /[\u0400-\u04FF\u0590-\u06FF\u0980-\u0E7F\u3001-\u30FF\u3400-\u9FFF\uAC00-\uD7AF\uFB50-\uFDFF\uFE70-\uFEFC]/;
+
+/** A foreign letter shown on purpose in brackets, such as the shape of a river bend: "(几)". */
+export const BRACKETED_SCRIPT = new RegExp(`\\s*\\((?:${STRAY_SCRIPT.source}|\\s)+\\)`, 'g');
 
 export const CHALLENGES_HEADING = { en: 'Concerns and Challenges', hi: 'चिंताएँ एवं चुनौतियाँ' };
 

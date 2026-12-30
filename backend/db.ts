@@ -221,6 +221,10 @@ export interface DynamicCurrentAffairMedia {
   url: string;
 }
 
+/** The columns of an article that editArticleText may change. */
+const ARTICLE_TEXT = ['content', 'content_hi', 'title_hi', 'summary', 'summary_hi', 'keyHighlights'] as const;
+export type ArticleText = Record<(typeof ARTICLE_TEXT)[number], string>;
+
 export interface DynamicCurrentAffairArticle {
   id: string;
   slug: string;
@@ -3865,17 +3869,19 @@ class BackendDB {
    * Changes the text of one saved article, and nothing else of it. `change` gets the text as it is in the database at
    * that moment, so an edit made in the meantime is kept; null leaves the article alone. False when nothing was changed.
    */
-  public async editArticleText(id: string, change: (now: { content: string; content_hi: string }) => { content: string; content_hi: string } | null): Promise<boolean> {
+  public async editArticleText(id: string, change: (now: ArticleText) => Partial<ArticleText> | null): Promise<boolean> {
     if (!mysqlPool) throw new Error('The database is not connected.');
     const conn = await mysqlPool.getConnection();
     try {
       await conn.beginTransaction();
-      const [rows]: any = await conn.query('SELECT content, content_hi FROM current_affair_articles WHERE id = ? FOR UPDATE', [id]);
-      const next = rows.length ? change({ content: rows[0].content || '', content_hi: rows[0].content_hi || '' }) : null;
-      if (next) await conn.query('UPDATE current_affair_articles SET content = ?, content_hi = ? WHERE id = ?', [next.content, next.content_hi, id]);
+      const [rows]: any = await conn.query(`SELECT ${ARTICLE_TEXT.join(', ')} FROM current_affair_articles WHERE id = ? FOR UPDATE`, [id]);
+      const now = Object.fromEntries(ARTICLE_TEXT.map(k => [k, rows[0]?.[k] || ''])) as ArticleText;
+      const next = rows.length ? change(now) : null;
+      const changed = next ? ARTICLE_TEXT.filter(k => next[k] !== undefined && next[k] !== now[k]) : [];
+      if (changed.length) await conn.query(`UPDATE current_affair_articles SET ${changed.map(k => `${k} = ?`).join(', ')} WHERE id = ?`, [...changed.map(k => next![k]), id]);
       await conn.commit();
-      if (next) this.editionsCache = null;
-      return Boolean(next);
+      if (changed.length) this.editionsCache = null;
+      return changed.length > 0;
     } catch (e) {
       await conn.rollback().catch(() => {});
       throw e;
