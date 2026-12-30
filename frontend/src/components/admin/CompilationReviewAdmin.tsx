@@ -3,9 +3,10 @@
 // Review of weekly, monthly and yearly compilations. Each site (Final Attempt, Orbit360) has its own PDFs and its
 // own approval. Readers see nothing of a new compilation until it is approved here for their site.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CheckCircle2, Eye, FileText, FileType2, Languages, ListChecks, Loader2, RefreshCw, Undo2, Upload } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Eye, FileText, FileType2, Languages, ListChecks, Loader2, RefreshCw, Undo2, Upload } from 'lucide-react';
 import { adminHeaders, warnIfRefused } from '@/utils/adminAuth';
 import { notify } from '@/utils/notify';
+import ArticleChallenges from './ArticleChallenges';
 import CompilationTopics from './CompilationTopics';
 import HindiTitles from './HindiTitles';
 
@@ -28,6 +29,8 @@ interface Row {
   sites: Record<Site, SiteState>;
   /** Quizzes made from single articles; their QR codes are printed beside the topics. */
   quizzes: { total: number; ready: number; lastMadeAt: string | null; running: boolean; waiting: number; error: string | null };
+  /** Articles with a Way Forward but no challenges section. */
+  withoutChallenges?: number;
 }
 
 const LANGS: Lang[] = ['en', 'hi'];
@@ -63,6 +66,7 @@ export default function CompilationReviewAdmin() {
   const [busy, setBusy] = useState('');
   const [type, setType] = useState<'ALL' | Row['type']>('ALL');
   const [topicsOf, setTopicsOf] = useState<Row | null>(null);
+  const [challengesOf, setChallengesOf] = useState<Row | null>(null);
   const [titlesOf, setTitlesOf] = useState<Row | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   const target = useRef<{ row: Row; site: Site; lang: Lang } | null>(null);
@@ -268,6 +272,7 @@ export default function CompilationReviewAdmin() {
                 <span className="text-[11px] text-slate-500">{row.fromDate} to {row.toDate} · {row.articleCount} stories</span>
                 <button disabled={!!busy} onClick={() => setTopicsOf(row)} className={`${BTN} ${PLAIN}`}><ListChecks size={12} /> Choose topics</button>
                 {SITES.some(s => row.sites[s].files.hi?.englishOnly) && <button disabled={!!busy} onClick={() => setTitlesOf(row)} className={`${BTN} ${PLAIN}`}><Languages size={12} /> Hindi titles</button>}
+                {!!row.withoutChallenges && <button disabled={!!busy} onClick={() => setChallengesOf(row)} title="Articles with a Way Forward but no challenges section" className={`${BTN} ${PLAIN}`}><AlertTriangle size={12} /> Add challenges ({row.withoutChallenges})</button>}
               </div>
             </div>
             {row.quizzes && (
@@ -282,6 +287,7 @@ export default function CompilationReviewAdmin() {
           </div>
         ))}
       </div>
+      {challengesOf && <ArticleChallenges key={challengesOf.id} id={challengesOf.id} title={challengesOf.title} call={call} onClose={() => { setChallengesOf(null); load(); }} />}
       {titlesOf && <HindiTitles key={titlesOf.id} id={titlesOf.id} title={titlesOf.title} call={call} onClose={() => { setTitlesOf(null); load(); }} />}
       {topicsOf && <CompilationTopics key={topicsOf.id} id={topicsOf.id} title={topicsOf.title} call={call} onClose={() => setTopicsOf(null)} onSaved={() => { setTopicsOf(null); load(); }} />}
     </div>

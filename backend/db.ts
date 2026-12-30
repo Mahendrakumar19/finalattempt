@@ -3861,6 +3861,27 @@ class BackendDB {
     return true;
   }
 
+  /**
+   * Changes the text of one saved article, and nothing else of it. `change` gets the text as it is in the database at
+   * that moment, so an edit made in the meantime is kept; null leaves the article alone. False when nothing was changed.
+   */
+  public async editArticleText(id: string, change: (now: { content: string; content_hi: string }) => { content: string; content_hi: string } | null): Promise<boolean> {
+    if (!mysqlPool) throw new Error('The database is not connected.');
+    const conn = await mysqlPool.getConnection();
+    try {
+      await conn.beginTransaction();
+      const [rows]: any = await conn.query('SELECT content, content_hi FROM current_affair_articles WHERE id = ? FOR UPDATE', [id]);
+      const next = rows.length ? change({ content: rows[0].content || '', content_hi: rows[0].content_hi || '' }) : null;
+      if (next) await conn.query('UPDATE current_affair_articles SET content = ?, content_hi = ? WHERE id = ?', [next.content, next.content_hi, id]);
+      await conn.commit();
+      if (next) this.editionsCache = null;
+      return Boolean(next);
+    } catch (e) {
+      await conn.rollback().catch(() => {});
+      throw e;
+    } finally { conn.release(); }
+  }
+
   /** Sets the Hindi title of articles whose Hindi title has no Hindi in it. Nothing else of the article is touched. */
   public async fillHindiTitles(titles: Map<string, string>): Promise<number> {
     if (!mysqlPool) throw new Error('The database is not connected.');

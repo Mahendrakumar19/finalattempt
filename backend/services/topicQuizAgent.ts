@@ -11,6 +11,7 @@ import { autoNewsAgent } from './autoNewsAgent';
 import { memoryCache } from './cacheService';
 import { GeneratedQuestion, clean, extractQuestionObjects, validateQuestions } from './dailyQuizAgent';
 import { chapterOf, DIGEST } from './magazinePlan';
+import { STRAY_SCRIPT } from './newsStyle';
 
 export const MIN_QUESTIONS = 5;
 const ASK_FOR = 7; // a few more than needed, because the check drops some
@@ -90,7 +91,7 @@ export async function writeQuestions(article: DynamicCurrentAffairArticle, ask: 
   for (let round = 0; round < 2 && good.length < MIN_QUESTIONS; round++) {
     const written = extractQuestionObjects(await ask(questionPrompt(source, ASK_FOR, good.map(g => g.questionText), round > 0), 10_000, 90_000));
     const have = new Set(good.map(g => g.questionText.toLowerCase()));
-    const fresh = validateQuestions({ questions: written }).filter(x => HINDI.test(x.questionTextHi || '') && !POINTS_AT_TEXT.test(`${x.questionText} ${x.questionTextHi}`) && !have.has(x.questionText.toLowerCase()));
+    const fresh = validateQuestions({ questions: written }).filter(x => HINDI.test(x.questionTextHi || '') && !POINTS_AT_TEXT.test(`${x.questionText} ${x.questionTextHi}`) && !STRAY_SCRIPT.test(Object.values(x).join(' ')) && !have.has(x.questionText.toLowerCase()));
     if (!fresh.length) continue;
     let reply: any = null;
     const answers = await ask(checkPrompt(source, fresh), 2_000, 60_000);

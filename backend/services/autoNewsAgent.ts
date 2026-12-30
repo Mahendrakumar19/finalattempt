@@ -4,7 +4,7 @@ import { db, DynamicCurrentAffairEdition, DynamicCurrentAffairArticle } from '..
 import { ArticleCoverService, ArticlePicture, coverImageHtml, findContextMap, findPersonPhoto, findPoliticalMap } from './articleCoverService';
 import { VISUAL_PROMPT_JSON, VISUAL_PROMPT_RULES, renderVisualHtml, visualSectionIndex, yearsAreInNote } from './articleVisuals';
 import { readEnvList } from './envConfig';
-import { NEWS_STYLE_GUIDE, boldLeadLabel, missingChallengesAt, styleProblems } from './newsStyle';
+import { CHALLENGES_HEADING, NEWS_STYLE_GUIDE, STRAY_SCRIPT, boldLeadLabel, missingChallengesAt, styleProblems } from './newsStyle';
 import { isHiddenSource } from './hiddenSources';
 
 export interface RawNewsItem {
@@ -584,7 +584,20 @@ IMPORTANT: your previous attempt copied whole phrases from the coaching-site sou
     const at = missingChallengesAt(en.map(s => String(s?.heading || '')));
     if (at < 0) return note;
     try {
-      const reply = await this.generateJson(`This current-affairs note for UPSC / State PCS aspirants has a way forward but does not say what the challenges are. Write the missing section, in BOTH English and Hindi.
+      const { en: points, hi: pointsHi } = await this.challengePoints(JSON.stringify({ title: note.title, intro: note.en.intro, sections: en }), material);
+      if (points.length < 2) throw new Error('too few points came back');
+      en.splice(at, 0, { heading: CHALLENGES_HEADING.en, points });
+      const atHi = missingChallengesAt(hi.map(s => String(s?.heading || '')));
+      if (hi.length && pointsHi.length >= 2) hi.splice(atHi >= 0 ? atHi : Math.min(at, hi.length), 0, { heading: CHALLENGES_HEADING.hi, points: pointsHi });
+    } catch (err: any) {
+      console.warn(`[AutoNewsAgent] "${note.title}" stays without a challenges section:`, err?.message || err);
+    }
+    return note;
+  }
+
+  /** 3–5 points on the challenges behind one note, in both languages, for the section before its way forward. */
+  public async challengePoints(noteText: string, material = ''): Promise<{ en: NotePoint[]; hi: NotePoint[] }> {
+    const prompt = `This current-affairs note for UPSC / State PCS aspirants has a way forward but does not say what the challenges are. Write the missing section, in BOTH English and Hindi.
 - 3 to 5 points on what makes THIS issue hard, as far as they apply: gaps in funding, staff, law, data, technology, federal coordination, equity, environment, geopolitics.
 - Each point is 15–40 words, starts with a bold label of 1–4 words and a colon ("**Funding Gap:** …"), explains the difficulty and why it matters, and puts 1–2 key terms in **bold**.
 - Use only facts from the note and the source, plus well-established static facts. Never invent numbers, dates or quotes. State general difficulties without numbers.
@@ -593,19 +606,13 @@ IMPORTANT: your previous attempt copied whole phrases from the coaching-site sou
 Return ONLY JSON: {"en":["**<Label>:** …"],"hi":["**<लेबल>:** …"]}
 
 The note:
-${JSON.stringify({ title: note.title, intro: note.en.intro, sections: en })}
-
-Source:
-${material.slice(0, 6000)}`, 3000, 60000);
-      const points = toPoints(reply?.en).slice(0, 5), pointsHi = toPoints(reply?.hi).slice(0, 5);
-      if (points.length < 2) throw new Error('too few points came back');
-      en.splice(at, 0, { heading: 'Concerns and Challenges', points });
-      const atHi = missingChallengesAt(hi.map(s => String(s?.heading || '')));
-      if (hi.length && pointsHi.length >= 2) hi.splice(atHi >= 0 ? atHi : Math.min(at, hi.length), 0, { heading: 'चिंताएँ एवं चुनौतियाँ', points: pointsHi });
-    } catch (err: any) {
-      console.warn(`[AutoNewsAgent] "${note.title}" stays without a challenges section:`, err?.message || err);
-    }
-    return note;
+${noteText}
+${material ? `\nSource:\n${material.slice(0, 6000)}` : ''}`;
+    const ask = async () => { const r = await this.generateJson(prompt, 3000, 60000); return { en: toPoints(r?.en).slice(0, 5), hi: toPoints(r?.hi).slice(0, 5) }; };
+    const stray = (p: NotePoint) => STRAY_SCRIPT.test([p.text, ...p.sub].join(' '));
+    let points = await ask();
+    if ([...points.en, ...points.hi].some(stray)) points = await ask().catch(() => points);
+    return { en: points.en.filter(p => !stray(p)), hi: points.hi.filter(p => !stray(p)) };
   }
 
   /**
@@ -1314,7 +1321,7 @@ function escapeHtml(s: string): string {
 }
 
 /** Escape, then allow **bold** written by the model. */
-function inline(s: string): string {
+export function inline(s: string): string {
   return escapeHtml(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
 }
 

@@ -6,6 +6,7 @@ import { requireAdmin, requireContentManager } from '../middleware/role';
 import { COMPILATION_SITES, CompilationSite } from '../db';
 import { PDF_LANGS, PdfLang } from '../services/compilationPdfRender';
 import { ReviewError, approve, draftPdf, listTopics, makeQuizzes, reviewList, saveTopics, startPdf, takeDown, uploadPdf, wordFile } from '../services/compilationReview';
+import { listMissingChallenges, saveChallenges, suggestChallenges } from '../services/articleChallenges';
 import { saveHindiTitles, suggestHindiTitles } from '../services/hindiTitles';
 
 const router = Router();
@@ -57,6 +58,11 @@ router.post('/:id/quizzes', handle(async (_req, res, { id }) => { res.json({ suc
 // Articles without a Hindi title: AI suggestions to read, then the ones the admin saves
 router.post('/:id/hindi-titles/suggest', handle(async (_req, res, { id }) => { res.json({ success: true, data: await suggestHindiTitles(id) }); }));
 router.post('/:id/hindi-titles', handle(async (req, res, { id }) => { res.json({ success: true, data: { saved: await saveHindiTitles(id, req.body?.titles) } }); }));
+
+// Articles with a Way Forward but no challenges: AI drafts one article at a time, the admin corrects and saves it
+router.get('/:id/challenges', handle(async (_req, res, { id }) => { res.json({ success: true, data: await listMissingChallenges(id) }); }));
+router.post('/:id/challenges/suggest', handle(async (req, res, { id }) => { res.json({ success: true, data: await suggestChallenges(id, String(req.body?.articleId || '')) }); }));
+router.post('/:id/challenges', handle(async (req, res, { id }) => { await saveChallenges(id, String(req.body?.articleId || ''), req.body?.en, req.body?.hi); res.json({ success: true }); }));
 
 router.get('/:id/:site/:lang/word', handle(async (_req, res, { id, site, lang }) => {
   const { buffer, name } = await wordFile(id, site, lang);
