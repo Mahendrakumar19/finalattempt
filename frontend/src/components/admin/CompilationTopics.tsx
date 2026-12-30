@@ -14,9 +14,9 @@ interface Topic {
 type Call = (path: string, init?: { method?: string; json?: unknown }) => Promise<{ success: boolean; error?: string; data?: { version: string; type: string; topics: Topic[] } }>;
 
 const CHAPTERS: [string, string][] = [
-  ['POLITY', 'Polity and Governance'], ['IR', 'International Relations'], ['ECONOMY', 'Economy'], ['SECURITY', 'Security and Defence'],
-  ['ENVIRONMENT', 'Environment and Geography'], ['SOCIAL', 'Social Issues'], ['SCIENCE', 'Science and Technology'], ['CULTURE', 'History, Art and Culture'],
-  ['ETHICS', 'Ethics'], ['SCHEMES', 'Schemes in News'], ['STATE', 'State Special'], ['PLACES', 'Places in News'], ['PERSONALITIES', 'Personalities in News'],
+  ['POLITY', 'Polity and Governance Orbit'], ['IR', 'International Relations Orbit'], ['ECONOMY', 'Economy Orbit'], ['SECURITY', 'Security and Defence Orbit'],
+  ['ENVIRONMENT', 'Environment and Geography Orbit'], ['SOCIAL', 'Social Issues Orbit'], ['SCIENCE', 'Science and Technology Orbit'], ['CULTURE', 'History, Art and Culture Orbit'],
+  ['ETHICS', 'Ethics Orbit'], ['SCHEMES', 'Schemes in News Orbit'], ['STATE', 'State Special Orbit'], ['PLACES', 'Places in News Orbit'], ['PERSONALITIES', 'Personalities in News Orbit'],
 ];
 const DIGEST = 'DIGEST';
 const MODE_NAME: Record<Mode, string> = { FULL: 'Full', SHORT: 'Short', SKIP: 'Leave out' };

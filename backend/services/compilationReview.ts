@@ -21,6 +21,7 @@ import { digestItems, embedPictures, firstPicture, gist, printBody } from './mag
 import { compilationDocx } from './compilationWord';
 import { PdfReadError, watermarkPdf } from './pdfWatermark';
 import { ReviewError } from './reviewError';
+import { lacksLabels } from './pointLabels';
 import { lacksChallenges } from './articleChallenges';
 import { hasTopic, topicQuizAgent } from './topicQuizAgent';
 import { Cover, coverPicture } from './magazineCover';
@@ -348,13 +349,14 @@ export async function reviewList() {
   const files = new Map((await q<FileRow[]>('SELECT * FROM current_affair_compilation_files')).map(r => [`${r.compilation_id}:${r.site}:${r.lang}`, r] as const));
   const quizzes = new Map((await lmsDB.getTopicQuizzes().catch(() => [])).map(x => [x.articleId, x] as const));
   const published = (await db.getDynamicCurrentAffairsEditions(false)).flatMap(ed => ed.articles || []);
-  const topics = new Set(published.filter(hasTopic).map(a => a.id)), noChallenges = new Set(published.filter(lacksChallenges).map(a => a.id));
+  const topics = new Set(published.filter(hasTopic).map(a => a.id)), noChallenges = new Set(published.filter(lacksChallenges).map(a => a.id)), noLabels = new Set(published.filter(lacksLabels).map(a => a.id));
   const quizState = (articleIds: string[]) => {
     const own = articleIds.filter(id => topics.has(id)), made = own.flatMap(id => quizzes.get(id) || []);
     return { total: own.length, ready: made.length, lastMadeAt: made.length ? iso(made.map(m => new Date(m.createdAt)).sort((a, b) => +b - +a)[0]) : null, ...topicQuizAgent.state() };
   };
   return (await db.getCompilations()).map(c => ({
     quizzes: quizState(c.articleIds || []),
+    withoutSubheads: (c.articleIds || []).filter(id => noLabels.has(id)).length,
     withoutChallenges: (c.articleIds || []).filter(id => noChallenges.has(id)).length,
     id: c.id, type: c.type, title: c.title, fromDate: c.fromDate, toDate: c.toDate, articleCount: c.articleCount, version: c.updatedAt,
     sites: Object.fromEntries(COMPILATION_SITES.map(site => {

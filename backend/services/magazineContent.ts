@@ -25,6 +25,15 @@ export function printBody(html: string, pictures: boolean): string {
     outer.replaceWith(`<figure class="fa-pic"><img src="${esc(src)}" alt="${esc(String($(el).attr('alt') || ''))}">${caption ? `<figcaption>${esc(caption)}</figcaption>` : ''}</figure>`);
   });
 
+  // Older articles have "Why in News?" as a bold line with a line break after it; print it as the heading it is
+  $('b,strong').filter((_, el) => /^\s*(why in (the )?news|चर्चा में क्यों)\s*\??\s*:?\s*$/i.test($(el).text()) && !$(el).closest('h1,h2,h3,h4,h5,h6,li,aside').length)
+    .each((_, el) => { const line = $(el).parent().is('p,font') && $(el).parent().text().trim() === $(el).text().trim() ? $(el).parent() : $(el); line.replaceWith(`<h3>${esc($(el).text().trim())}</h3>`); });
+  // A line break just before or after a block only leaves an empty or stretched line
+  $('br').filter((_, el) => {
+    const beside = (step: 'prev' | 'next') => { let n: any = (el as any)[step]; while (n?.type === 'text' && !n.data.trim()) n = n[step]; return !n || (n.type === 'tag' && $(n).is(BLOCK)); };
+    return beside('next') || beside('prev');
+  }).remove();
+
   $('font,u,center').each((_, el) => { $(el).replaceWith($(el).contents()); });
   $('span').filter((_, el) => !$(el).parent().is('.fa-stats > li')).each((_, el) => { $(el).replaceWith($(el).contents()); });
   for (const el of $('div,section,article,blockquote').toArray().reverse()) {

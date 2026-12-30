@@ -20,7 +20,7 @@ export const BOOK_TEXT = {
   en: {
     types: { WEEKLY: 'Weekly', MONTHLY: 'Monthly', YEARLY: 'Yearly' } as Record<string, string>,
     kinds: { WEEKLY: 'Weekly Magazine', MONTHLY: 'Monthly Magazine', YEARLY: 'Yearly Compilation' } as Record<string, string>,
-    title: 'Current Affairs', for: 'For UPSC, BPSC, UPPSC and other State PCS',
+    title: 'Current Affairs', orbit: 'Orbit', for: 'For UPSC, BPSC, UPPSC and other State PCS',
     initiative: 'A Final Attempt initiative', contents: 'Contents', issue: 'In this issue', numbers: ['Chapters', 'Topics', 'Maps', 'Topics with a quiz'], shorts: 'News in Shorts', editorial: 'Editorial',
     chapters: {
       POLITY: 'Polity and Governance', IR: 'International Relations', ECONOMY: 'Economy', SECURITY: 'Security and Defence', ENVIRONMENT: 'Environment and Geography',
@@ -35,7 +35,7 @@ export const BOOK_TEXT = {
   hi: {
     types: { WEEKLY: 'साप्ताहिक', MONTHLY: 'मासिक', YEARLY: 'वार्षिक' } as Record<string, string>,
     kinds: { WEEKLY: 'साप्ताहिक पत्रिका', MONTHLY: 'मासिक पत्रिका', YEARLY: 'वार्षिक संकलन' } as Record<string, string>,
-    title: 'समसामयिकी', for: 'UPSC, BPSC, UPPSC और अन्य राज्य PCS के लिए',
+    title: 'समसामयिकी', orbit: 'ऑर्बिट', for: 'UPSC, BPSC, UPPSC और अन्य राज्य PCS के लिए',
     initiative: 'फ़ाइनल अटेम्प्ट की पहल', contents: 'विषय-सूची', issue: 'इस अंक में', numbers: ['अध्याय', 'विषय', 'मानचित्र', 'क्विज़ वाले विषय'], shorts: 'संक्षिप्त समाचार', editorial: 'संपादकीय',
     chapters: {
       POLITY: 'राजव्यवस्था और शासन', IR: 'अंतरराष्ट्रीय संबंध', ECONOMY: 'अर्थव्यवस्था', SECURITY: 'सुरक्षा और रक्षा', ENVIRONMENT: 'पर्यावरण और भूगोल',
@@ -111,7 +111,7 @@ export function bookChapters(lang: PdfLang, stories: Story[]): BookChapter[] {
     const full = list.filter(s => s.full).map((s, i) => entry(s, `${no}.${i + 1}`));
     const shortsNo = `${no}.${full.length + 1}`;
     const shorts = list.filter(s => !s.full).map((s, i) => entry(s, `${shortsNo}.${i + 1}`));
-    out.push({ id: `c-${no}`, no, key, name: t.chapters[key], full, shortsNo, shorts });
+    out.push({ id: `c-${no}`, no, key, name: `${t.chapters[key]} ${t.orbit}`, full, shortsNo, shorts });
   }
   // The daily notes repeat news that has its own article, and each other
   const seen = stories.filter(s => s.subject !== DIGEST).map(s => titleWords(s.title));

@@ -8,6 +8,7 @@ import { PDF_LANGS, PdfLang } from '../services/compilationPdfRender';
 import { ReviewError, approve, draftPdf, listTopics, makeQuizzes, reviewList, saveTopics, startPdf, takeDown, uploadPdf, wordFile } from '../services/compilationReview';
 import { listMissingChallenges, saveChallenges, suggestChallenges } from '../services/articleChallenges';
 import { listWrongLetters, saveWrongLetters, suggestWrongLetters } from '../services/wrongLetters';
+import { listMissingLabels, saveLabels, suggestLabels } from '../services/pointLabels';
 import { saveHindiTitles, suggestHindiTitles } from '../services/hindiTitles';
 
 const router = Router();
@@ -69,6 +70,11 @@ router.post('/:id/hindi-titles', handle(async (req, res, { id }) => { res.json({
 router.get('/:id/challenges', handle(async (_req, res, { id }) => { res.json({ success: true, data: await listMissingChallenges(id) }); }));
 router.post('/:id/challenges/suggest', handle(async (req, res, { id }) => { res.json({ success: true, data: await suggestChallenges(id, String(req.body?.articleId || '')) }); }));
 router.post('/:id/challenges', handle(async (req, res, { id }) => { await saveChallenges(id, String(req.body?.articleId || ''), req.body?.en, req.body?.hi); res.json({ success: true }); }));
+
+// Articles whose points have no bold subheads: AI suggests them for one article at a time, the admin corrects and saves
+router.get('/:id/subheads', handle(async (_req, res, { id }) => { res.json({ success: true, data: await listMissingLabels(id) }); }));
+router.post('/:id/subheads/suggest', handle(async (req, res, { id }) => { res.json({ success: true, data: await suggestLabels(id, String(req.body?.articleId || '')) }); }));
+router.post('/:id/subheads', handle(async (req, res, { id }) => { await saveLabels(id, String(req.body?.articleId || ''), req.body); res.json({ success: true }); }));
 
 router.get('/:id/:site/:lang/word', handle(async (_req, res, { id, site, lang }) => {
   const { buffer, name } = await wordFile(id, site, lang);

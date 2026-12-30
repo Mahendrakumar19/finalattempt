@@ -152,12 +152,14 @@ export function htmlToBlocks(html: string, nextList: () => number, width = PAGE_
     const flush = () => {
       const children = inline(loose, style);
       const hasText = loose.some(n => $(n).text().trim());
+      // Word stretches a line that ends in a line break when the text is justified
+      const broken = loose.some(n => n.name === 'br' || $(n).find('br').length) ? { alignment: AlignmentType.LEFT } : {};
       loose = [];
       if (!hasText) return;
       // Only the first paragraph of a list item carries the bullet or number
       const listProps = list ? (first ? { numbering: { reference: list.ref, level: list.level, instance: list.instance } } : { indent: { left: 284 * (list.level + 1) } }) : {};
       first = false;
-      target.push(new Paragraph({ spacing: { after: 68 }, ...para, ...listProps, children }));
+      target.push(new Paragraph({ spacing: { after: 68 }, ...broken, ...para, ...listProps, children }));
     };
     for (const n of nodes) {
       if (n.type === 'tag' && (n.name === 'img' || $(n).is('figure.fa-pic'))) {
