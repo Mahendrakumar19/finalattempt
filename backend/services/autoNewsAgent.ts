@@ -595,6 +595,59 @@ IMPORTANT: your previous attempt copied whole phrases from the coaching-site sou
     return note;
   }
 
+  /**
+   * The AI sometimes puts letters of another script inside a Hindi word ("मौصमी"). Has only those texts of the note
+   * written again, and changes nothing else. A point that is still wrong after two tries is left out.
+   */
+  public async fixStrayLetters(note: any): Promise<void> {
+    type Slot = { get: () => string; set: (v: string) => void; drop?: () => void };
+    const find = () => {
+      const slots: Slot[] = [];
+      const walk = (o: any, inText: boolean) => {
+        for (const k of Object.keys(o)) {
+          const v = o[k];
+          if (typeof v === 'string' && STRAY_SCRIPT.test(v)) {
+            slots.push({ get: () => o[k], set: x => { o[k] = x; }, drop: inText && Array.isArray(o) && o.length > 1 ? () => { o.splice(o.indexOf(v), 1); } : undefined });
+          } else if (v && typeof v === 'object') walk(v, inText || k === 'en' || k === 'hi');
+        }
+      };
+      if (note && typeof note === 'object') walk(note, false);
+      return slots;
+    };
+    const numbers = (s: string) => (s.replace(/[०-९]/g, d => String(d.charCodeAt(0) - 0x966)).match(/\d+/g) || []).sort().join();
+
+    // A foreign letter shown in brackets, such as the shape of a river bend, only needs the brackets taken out
+    const brackets = new RegExp(`\\s*\\((?:${STRAY_SCRIPT.source}|\\s)+\\)`, 'g');
+    find().forEach(s => s.set(s.get().replace(brackets, '')));
+
+    for (let round = 0; round < 2; round++) {
+      const slots = find();
+      if (!slots.length) return;
+      try {
+        const reply = await this.generateJson(`Each text below has letters of a wrong script (Arabic, Chinese, Bengali or another) inside Hindi or English words by mistake.
+Correct only those words, listed as "wrong" with each text; write the plain Hindi word that fits when the meaning is another language's. A Hindi text must be entirely in Devanagari, apart from English names and abbreviations already in it; an English text entirely in Latin letters.
+Keep every other word, number, punctuation mark and ** exactly as it is. Example: "मौصमी मछली" becomes "मौसमी मछली".
+Return ONLY JSON: {"texts":["<text 1 corrected>","<text 2 corrected>"]}, with all ${slots.length} texts in the same order.
+
+${JSON.stringify(slots.map(s => ({ text: s.get(), wrong: s.get().split(/[\s*()]+/).filter(w => STRAY_SCRIPT.test(w)) })), null, 1)}`, 6000, 60000);
+        const texts = Array.isArray(reply?.texts) && reply.texts.length === slots.length ? reply.texts : [];
+        slots.forEach((s, i) => {
+          const old = s.get(), now = String(texts[i] ?? '').trim();
+          const same = now.length > old.length * 0.8 && now.length < old.length * 1.25 + 5 && numbers(now) === numbers(old);
+          if (now && same && !STRAY_SCRIPT.test(now)) s.set(now);
+        });
+      } catch (err: any) {
+        console.warn('[AutoNewsAgent] Could not correct stray letters:', err?.message || err);
+      }
+    }
+    for (const s of find().reverse()) { // from the end, so that the places of the others do not move
+      console.warn(`[AutoNewsAgent] Stray letters remain${s.drop ? ', point left out' : ''}: ${s.get().slice(0, 120)}`);
+      s.drop?.();
+    }
+    // The English title is used instead
+    if (STRAY_SCRIPT.test(String(note?.title_hi || ''))) note.title_hi = '';
+  }
+
   /** 3–5 points on the challenges behind one note, in both languages, for the section before its way forward. */
   public async challengePoints(noteText: string, material = ''): Promise<{ en: NotePoint[]; hi: NotePoint[] }> {
     const prompt = `This current-affairs note for UPSC / State PCS aspirants has a way forward but does not say what the challenges are. Write the missing section, in BOTH English and Hindi.
@@ -763,6 +816,8 @@ ${digest}`;
     const editionId = existingEdition?.id || ''; // the server gives a new day its own id
     const usedSlugs = new Set((existingEdition?.articles || []).map(a => a.slug));
     const existingTitleKeys = new Set((existingEdition?.articles || []).map(a => normaliseTitle(a.title)));
+
+    await Promise.all(written.map(w => (w.status === 'fulfilled' ? this.fixStrayLetters(w.value.note) : null)));
 
     const newArticles: DynamicCurrentAffairArticle[] = [];
     for (const w of written) {

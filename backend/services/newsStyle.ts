@@ -64,8 +64,8 @@ ${KIND_TEMPLATES}
 const WAY_FORWARD = /way\s*(forward|ahead)|road\s*ahead|recommendation|आगे की (राह|दिशा)|आगे का (रास्ता|मार्ग)|सिफ़?ारिश|सुझाव/i;
 const CHALLENGES = /challenge|concern|criticism|limitation|\bissues?\b|obstacle|hurdle|चुनौती|चुनौतिय|चिंता|आलोचना|समस्या|सीमाएँ|सीमाएं/i;
 
-/** Letters of other scripts (Chinese, Japanese, Korean, Arabic, Cyrillic, Thai) that the AI sometimes slips into Hindi. */
-export const STRAY_SCRIPT = /[\u0400-\u04FF\u0600-\u06FF\u0E00-\u0E7F\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]/;
+/** Letters of other scripts (Arabic, Chinese, Bengali, Tamil, Cyrillic and others) that the AI sometimes slips into Hindi. */
+export const STRAY_SCRIPT = /[\u0400-\u04FF\u0590-\u06FF\u0980-\u0E7F\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF\uFB50-\uFDFF\uFE70-\uFEFC]/;
 
 export const CHALLENGES_HEADING = { en: 'Concerns and Challenges', hi: 'चिंताएँ एवं चुनौतियाँ' };
 
