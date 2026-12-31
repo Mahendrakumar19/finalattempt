@@ -1958,6 +1958,20 @@ html.dark .fa-pic { background: rgba(255, 255, 255, 0.04); border-color: rgba(25
 html.dark .fa-box { background: rgba(255, 255, 255, 0.03); border-color: rgba(255, 255, 255, 0.14); }
 html.dark .ca-article.prose .fa-box > h3 { border-left-color: #60A5FA; }
 
+.ca-article.prose p.fa-key.fa-key {
+  margin: 0 0 1.25rem !important;
+  padding-left: 1rem;
+  border-left: 4px solid #F28C00;
+  font-size: 1.375rem !important;
+  font-weight: 600;
+  line-height: 1.5 !important;
+  color: #0C1E3B !important;
+}
+.ca-article.prose .fa-key b { color: #A85B00 !important; }
+html.dark .ca-article.prose .fa-key { color: #F1F5F9 !important; }
+html.dark .ca-article.prose .fa-key b { color: #FBB12E !important; }
+@media (max-width: 640px) { .ca-article.prose p.fa-key.fa-key { font-size: 1.1875rem !important; } }
+
 .ca-article.prose .fa-source { font-size: 0.8125rem !important; color: #64748B; }
 .ca-article.prose .fa-conclusion { clear: both; margin-top: 1rem; }
 

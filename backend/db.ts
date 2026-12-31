@@ -4130,6 +4130,15 @@ class BackendDB {
             updated_at     DATETIME(3)  NULL
           ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
         `);
+        // The places on the two maps of a monthly magazine, as the admin saved them
+        await mysqlPool.query(`
+          CREATE TABLE IF NOT EXISTS current_affair_compilation_maps (
+            compilation_id VARCHAR(191) NOT NULL PRIMARY KEY,
+            places         LONGTEXT     NOT NULL,
+            place_count    INT          NOT NULL DEFAULT 0,
+            updated_at     DATETIME(3)  NULL
+          ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        `);
         this.compilationTablesReady = true;
       } catch (err) {
         console.error('[BackendDB] initCompilationsTable MySQL error:', err);

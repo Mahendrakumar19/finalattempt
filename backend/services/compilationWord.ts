@@ -6,16 +6,18 @@ import * as cheerio from 'cheerio';
 import fs from 'fs';
 import path from 'path';
 import {
-  AlignmentType, Bookmark, BorderStyle, Document, ExternalHyperlink, Footer, Header, HeadingLevel, HeightRule, HorizontalPositionRelativeFrom,
+  AlignmentType, Bookmark, BorderStyle, ColumnBreak, Document, ExternalHyperlink, Footer, Header, HeadingLevel, HeightRule, HorizontalPositionAlign, HorizontalPositionRelativeFrom,
   ImageRun, ImportedXmlComponent, InternalHyperlink, ISectionOptions, LevelFormat, LineRuleType, Packer, PageNumber, Paragraph,
   ParagraphChild, RelativeHorizontalPosition, SectionType, ShadingType, SimpleField, Tab, Table, TableAnchorType, TableCell, TableLayoutType, TableRow,
-  TabStopType, TextRun, VerticalAlign, VerticalPositionRelativeFrom, WidthType,
+  TabStopType, TextRun, TextWrappingSide, TextWrappingType, VerticalAlign, VerticalPositionRelativeFrom, WidthType,
 } from 'docx';
 import type { CompilationSite } from '../db';
 import { COVER_LOGO_PNG } from './brandLogos';
 import { DIGEST } from './magazinePlan';
 import { COVER, Cover } from './magazineCover';
-import { BOOK_TEXT, BookChapter, Entry, PdfLang, SITE_HOST, SITE_NAME, Story, bookChapters, coverNumbers, factSection, guideRows, leadEntries, periodLabel } from './compilationPdfRender';
+import { BOOK_TEXT, BookChapter, Entry, PdfLang, SITE_HOST, SITE_NAME, Story, bookChapters, coverNumbers, factSection, guideRows, leadEntries, mapSection, periodLabel, trackerRows } from './compilationPdfRender';
+import type { MonthMaps } from './compilationMaps';
+import { KIND_COLOR } from './monthMap';
 
 type Style = { bold?: boolean; italics?: boolean; superScript?: boolean; subScript?: boolean; color?: string; size?: number };
 type Block = Paragraph | Table;
@@ -95,16 +97,16 @@ function sidePicture(html: string, room: number): Table | null {
   } });
 }
 
-/** The QR code of a topic's quiz, at the right of its heading. */
-function quizCode(quiz: { url: string; png: string }, millimetres: number): Table {
-  const size = mm(millimetres), side = Math.round(millimetres * 96 / 25.4);
-  return table([size], [new TableRow({ cantSplit: true, children: [new TableCell({
-    width: { size, type: WidthType.DXA }, margins: { top: 0, bottom: 0, left: 0, right: 0 },
-    children: [new Paragraph({ keepNext: true, spacing: { before: 0, after: 0, line: 240 }, children: [new ExternalHyperlink({ link: quiz.url, children: [new ImageRun({ type: 'png', data: Buffer.from(quiz.png, 'base64'), transformation: { width: side, height: side } })] })] })],
-  })] })], { float: {
-    horizontalAnchor: TableAnchorType.TEXT, relativeHorizontalPosition: RelativeHorizontalPosition.RIGHT, verticalAnchor: TableAnchorType.TEXT, absoluteVerticalPosition: mm(millimetres > 17 ? 4 : 3),
-    leftFromText: mm(3), rightFromText: 0, topFromText: 0, bottomFromText: mm(1),
-  } });
+/** The QR code of a topic's quiz, at the right of its heading. It stands inside the heading's paragraph, so that Word can never leave the two on different pages. */
+function quizCode(quiz: { url: string; png: string }, millimetres: number): ParagraphChild {
+  const side = Math.round(millimetres * 96 / 25.4), emu = (n: number) => Math.round(n * 36000);
+  return new ExternalHyperlink({ link: quiz.url, children: [new ImageRun({
+    type: 'png', data: Buffer.from(quiz.png, 'base64'), transformation: { width: side, height: side },
+    floating: {
+      horizontalPosition: { relative: HorizontalPositionRelativeFrom.COLUMN, align: HorizontalPositionAlign.RIGHT }, verticalPosition: { relative: VerticalPositionRelativeFrom.PARAGRAPH, offset: 0 },
+      wrap: { type: TextWrappingType.SQUARE, side: TextWrappingSide.LEFT }, margins: { left: emu(3), right: 0, top: 0, bottom: emu(1) }, allowOverlap: false,
+    },
+  })] });
 }
 
 /** A place in the news: its map, and the text beside it. Word cannot keep bullets in line around a picture on their left. */
@@ -194,7 +196,8 @@ export function htmlToBlocks(html: string, nextList: () => number, width = PAGE_
       } else if (n.name === 'table') {
         const made = toTable(n, style, room);
         if (made) { below(target); target.push(gap(4), made, gap(6)); }
-      } else if (n.name === 'blockquote') walk(kids, { ...style, italics: true }, { ...para, indent: { left: 284 } }, null, target, room);
+      } else if ($(n).is('p.fa-key')) walk(kids, { ...style, bold: true, color: NAVY, size: 26 }, { keepLines: true, indent: { left: 200 }, border: { left: line(ORANGE, 36, 8) }, spacing: { before: 110, after: 160, line: 290 } }, null, target, room);
+      else if (n.name === 'blockquote') walk(kids, { ...style, italics: true }, { ...para, indent: { left: 284 } }, null, target, room);
       else if (n.name !== 'hr') walk(kids, style, list && !first ? { ...para, indent: { left: 284 * (list.level + 1) } } : para, list && first ? list : null, target, room);
       if (list) first = first && !$(n).text().trim();
     }
@@ -368,18 +371,18 @@ function coverPage(site: CompilationSite, lang: PdfLang, type: string, label: st
 const mark = (id: string) => id.replace(/[^A-Za-z0-9]/g, '_');
 
 /** A heading with its number in front, on a coloured band where the PDF has one. */
-function heading(level: typeof HeadingLevel.HEADING_1 | typeof HeadingLevel.HEADING_2 | typeof HeadingLevel.HEADING_3, id: string, no: string, title: string): Paragraph {
+function heading(level: typeof HeadingLevel.HEADING_1 | typeof HeadingLevel.HEADING_2 | typeof HeadingLevel.HEADING_3, id: string, no: string, title: string, code?: ParagraphChild): Paragraph {
   const [band, number, tab, pad] = level === HeadingLevel.HEADING_1 ? [NAVY, GOLD, 13, 7] : level === HeadingLevel.HEADING_2 ? ['E8EEF8', RUST, 14, 4] : ['', RUST, 13, 0];
   const edge = pad * 20; // the band reaches out by its padding, so the text moves in by the same
   return new Paragraph({
     heading: level, tabStops: [{ type: TabStopType.LEFT, position: edge + mm(tab) }],
     indent: { left: edge + mm(tab), right: edge, hanging: mm(tab) },
     ...(band ? { shading: fill(band), border: { top: line(band, 4, pad), bottom: line(band, 4, pad), left: line(band, 4, pad), right: line(band, 4, pad) } } : { border: { bottom: line('C6D2E8', 6, 2) } }),
-    children: [new Bookmark({ id: mark(id), children: [new TextRun({ text: no, color: number }), new TextRun({ children: [new Tab(), text(title)] })] })],
+    children: [...(code ? [code] : []), new Bookmark({ id: mark(id), children: [new TextRun({ text: no, color: number }), new TextRun({ children: [new Tab(), text(title)] })] })],
   });
 }
 
-export async function compilationDocx(site: CompilationSite, lang: PdfLang, c: { type: string; periodKey: string; fromDate: string; toDate: string; facts?: { en: string; hi: string }[] }, stories: Story[], art: Cover | null = null): Promise<Buffer> {
+export async function compilationDocx(site: CompilationSite, lang: PdfLang, c: { type: string; periodKey: string; fromDate: string; toDate: string; facts?: { en: string; hi: string }[]; maps?: MonthMaps | null }, stories: Story[], art: Cover | null = null): Promise<Buffer> {
   const t = BOOK_TEXT[lang];
   const files = poppins();
   const font = files ? 'Poppins' : lang === 'hi' ? 'Nirmala UI' : 'Segoe UI';
@@ -403,8 +406,8 @@ export async function compilationDocx(site: CompilationSite, lang: PdfLang, c: {
       ] })],
     });
   };
-  const facts = factSection(lang, c);
-  const contents = [...(facts ? [contentsLine('ch', facts.id, '', facts.name)] : []), ...chapters.flatMap(ch => [
+  const facts = factSection(lang, c), maps = mapSection(lang, c);
+  const contents = [...(facts ? [contentsLine('ch', facts.id, '', facts.name)] : []), ...(maps ? [contentsLine('ch', maps.id, '', maps.name)] : []), ...chapters.flatMap(ch => [
     contentsLine('ch', ch.id, ch.no, ch.name),
     ...ch.full.map(e => contentsLine('ar', e.id, e.no, e.title + only(e))),
     ...(ch.shortsNo && ch.shorts.length ? [contentsLine('ar', `s-${ch.no}`, ch.shortsNo, t.shorts)] : []),
@@ -419,16 +422,30 @@ export async function compilationDocx(site: CompilationSite, lang: PdfLang, c: {
     })),
   ], 'FFF6E6', 'FFF6E6', true);
 
+  const sourceName = (s: Story, after: boolean) => (s.source ? [new TextRun({ text: `${after ? '   ' : ''}${t.source}: ${text(s.source)}`, color: GREY, size: 16 })] : []);
+
+  // A box for each chapter to tick after reading it, solving its questions and revising it
+  const first = PAGE_W - mm(24) * 4;
+  const cell = (words: string, width: number, head: boolean, middle: boolean) => new TableCell({
+    width: { size: width, type: WidthType.DXA }, verticalAlign: VerticalAlign.CENTER, shading: fill(head ? NAVY : 'FFFFFF'), margins: { top: mm(1.4), bottom: mm(1.2), left: mm(2.5), right: mm(2.5) },
+    children: [new Paragraph({ alignment: middle ? AlignmentType.CENTER : AlignmentType.LEFT, spacing: { before: 0, after: 0, line: 250 }, children: [words === '☐' ? new TextRun({ text: words, size: 26, color: NAVY, font: 'Segoe UI Symbol' }) : new TextRun({ text: words, bold: head || !middle, color: head ? 'FFFFFF' : '1A1F2E', size: 17 })] })],
+  });
+  const tracker: Block[] = [
+    new Paragraph({ keepNext: true, pageBreakBefore: true, spacing: { before: 0, after: 110 }, children: [new TextRun({ text: t.trackers[c.type] || t.trackers.MONTHLY, bold: true, color: NAVY, size: 26 })] }),
+    table([first, ...Array(4).fill(mm(24))], [t.tracker, ...trackerRows(lang, c, chapters).map(r => [`${r.no ? `${r.no}. ` : ''}${text(r.name)}`, String(r.count), '☐', '☐', '☐'])].map((row, y) => new TableRow({
+      cantSplit: true, tableHeader: y === 0, children: row.map((words, x) => cell(words, x ? mm(24) : first, y === 0, x > 0)),
+    })), { borders: { ...box('C6D2E8'), insideHorizontal: line('C6D2E8'), insideVertical: line('C6D2E8') } }),
+  ];
+
   const article = (ch: BookChapter, e: Entry): Block[] => {
     const s = e.story!;
     const place = ch.key === 'PLACES';
-    const labels = place ? [] : [s.state && (t.states[s.state] || s.state), ...s.labels].filter(Boolean) as string[];
+    const labels = [!place && s.state && (t.states[s.state] || s.state), ...s.labels].filter(Boolean) as string[];
     return [
-      ...(s.quiz ? [quizCode(s.quiz, 19)] : []),
-      heading(HeadingLevel.HEADING_2, e.id, e.no, e.title),
-      ...(labels.length ? [new Paragraph({ keepNext: true, spacing: { before: 0, after: 80 }, children: labels.flatMap((x, i) => [
+      heading(HeadingLevel.HEADING_2, e.id, e.no, e.title, s.quiz ? quizCode(s.quiz, 19) : undefined),
+      ...(labels.length || s.source ? [new Paragraph({ keepNext: true, spacing: { before: 0, after: 80 }, children: [...labels.flatMap((x, i) => [
         ...(i ? [new TextRun('   ')] : []), new TextRun({ text: `\u00A0${text(x)}\u00A0`, bold: true, color: RUST, size: 16, border: line('E9B667', 4, 1) }),
-      ]) })] : []),
+      ]), ...sourceName(s, labels.length > 0)] })] : []),
       ...(s.quiz ? [new Paragraph({ keepNext: true, spacing: { before: 0, after: 80 }, children: [new ExternalHyperlink({ link: s.quiz.url, children: [new TextRun({ text: t.quiz, bold: true, color: RUST, size: 17 })] })] })] : []),
       ...(place ? [...(s.quiz ? [belowPicture()] : []), ...mapAndText(s.picture, width => htmlToBlocks(e.body, nextList, width))] : htmlToBlocks(e.body, nextList, PAGE_W, undefined, Boolean(s.quiz))),
     ];
@@ -453,7 +470,7 @@ export async function compilationDocx(site: CompilationSite, lang: PdfLang, c: {
       children: [new Paragraph({ spacing: { before: 0, after: 100 }, children: [new TextRun({ text: t.contents, bold: true, color: NAVY, size: 38 })] })],
     },
     { properties: { page, type: SectionType.CONTINUOUS, column: { count: 2, space: GAP } }, children: contents },
-    { properties: { page, type: SectionType.CONTINUOUS }, children: [gap(14), guide, gap(1)] },
+    { properties: { page, type: SectionType.CONTINUOUS }, children: [gap(14), guide, ...tracker, gap(1)] },
   ];
   if (facts) sections.push(
     { properties: { page, type: SectionType.NEXT_PAGE }, children: [heading(HeadingLevel.HEADING_1, facts.id, '', facts.name), new Paragraph({ spacing: { before: 0, after: 100 }, children: [new TextRun({ text: facts.note, color: GREY })] }), ...facts.list.map((x, i) => new Paragraph({
@@ -462,6 +479,19 @@ export async function compilationDocx(site: CompilationSite, lang: PdfLang, c: {
         ...x.split(/\*\*(.+?)\*\*/).flatMap((part, n) => (part ? [new TextRun({ text: text(part), bold: n % 2 === 1 })] : []))],
     }))] },
   );
+  maps?.maps.forEach((m, i) => {
+    const size = jpegSize(m.image)!, scale = Math.min(px(182) / size.width, px(145) / size.height);
+    const kinds = [...new Map(m.places.map(p => [p.kind, p.kindName] as const))];
+    sections.push({ properties: { page, type: SectionType.NEXT_PAGE }, children: [
+      ...(i ? [] : [heading(HeadingLevel.HEADING_1, maps.id, '', maps.name)]),
+      new Paragraph({ keepNext: true, spacing: { before: 0, after: 100 }, children: [new TextRun({ text: m.name, bold: true, color: NAVY, size: 26 })] }),
+      new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 0, after: 80, line: 240 }, children: [new ImageRun({ type: 'jpg', data: m.image, transformation: { width: Math.round(size.width * scale), height: Math.round(size.height * scale) } })] }),
+      new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 0, after: 120 }, children: kinds.flatMap(([k, name], n) => [new TextRun({ text: `${n ? '     ' : ''}● `, color: KIND_COLOR[k].slice(1), size: 20 }), new TextRun({ text: name, size: 17 })]) }),
+    ] }, { properties: { page, type: SectionType.CONTINUOUS, column: { count: 2, space: GAP } }, children: m.places.map((p, n) => new Paragraph({
+      keepLines: true, spacing: { before: 0, after: 90 }, tabStops: [{ type: TabStopType.LEFT, position: mm(7) }], indent: { left: mm(7), hanging: mm(7) },
+      children: [...(n === Math.ceil(m.places.length / 2) ? [new ColumnBreak()] : []), new TextRun({ text: `${n + 1}.`, bold: true, color: KIND_COLOR[p.kind].slice(1) }), new TextRun({ children: [new Tab()] }), new TextRun({ text: `${text(p.name)}: `, bold: true }), new TextRun(text(p.note))],
+    })) });
+  });
   chapters.forEach((ch, i) => {
     const body: Block[] = [heading(HeadingLevel.HEADING_1, ch.id, ch.no, ch.name), ...ch.full.flatMap(e => article(ch, e))];
     if (ch.shortsNo && ch.shorts.length) body.push(heading(HeadingLevel.HEADING_2, `s-${ch.no}`, ch.shortsNo, t.shorts));
@@ -470,7 +500,8 @@ export async function compilationDocx(site: CompilationSite, lang: PdfLang, c: {
       properties: { page, type: SectionType.CONTINUOUS, column: { count: 2, space: GAP } },
       children: ch.shorts.flatMap(e => {
         const quiz = ch.key !== DIGEST && e.story?.quiz;
-        return [...(quiz ? [quizCode(quiz, 16)] : []), heading(HeadingLevel.HEADING_3, e.id, e.no, e.title), ...htmlToBlocks(e.body, nextList, COLUMN_W, 18, Boolean(quiz))];
+        return [heading(HeadingLevel.HEADING_3, e.id, e.no, e.title, quiz ? quizCode(quiz, 16) : undefined), ...htmlToBlocks(e.body, nextList, COLUMN_W, 18, Boolean(quiz)),
+          ...(ch.key !== DIGEST && e.story?.source ? [new Paragraph({ spacing: { before: 0, after: 60 }, children: sourceName(e.story, false) })] : [])];
       }),
     });
   });

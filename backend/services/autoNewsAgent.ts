@@ -7,6 +7,7 @@ import { readEnvList } from './envConfig';
 import { BRACKETED_SCRIPT, CHALLENGES_HEADING, NEWS_STYLE_GUIDE, STRAY_SCRIPT, boldLeadLabel, missingChallengesAt, styleProblems } from './newsStyle';
 import { isHiddenSource } from './hiddenSources';
 import { insertPibPictures, isPibPage, listBackgrounders, pibPictures, pibTables } from './pibMedia';
+import { insertNotes, writeNotes } from './revisionNotes';
 
 export interface RawNewsItem {
   source: string;
@@ -585,9 +586,9 @@ IMPORTANT: your previous attempt copied whole phrases from the coaching-site sou
   }
 
   /** The useful infographics of PIB releases, saved on our own server. Public so it can be tried without saving an article. */
-  public async findPibPictures(links: string[], title: string, headings: string[], store: (name: string, data: Buffer) => Promise<string> = saveImage) {
+  public async findPibPictures(links: string[], title: string, headings: string[], store: (name: string, data: Buffer) => Promise<string> = saveImage, patient = true) {
     const { geminiVision } = await import('./pyqImporter'); // it uses this agent, so it cannot be loaded at the top
-    return pibPictures(links, { title, headings }, (prompt, images) => geminiVision(prompt, images, 4000, 25000, PICTURE_MODELS), store);
+    return pibPictures(links, { title, headings }, (prompt, images) => geminiVision(prompt, images, 4000, 25000, PICTURE_MODELS), store, patient);
   }
 
   /**
@@ -948,6 +949,21 @@ ${digest}`;
         art.content_hi = insertPibPictures(art.content_hi || '', pictures, 'hi');
       } catch (err: any) {
         console.warn(`[AutoNewsAgent] PIB pictures for "${art.title}" failed:`, err.message);
+      }
+    }
+
+    // The key line and the hard terms of each article, a few articles in one request
+    const plainArticles = newArticles.filter(a => { const n = noteById.get(String(a.id).split('-')[2]) || {}; return !n.__alsoInNews && !n.__placeName; });
+    for (let i = 0; i < plainArticles.length; i += 5) {
+      const group = plainArticles.slice(i, i + 5);
+      try {
+        const notes = await writeNotes(group.map(a => ({ title: a.title, content: a.content || '' })), (p, n, ms) => this.generateJson(p, n, ms));
+        for (const [k, note] of notes) {
+          group[k].content = insertNotes(group[k].content || '', note, 'en');
+          group[k].content_hi = insertNotes(group[k].content_hi || '', note, 'hi');
+        }
+      } catch (err: any) {
+        console.warn('[AutoNewsAgent] Key lines and terms failed:', err?.message || err);
       }
     }
 

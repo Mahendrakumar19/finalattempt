@@ -17,10 +17,13 @@ import { memoryCache } from './cacheService';
 import { sectionOf, isStateCategory } from './orbitShape';
 import { PdfLang, PDF_LANGS, SITE_HOST, Story, bookChapters, leadEntries, renderBook, plain, esc } from './compilationPdfRender';
 import { CHAPTERS, Chapter, DIGEST, MODES, Mode, Topic, sameHeadline, suggestTopics, titleWords } from './magazinePlan';
-import { digestItems, embedPictures, firstPicture, gist, printBody } from './magazineContent';
+import { digestItems, embedPictures, firstPicture, gist, majorSource, printBody } from './magazineContent';
 import { compilationDocx } from './compilationWord';
 import { PdfReadError, watermarkPdf } from './pdfWatermark';
 import { ReviewError } from './reviewError';
+import { lacksPibPictures } from './articlePibPictures';
+import { lacksNotes } from './articleNotes';
+import { countMapPlaces, mapsFor } from './compilationMaps';
 import { countPibFacts, loadPibFacts } from './pibFacts';
 import { lacksLabels } from './pointLabels';
 import { lacksChallenges } from './articleChallenges';
@@ -182,6 +185,7 @@ async function storiesFor(site: CompilationSite, lang: PdfLang, c: Combined): Pr
       items: subject === DIGEST ? digestItems(body).filter(x => { const w = titleWords(x.title); return !own.some((o: string[]) => sameHeadline(o, w)); }) : [],
       labels: sectionOf(a) === 'EDITORIAL' ? [lang === 'hi' ? 'संपादकीय' : 'Editorial'] : [],
       quiz: quizzes.get(a.id) || null,
+      source: subject === DIGEST ? '' : majorSource(content, lang),
       state: isStateCategory(a.category) ? String(a.category).toUpperCase() : '',
       date: a.publishedDate,
       // A story saved without Hindi has its English text copied into the Hindi fields, so look at the script
@@ -204,7 +208,7 @@ async function coverFor(site: CompilationSite, lang: PdfLang, c: Combined, stori
 }
 
 export async function wordFile(id: string, site: CompilationSite, lang: PdfLang): Promise<{ buffer: Buffer; name: string }> {
-  const c = { ...await db.withArticles(await getCompilation(id)), facts: await loadPibFacts(id) };
+  const c = { ...await db.withArticles(await getCompilation(id)), facts: await loadPibFacts(id), maps: await mapsFor(id, lang) };
   const stories = await storiesFor(site, lang, c);
   return { buffer: await compilationDocx(site, lang, c, stories, await coverFor(site, lang, c, stories)), name: `${fileBase(c, site, lang)}.docx` };
 }
@@ -255,6 +259,26 @@ export async function saveTopics(id: string, version: string, changes: unknown):
   makeFilesAfterCombine(id);
 }
 
+/**
+ * Saves a part of the magazine and makes the PDFs again. The compilation gets a new version, so that PDFs without this
+ * part can no longer be approved by accident.
+ */
+export async function saveNewVersion(id: string, version: string, write: (conn: { query: (sql: string, values: unknown[]) => Promise<any> }) => Promise<unknown>): Promise<void> {
+  await db.getCompilationReleases(); // makes the tables on a server that does not have them yet
+  const conn = await mysqlPool!.getConnection();
+  try {
+    await conn.beginTransaction();
+    const [bumped]: any = await conn.query('UPDATE current_affair_compilations SET updatedAt = ? WHERE id = ? AND updatedAt = ?', [new Date().toISOString(), id, version]);
+    if (!bumped.affectedRows) throw new ReviewError('This compilation changed after you opened it. Copy any text you typed, then close this window and open it again.', 409);
+    await write(conn);
+    await conn.commit();
+  } catch (e) {
+    await conn.rollback().catch(() => {});
+    throw e;
+  } finally { conn.release(); }
+  makeFilesAfterCombine(id);
+}
+
 let busy: Promise<unknown> = Promise.resolve();
 /** One book at a time on this server: a yearly book is heavy. */
 function serially<T>(job: () => Promise<T>): Promise<T> {
@@ -285,7 +309,7 @@ export async function startPdf(id: string, site: CompilationSite, lang: PdfLang,
 
 async function makePdf(id: string, site: CompilationSite, lang: PdfLang, job: string): Promise<void> {
   if ((await getFile(id, site, lang))?.job_id !== job) return; // replaced while it waited
-  const c = { ...await db.withArticles(await getCompilation(id)), facts: await loadPibFacts(id) };
+  const c = { ...await db.withArticles(await getCompilation(id)), facts: await loadPibFacts(id), maps: await mapsFor(id, lang) };
   const stories = await storiesFor(site, lang, c);
   if (!stories.length) throw new Error('This compilation has no published articles to print. Check its topics.');
   const { buffer, pages } = await watermarkPdf(await renderBook(site, lang, c, stories, await coverFor(site, lang, c, stories)), site);
@@ -350,8 +374,8 @@ export async function reviewList() {
   const files = new Map((await q<FileRow[]>('SELECT * FROM current_affair_compilation_files')).map(r => [`${r.compilation_id}:${r.site}:${r.lang}`, r] as const));
   const quizzes = new Map((await lmsDB.getTopicQuizzes().catch(() => [])).map(x => [x.articleId, x] as const));
   const published = (await db.getDynamicCurrentAffairsEditions(false)).flatMap(ed => ed.articles || []);
-  const topics = new Set(published.filter(hasTopic).map(a => a.id)), noChallenges = new Set(published.filter(lacksChallenges).map(a => a.id)), noLabels = new Set(published.filter(lacksLabels).map(a => a.id));
-  const factCount = await countPibFacts();
+  const topics = new Set(published.filter(hasTopic).map(a => a.id)), noChallenges = new Set(published.filter(lacksChallenges).map(a => a.id)), noLabels = new Set(published.filter(lacksLabels).map(a => a.id)), noPictures = new Set(published.filter(lacksPibPictures).map(a => a.id));
+  const factCount = await countPibFacts(), mapCount = await countMapPlaces(), noNotes = new Set(published.filter(lacksNotes).map(a => a.id));
   const quizState = (articleIds: string[]) => {
     const own = articleIds.filter(id => topics.has(id)), made = own.flatMap(id => quizzes.get(id) || []);
     return { total: own.length, ready: made.length, lastMadeAt: made.length ? iso(made.map(m => new Date(m.createdAt)).sort((a, b) => +b - +a)[0]) : null, ...topicQuizAgent.state() };
@@ -359,6 +383,9 @@ export async function reviewList() {
   return (await db.getCompilations()).map(c => ({
     quizzes: quizState(c.articleIds || []),
     pibFacts: factCount.get(c.id) || 0,
+    mapPlaces: c.type === 'MONTHLY' ? mapCount.get(c.id) || 0 : undefined,
+    withoutNotes: (c.articleIds || []).filter(id => noNotes.has(id)).length,
+    withoutPibPictures: (c.articleIds || []).filter(id => noPictures.has(id)).length,
     withoutSubheads: (c.articleIds || []).filter(id => noLabels.has(id)).length,
     withoutChallenges: (c.articleIds || []).filter(id => noChallenges.has(id)).length,
     id: c.id, type: c.type, title: c.title, fromDate: c.fromDate, toDate: c.toDate, articleCount: c.articleCount, version: c.updatedAt,

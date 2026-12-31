@@ -5,17 +5,15 @@
  */
 import { db, DynamicCurrentAffairArticle, mysqlPool } from '../db';
 import { autoNewsAgent } from './autoNewsAgent';
-import { listTopics, makeFilesAfterCombine } from './compilationReview';
+import { listTopics, saveNewVersion } from './compilationReview';
 import { DIGEST } from './magazinePlan';
 import { STRAY_SCRIPT, boldLeadLabel } from './newsStyle';
 import { ReviewError } from './reviewError';
+import { ENGLISH_UNITS, FILLER, HINDI, MIXED, numbersHold, plain, stars } from './textChecks';
 
 /** `en` and `hi` are plain text with **bold** words. */
 export interface PibFact { en: string; hi: string; articleId: string }
 
-const HINDI = /[\u0900-\u097F]/;
-/** English letters inside a Hindi word ("सिन्tered"), a mistake of the AI. */
-const MIXED = /[\u0900-\u0963][A-Za-z]|[a-z][\u0900-\u0963]/;
 const PER_PART = 8;   // articles in one request to the AI
 const MAX_ARTICLES = 120;
 const MAX_FACTS = 60;
@@ -23,16 +21,7 @@ const MAX_LETTERS = 700;
 /** How many are ticked for the admin at first. A week with less news has fewer. */
 const TARGET = 50;
 
-const plain = (s: unknown) => String(s ?? '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
-/** Numbers of two digits or more, the same whichever way they are written. */
-const numbers = (s: string) => (s.replace(/[०-९]/g, d => String(d.charCodeAt(0) - 0x966)).match(/\d[\d,]*(?:\.\d+)?/g) || []).map(n => n.replace(/,/g, '')).filter(n => n.length > 1);
 const isPib = (a: DynamicCurrentAffairArticle) => (a.tags || []).some(t => String(t).trim().toUpperCase() === 'PIB') || /pib\.gov\.in/i.test(a.content || '');
-
-/** Talk about the exam in place of news, or a list of bold words in place of the first sentence. */
-const FILLER = /\b(?:exams?|examiners?|aspirants?|candidates) (?:may|can|could|might|should)\b|परीक्षा (?:में|के)[^।]{0,60}पूछ|परीक्षाओं में[^।]{0,60}पूछ|^\*\*[^*]+\*\*:?\s*\*\*[^*]+\*\*,/i;
-
-/** Only **bold** is printed; a single star would show. */
-const stars = (s: string) => s.replace(/(^|[^*])\*(?!\*)/g, '$1');
 
 /** "**Label:** text". The label comes on its own because the AI breaks its JSON when a text starts with stars. */
 const withLabel = (label: unknown, body: unknown) => {
@@ -100,10 +89,9 @@ ${notes.map(i => `NOTE ${i + 1}: ${texts[i]}`).join('\n\n')}`, 8000, 40000);
     for (const f of Array.isArray(reply?.facts) ? reply.facts : []) {
       const i = Number(f?.note) - 1;
       const en = withLabel(f?.label, f?.en), hi = withLabel(f?.label_hi, f?.hi);
-      if (!notes.includes(i) || found.has(i) || en.length < 120 || HINDI.test(en) || !HINDI.test(hi) || STRAY_SCRIPT.test(en + hi) || MIXED.test(hi) || FILLER.test(en) || FILLER.test(hi) || /\b(?:crore|lakh|million|billion|trillion|percent)\b/i.test(hi) || en.length > MAX_LETTERS || hi.length > MAX_LETTERS) continue;
+      if (!notes.includes(i) || found.has(i) || en.length < 120 || HINDI.test(en) || !HINDI.test(hi) || STRAY_SCRIPT.test(en + hi) || MIXED.test(hi) || FILLER.test(en) || FILLER.test(hi) || ENGLISH_UNITS.test(hi) || en.length > MAX_LETTERS || hi.length > MAX_LETTERS) continue;
       // A number that is not in the article is a mistake of the AI
-      const known = new Set(numbers(texts[i])), inEn = new Set(numbers(en)), inHi = new Set(numbers(hi));
-      if (![...inEn].every(n => known.has(n)) || inEn.size !== inHi.size || ![...inHi].every(n => inEn.has(n))) continue;
+      if (!numbersHold(en, hi, texts[i])) continue;
       found.set(i, { en, hi, score: Math.min(10, Math.max(1, Number(f?.score) || 1)) });
     }
   };
@@ -137,18 +125,5 @@ export async function savePibFacts(id: string, version: string, input: unknown):
     if (STRAY_SCRIPT.test(en + hi)) throw new ReviewError(`News ${i + 1} has letters of another language in it. Correct it first.`);
     return { en, hi, articleId: own.has(f?.articleId) ? String(f.articleId) : '' };
   });
-  await db.getCompilationReleases();
-  const conn = await mysqlPool!.getConnection();
-  try {
-    await conn.beginTransaction();
-    // A new version, so that PDFs without these facts can no longer be approved by accident
-    const [bumped]: any = await conn.query('UPDATE current_affair_compilations SET updatedAt = ? WHERE id = ? AND updatedAt = ?', [new Date().toISOString(), id, version]);
-    if (!bumped.affectedRows) throw new ReviewError('This compilation changed after you opened it. Copy any text you typed, then close this window and open it again.', 409);
-    await conn.query('INSERT INTO current_affair_compilation_facts (compilation_id, facts, fact_count, updated_at) VALUES (?, ?, ?, NOW(3)) ON DUPLICATE KEY UPDATE facts = VALUES(facts), fact_count = VALUES(fact_count), updated_at = NOW(3)', [id, JSON.stringify(facts), facts.length]);
-    await conn.commit();
-  } catch (e) {
-    await conn.rollback().catch(() => {});
-    throw e;
-  } finally { conn.release(); }
-  makeFilesAfterCombine(id);
+  await saveNewVersion(id, version, conn => conn.query('INSERT INTO current_affair_compilation_facts (compilation_id, facts, fact_count, updated_at) VALUES (?, ?, ?, NOW(3)) ON DUPLICATE KEY UPDATE facts = VALUES(facts), fact_count = VALUES(fact_count), updated_at = NOW(3)', [id, JSON.stringify(facts), facts.length]));
 }

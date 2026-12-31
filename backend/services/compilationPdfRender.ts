@@ -9,7 +9,9 @@ import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFRef, PDFStrin
 import type { CompilationSite } from '../db';
 import { COVER_LOGO_PNG } from './brandLogos';
 import { COVER, Cover } from './magazineCover';
+import type { MonthMaps } from './compilationMaps';
 import { CHAPTERS, Chapter, DIGEST, sameHeadline, titleWords } from './magazinePlan';
+import { KIND_COLOR, MapPlace, MapSide, monthMapSvg, PlaceKind } from './monthMap';
 
 export type PdfLang = 'en' | 'hi';
 export const PDF_LANGS: PdfLang[] = ['en', 'hi'];
@@ -29,7 +31,9 @@ export const BOOK_TEXT = {
     } as Record<Chapter, string>,
     states: { BIHAR: 'Bihar', UP: 'Uttar Pradesh', ARUNACHAL: 'Arunachal Pradesh' } as Record<string, string>,
     englishOnly: '', free: 'Free to read and share for study. Not for sale.', quiz: 'Scan the code to take the quiz on this topic',
-    guide: 'How to use this magazine',
+    guide: 'How to use this magazine', source: 'Source', map: 'Map of the Month', maps: { WORLD: 'World Map', INDIA: 'India Map' } as Record<MapSide, string>,
+    mapKinds: { PLACE: 'Place', ROUTE: 'Sea route', PARK: 'Protected area', RIVER: 'River', CONFLICT: 'Conflict zone' } as Record<PlaceKind, string>,
+    trackers: { WEEKLY: 'Weekly Reading Tracker', MONTHLY: 'Monthly Reading Tracker', YEARLY: 'Yearly Reading Tracker' } as Record<string, string>, tracker: ['Chapter', 'Topics', 'Read', 'MCQs', 'Revised'],
     guideRows: [['Box', 'Static background to revise along with the news'], ['Figure', 'Key numbers, timelines and groups for quick recall'], ['QR code', 'Scan it to take the quiz on that topic'], ['News in Shorts', 'Brief facts, useful for Prelims']],
   },
   hi: {
@@ -44,7 +48,9 @@ export const BOOK_TEXT = {
     } as Record<Chapter, string>,
     states: { BIHAR: 'बिहार', UP: 'उत्तर प्रदेश', ARUNACHAL: 'अरुणाचल प्रदेश' } as Record<string, string>,
     englishOnly: '(अभी केवल अंग्रेज़ी में)', quiz: 'इस विषय की क्विज़ के लिए कोड स्कैन करें', free: 'पढ़ाई के लिए पढ़ने और साझा करने हेतु निःशुल्क। बिक्री के लिए नहीं।',
-    guide: 'इस पत्रिका का उपयोग कैसे करें',
+    guide: 'इस पत्रिका का उपयोग कैसे करें', source: 'स्रोत', map: 'माह का मानचित्र', maps: { WORLD: 'विश्व मानचित्र', INDIA: 'भारत का मानचित्र' } as Record<MapSide, string>,
+    mapKinds: { PLACE: 'स्थान', ROUTE: 'समुद्री मार्ग', PARK: 'संरक्षित क्षेत्र', RIVER: 'नदी', CONFLICT: 'संघर्ष क्षेत्र' } as Record<PlaceKind, string>,
+    trackers: { WEEKLY: 'साप्ताहिक अध्ययन ट्रैकर', MONTHLY: 'मासिक अध्ययन ट्रैकर', YEARLY: 'वार्षिक अध्ययन ट्रैकर' } as Record<string, string>, tracker: ['अध्याय', 'विषय', 'पढ़ा', 'MCQ हल किए', 'दोहराया'],
     guideRows: [['बॉक्स', 'समाचार के साथ दोहराने योग्य स्थैतिक जानकारी'], ['चित्र', 'मुख्य आँकड़े, समयरेखा और वर्गीकरण'], ['QR कोड', 'इसे स्कैन करके उस विषय की क्विज़ हल करें'], ['संक्षिप्त समाचार', 'प्रारंभिक परीक्षा के लिए उपयोगी संक्षिप्त तथ्य']],
   },
 };
@@ -68,7 +74,7 @@ export function periodLabel(lang: PdfLang, c: { type: string; periodKey: string;
   return `${formatDate(lang, c.fromDate)} – ${formatDate(lang, c.toDate)}`;
 }
 
-type Period = { type: string; periodKey: string; fromDate: string; toDate: string; facts?: { en: string; hi: string }[] };
+type Period = { type: string; periodKey: string; fromDate: string; toDate: string; facts?: { en: string; hi: string }[]; maps?: MonthMaps | null };
 
 /** The facts before Chapter 1, or null when none are saved. The name says how many there are. */
 export function factSection(lang: PdfLang, c: Pick<Period, 'facts'>): { id: string; name: string; note: string; list: string[]; html: string } | null {
@@ -78,11 +84,32 @@ export function factSection(lang: PdfLang, c: Pick<Period, 'facts'>): { id: stri
   return { id: 'pib-facts', name: `PIB-${list.length} ${t.orbit}`, note: t.factsNote, list, html: `<ol>${list.map(x => `<li>${esc(x).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')}</li>`).join('')}</ol>` };
 }
 
+/** The two maps of the month with their lists, or null when none are saved. */
+export function mapSection(lang: PdfLang, c: Pick<Period, 'maps'>): { id: string; name: string; maps: { name: string; image: Buffer; places: { kind: PlaceKind; kindName: string; name: string; note: string }[] }[] } | null {
+  const t = BOOK_TEXT[lang];
+  const maps = (['WORLD', 'INDIA'] as const).flatMap(side => {
+    const m = c.maps?.[side];
+    return m?.image[lang] ? [{ name: t.maps[side], image: m.image[lang], places: m.places.map(p => ({ kind: p.kind, kindName: t.mapKinds[p.kind], name: lang === 'hi' ? p.name_hi : p.name, note: lang === 'hi' ? p.note_hi : p.note })) }] : [];
+  });
+  return maps.length ? { id: 'month-map', name: t.map, maps } : null;
+}
+
+/** What the reading tracker lists: every chapter with the number of its topics, and what comes before the chapters. */
+export function trackerRows(lang: PdfLang, c: Period, chapters: BookChapter[]): { no: string; name: string; count: number }[] {
+  const facts = factSection(lang, c), maps = mapSection(lang, c);
+  return [
+    ...(facts ? [{ no: '', name: facts.name, count: facts.list.length }] : []),
+    ...(maps ? [{ no: '', name: maps.name, count: maps.maps.reduce((n, m) => n + m.places.length, 0) }] : []),
+    ...chapters.map(ch => ({ no: ch.no, name: ch.name, count: ch.full.length + ch.shorts.length })),
+  ];
+}
+
 /** One article, ready to print. `body` is the full text, or only its gist when the article goes in the shorts. */
 export type Story = {
   id: string; title: string; subject: Chapter | typeof DIGEST; full: boolean; body: string; picture: string;
   items: { title: string; body: string }[]; // the parts of a daily "Also in News" note
   labels: string[]; state: string; date: string; englishOnly: boolean;
+  source?: string; // the newspaper or agency named under the heading
   quiz?: { url: string; png: string } | null; // the quiz on this article, and its QR code
 };
 export type Entry = { id: string; no: string; title: string; story: Story | null; body: string };
@@ -148,7 +175,8 @@ export function bookHtml(site: CompilationSite, lang: PdfLang, c: Period, storie
     `<li class="${cls}"><a href="#${id}"><span class="n">${no}</span><span class="x">${esc(title)}</span><span class="p">${pages[id] || ''}</span></a></li>`;
   const only = (e: Entry) => (e.story?.englishOnly && t.englishOnly ? ` ${t.englishOnly}` : '');
   const facts = factSection(lang, c);
-  const toc = (facts ? line('ch', facts.id, '', facts.name) : '') + chapters.map(ch => [
+  const maps = mapSection(lang, c);
+  const toc = (facts ? line('ch', facts.id, '', facts.name) : '') + (maps ? line('ch', maps.id, '', maps.name) : '') + chapters.map(ch => [
     line('ch', ch.id, ch.no, ch.name),
     ...ch.full.map(e => line('ar', e.id, e.no, e.title + only(e))),
     ch.shortsNo && ch.shorts.length ? line('ar', `s-${ch.no}`, ch.shortsNo, t.shorts) : '',
@@ -165,14 +193,14 @@ export function bookHtml(site: CompilationSite, lang: PdfLang, c: Period, storie
   };
   const full = (ch: BookChapter, e: Entry) => {
     const s = e.story!;
-    const labels = [s.state && (t.states[s.state] || s.state), ...s.labels].filter(Boolean).map(x => `<b>${esc(x)}</b>`).join('');
-    if (ch.key === 'PLACES') return `<article class="place"${en(e)}>${withCode(e, `<h2 id="${e.id}"><i>${e.no}</i><span>${esc(e.title)}</span></h2>`, true)}${s.picture}<div>${e.body}</div></article>`;
+    const labels = [s.state && (t.states[s.state] || s.state), ...s.labels].filter(Boolean).map(x => `<b>${esc(x)}</b>`).join('') + (s.source ? `<span>${esc(t.source)}: ${esc(s.source)}</span>` : '');
+    if (ch.key === 'PLACES') return `<article class="place"${en(e)}>${withCode(e, `<h2 id="${e.id}"><i>${e.no}</i><span>${esc(e.title)}</span></h2>${labels ? `<div class="labels">${labels}</div>` : ''}`, true)}${s.picture}<div>${e.body}</div></article>`;
     return `<article${en(e)}>${withCode(e, `<h2 id="${e.id}"><i>${e.no}</i><span>${esc(e.title)}</span></h2>${labels ? `<div class="labels">${labels}</div>` : ''}`, true)}<div class="body">${e.body}</div></article>`;
   };
   const shortHead = (e: Entry) => `<h3 id="${e.id}"><i>${e.no}</i><span>${esc(e.title)}</span></h3>`;
   const shorts = (ch: BookChapter) => (ch.shorts.length ? `${ch.shortsNo ? `<h2 class="shorts-title" id="s-${ch.no}"><i>${ch.shortsNo}</i><span>${esc(t.shorts)}</span></h2>` : ''}
-    <div class="shorts">${ch.shorts.map(e => `<div class="short"${en(e)}>${ch.key === DIGEST ? shortHead(e) : withCode(e, shortHead(e), false)}${e.body}</div>`).join('')}</div>` : '');
-  const body = (facts ? `<section class="chapter facts"><h1 id="${facts.id}">${esc(facts.name)}</h1><p class="note">${esc(facts.note)}</p>${facts.html}</section>` : '') + chapters.map(ch => `<section class="chapter"><h1 id="${ch.id}"><span>${ch.no}</span>${esc(ch.name)}</h1>${ch.full.map(e => full(ch, e)).join('')}${shorts(ch)}</section>`).join('');
+    <div class="shorts">${ch.shorts.map(e => `<div class="short"${en(e)}>${ch.key === DIGEST ? shortHead(e) : withCode(e, shortHead(e), false)}${e.body}${ch.key !== DIGEST && e.story?.source ? `<div class="labels"><span>${esc(t.source)}: ${esc(e.story.source)}</span></div>` : ''}</div>`).join('')}</div>` : '');
+  const body = (facts ? `<section class="chapter facts"><h1 id="${facts.id}">${esc(facts.name)}</h1><p class="note">${esc(facts.note)}</p>${facts.html}</section>` : '') + (maps ? `<section class="chapter maps"><h1 id="${maps.id}">${esc(maps.name)}</h1>${maps.maps.map(m => `<div class="map"><h2>${esc(m.name)}</h2><img src="data:image/jpeg;base64,${m.image.toString('base64')}" alt="${esc(m.name)}"><p class="key">${[...new Set(m.places.map(p => p.kind))].map(k => `<span><i style="background:${KIND_COLOR[k]}"></i>${esc(t.mapKinds[k])}</span>`).join('')}</p><ol>${m.places.map((p, i) => `<li><i style="background:${KIND_COLOR[p.kind]}">${i + 1}</i><span><b>${esc(p.name)}:</b> ${esc(p.note)}</span></li>`).join('')}</ol></div>`).join('')}</section>` : '') + chapters.map(ch => `<section class="chapter"><h1 id="${ch.id}"><span>${ch.no}</span>${esc(ch.name)}</h1>${ch.full.map(e => full(ch, e)).join('')}${shorts(ch)}</section>`).join('');
   const rule = 'border-bottom: .4mm solid #F28C00; padding-bottom: 1.5mm; margin-bottom: 3mm; vertical-align: bottom;';
 
   return `<!DOCTYPE html><html lang="${lang}"><head><meta charset="utf-8"><title>${esc(`${t.kinds[c.type] || ''} ${t.title}: ${label}`.trim())}</title>
@@ -242,7 +270,18 @@ export function bookHtml(site: CompilationSite, lang: PdfLang, c: Period, storie
   .facts .note { color: #5A6072; margin-bottom: 3mm; }
   .facts ol { padding-left: 0; list-style-position: outside; margin-bottom: 7mm; }
   .facts li { break-inside: avoid; margin: 0 0 2mm 7mm; } .facts li::marker { font-weight: 700; }
-  .facts + .chapter { break-before: page; }
+  .facts + .chapter, .maps + .chapter { break-before: page; }
+  .map + .map { break-before: page; }
+  .map h2 { font-size: 13pt; color: #0C1E3B; margin: 0 0 2.5mm; }
+  .map > img { display: block; max-width: 100%; max-height: 150mm; margin: 0 auto 2.5mm; }
+  .map .key { display: flex; flex-wrap: wrap; gap: 1mm 6mm; justify-content: center; font-size: 8.4pt; margin-bottom: 3mm; } .map .key span { display: flex; align-items: center; gap: 1.5mm; }
+  .map .key i { width: 3mm; height: 3mm; border-radius: 50%; }
+  .map ol { columns: 2; column-gap: 8mm; list-style: none; padding: 0; }
+  .map li { display: flex; gap: 2.5mm; break-inside: avoid; margin: 0 0 2mm; } .map li > i { flex: none; width: 5mm; height: 5mm; border-radius: 50%; color: #fff; font: 700 7.5pt/5mm Poppins, sans-serif; text-align: center; }
+  .tracker { margin-top: 9mm; break-inside: avoid; }
+  .tracker > b { font-size: 13pt; color: #0C1E3B; } .tracker table { margin-top: 2.5mm; }
+  .tracker td { padding: 1.7mm 2.5mm; vertical-align: middle; } .tracker .t { text-align: center; width: 24mm; } .tracker td:first-child { font-weight: 600; }
+  .tracker td i { display: inline-block; width: 4.2mm; height: 4.2mm; border: .4mm solid #0C1E3B; border-radius: .8mm; vertical-align: middle; }
   article { margin: 0 0 7mm; }
   article::after { content: ""; display: block; clear: both; }
   article h2, .shorts-title { background: #E8EEF8; color: #0C1E3B; font-size: 12.5pt; margin: 0 0 1.5mm; padding: 2mm 4mm; display: flex; gap: 3mm; clear: both; }
@@ -253,6 +292,8 @@ export function bookHtml(site: CompilationSite, lang: PdfLang, c: Period, storie
   .short .head img { width: 16mm; height: 16mm; }
   .labels { display: flex; gap: 2mm; margin-bottom: 1mm; break-after: avoid; }
   .labels b { font-size: 8pt; color: #A85B00; border: .25mm solid #E9B667; border-radius: 1mm; padding: .2mm 2mm; }
+  .labels span { font-size: 8pt; color: #5A6072; padding: .2mm 0; }
+  .body .fa-key { font-size: 13pt; font-weight: 600; line-height: 1.42; color: #0C1E3B; border-left: 1.4mm solid #F28C00; padding: .5mm 0 .5mm 4mm; margin: 2mm 0 3mm; break-inside: avoid; } .fa-key b { color: #A85B00; }
   .body h3 { font-size: 9.6pt; font-weight: 700; color: #0C1E3B; margin: 2.4mm 0 1.2mm; background: #F1F5FB; border-left: 1mm solid #F28C00; padding: .7mm 2.5mm; }
   .fa-conclusion { border-top: .25mm solid #D5DAE5; padding-top: 1.5mm; margin-top: 2.5mm; }
   .fa-box { clear: both; background: #FFF6E6; border: .25mm solid #EBC98F; border-radius: 1.5mm; padding: 2mm 4mm; margin: 2.5mm 0; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
@@ -293,7 +334,8 @@ export function bookHtml(site: CompilationSite, lang: PdfLang, c: Period, storie
   <div class="foot"><span>${esc(site === 'FA' ? SITE_HOST.FA : t.initiative)}</span><span>${esc(t.free)}</span></div>
 </div>
 <div class="toc"><h1>${esc(t.contents)}</h1><ul>${toc}</ul>
-  <div class="guide"><b>${esc(t.guide)}</b><dl>${guideRows(lang, chapters).map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')}</dl></div></div>
+  <div class="guide"><b>${esc(t.guide)}</b><dl>${guideRows(lang, chapters).map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')}</dl></div>
+  <div class="tracker"><b>${esc(t.trackers[c.type] || t.trackers.MONTHLY)}</b><table><tr>${t.tracker.map((x, i) => `<th${i ? ' class="t"' : ''}>${esc(x)}</th>`).join('')}</tr>${trackerRows(lang, c, chapters).map(r => `<tr><td>${r.no ? `${r.no}. ` : ''}${esc(r.name)}</td><td class="t">${r.count}</td>${'<td class="t"><i></i></td>'.repeat(3)}</tr>`).join('')}</table></div></div>
 ${body}
 </body></html>`;
 }
@@ -413,6 +455,30 @@ export function cardHtml(c: CardText): string {
 <div class="brand">orbit<span>360</span>.in</div>
 <div class="bottom"><div class="kicker">${esc(c.kicker)}</div><h1>${esc(title)}</h1><div class="foot">${esc(c.footer)}</div></div>
 </body></html>`;
+}
+
+/** A map of the month as a picture in each language. Chrome draws it because the image library cannot join Devanagari letters. */
+export async function monthMapPngs(map: MapSide, places: MapPlace[], langs: PdfLang[]): Promise<Partial<Record<PdfLang, Buffer>>> {
+  const puppeteer = (await import('puppeteer')).default;
+  const browser = await puppeteer.launch({ headless: true, args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'] });
+  try {
+    const out: Partial<Record<PdfLang, Buffer>> = {};
+    for (const lang of langs) {
+      const { svg, width, height } = monthMapSvg(map, places, lang);
+      const page = await browser.newPage();
+      await page.setJavaScriptEnabled(false);
+      await page.setRequestInterception(true);
+      page.on('request', r => (ALLOWED.test(r.url()) || r.url() === 'about:blank' ? r.continue() : r.abort()));
+      await page.setViewport({ width, height, deviceScaleFactor: 1.6 });
+      await page.setContent(`<!DOCTYPE html><html lang="${lang}"><head><meta charset="utf-8"><link href="https://fonts.googleapis.com/css2?family=Poppins:ital,wght@0,600;0,700;1,600&family=Noto+Sans+Devanagari:wght@600;700&display=block" rel="stylesheet"><style>body{margin:0}svg{display:block}</style></head><body>${svg}</body></html>`, { waitUntil: 'load', timeout: 60_000 });
+      await page.evaluate('document.fonts.ready.then(() => true)').catch(() => {});
+      out[lang] = Buffer.from(await page.screenshot({ type: 'png' }));
+      await page.close();
+    }
+    return out;
+  } finally {
+    await browser.close().catch(() => {});
+  }
 }
 
 let cardBrowser: Promise<any> | null = null;

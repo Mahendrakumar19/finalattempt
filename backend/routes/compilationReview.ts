@@ -9,6 +9,9 @@ import { ReviewError, approve, draftPdf, listTopics, makeQuizzes, reviewList, sa
 import { listMissingChallenges, saveChallenges, suggestChallenges } from '../services/articleChallenges';
 import { listWrongLetters, saveWrongLetters, suggestWrongLetters } from '../services/wrongLetters';
 import { listMissingLabels, saveLabels, suggestLabels } from '../services/pointLabels';
+import { listWithoutPibPictures, savePibPictures, suggestPibPictures } from '../services/articlePibPictures';
+import { listWithoutNotes, saveNotes, suggestNotes } from '../services/articleNotes';
+import { openMonthMap, previewMonthMap, saveMonthMap, suggestMapPlaces } from '../services/compilationMaps';
 import { openPibFacts, savePibFacts, suggestPibFacts } from '../services/pibFacts';
 import { saveHindiTitles, suggestHindiTitles } from '../services/hindiTitles';
 
@@ -71,6 +74,22 @@ router.post('/:id/hindi-titles', handle(async (req, res, { id }) => { res.json({
 router.get('/:id/challenges', handle(async (_req, res, { id }) => { res.json({ success: true, data: await listMissingChallenges(id) }); }));
 router.post('/:id/challenges/suggest', handle(async (req, res, { id }) => { res.json({ success: true, data: await suggestChallenges(id, String(req.body?.articleId || '')) }); }));
 router.post('/:id/challenges', handle(async (req, res, { id }) => { await saveChallenges(id, String(req.body?.articleId || ''), req.body?.en, req.body?.hi); res.json({ success: true }); }));
+
+// Articles about a PIB release without its infographics: AI picks them for one article at a time, the admin chooses and saves
+router.get('/:id/pib-pictures', handle(async (_req, res, { id }) => { res.json({ success: true, data: await listWithoutPibPictures(id) }); }));
+router.post('/:id/pib-pictures/suggest', handle(async (req, res, { id }) => { res.json({ success: true, data: await suggestPibPictures(id, String(req.body?.articleId || '')) }); }));
+router.post('/:id/pib-pictures', handle(async (req, res, { id }) => { await savePibPictures(id, String(req.body?.articleId || ''), req.body?.pictures); res.json({ success: true }); }));
+
+// The key line and the glossary of the articles printed in full: AI drafts a few articles at a time, the admin corrects and saves each
+router.get('/:id/notes', handle(async (_req, res, { id }) => { res.json({ success: true, data: await listWithoutNotes(id) }); }));
+router.post('/:id/notes/suggest', handle(async (req, res, { id }) => { res.json({ success: true, data: await suggestNotes(id, req.body?.articleIds) }); }));
+router.post('/:id/notes', handle(async (req, res, { id }) => { await saveNotes(id, String(req.body?.articleId || ''), req.body?.note); res.json({ success: true }); }));
+
+// The Map of the Month of a monthly magazine: AI picks the places, the admin checks them on the maps and saves
+router.get('/:id/map', handle(async (_req, res, { id }) => { res.json({ success: true, data: await openMonthMap(id) }); }));
+router.post('/:id/map/suggest', handle(async (_req, res, { id }) => { res.json({ success: true, data: await suggestMapPlaces(id) }); }));
+router.post('/:id/map/preview', handle(async (req, res, { id }) => { res.json({ success: true, data: await previewMonthMap(id, req.body?.places) }); }));
+router.post('/:id/map', handle(async (req, res, { id }) => { await saveMonthMap(id, String(req.body?.version || ''), req.body?.places); res.json({ success: true }); }));
 
 // The PIB chapter at the front of the magazine: AI drafts it from one group of PIB articles at a time
 router.get('/:id/pib-facts', handle(async (_req, res, { id }) => { res.json({ success: true, data: await openPibFacts(id) }); }));

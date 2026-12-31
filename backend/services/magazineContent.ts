@@ -54,7 +54,7 @@ export function printBody(html: string, pictures: boolean): string {
 /** The gist of an article: why it is in the news and its first few labelled facts. */
 export function gist(body: string, summary: string, facts: number): string {
   const $ = load(body);
-  $('figure,aside').remove();
+  $('figure,aside,.fa-key').remove();
   $('li ul, li ol').remove();
   // A paragraph inside a list item is one of the facts, and one ending in a colon only introduces a list
   const intro = $('p').filter((_, p) => { const x = $(p).text().trim(); return !$(p).closest('li,table').length && x.length > 40 && !/[:：]$/.test(x); }).first();
@@ -63,6 +63,22 @@ export function gist(body: string, summary: string, facts: number): string {
   const use = (labelled.length ? labelled : points).slice(0, facts);
   const lead = intro.length ? intro.html() : summary ? esc(summary) : '';
   return `${lead ? `<p>${lead}</p>` : ''}${use.length ? `<ul>${use.map(li => `<li>${$(li).html()}</li>`).join('')}</ul>` : ''}`;
+}
+
+const SOURCES: [RegExp, string, string][] = [
+  [/(^|\.)pib\.gov\.in$/, 'PIB', 'PIB'], [/(^|\.)newsonair\.(gov\.in|com)$/, 'All India Radio', 'आकाशवाणी'], [/(^|\.)thehindu\.com$/, 'The Hindu', 'द हिंदू'],
+  [/(^|\.)indianexpress\.com$/, 'The Indian Express', 'द इंडियन एक्सप्रेस'], [/(^|\.)ddnews\.gov\.in$/, 'DD News', 'डीडी न्यूज़'], [/(^|\.)pmindia\.gov\.in$/, 'Prime Minister’s Office', 'प्रधानमंत्री कार्यालय'],
+  [/(^|\.)downtoearth\.org\.in$/, 'Down To Earth', 'डाउन टू अर्थ'], [/(^|\.)timesofindia\.indiatimes\.com$/, 'The Times of India', 'द टाइम्स ऑफ इंडिया'], [/(^|\.)hindustantimes\.com$/, 'Hindustan Times', 'हिंदुस्तान टाइम्स'],
+  [/(^|\.)business-standard\.com$/, 'Business Standard', 'बिज़नेस स्टैंडर्ड'], [/(^|\.)economictimes\.indiatimes\.com$/, 'The Economic Times', 'द इकोनॉमिक टाइम्स'], [/(^|\.)livemint\.com$/, 'Mint', 'मिंट'],
+];
+
+/** The one source printed with an article: the best known of those it links to, or '' when it links to none of them. */
+export function majorSource(html: string, lang: 'en' | 'hi'): string {
+  const $ = load(html);
+  const links = $('a[href]').toArray().map(el => ({ host: hostOf($(el).attr('href')).replace(/^www\./, ''), name: $(el).text() }));
+  // A Google News link names the paper only in its text
+  const found = SOURCES.find(([host, en]) => links.some(l => host.test(l.host) || (l.host === 'news.google.com' && l.name.toLowerCase().includes(en.toLowerCase()))));
+  return found ? found[lang === 'hi' ? 2 : 1] : '';
 }
 
 /** The first picture of a body, as its figure. */

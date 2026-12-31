@@ -12,8 +12,8 @@ import fs from 'fs';
 import path from 'path';
 import sharp from 'sharp';
 
-type Position = number[];
-interface Feature {
+export type Position = number[];
+export interface Feature {
   properties: Record<string, any>;
   geometry: { type: string; coordinates: any } | null;
   /** [minLon, minLat, maxLon, maxLat], filled in on load */
@@ -65,7 +65,7 @@ const DATA_DIRS = [
 ];
 const layers = new Map<string, Feature[]>();
 
-function layer(name: string): Feature[] {
+export function layer(name: string): Feature[] {
   const cached = layers.get(name);
   if (cached) return cached;
   const dir = DATA_DIRS.find(d => fs.existsSync(path.join(d, `${name}.json`)));
@@ -129,7 +129,7 @@ function pointInRing([x, y]: Position, ring: Position[]): boolean {
   return inside;
 }
 
-function contains(f: Feature, p: Position): boolean {
+export function contains(f: Feature, p: Position): boolean {
   const b = f.bbox!;
   if (p[0] < b[0] || p[0] > b[2] || p[1] < b[1] || p[1] > b[3]) return false;
   return polygonsOf(f).some(poly => pointInRing(p, poly[0]) && !poly.slice(1).some(hole => pointInRing(p, hole)));
@@ -137,7 +137,7 @@ function contains(f: Feature, p: Position): boolean {
 
 // ─── matching names ──────────────────────────────────────────────────────────
 
-const norm = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+export const norm = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 const ALIASES: Record<string, string> = {
   'united states of america': 'united states', usa: 'united states', us: 'united states', uk: 'united kingdom',
   'great britain': 'united kingdom', britain: 'united kingdom', 'peoples republic of china': 'china',
@@ -146,7 +146,7 @@ const ALIASES: Record<string, string> = {
   'state of palestine': 'palestine', 'uae': 'united arab emirates', 'drc': 'democratic republic of the congo',
 };
 
-function findCountry(name?: string): Feature | null {
+export function findCountry(name?: string): Feature | null {
   if (!name) return null;
   let key = norm(name).replace(/^the /, '');
   key = ALIASES[key] || key;
@@ -163,7 +163,7 @@ function findIndianState(name?: string): Feature | null {
 
 const mercY = (lat: number) => (Math.log(Math.tan(Math.PI / 4 + (Math.max(-85, Math.min(85, lat)) * Math.PI) / 360)) * 180) / Math.PI;
 
-interface View {
+export interface View {
   bounds: number[]; // lon/lat box shown
   x: (lon: number) => number;
   y: (lat: number) => number;
@@ -198,7 +198,7 @@ function makeView(b: number[], pad = 0.3, minSpan = 2): View {
 
 const overlaps = (b: number[], v: number[]) => !(b[2] < v[0] || b[0] > v[2] || b[3] < v[1] || b[1] > v[3]);
 
-function pathOf(f: Feature, v: View): string {
+export function pathOf(f: Feature, v: View): string {
   const ring = (r: Position[]) => {
     let d = '';
     let lastX = NaN, lastY = NaN;
@@ -213,7 +213,7 @@ function pathOf(f: Feature, v: View): string {
   return polygonsOf(f).filter(p => overlaps(bboxOf({ coordinates: p }), v.bounds)).map(p => p.map(ring).join('')).join('');
 }
 
-function linePathOf(f: Feature, v: View): string {
+export function linePathOf(f: Feature, v: View): string {
   if (!f.geometry) return '';
   const lines: Position[][] = f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.type === 'MultiLineString' ? f.geometry.coordinates : [];
   return lines.map(l => l.map(([lon, la], i) => `${i ? 'L' : 'M'}${Math.round(v.x(lon))} ${Math.round(v.y(la))}`).join('')).join('');
@@ -556,7 +556,7 @@ export async function locatePlace(name: string, country: string | undefined, kin
   };
   const tries = Array.from(new Set([n, country && !n.toLowerCase().includes(country.toLowerCase()) ? `${n}, ${country}` : '', k && !/country/i.test(k) ? `${n} (${k})` : ''].filter(Boolean)));
   let coords: { lat: number; lon: number } | null = null;
-  const found = await wikipediaCoordinatesOf(tries, fetchJson); // one request for all the names
+  const found = await coordinatesOf(tries, fetchJson); // one request for all the names
   for (const t of tries) {
     const c = found.get(t);
     if (c && inHome(c.lon, c.lat)) { coords = c; break; }
@@ -597,10 +597,10 @@ export async function locatePlace(name: string, country: string | undefined, kin
 }
 
 /** Coordinates of several English Wikipedia articles in one request, keyed by the title asked for. */
-async function wikipediaCoordinatesOf(titles: string[], fetchJson: FetchJson): Promise<Map<string, { lat: number; lon: number }>> {
+export async function coordinatesOf(titles: string[], fetchJson: FetchJson): Promise<Map<string, { lat: number; lon: number }>> {
   const out = new Map<string, { lat: number; lon: number }>();
   if (!titles.length) return out;
-  const api = `https://en.wikipedia.org/w/api.php?action=query&prop=coordinates&redirects=1&format=json&titles=${encodeURIComponent(titles.join('|'))}`;
+  const api = `https://en.wikipedia.org/w/api.php?action=query&prop=coordinates&colimit=max&redirects=1&format=json&titles=${encodeURIComponent(titles.join('|'))}`;
   let data: any = null;
   for (let attempt = 0; attempt < 2 && !data; attempt++) {
     if (attempt) await new Promise(r => setTimeout(r, 3000)); // Wikipedia may ask to slow down
