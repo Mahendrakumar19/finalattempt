@@ -976,6 +976,18 @@ export default function CurrentAffairsLanding() {
         </div>
       </section>
 
+      <section className="pb-6">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6">
+          <Link href="/current-affairs/feedback" className="flex items-center justify-between gap-4 rounded-2xl border border-[#eee] dark:border-white/10 bg-white dark:bg-slate-900 p-5 hover:border-[#F28C00] transition-colors">
+            <span>
+              <span className="block text-base font-heading font-black">{locale === 'hi' ? 'करेंट अफेयर्स पर अपनी राय दें' : 'Tell us what you think of our current affairs'}</span>
+              <span className="block text-sm text-slate-600 dark:text-slate-400 mt-0.5">{locale === 'hi' ? 'दो मिनट का फ़ॉर्म, बिना लॉगिन के' : 'A two-minute form, without a login'}</span>
+            </span>
+            <ArrowRight className="w-5 h-5 shrink-0 text-[#8B1A2B] dark:text-[#F28C00]" />
+          </Link>
+        </div>
+      </section>
+
       {/* ── 9. Bottom Maroon WhatsApp CTA Banner ── */}
       <section className="pb-10">
         <div className="max-w-7xl mx-auto px-4 sm:px-6">

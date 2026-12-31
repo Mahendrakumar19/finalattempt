@@ -85,12 +85,13 @@ const QuestionTagsAdmin = dynamic(() => import('@/components/admin/QuestionTagsA
 const PyqImportAdmin = dynamic(() => import('@/components/admin/PyqImportAdmin'));
 const SamagraLeadsAdmin = dynamic(() => import('@/components/admin/SamagraLeadsAdmin'));
 const CaDocumentsAdmin = dynamic(() => import('@/components/admin/CaDocumentsAdmin'));
+const CaFeedbackAdmin = dynamic(() => import('@/components/admin/CaFeedbackAdmin'));
 const CompilationReviewAdmin = dynamic(() => import('@/components/admin/CompilationReviewAdmin'));
 const OrbitSiteAdmin = dynamic(() => import('@/components/admin/OrbitSiteAdmin'));
 const MockLeaderboardCMS = dynamic(() => import('@/components/admin/MockLeaderboardCMS'));
 const ClaudeCurrentAffairsModal = dynamic(() => import('@/components/admin/ClaudeCurrentAffairsModal').then(m => m.ClaudeCurrentAffairsModal));
 
-type AdminTab = 'Dashboard' | 'Installments' | 'Receipts' | 'Student Chats' | 'Book Orders' | 'Books & Publications' | 'Offers & Notifications' | 'Home' | 'About' | 'Contact' | 'PYQ' | 'NCERT' | 'Publications' | 'Useful Documents' | 'Rapid Revision' | 'Value Addition' | 'Toppers Copies' | 'Quick Revision' | 'Blogs' | 'Paper Results' | 'Users' | 'Courses' | 'Test Series' | 'Daily Quiz' | 'Question Tags' | 'PYQ Importer' | 'Mains Evaluation' | 'Leads' | 'Media Library' | 'Exams & Syllabus' | 'Current Affairs' | 'Compilation Review' | 'Orbit360 Site' | 'System Rules' | 'Super Admin Console';
+type AdminTab = 'Dashboard' | 'Installments' | 'Receipts' | 'Student Chats' | 'Book Orders' | 'Books & Publications' | 'Offers & Notifications' | 'Home' | 'About' | 'Contact' | 'PYQ' | 'NCERT' | 'Publications' | 'Useful Documents' | 'Rapid Revision' | 'Value Addition' | 'Toppers Copies' | 'Quick Revision' | 'Blogs' | 'Paper Results' | 'Users' | 'Courses' | 'Test Series' | 'Daily Quiz' | 'Question Tags' | 'PYQ Importer' | 'Mains Evaluation' | 'Leads' | 'Media Library' | 'Exams & Syllabus' | 'Current Affairs' | 'Compilation Review' | 'Student Feedback' | 'Orbit360 Site' | 'System Rules' | 'Super Admin Console';
 
 
 
@@ -1436,6 +1437,7 @@ export default function AdminPortal() {
                 items: [
                   ...(settings.featureFlags?.currentAffairsFilters !== false ? [{ id: 'Current Affairs', icon: FileText }] : []),
                   { id: 'Compilation Review', icon: FileText },
+                  { id: 'Student Feedback', icon: MessageSquare },
                   { id: 'Orbit360 Site', icon: Globe },
                   { id: 'NCERT', icon: BookOpen },
                   { id: 'PYQ', icon: Layers },
@@ -1468,7 +1470,7 @@ export default function AdminPortal() {
                 }
                 if (adminRole === 'content_manager') {
                   return [
-                    'Dashboard', 'Current Affairs', 'Compilation Review', 'Orbit360 Site', 'NCERT', 'PYQ', 'Rapid Revision', 'Quick Revision', 'Toppers Copies',
+                    'Dashboard', 'Current Affairs', 'Compilation Review', 'Student Feedback', 'Orbit360 Site', 'NCERT', 'PYQ', 'Rapid Revision', 'Quick Revision', 'Toppers Copies',
                     'Value Addition', 'Useful Documents', 'Blogs', 'Daily Quiz', 'Question Tags', 'PYQ Importer', 'Exams & Syllabus'
                   ].includes(tab.id);
                 }
@@ -1735,6 +1737,7 @@ export default function AdminPortal() {
         )}
 
         {/* TAB: COMPILATION REVIEW (approval of weekly, monthly and yearly compilations for both sites) */}
+        {activeTab === 'Student Feedback' && <CaFeedbackAdmin />}
         {activeTab === 'Compilation Review' && (
           <CompilationReviewAdmin />
         )}

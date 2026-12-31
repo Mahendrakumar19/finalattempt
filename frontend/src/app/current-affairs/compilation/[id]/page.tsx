@@ -130,6 +130,10 @@ export default function CompilationPage() {
               })}
             </section>
           ))}
+          <p className="print:hidden border-t border-slate-200 dark:border-white/10 pt-5 text-sm text-slate-600 dark:text-slate-300">
+            {lang === 'hi' ? 'यह पत्रिका कैसी लगी?' : 'What do you think of this magazine?'}{' '}
+            <Link href="/current-affairs/feedback" className="font-bold text-[#8B1A2B] dark:text-[#F28C00] underline">{lang === 'hi' ? 'अपनी राय दें' : 'Give feedback'}</Link>
+          </p>
         </>
       )}
     </div>
