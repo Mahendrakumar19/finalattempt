@@ -20,7 +20,7 @@ export const BOOK_TEXT = {
   en: {
     types: { WEEKLY: 'Weekly', MONTHLY: 'Monthly', YEARLY: 'Yearly' } as Record<string, string>,
     kinds: { WEEKLY: 'Weekly Magazine', MONTHLY: 'Monthly Magazine', YEARLY: 'Yearly Compilation' } as Record<string, string>,
-    title: 'Current Affairs', orbit: 'Orbit', for: 'For UPSC, BPSC, UPPSC and other State PCS',
+    title: 'Current Affairs', orbit: 'Orbit', factsNote: 'Important news from the Press Information Bureau (PIB), in brief for the exam', for: 'For UPSC, BPSC, UPPSC and other State PCS',
     initiative: 'A Final Attempt initiative', contents: 'Contents', issue: 'In this issue', numbers: ['Chapters', 'Topics', 'Maps', 'Topics with a quiz'], shorts: 'News in Shorts', editorial: 'Editorial',
     chapters: {
       POLITY: 'Polity and Governance', IR: 'International Relations', ECONOMY: 'Economy', SECURITY: 'Security and Defence', ENVIRONMENT: 'Environment and Geography',
@@ -35,7 +35,7 @@ export const BOOK_TEXT = {
   hi: {
     types: { WEEKLY: 'साप्ताहिक', MONTHLY: 'मासिक', YEARLY: 'वार्षिक' } as Record<string, string>,
     kinds: { WEEKLY: 'साप्ताहिक पत्रिका', MONTHLY: 'मासिक पत्रिका', YEARLY: 'वार्षिक संकलन' } as Record<string, string>,
-    title: 'समसामयिकी', orbit: 'ऑर्बिट', for: 'UPSC, BPSC, UPPSC और अन्य राज्य PCS के लिए',
+    title: 'समसामयिकी', orbit: 'ऑर्बिट', factsNote: 'पत्र सूचना कार्यालय (PIB) के महत्वपूर्ण समाचार, परीक्षा के लिए संक्षेप में', for: 'UPSC, BPSC, UPPSC और अन्य राज्य PCS के लिए',
     initiative: 'फ़ाइनल अटेम्प्ट की पहल', contents: 'विषय-सूची', issue: 'इस अंक में', numbers: ['अध्याय', 'विषय', 'मानचित्र', 'क्विज़ वाले विषय'], shorts: 'संक्षिप्त समाचार', editorial: 'संपादकीय',
     chapters: {
       POLITY: 'राजव्यवस्था और शासन', IR: 'अंतरराष्ट्रीय संबंध', ECONOMY: 'अर्थव्यवस्था', SECURITY: 'सुरक्षा और रक्षा', ENVIRONMENT: 'पर्यावरण और भूगोल',
@@ -68,7 +68,15 @@ export function periodLabel(lang: PdfLang, c: { type: string; periodKey: string;
   return `${formatDate(lang, c.fromDate)} – ${formatDate(lang, c.toDate)}`;
 }
 
-type Period = { type: string; periodKey: string; fromDate: string; toDate: string };
+type Period = { type: string; periodKey: string; fromDate: string; toDate: string; facts?: { en: string; hi: string }[] };
+
+/** The facts before Chapter 1, or null when none are saved. The name says how many there are. */
+export function factSection(lang: PdfLang, c: Pick<Period, 'facts'>): { id: string; name: string; note: string; list: string[]; html: string } | null {
+  const list = (c.facts || []).map(f => f[lang]).filter(Boolean);
+  if (!list.length) return null;
+  const t = BOOK_TEXT[lang];
+  return { id: 'pib-facts', name: `PIB-${list.length} ${t.orbit}`, note: t.factsNote, list, html: `<ol>${list.map(x => `<li>${esc(x).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')}</li>`).join('')}</ol>` };
+}
 
 /** One article, ready to print. `body` is the full text, or only its gist when the article goes in the shorts. */
 export type Story = {
@@ -139,7 +147,8 @@ export function bookHtml(site: CompilationSite, lang: PdfLang, c: Period, storie
   const line = (cls: string, id: string, no: string, title: string) =>
     `<li class="${cls}"><a href="#${id}"><span class="n">${no}</span><span class="x">${esc(title)}</span><span class="p">${pages[id] || ''}</span></a></li>`;
   const only = (e: Entry) => (e.story?.englishOnly && t.englishOnly ? ` ${t.englishOnly}` : '');
-  const toc = chapters.map(ch => [
+  const facts = factSection(lang, c);
+  const toc = (facts ? line('ch', facts.id, '', facts.name) : '') + chapters.map(ch => [
     line('ch', ch.id, ch.no, ch.name),
     ...ch.full.map(e => line('ar', e.id, e.no, e.title + only(e))),
     ch.shortsNo && ch.shorts.length ? line('ar', `s-${ch.no}`, ch.shortsNo, t.shorts) : '',
@@ -163,7 +172,7 @@ export function bookHtml(site: CompilationSite, lang: PdfLang, c: Period, storie
   const shortHead = (e: Entry) => `<h3 id="${e.id}"><i>${e.no}</i><span>${esc(e.title)}</span></h3>`;
   const shorts = (ch: BookChapter) => (ch.shorts.length ? `${ch.shortsNo ? `<h2 class="shorts-title" id="s-${ch.no}"><i>${ch.shortsNo}</i><span>${esc(t.shorts)}</span></h2>` : ''}
     <div class="shorts">${ch.shorts.map(e => `<div class="short"${en(e)}>${ch.key === DIGEST ? shortHead(e) : withCode(e, shortHead(e), false)}${e.body}</div>`).join('')}</div>` : '');
-  const body = chapters.map(ch => `<section class="chapter"><h1 id="${ch.id}"><span>${ch.no}</span>${esc(ch.name)}</h1>${ch.full.map(e => full(ch, e)).join('')}${shorts(ch)}</section>`).join('');
+  const body = (facts ? `<section class="chapter facts"><h1 id="${facts.id}">${esc(facts.name)}</h1><p class="note">${esc(facts.note)}</p>${facts.html}</section>` : '') + chapters.map(ch => `<section class="chapter"><h1 id="${ch.id}"><span>${ch.no}</span>${esc(ch.name)}</h1>${ch.full.map(e => full(ch, e)).join('')}${shorts(ch)}</section>`).join('');
   const rule = 'border-bottom: .4mm solid #F28C00; padding-bottom: 1.5mm; margin-bottom: 3mm; vertical-align: bottom;';
 
   return `<!DOCTYPE html><html lang="${lang}"><head><meta charset="utf-8"><title>${esc(`${t.kinds[c.type] || ''} ${t.title}: ${label}`.trim())}</title>
@@ -230,6 +239,10 @@ export function bookHtml(site: CompilationSite, lang: PdfLang, c: Period, storie
   .toc + .chapter { break-before: auto; }
   .chapter > h1 { background: #0C1E3B; color: #fff; font-size: 16pt; font-weight: 800; margin: 0 0 5mm; padding: 3mm 5mm; border-radius: 1.5mm; display: flex; gap: 5mm; clear: both; }
   .chapter > h1 span { color: #FBB12E; }
+  .facts .note { color: #5A6072; margin-bottom: 3mm; }
+  .facts ol { padding-left: 0; list-style-position: outside; margin-bottom: 7mm; }
+  .facts li { break-inside: avoid; margin: 0 0 2mm 7mm; } .facts li::marker { font-weight: 700; }
+  .facts + .chapter { break-before: page; }
   article { margin: 0 0 7mm; }
   article::after { content: ""; display: block; clear: both; }
   article h2, .shorts-title { background: #E8EEF8; color: #0C1E3B; font-size: 12.5pt; margin: 0 0 1.5mm; padding: 2mm 4mm; display: flex; gap: 3mm; clear: both; }
@@ -246,6 +259,8 @@ export function bookHtml(site: CompilationSite, lang: PdfLang, c: Period, storie
   .body .fa-box h3 { margin: 0 0 1mm; padding: 0; background: none; border: 0; font-size: 10pt; } .fa-box ul { margin: 0; }
   .fa-pic { float: right; clear: right; width: 40%; margin: 1mm 0 3mm 5mm; border: .25mm solid #CBD5E1; border-radius: 1.5mm; padding: 1mm; break-inside: avoid; }
   .fa-pic img { width: 100%; max-height: 80mm; object-fit: contain; display: block; }
+  .fa-pic.fa-pib { float: none; clear: both; width: 66%; margin: 2mm auto 3mm; }
+  .fa-pic.fa-pib img { max-height: 95mm; }
   figcaption { font-size: 7.5pt; color: #5A6072; text-align: center; }
   .fa-fig { clear: both; margin: 2.5mm 0; break-inside: avoid; border: .25mm solid #C6D2E8; border-radius: 1.5mm; padding: 2.5mm 3mm; background: #F6F9FD; }
   .fa-fig > figcaption { font-size: 9.6pt; font-weight: 700; color: #0C1E3B; margin-bottom: 2mm; }

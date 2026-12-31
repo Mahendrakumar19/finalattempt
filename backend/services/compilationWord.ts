@@ -15,7 +15,7 @@ import type { CompilationSite } from '../db';
 import { COVER_LOGO_PNG } from './brandLogos';
 import { DIGEST } from './magazinePlan';
 import { COVER, Cover } from './magazineCover';
-import { BOOK_TEXT, BookChapter, Entry, PdfLang, SITE_HOST, SITE_NAME, Story, bookChapters, coverNumbers, guideRows, leadEntries, periodLabel } from './compilationPdfRender';
+import { BOOK_TEXT, BookChapter, Entry, PdfLang, SITE_HOST, SITE_NAME, Story, bookChapters, coverNumbers, factSection, guideRows, leadEntries, periodLabel } from './compilationPdfRender';
 
 type Style = { bold?: boolean; italics?: boolean; superScript?: boolean; subScript?: boolean; color?: string; size?: number };
 type Block = Paragraph | Table;
@@ -67,14 +67,14 @@ function jpegSize(b: Buffer): { width: number; height: number } | null {
 }
 
 /** A map or figure already embedded in the HTML as a JPEG, with its caption, to fit a frame of the given width. */
-function pictureLines(html: string, frame: number): Paragraph[] | null {
+function pictureLines(html: string, frame: number, tallest = 302): Paragraph[] | null {
   const $ = cheerio.load(html);
   const m = /^data:image\/jpeg;base64,(.+)$/.exec($('img').attr('src') || '');
   const data = m && Buffer.from(m[1], 'base64');
   const size = data && jpegSize(data);
   if (!data || !size) return null;
   const caption = text($('figcaption').text()).trim();
-  const scale = Math.min((frame - mm(2.5)) / 15 / size.width, 302 / size.height); // pixels; at most 80 mm high
+  const scale = Math.min((frame - mm(2.5)) / 15 / size.width, tallest / size.height); // pixels; 302 is 80 mm
   const line = { before: 0, after: 20, line: 240 };
   return [
     new Paragraph({ alignment: AlignmentType.CENTER, spacing: line, children: [new ImageRun({ type: 'jpg', data, transformation: { width: Math.round(size.width * scale), height: Math.round(size.height * scale) } })] }),
@@ -163,6 +163,11 @@ export function htmlToBlocks(html: string, nextList: () => number, width = PAGE_
     };
     for (const n of nodes) {
       if (n.type === 'tag' && (n.name === 'img' || $(n).is('figure.fa-pic'))) {
+        if ($(n).is('.fa-pib')) { // an infographic has small text, so it stands on its own and is wide
+          const frame = Math.round(room * 0.66), lines = pictureLines($.html(n), frame, 360);
+          if (lines) { flush(); below(target); target.push(gap(5), new Table({ width: { size: frame, type: WidthType.DXA }, columnWidths: [frame], alignment: AlignmentType.CENTER, rows: [new TableRow({ cantSplit: true, children: [pictureCell(frame, lines)] })] }), gap(6)); }
+          continue;
+        }
         const picture = sidePicture($.html(n), room);
         if (picture) { flush(); below(target); target.push(picture); beside = true; }
         continue;
@@ -374,7 +379,7 @@ function heading(level: typeof HeadingLevel.HEADING_1 | typeof HeadingLevel.HEAD
   });
 }
 
-export async function compilationDocx(site: CompilationSite, lang: PdfLang, c: { type: string; periodKey: string; fromDate: string; toDate: string }, stories: Story[], art: Cover | null = null): Promise<Buffer> {
+export async function compilationDocx(site: CompilationSite, lang: PdfLang, c: { type: string; periodKey: string; fromDate: string; toDate: string; facts?: { en: string; hi: string }[] }, stories: Story[], art: Cover | null = null): Promise<Buffer> {
   const t = BOOK_TEXT[lang];
   const files = poppins();
   const font = files ? 'Poppins' : lang === 'hi' ? 'Nirmala UI' : 'Segoe UI';
@@ -398,12 +403,13 @@ export async function compilationDocx(site: CompilationSite, lang: PdfLang, c: {
       ] })],
     });
   };
-  const contents = chapters.flatMap(ch => [
+  const facts = factSection(lang, c);
+  const contents = [...(facts ? [contentsLine('ch', facts.id, '', facts.name)] : []), ...chapters.flatMap(ch => [
     contentsLine('ch', ch.id, ch.no, ch.name),
     ...ch.full.map(e => contentsLine('ar', e.id, e.no, e.title + only(e))),
     ...(ch.shortsNo && ch.shorts.length ? [contentsLine('ar', `s-${ch.no}`, ch.shortsNo, t.shorts)] : []),
     ...(c.type === 'YEARLY' ? [] : ch.shorts.map(e => contentsLine('sh', e.id, e.no, e.title + only(e)))),
-  ]);
+  ])];
 
   const guide = framed(PAGE_W, [
     new Paragraph({ spacing: { before: 0, after: 60 }, children: [new TextRun({ text: t.guide, bold: true, color: NAVY, size: 22 })] }),
@@ -449,6 +455,13 @@ export async function compilationDocx(site: CompilationSite, lang: PdfLang, c: {
     { properties: { page, type: SectionType.CONTINUOUS, column: { count: 2, space: GAP } }, children: contents },
     { properties: { page, type: SectionType.CONTINUOUS }, children: [gap(14), guide, gap(1)] },
   ];
+  if (facts) sections.push(
+    { properties: { page, type: SectionType.NEXT_PAGE }, children: [heading(HeadingLevel.HEADING_1, facts.id, '', facts.name), new Paragraph({ spacing: { before: 0, after: 100 }, children: [new TextRun({ text: facts.note, color: GREY })] }), ...facts.list.map((x, i) => new Paragraph({
+      keepLines: true, spacing: { before: 0, after: 110 }, tabStops: [{ type: TabStopType.LEFT, position: mm(7) }], indent: { left: mm(7), hanging: mm(7) },
+      children: [new TextRun({ text: `${i + 1}.`, bold: true, color: RUST }), new TextRun({ children: [new Tab()] }),
+        ...x.split(/\*\*(.+?)\*\*/).flatMap((part, n) => (part ? [new TextRun({ text: text(part), bold: n % 2 === 1 })] : []))],
+    }))] },
+  );
   chapters.forEach((ch, i) => {
     const body: Block[] = [heading(HeadingLevel.HEADING_1, ch.id, ch.no, ch.name), ...ch.full.flatMap(e => article(ch, e))];
     if (ch.shortsNo && ch.shorts.length) body.push(heading(HeadingLevel.HEADING_2, `s-${ch.no}`, ch.shortsNo, t.shorts));

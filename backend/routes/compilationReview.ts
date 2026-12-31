@@ -9,6 +9,7 @@ import { ReviewError, approve, draftPdf, listTopics, makeQuizzes, reviewList, sa
 import { listMissingChallenges, saveChallenges, suggestChallenges } from '../services/articleChallenges';
 import { listWrongLetters, saveWrongLetters, suggestWrongLetters } from '../services/wrongLetters';
 import { listMissingLabels, saveLabels, suggestLabels } from '../services/pointLabels';
+import { openPibFacts, savePibFacts, suggestPibFacts } from '../services/pibFacts';
 import { saveHindiTitles, suggestHindiTitles } from '../services/hindiTitles';
 
 const router = Router();
@@ -70,6 +71,11 @@ router.post('/:id/hindi-titles', handle(async (req, res, { id }) => { res.json({
 router.get('/:id/challenges', handle(async (_req, res, { id }) => { res.json({ success: true, data: await listMissingChallenges(id) }); }));
 router.post('/:id/challenges/suggest', handle(async (req, res, { id }) => { res.json({ success: true, data: await suggestChallenges(id, String(req.body?.articleId || '')) }); }));
 router.post('/:id/challenges', handle(async (req, res, { id }) => { await saveChallenges(id, String(req.body?.articleId || ''), req.body?.en, req.body?.hi); res.json({ success: true }); }));
+
+// The PIB chapter at the front of the magazine: AI drafts it from one group of PIB articles at a time
+router.get('/:id/pib-facts', handle(async (_req, res, { id }) => { res.json({ success: true, data: await openPibFacts(id) }); }));
+router.post('/:id/pib-facts/suggest', handle(async (req, res, { id }) => { res.json({ success: true, data: await suggestPibFacts(id, Number(req.body?.part)) }); }));
+router.post('/:id/pib-facts', handle(async (req, res, { id }) => { await savePibFacts(id, String(req.body?.version || ''), req.body?.facts); res.json({ success: true }); }));
 
 // Articles whose points have no bold subheads: AI suggests them for one article at a time, the admin corrects and saves
 router.get('/:id/subheads', handle(async (_req, res, { id }) => { res.json({ success: true, data: await listMissingLabels(id) }); }));

@@ -22,7 +22,7 @@ export function printBody(html: string, pictures: boolean): string {
     const caption = outer.find('figcaption').first().text().trim();
     const cover = /ca-cover-/i.test(src) || (!outer.is('figure') && outer.parent().is('body') && outer.prevAll().length === 0);
     if (!pictures || cover || !src || outer.is('.fa-fig')) { if (outer.is('.fa-fig')) $(el).remove(); else outer.remove(); return; }
-    outer.replaceWith(`<figure class="fa-pic"><img src="${esc(src)}" alt="${esc(String($(el).attr('alt') || ''))}">${caption ? `<figcaption>${esc(caption)}</figcaption>` : ''}</figure>`);
+    outer.replaceWith(`<figure class="fa-pic${outer.is('.fa-pib') ? ' fa-pib' : ''}"><img src="${esc(src)}" alt="${esc(String($(el).attr('alt') || ''))}">${caption ? `<figcaption>${esc(caption)}</figcaption>` : ''}</figure>`);
   });
 
   // Older articles have "Why in News?" as a bold line with a line break after it; print it as the heading it is
@@ -108,10 +108,10 @@ async function pictureData(src: string): Promise<string | null> {
 /** Puts small copies of the pictures inside the page itself. One that cannot be read is left out with its frame. */
 export async function embedPictures(html: string): Promise<string> {
   const decode = (s: string) => s.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
-  const figures = /<figure class="fa-pic"><img src="([^"]*)"[^>]*>([\s\S]*?)<\/figure>/g;
-  const sources = [...new Set([...html.matchAll(figures)].map(m => m[1]))];
+  const figures = /<figure class="(fa-pic(?: fa-pib)?)"><img src="([^"]*)"[^>]*>([\s\S]*?)<\/figure>/g;
+  const sources = [...new Set([...html.matchAll(figures)].map(m => m[2]))];
   const data = new Map<string, string | null>();
   let next = 0;
   await Promise.all(Array.from({ length: 6 }, async () => { while (next < sources.length) { const s = sources[next++]; data.set(s, await pictureData(decode(s))); } }));
-  return html.replace(figures, (_m, src, rest) => (data.get(src) ? `<figure class="fa-pic"><img src="${data.get(src)}" alt="">${rest}</figure>` : ''));
+  return html.replace(figures, (_m, cls, src, rest) => (data.get(src) ? `<figure class="${cls}"><img src="${data.get(src)}" alt="">${rest}</figure>` : ''));
 }

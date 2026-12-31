@@ -21,6 +21,7 @@ import { digestItems, embedPictures, firstPicture, gist, printBody } from './mag
 import { compilationDocx } from './compilationWord';
 import { PdfReadError, watermarkPdf } from './pdfWatermark';
 import { ReviewError } from './reviewError';
+import { countPibFacts, loadPibFacts } from './pibFacts';
 import { lacksLabels } from './pointLabels';
 import { lacksChallenges } from './articleChallenges';
 import { hasTopic, topicQuizAgent } from './topicQuizAgent';
@@ -203,7 +204,7 @@ async function coverFor(site: CompilationSite, lang: PdfLang, c: Combined, stori
 }
 
 export async function wordFile(id: string, site: CompilationSite, lang: PdfLang): Promise<{ buffer: Buffer; name: string }> {
-  const c = await db.withArticles(await getCompilation(id));
+  const c = { ...await db.withArticles(await getCompilation(id)), facts: await loadPibFacts(id) };
   const stories = await storiesFor(site, lang, c);
   return { buffer: await compilationDocx(site, lang, c, stories, await coverFor(site, lang, c, stories)), name: `${fileBase(c, site, lang)}.docx` };
 }
@@ -284,7 +285,7 @@ export async function startPdf(id: string, site: CompilationSite, lang: PdfLang,
 
 async function makePdf(id: string, site: CompilationSite, lang: PdfLang, job: string): Promise<void> {
   if ((await getFile(id, site, lang))?.job_id !== job) return; // replaced while it waited
-  const c = await db.withArticles(await getCompilation(id));
+  const c = { ...await db.withArticles(await getCompilation(id)), facts: await loadPibFacts(id) };
   const stories = await storiesFor(site, lang, c);
   if (!stories.length) throw new Error('This compilation has no published articles to print. Check its topics.');
   const { buffer, pages } = await watermarkPdf(await renderBook(site, lang, c, stories, await coverFor(site, lang, c, stories)), site);
@@ -350,12 +351,14 @@ export async function reviewList() {
   const quizzes = new Map((await lmsDB.getTopicQuizzes().catch(() => [])).map(x => [x.articleId, x] as const));
   const published = (await db.getDynamicCurrentAffairsEditions(false)).flatMap(ed => ed.articles || []);
   const topics = new Set(published.filter(hasTopic).map(a => a.id)), noChallenges = new Set(published.filter(lacksChallenges).map(a => a.id)), noLabels = new Set(published.filter(lacksLabels).map(a => a.id));
+  const factCount = await countPibFacts();
   const quizState = (articleIds: string[]) => {
     const own = articleIds.filter(id => topics.has(id)), made = own.flatMap(id => quizzes.get(id) || []);
     return { total: own.length, ready: made.length, lastMadeAt: made.length ? iso(made.map(m => new Date(m.createdAt)).sort((a, b) => +b - +a)[0]) : null, ...topicQuizAgent.state() };
   };
   return (await db.getCompilations()).map(c => ({
     quizzes: quizState(c.articleIds || []),
+    pibFacts: factCount.get(c.id) || 0,
     withoutSubheads: (c.articleIds || []).filter(id => noLabels.has(id)).length,
     withoutChallenges: (c.articleIds || []).filter(id => noChallenges.has(id)).length,
     id: c.id, type: c.type, title: c.title, fromDate: c.fromDate, toDate: c.toDate, articleCount: c.articleCount, version: c.updatedAt,

@@ -1930,6 +1930,7 @@ html.dark .ca-article.prose h2.fa-h { color: #93C5FD !important; border-left-col
 html.dark .fa-pic { background: rgba(255, 255, 255, 0.04); border-color: rgba(255, 255, 255, 0.14); }
 /* Place maps: full width so the country and city names can be read (older articles matched by the alt text) */
 .fa-pic.fa-map,
+.fa-pic.fa-pib,
 .fa-pic:has(> img[alt^="Map:"]),
 .fa-pic:has(> img[alt^="Political map:"]) {
   float: none !important;

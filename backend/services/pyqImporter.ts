@@ -72,7 +72,7 @@ export interface ImportDraft {
 const VISION_MODELS = ['gemini-3.5-flash', 'gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-pro-preview'];
 
 /** Sends a prompt with page images and returns the parsed JSON reply. Tries every key and model before giving up. */
-export async function geminiVision(prompt: string, images: Buffer[], maxOutputTokens = 12000, timeoutMs = 120000): Promise<any> {
+export async function geminiVision(prompt: string, images: Buffer[], maxOutputTokens = 12000, timeoutMs = 120000, models = VISION_MODELS): Promise<any> {
   const keys = autoNewsAgent.getApiKeys();
   if (!keys.length) throw new ImportError(503, 'No Gemini API key is set on the server (GEMINI_API_KEY or GEMINI_API_KEYS).');
   const parts = [
@@ -80,7 +80,7 @@ export async function geminiVision(prompt: string, images: Buffer[], maxOutputTo
     ...images.map(b => ({ inline_data: { mime_type: 'image/jpeg', data: b.toString('base64') } })),
   ];
   const errors: string[] = [];
-  for (const model of VISION_MODELS) {
+  for (const model of models) {
     for (const key of keys) {
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), timeoutMs);

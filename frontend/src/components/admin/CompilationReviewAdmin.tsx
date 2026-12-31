@@ -3,12 +3,13 @@
 // Review of weekly, monthly and yearly compilations. Each site (Final Attempt, Orbit360) has its own PDFs and its
 // own approval. Readers see nothing of a new compilation until it is approved here for their site.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Eye, FileText, FileType2, Heading, Languages, ListChecks, Loader2, RefreshCw, Undo2, Upload } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Eye, FileText, FileType2, Heading, Languages, ListChecks, ListOrdered, Loader2, RefreshCw, Undo2, Upload } from 'lucide-react';
 import { adminHeaders, warnIfRefused } from '@/utils/adminAuth';
 import { notify } from '@/utils/notify';
 import ArticleChallenges from './ArticleChallenges';
 import CompilationTopics from './CompilationTopics';
 import HindiTitles from './HindiTitles';
+import PibFacts from './PibFacts';
 import PointSubheads from './PointSubheads';
 import WrongLetters from './WrongLetters';
 
@@ -35,6 +36,8 @@ interface Row {
   withoutChallenges?: number;
   /** Articles whose points have no bold subheads. */
   withoutSubheads?: number;
+  /** Saved PIB news, the first chapter of the magazine. */
+  pibFacts?: number;
 }
 
 const LANGS: Lang[] = ['en', 'hi'];
@@ -71,6 +74,7 @@ export default function CompilationReviewAdmin() {
   const [type, setType] = useState<'ALL' | Row['type']>('ALL');
   const [topicsOf, setTopicsOf] = useState<Row | null>(null);
   const [challengesOf, setChallengesOf] = useState<Row | null>(null);
+  const [factsOf, setFactsOf] = useState<Row | null>(null);
   const [subheadsOf, setSubheadsOf] = useState<Row | null>(null);
   const [titlesOf, setTitlesOf] = useState<Row | null>(null);
   const [wrongLetters, setWrongLetters] = useState(0);
@@ -287,6 +291,7 @@ export default function CompilationReviewAdmin() {
                 <span className="text-[11px] text-slate-500">{row.fromDate} to {row.toDate} · {row.articleCount} stories</span>
                 <button disabled={!!busy} onClick={() => setTopicsOf(row)} className={`${BTN} ${PLAIN}`}><ListChecks size={12} /> Choose topics</button>
                 {SITES.some(s => row.sites[s].files.hi?.englishOnly) && <button disabled={!!busy} onClick={() => setTitlesOf(row)} className={`${BTN} ${PLAIN}`}><Languages size={12} /> Hindi titles</button>}
+                {row.pibFacts !== undefined && <button disabled={!!busy} onClick={() => setFactsOf(row)} title="The first chapter: important PIB news in 3 to 4 lines each" className={`${BTN} ${PLAIN}`}><ListOrdered size={12} /> {row.pibFacts ? `PIB-${row.pibFacts} Orbit` : 'Add PIB-50 Orbit'}</button>}
                 {!!row.withoutSubheads && <button disabled={!!busy} onClick={() => setSubheadsOf(row)} title="Articles whose points have no bold subheads" className={`${BTN} ${PLAIN}`}><Heading size={12} /> Add subheads ({row.withoutSubheads})</button>}
                 {!!row.withoutChallenges && <button disabled={!!busy} onClick={() => setChallengesOf(row)} title="Articles with a Way Forward but no challenges section" className={`${BTN} ${PLAIN}`}><AlertTriangle size={12} /> Add challenges ({row.withoutChallenges})</button>}
               </div>
@@ -304,6 +309,7 @@ export default function CompilationReviewAdmin() {
         ))}
       </div>
       {fixing && <WrongLetters call={call} onClose={() => { setFixing(false); countWrong(); load(); }} />}
+      {factsOf && <PibFacts key={factsOf.id} id={factsOf.id} title={factsOf.title} call={call} onClose={() => { setFactsOf(null); load(); }} />}
       {subheadsOf && <PointSubheads key={subheadsOf.id} id={subheadsOf.id} title={subheadsOf.title} call={call} onClose={() => { setSubheadsOf(null); load(); }} />}
       {challengesOf && <ArticleChallenges key={challengesOf.id} id={challengesOf.id} title={challengesOf.title} call={call} onClose={() => { setChallengesOf(null); load(); }} />}
       {titlesOf && <HindiTitles key={titlesOf.id} id={titlesOf.id} title={titlesOf.title} call={call} onClose={() => { setTitlesOf(null); load(); }} />}

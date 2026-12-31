@@ -407,7 +407,7 @@ function hasDevanagariFont(): boolean {
 
 // ─── Storage ────────────────────────────────────────────────────────────────
 
-async function saveImage(filename: string, buffer: Buffer): Promise<string> {
+export async function saveImage(filename: string, buffer: Buffer): Promise<string> {
   for (const dir of [PERSISTENT_UPLOADS_DIR, LOCAL_UPLOADS_DIR]) {
     try {
       if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });

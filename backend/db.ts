@@ -4121,6 +4121,15 @@ class BackendDB {
             PRIMARY KEY (compilation_id, article_id)
           ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
         `);
+        // PIB news in 3 to 4 lines each, the first chapter of the magazine, as the admin saved them
+        await mysqlPool.query(`
+          CREATE TABLE IF NOT EXISTS current_affair_compilation_facts (
+            compilation_id VARCHAR(191) NOT NULL PRIMARY KEY,
+            facts          LONGTEXT     NOT NULL,
+            fact_count     INT          NOT NULL DEFAULT 0,
+            updated_at     DATETIME(3)  NULL
+          ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        `);
         this.compilationTablesReady = true;
       } catch (err) {
         console.error('[BackendDB] initCompilationsTable MySQL error:', err);

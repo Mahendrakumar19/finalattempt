@@ -1,11 +1,12 @@
 import fs from 'fs';
 import path from 'path';
 import { db, DynamicCurrentAffairEdition, DynamicCurrentAffairArticle } from '../db';
-import { ArticleCoverService, ArticlePicture, coverImageHtml, findContextMap, findPersonPhoto, findPoliticalMap } from './articleCoverService';
+import { ArticleCoverService, ArticlePicture, coverImageHtml, findContextMap, findPersonPhoto, findPoliticalMap, saveImage } from './articleCoverService';
 import { VISUAL_PROMPT_JSON, VISUAL_PROMPT_RULES, renderVisualHtml, visualSectionIndex, yearsAreInNote } from './articleVisuals';
 import { readEnvList } from './envConfig';
 import { BRACKETED_SCRIPT, CHALLENGES_HEADING, NEWS_STYLE_GUIDE, STRAY_SCRIPT, boldLeadLabel, missingChallengesAt, styleProblems } from './newsStyle';
 import { isHiddenSource } from './hiddenSources';
+import { insertPibPictures, isPibPage, listBackgrounders, pibPictures, pibTables } from './pibMedia';
 
 export interface RawNewsItem {
   source: string;
@@ -249,6 +250,7 @@ export class AutoNewsAgent {
       }
     }));
     items.push(...await fetchDrishtiState(date));
+    items.unshift(...await fetchBackgrounders(d => d === date));
     console.log(`[AutoNewsAgent] Archive search for ${date}: ${items.length} headlines.`);
     const seen = new Set<string>();
     return items.filter(i => {
@@ -302,6 +304,8 @@ export class AutoNewsAgent {
     const drishti = (await Promise.all([ist(Date.now()), ist(Date.now() - 24 * 3600 * 1000)].map(d => fetchDrishtiState(d)))).flat()
       .filter((item, i, all) => all.findIndex(x => x.link === item.link) === i);
     rawItems.push(...drishti);
+    // First, so that they are among the headlines the editor reads
+    rawItems.unshift(...await fetchBackgrounders(d => d >= ist(cutoff)));
     console.log(`[AutoNewsAgent] Feed items → ${summary}, Drishti State PCS:${drishti.length}`);
 
     // De-duplicate near-identical headlines across sources
@@ -491,6 +495,8 @@ ${reference}`, 12000, 90000);
       `SOURCE ${i + 1}: ${it.source}\nHeadline: ${it.title}\nBlurb: ${it.description}\nLink: ${it.link}\nText: ${(sourceTexts[i] || '(not available)').slice(0, 5000)}`
     ).join('\n\n') + (place ? `\n\nREFERENCE (Wikipedia article "${place.name}", for the facts about the place only):\n${place.reference}` : '');
 
+    const tables = (await Promise.all(items.slice(0, 2).map(it => pibTables(it.link).catch(() => '')))).filter(Boolean).join('\n\n');
+
     const writerPrompt = `Write one current-affairs note for UPSC / BPSC / UPPSC aspirants in the Final Attempt "News Today" style, in BOTH English and Hindi.
 Use ONLY facts from the source material below, plus well-established static facts (constitutional provisions, Acts, institutions, earlier schemes). Never invent numbers, dates, names or quotes about the news itself. Exam angle: ${angle || 'general studies'}.
 LENGTH: the English note ("en": intro, all points, conclusion and box together) must be ${ARTICLE_MIN_WORDS}–${ARTICLE_MAX_WORDS} words. The Hindi note covers the same content at similar length.
@@ -505,7 +511,7 @@ Other fields:
 - person: for a "personality" note, the person's name as on English Wikipedia; otherwise null.
 - Headings never mention exams (no "UPSC Connect", "Exam Relevance" or "Prelims Facts").
 ${VISUAL_PROMPT_RULES}
-
+${tables ? `- The release has the data tables given at the end. When one of them has figures worth learning (states, years, categories), show it as ONE "comparison" visual: a clear title, 2–4 columns, its 4–8 most important rows, every figure copied exactly. Such a table need not be repeated in the points.\n` : ''}
 Return ONLY JSON:
 {
   "title": "Short exam-style headline in English (no clickbait, max 12 words)",
@@ -535,11 +541,12 @@ ${VISUAL_PROMPT_JSON}
 }
 
 Source material:
-${material}`;
+${material}${tables ? `\n\nDATA TABLES OF THE RELEASE:\n${tables}` : ''}`;
 
     let note = await this.generateJson(writerPrompt, 12000, 90000);
     // One retry when the reply does not read like the house style (too short, no bold labels, no data, no conclusion)
     const firstBlock = asNoteBlock(note?.en);
+    checkTables(note, tables);
     // a place note lists plain facts (capital, neighbours), so it is not held to the example / explanation checks
     const styleOpts = { requireExample: !place, requireExplained: !place };
     const problems = [...styleProblems(firstBlock, noteWordCount(firstBlock), ARTICLE_MIN_WORDS, ARTICLE_MAX_WORDS, styleOpts), ...visualProblems(note, firstBlock)];
@@ -552,6 +559,7 @@ IMPORTANT: your previous attempt did not follow the style: ${problems.join('; ')
         12000, 90000
       ).then(t => this.parseJsonObject(t)).catch(() => null);
       const retryBlock = asNoteBlock(retry?.en);
+      checkTables(retry, tables);
       const retryProblems = [...styleProblems(retryBlock, noteWordCount(retryBlock), ARTICLE_MIN_WORDS, ARTICLE_MAX_WORDS, styleOpts), ...visualProblems(retry, retryBlock)];
       if (retry && retryProblems.length < problems.length) note = retry;
     }
@@ -572,7 +580,14 @@ IMPORTANT: your previous attempt copied whole phrases from the coaching-site sou
         note = retry;
       }
     }
+    checkTables(note, tables);
     return this.withChallenges(note, material);
+  }
+
+  /** The useful infographics of PIB releases, saved on our own server. Public so it can be tried without saving an article. */
+  public async findPibPictures(links: string[], title: string, headings: string[], store: (name: string, data: Buffer) => Promise<string> = saveImage) {
+    const { geminiVision } = await import('./pyqImporter'); // it uses this agent, so it cannot be loaded at the top
+    return pibPictures(links, { title, headings }, (prompt, images) => geminiVision(prompt, images, 4000, 25000, PICTURE_MODELS), store);
   }
 
   /**
@@ -710,6 +725,7 @@ Below are the headlines for ${pubDate} from PIB, All India Radio, The Hindu and 
 Pick the ${STORIES_PER_EDITION} stories that are MOST useful for these exams (Prelims facts or Mains GS-1/2/3/4 analysis):
 - Prefer: government schemes and policies, PIB releases, constitutional/legal developments, Supreme Court rulings, economy and RBI, international relations and summits, environment and biodiversity, science and technology, defence, reports and indices, Bihar / Uttar Pradesh / Arunachal state developments.
 - Reject: crime, accidents, weather alerts, party politics and blame games, elections gossip, celebrities, sports results, live blogs, opinion with no factual peg.
+- The items marked "PIB explainer" explain one topic with official data, tables and graphics. Pick one of them when it has exam value and is not covered already, and list it together with any headline on the same topic.
 - Include at least one INTERNATIONAL story if any is relevant.
 - STATE SPECIAL (for BPSC, UPPSC and APPSC aspirants): IN ADDITION to the ${STORIES_PER_EDITION} stories, pick ONE story each for Bihar (category BIHAR), Uttar Pradesh (category UP) and Arunachal Pradesh (category ARUNACHAL) when a headline about that state has exam value: a state scheme, policy, law or cabinet decision, budget or economy, infrastructure, culture, heritage or festivals, tribes, environment, wildlife or protected areas, state institutions or appointments. Skip a state when its only headlines are crime, accidents or party politics.
 - Do NOT pick a topic already covered recently: ${recentTitles.length ? recentTitles.map(t => `"${t}"`).join('; ') : 'none'}.
@@ -920,6 +936,21 @@ ${digest}`;
       art.content_hi = insertPicture(art.content_hi || '', picture);
     }
 
+    // Infographics of the PIB releases an article was written from, after the sections they belong to
+    const linksById = new Map<string, string[]>();
+    for (const w of written) if (w.status === 'fulfilled') linksById.set(String(w.value.idx), w.value.items.map(i => i.link).filter(isPibPage));
+    for (const art of newArticles) {
+      const idx = String(art.id).split('-')[2], links = linksById.get(idx) || [], note = noteById.get(idx) || {};
+      if (!links.length || note.__alsoInNews || note.__placeName) continue;
+      try {
+        const pictures = await this.findPibPictures(links, art.title, asNoteBlock(note.en).sections.map(s => s.heading));
+        art.content = insertPibPictures(art.content || '', pictures, 'en');
+        art.content_hi = insertPibPictures(art.content_hi || '', pictures, 'hi');
+      } catch (err: any) {
+        console.warn(`[AutoNewsAgent] PIB pictures for "${art.title}" failed:`, err.message);
+      }
+    }
+
     if (newArticles.length === 0) {
       throw new Error(failures.length
         ? `Could not write any article. Gemini errors: ${failures.slice(0, 2).join(' | ')}`
@@ -1043,6 +1074,9 @@ interface FeedDef {
   limit: number;
   hint?: string;
 }
+
+/** Telling an infographic from a photo is easy, so the light models do it and the others keep their quota for writing. */
+const PICTURE_MODELS = ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'gemini-3.5-flash'];
 
 const STORIES_PER_EDITION = 6;
 const ARTICLE_MIN_WORDS = 400;
@@ -1272,6 +1306,22 @@ function noteWordCount(n: NoteBlock): number {
 }
 
 /** The writer returns "visuals" (up to two); older replies had a single "visual". */
+/** PIB's explainers of the days asked for, as items for the editor. */
+async function fetchBackgrounders(wanted: (date: string) => boolean): Promise<RawNewsItem[]> {
+  const list = await listBackgrounders().catch((e: any) => { console.warn('[AutoNewsAgent] PIB explainers not read:', e?.message || e); return []; });
+  return list.filter(b => wanted(b.date)).slice(0, 5)
+    .map(b => ({ source: 'PIB', sourceGroup: 'PIB', hint: 'PIB explainer', title: b.title, description: '', link: b.link, pubDate: Date.parse(`${b.date}T12:00:00+05:30`) }));
+}
+
+/** A table taken from a release may be shown when every figure in it, in both languages, stands in the release's own tables. */
+function checkTables(note: any, tables: string): void {
+  const digits = (s: string): string[] => (s.replace(/[०-९]/g, d => String(d.charCodeAt(0) - 0x966)).replace(/(\d),(?=\d)/g, '$1').match(/\d+(?:\.\d+)?/g) || []);
+  const known = new Set(digits(tables));
+  for (const v of noteVisuals(note)) {
+    v.__checked = !!tables && String(v.type).toLowerCase() === 'comparison' && [renderVisualHtml(v, 'en'), renderVisualHtml(v, 'hi')].every(h => h && digits(h.replace(/<[^>]+>/g, ' ')).every(n => known.has(n)));
+  }
+}
+
 function noteVisuals(note: any): any[] {
   const list = Array.isArray(note?.visuals) ? note.visuals : note?.visual ? [note.visual] : [];
   return list.filter((v: any) => v && typeof v === 'object').slice(0, 2);
@@ -1354,7 +1404,7 @@ function visualProblems(note: any, block: NoteBlock): string[] {
   return noteVisuals(note)
     .filter(v => {
       const html = renderVisualHtml(v, 'en');
-      return html && !yearsAreInNote(html, text);
+      return html && v.__checked !== true && !yearsAreInNote(html, text);
     })
     .map(v => `the numbers or years in the "${String(v.type)}" diagram are not written in the points; put each of them in the relevant point`);
 }
@@ -1407,7 +1457,7 @@ function renderNoteHtml(note: NoteBlock, lang: 'en' | 'hi', sources: { name: str
   for (const v of visuals) {
     const html = renderVisualHtml(v, lang);
     const at = visualSectionIndex(v, note.sections.length);
-    if (html && !figures.has(at) && yearsAreInNote(html, text)) figures.set(at, html);
+    if (html && !figures.has(at) && (v.__checked === true || yearsAreInNote(html, text))) figures.set(at, html);
   }
   note.sections.forEach((s, i) => {
     const figure = figures.get(i) || '';
