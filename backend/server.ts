@@ -39,6 +39,7 @@ import compilationReviewRouter from './routes/compilationReview';
 import caDocumentsRouter from './routes/caDocuments';
 import caFeedbackRouter from './routes/caFeedback';
 import { adminForms, publicForms } from './routes/surveyForms';
+import { compressText } from './middleware/compressText';
 import { liveDocuments } from './services/caDocuments';
 import { livePdfLinks, makeFilesAfterCombine } from './services/compilationReview';
 import { verifyEmailConnection } from './services/email';
@@ -73,6 +74,8 @@ app.use(helmet({
   crossOriginResourcePolicy: { policy: 'cross-origin' }, // Allow CDN resources
   contentSecurityPolicy: false // Disable inline CSP — Next.js handles this
 }));
+
+app.use(compressText);
 
 const ALLOWED_ORIGINS = [
   'http://localhost:3000',
