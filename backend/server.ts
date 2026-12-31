@@ -38,6 +38,7 @@ import { startInstallmentCron } from './jobs/installmentCron';
 import compilationReviewRouter from './routes/compilationReview';
 import caDocumentsRouter from './routes/caDocuments';
 import caFeedbackRouter from './routes/caFeedback';
+import { adminForms, publicForms } from './routes/surveyForms';
 import { liveDocuments } from './services/caDocuments';
 import { livePdfLinks, makeFilesAfterCombine } from './services/compilationReview';
 import { verifyEmailConnection } from './services/email';
@@ -193,6 +194,8 @@ app.use('/api/progress', progressRouter);
 app.use('/api/orbit/v1', orbitRouter); // Orbit360 (orbit360.in)
 app.use('/api/admin/compilations', compilationReviewRouter); // review and approval for both sites
 app.use('/api/admin/current-affairs-documents', caDocumentsRouter); // magazines and other PDFs added by hand
+app.use('/api/forms', publicForms); // forms made in the admin panel, answered by students
+app.use('/api/admin/forms', adminForms);
 app.use('/api/current-affairs-feedback', caFeedbackRouter); // feedback form for students, and its results
 app.use('/api/question-tags', questionTagsRouter); // question bank tags (Practice Lab)
 app.use('/api/practice', practiceRouter); // practice tests built from PYQs (Practice Lab)

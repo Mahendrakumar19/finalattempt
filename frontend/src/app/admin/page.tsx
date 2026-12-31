@@ -85,13 +85,15 @@ const QuestionTagsAdmin = dynamic(() => import('@/components/admin/QuestionTagsA
 const PyqImportAdmin = dynamic(() => import('@/components/admin/PyqImportAdmin'));
 const SamagraLeadsAdmin = dynamic(() => import('@/components/admin/SamagraLeadsAdmin'));
 const CaDocumentsAdmin = dynamic(() => import('@/components/admin/CaDocumentsAdmin'));
+const FormsAdmin = dynamic(() => import('@/components/admin/FormsAdmin'));
+const LeadAnswers = dynamic(() => import('@/components/admin/LeadAnswers'));
 const CaFeedbackAdmin = dynamic(() => import('@/components/admin/CaFeedbackAdmin'));
 const CompilationReviewAdmin = dynamic(() => import('@/components/admin/CompilationReviewAdmin'));
 const OrbitSiteAdmin = dynamic(() => import('@/components/admin/OrbitSiteAdmin'));
 const MockLeaderboardCMS = dynamic(() => import('@/components/admin/MockLeaderboardCMS'));
 const ClaudeCurrentAffairsModal = dynamic(() => import('@/components/admin/ClaudeCurrentAffairsModal').then(m => m.ClaudeCurrentAffairsModal));
 
-type AdminTab = 'Dashboard' | 'Installments' | 'Receipts' | 'Student Chats' | 'Book Orders' | 'Books & Publications' | 'Offers & Notifications' | 'Home' | 'About' | 'Contact' | 'PYQ' | 'NCERT' | 'Publications' | 'Useful Documents' | 'Rapid Revision' | 'Value Addition' | 'Toppers Copies' | 'Quick Revision' | 'Blogs' | 'Paper Results' | 'Users' | 'Courses' | 'Test Series' | 'Daily Quiz' | 'Question Tags' | 'PYQ Importer' | 'Mains Evaluation' | 'Leads' | 'Media Library' | 'Exams & Syllabus' | 'Current Affairs' | 'Compilation Review' | 'Student Feedback' | 'Orbit360 Site' | 'System Rules' | 'Super Admin Console';
+type AdminTab = 'Dashboard' | 'Installments' | 'Receipts' | 'Student Chats' | 'Book Orders' | 'Books & Publications' | 'Offers & Notifications' | 'Home' | 'About' | 'Contact' | 'PYQ' | 'NCERT' | 'Publications' | 'Useful Documents' | 'Rapid Revision' | 'Value Addition' | 'Toppers Copies' | 'Quick Revision' | 'Blogs' | 'Paper Results' | 'Users' | 'Courses' | 'Test Series' | 'Daily Quiz' | 'Question Tags' | 'PYQ Importer' | 'Mains Evaluation' | 'Leads' | 'Forms' | 'Media Library' | 'Exams & Syllabus' | 'Current Affairs' | 'Compilation Review' | 'Student Feedback' | 'Orbit360 Site' | 'System Rules' | 'Super Admin Console';
 
 
 
@@ -1416,6 +1418,7 @@ export default function AdminPortal() {
                   { id: 'Installments', icon: CalendarClock },
                   { id: 'Student Chats', icon: MessageSquare },
                   { id: 'Leads', icon: MessageSquare },
+                  { id: 'Forms', label: 'Forms & Surveys', icon: FileText },
                   { id: 'Users', icon: Users },
                   { id: 'Receipts', label: 'Payment Receipts', icon: Receipt },
                 ]
@@ -1470,12 +1473,12 @@ export default function AdminPortal() {
                 }
                 if (adminRole === 'content_manager') {
                   return [
-                    'Dashboard', 'Current Affairs', 'Compilation Review', 'Student Feedback', 'Orbit360 Site', 'NCERT', 'PYQ', 'Rapid Revision', 'Quick Revision', 'Toppers Copies',
+                    'Dashboard', 'Current Affairs', 'Compilation Review', 'Student Feedback', 'Forms', 'Orbit360 Site', 'NCERT', 'PYQ', 'Rapid Revision', 'Quick Revision', 'Toppers Copies',
                     'Value Addition', 'Useful Documents', 'Blogs', 'Daily Quiz', 'Question Tags', 'PYQ Importer', 'Exams & Syllabus'
                   ].includes(tab.id);
                 }
                 if (adminRole === 'counselor') {
-                  return ['Dashboard', 'Leads', 'Student Chats', 'Book Orders', 'Offers & Notifications'].includes(tab.id);
+                  return ['Dashboard', 'Leads', 'Forms', 'Student Chats', 'Book Orders', 'Offers & Notifications'].includes(tab.id);
                 }
                 return true;
               });
@@ -4148,6 +4151,7 @@ export default function AdminPortal() {
             </div>
           </div>
         )}
+        {activeTab === 'Forms' && <FormsAdmin />}
         {/* TAB 3: LEADS */}
         {activeTab === 'Leads' && (
           <div className="space-y-6">
@@ -4231,7 +4235,7 @@ export default function AdminPortal() {
                               </div>
                             </td>
                             <td className="p-4 text-slate-500 dark:text-slate-400">{lead.email || '-'}</td>
-                            <td className="p-4 font-medium text-blue-600 dark:text-blue-400">{lead.targetExam}</td>
+                            <td className="p-4 font-medium text-blue-600 dark:text-blue-400">{lead.targetExam}<LeadAnswers leadId={lead.id} name={lead.fullName} /></td>
                             <td className="p-4">
                               <span className="px-2.5 py-0.5 border text-[9px] font-bold uppercase tracking-wider bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-400 rounded-full border-blue-200 dark:border-blue-500/20">
                                 {lead.status}
