@@ -1827,6 +1827,20 @@ html.dark {
   line-height: 1.5rem;
 }
 
+/* Across the page when the figure has the whole width */
+@media (min-width: 768px) {
+  .fa-fig:not(.fa-fig-side) .fa-flow { display: flex; flex-wrap: wrap; gap: 0.75rem 1.75rem; }
+  .fa-fig:not(.fa-fig-side) .fa-flow > li { flex: 1 1 9rem; margin: 0 !important; }
+  .fa-fig:not(.fa-fig-side) .fa-flow > li:not(:last-child)::after {
+    content: '→';
+    top: 50%;
+    left: 100%;
+    right: auto;
+    width: 1.75rem;
+    transform: translateY(-50%);
+  }
+}
+
 /* Timeline: dated points on a line */
 .fa-fig .fa-timeline { border-left: 2px solid #F59E0B; margin-left: 0.375rem !important; }
 .fa-fig .fa-timeline > li {

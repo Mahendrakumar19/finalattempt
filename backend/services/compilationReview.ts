@@ -23,6 +23,7 @@ import { PdfReadError, watermarkPdf } from './pdfWatermark';
 import { ReviewError } from './reviewError';
 import { lacksPibPictures } from './articlePibPictures';
 import { lacksNotes } from './articleNotes';
+import { lacksDiagram } from './articleDiagrams';
 import { countMapPlaces, mapsFor } from './compilationMaps';
 import { countPibFacts, loadPibFacts } from './pibFacts';
 import { lacksLabels } from './pointLabels';
@@ -375,7 +376,7 @@ export async function reviewList() {
   const quizzes = new Map((await lmsDB.getTopicQuizzes().catch(() => [])).map(x => [x.articleId, x] as const));
   const published = (await db.getDynamicCurrentAffairsEditions(false)).flatMap(ed => ed.articles || []);
   const topics = new Set(published.filter(hasTopic).map(a => a.id)), noChallenges = new Set(published.filter(lacksChallenges).map(a => a.id)), noLabels = new Set(published.filter(lacksLabels).map(a => a.id)), noPictures = new Set(published.filter(lacksPibPictures).map(a => a.id));
-  const factCount = await countPibFacts(), mapCount = await countMapPlaces(), noNotes = new Set(published.filter(lacksNotes).map(a => a.id));
+  const factCount = await countPibFacts(), mapCount = await countMapPlaces(), noNotes = new Set(published.filter(lacksNotes).map(a => a.id)), noDiagram = new Set(published.filter(lacksDiagram).map(a => a.id));
   const quizState = (articleIds: string[]) => {
     const own = articleIds.filter(id => topics.has(id)), made = own.flatMap(id => quizzes.get(id) || []);
     return { total: own.length, ready: made.length, lastMadeAt: made.length ? iso(made.map(m => new Date(m.createdAt)).sort((a, b) => +b - +a)[0]) : null, ...topicQuizAgent.state() };
@@ -385,6 +386,7 @@ export async function reviewList() {
     pibFacts: factCount.get(c.id) || 0,
     mapPlaces: c.type === 'MONTHLY' ? mapCount.get(c.id) || 0 : undefined,
     withoutNotes: (c.articleIds || []).filter(id => noNotes.has(id)).length,
+    withoutDiagrams: (c.articleIds || []).filter(id => noDiagram.has(id)).length,
     withoutPibPictures: (c.articleIds || []).filter(id => noPictures.has(id)).length,
     withoutSubheads: (c.articleIds || []).filter(id => noLabels.has(id)).length,
     withoutChallenges: (c.articleIds || []).filter(id => noChallenges.has(id)).length,

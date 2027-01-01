@@ -11,6 +11,7 @@ import { listWrongLetters, saveWrongLetters, suggestWrongLetters } from '../serv
 import { listMissingLabels, saveLabels, suggestLabels } from '../services/pointLabels';
 import { listWithoutPibPictures, savePibPictures, suggestPibPictures } from '../services/articlePibPictures';
 import { listWithoutNotes, saveNotes, suggestNotes } from '../services/articleNotes';
+import { listWithoutDiagrams, saveDiagrams, suggestDiagrams } from '../services/articleDiagrams';
 import { openMonthMap, previewMonthMap, saveMonthMap, suggestMapPlaces } from '../services/compilationMaps';
 import { openPibFacts, savePibFacts, suggestPibFacts } from '../services/pibFacts';
 import { saveHindiTitles, suggestHindiTitles } from '../services/hindiTitles';
@@ -84,6 +85,11 @@ router.post('/:id/pib-pictures', handle(async (req, res, { id }) => { await save
 router.get('/:id/notes', handle(async (_req, res, { id }) => { res.json({ success: true, data: await listWithoutNotes(id) }); }));
 router.post('/:id/notes/suggest', handle(async (req, res, { id }) => { res.json({ success: true, data: await suggestNotes(id, req.body?.articleIds) }); }));
 router.post('/:id/notes', handle(async (req, res, { id }) => { await saveNotes(id, String(req.body?.articleId || ''), req.body?.note); res.json({ success: true }); }));
+
+// Flowcharts, tables and timelines for the articles printed in full without one: AI drafts a few articles at a time, the admin corrects and saves each
+router.get('/:id/diagrams', handle(async (_req, res, { id }) => { res.json({ success: true, data: await listWithoutDiagrams(id) }); }));
+router.post('/:id/diagrams/suggest', handle(async (req, res, { id }) => { res.json({ success: true, data: await suggestDiagrams(id, req.body?.articleIds) }); }));
+router.post('/:id/diagrams', handle(async (req, res, { id }) => { await saveDiagrams(id, String(req.body?.articleId || ''), req.body?.diagrams); res.json({ success: true }); }));
 
 // The Map of the Month of a monthly magazine: AI picks the places, the admin checks them on the maps and saves
 router.get('/:id/map', handle(async (_req, res, { id }) => { res.json({ success: true, data: await openMonthMap(id) }); }));

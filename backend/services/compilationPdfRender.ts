@@ -34,7 +34,7 @@ export const BOOK_TEXT = {
     guide: 'How to use this magazine', source: 'Source', map: 'Map of the Month', maps: { WORLD: 'World Map', INDIA: 'India Map' } as Record<MapSide, string>,
     mapKinds: { PLACE: 'Place', ROUTE: 'Sea route', PARK: 'Protected area', RIVER: 'River', CONFLICT: 'Conflict zone' } as Record<PlaceKind, string>,
     trackers: { WEEKLY: 'Weekly Reading Tracker', MONTHLY: 'Monthly Reading Tracker', YEARLY: 'Yearly Reading Tracker' } as Record<string, string>, tracker: ['Chapter', 'Topics', 'Read', 'MCQs', 'Revised'],
-    guideRows: [['Box', 'Static background to revise along with the news'], ['Figure', 'Key numbers, timelines and groups for quick recall'], ['QR code', 'Scan it to take the quiz on that topic'], ['News in Shorts', 'Brief facts, useful for Prelims']],
+    guideRows: [['Box', 'Static background to revise along with the news'], ['Diagram', 'Flowcharts, tables, timelines and key numbers for quick recall'], ['QR code', 'Scan it to take the quiz on that topic'], ['News in Shorts', 'Brief facts, useful for Prelims']],
   },
   hi: {
     types: { WEEKLY: 'साप्ताहिक', MONTHLY: 'मासिक', YEARLY: 'वार्षिक' } as Record<string, string>,
@@ -51,7 +51,7 @@ export const BOOK_TEXT = {
     guide: 'इस पत्रिका का उपयोग कैसे करें', source: 'स्रोत', map: 'माह का मानचित्र', maps: { WORLD: 'विश्व मानचित्र', INDIA: 'भारत का मानचित्र' } as Record<MapSide, string>,
     mapKinds: { PLACE: 'स्थान', ROUTE: 'समुद्री मार्ग', PARK: 'संरक्षित क्षेत्र', RIVER: 'नदी', CONFLICT: 'संघर्ष क्षेत्र' } as Record<PlaceKind, string>,
     trackers: { WEEKLY: 'साप्ताहिक अध्ययन ट्रैकर', MONTHLY: 'मासिक अध्ययन ट्रैकर', YEARLY: 'वार्षिक अध्ययन ट्रैकर' } as Record<string, string>, tracker: ['अध्याय', 'विषय', 'पढ़ा', 'MCQ हल किए', 'दोहराया'],
-    guideRows: [['बॉक्स', 'समाचार के साथ दोहराने योग्य स्थैतिक जानकारी'], ['चित्र', 'मुख्य आँकड़े, समयरेखा और वर्गीकरण'], ['QR कोड', 'इसे स्कैन करके उस विषय की क्विज़ हल करें'], ['संक्षिप्त समाचार', 'प्रारंभिक परीक्षा के लिए उपयोगी संक्षिप्त तथ्य']],
+    guideRows: [['बॉक्स', 'समाचार के साथ दोहराने योग्य स्थैतिक जानकारी'], ['आरेख', 'प्रवाह चार्ट, तालिकाएँ, समयरेखा और मुख्य आँकड़े'], ['QR कोड', 'इसे स्कैन करके उस विषय की क्विज़ हल करें'], ['संक्षिप्त समाचार', 'प्रारंभिक परीक्षा के लिए उपयोगी संक्षिप्त तथ्य']],
   },
 };
 
@@ -94,13 +94,13 @@ export function mapSection(lang: PdfLang, c: Pick<Period, 'maps'>): { id: string
   return maps.length ? { id: 'month-map', name: t.map, maps } : null;
 }
 
-/** What the reading tracker lists: every chapter with the number of its topics, and what comes before the chapters. */
+/** What the reading tracker lists: every chapter with the number of its topics, the PIB news before them and the maps after them. */
 export function trackerRows(lang: PdfLang, c: Period, chapters: BookChapter[]): { no: string; name: string; count: number }[] {
   const facts = factSection(lang, c), maps = mapSection(lang, c);
   return [
     ...(facts ? [{ no: '', name: facts.name, count: facts.list.length }] : []),
-    ...(maps ? [{ no: '', name: maps.name, count: maps.maps.reduce((n, m) => n + m.places.length, 0) }] : []),
     ...chapters.map(ch => ({ no: ch.no, name: ch.name, count: ch.full.length + ch.shorts.length })),
+    ...(maps ? [{ no: '', name: maps.name, count: maps.maps.reduce((n, m) => n + m.places.length, 0) }] : []),
   ];
 }
 
@@ -176,13 +176,13 @@ export function bookHtml(site: CompilationSite, lang: PdfLang, c: Period, storie
   const only = (e: Entry) => (e.story?.englishOnly && t.englishOnly ? ` ${t.englishOnly}` : '');
   const facts = factSection(lang, c);
   const maps = mapSection(lang, c);
-  const toc = (facts ? line('ch', facts.id, '', facts.name) : '') + (maps ? line('ch', maps.id, '', maps.name) : '') + chapters.map(ch => [
+  const toc = (facts ? line('ch', facts.id, '', facts.name) : '') + chapters.map(ch => [
     line('ch', ch.id, ch.no, ch.name),
     ...ch.full.map(e => line('ar', e.id, e.no, e.title + only(e))),
     ch.shortsNo && ch.shorts.length ? line('ar', `s-${ch.no}`, ch.shortsNo, t.shorts) : '',
     // A year has well over a thousand of these
     ...(c.type === 'YEARLY' ? [] : ch.shorts.map(e => line('sh', e.id, e.no, e.title + only(e)))),
-  ].join('')).join('');
+  ].join('')).join('') + (maps ? line('ch', maps.id, '', maps.name) : '');
 
   const en = (e: Entry) => (e.story?.englishOnly ? ' lang="en"' : '');
   // The code stands beside the heading; on a screen it is a link
@@ -200,7 +200,7 @@ export function bookHtml(site: CompilationSite, lang: PdfLang, c: Period, storie
   const shortHead = (e: Entry) => `<h3 id="${e.id}"><i>${e.no}</i><span>${esc(e.title)}</span></h3>`;
   const shorts = (ch: BookChapter) => (ch.shorts.length ? `${ch.shortsNo ? `<h2 class="shorts-title" id="s-${ch.no}"><i>${ch.shortsNo}</i><span>${esc(t.shorts)}</span></h2>` : ''}
     <div class="shorts">${ch.shorts.map(e => `<div class="short"${en(e)}>${ch.key === DIGEST ? shortHead(e) : withCode(e, shortHead(e), false)}${e.body}${ch.key !== DIGEST && e.story?.source ? `<div class="labels"><span>${esc(t.source)}: ${esc(e.story.source)}</span></div>` : ''}</div>`).join('')}</div>` : '');
-  const body = (facts ? `<section class="chapter facts"><h1 id="${facts.id}">${esc(facts.name)}</h1><p class="note">${esc(facts.note)}</p>${facts.html}</section>` : '') + (maps ? `<section class="chapter maps"><h1 id="${maps.id}">${esc(maps.name)}</h1>${maps.maps.map(m => `<div class="map"><h2>${esc(m.name)}</h2><img src="data:image/jpeg;base64,${m.image.toString('base64')}" alt="${esc(m.name)}"><p class="key">${[...new Set(m.places.map(p => p.kind))].map(k => `<span><i style="background:${KIND_COLOR[k]}"></i>${esc(t.mapKinds[k])}</span>`).join('')}</p><ol>${m.places.map((p, i) => `<li><i style="background:${KIND_COLOR[p.kind]}">${i + 1}</i><span><b>${esc(p.name)}:</b> ${esc(p.note)}</span></li>`).join('')}</ol></div>`).join('')}</section>` : '') + chapters.map(ch => `<section class="chapter"><h1 id="${ch.id}"><span>${ch.no}</span>${esc(ch.name)}</h1>${ch.full.map(e => full(ch, e)).join('')}${shorts(ch)}</section>`).join('');
+  const body = (facts ? `<section class="chapter facts"><h1 id="${facts.id}">${esc(facts.name)}</h1><p class="note">${esc(facts.note)}</p>${facts.html}</section>` : '') + chapters.map(ch => `<section class="chapter"><h1 id="${ch.id}"><span>${ch.no}</span>${esc(ch.name)}</h1>${ch.full.map(e => full(ch, e)).join('')}${shorts(ch)}</section>`).join('') + (maps ? `<section class="chapter maps"><h1 id="${maps.id}">${esc(maps.name)}</h1>${maps.maps.map(m => `<div class="map"><h2>${esc(m.name)}</h2><img src="data:image/jpeg;base64,${m.image.toString('base64')}" alt="${esc(m.name)}"><p class="key">${[...new Set(m.places.map(p => p.kind))].map(k => `<span><i style="background:${KIND_COLOR[k]}"></i>${esc(t.mapKinds[k])}</span>`).join('')}</p><ol>${m.places.map((p, i) => `<li><i style="background:${KIND_COLOR[p.kind]}">${i + 1}</i><span><b>${esc(p.name)}:</b> ${esc(p.note)}</span></li>`).join('')}</ol></div>`).join('')}</section>` : '');
   const rule = 'border-bottom: .4mm solid #F28C00; padding-bottom: 1.5mm; margin-bottom: 3mm; vertical-align: bottom;';
 
   return `<!DOCTYPE html><html lang="${lang}"><head><meta charset="utf-8"><title>${esc(`${t.kinds[c.type] || ''} ${t.title}: ${label}`.trim())}</title>
@@ -270,7 +270,7 @@ export function bookHtml(site: CompilationSite, lang: PdfLang, c: Period, storie
   .facts .note { color: #5A6072; margin-bottom: 3mm; }
   .facts ol { padding-left: 0; list-style-position: outside; margin-bottom: 7mm; }
   .facts li { break-inside: avoid; margin: 0 0 2mm 7mm; } .facts li::marker { font-weight: 700; }
-  .facts + .chapter, .maps + .chapter { break-before: page; }
+  .facts + .chapter, .maps { break-before: page; }
   .map + .map { break-before: page; }
   .map h2 { font-size: 13pt; color: #0C1E3B; margin: 0 0 2.5mm; }
   .map > img { display: block; max-width: 100%; max-height: 150mm; margin: 0 auto 2.5mm; }
@@ -303,13 +303,15 @@ export function bookHtml(site: CompilationSite, lang: PdfLang, c: Period, storie
   .fa-pic.fa-pib { float: none; clear: both; width: 66%; margin: 2mm auto 3mm; }
   .fa-pic.fa-pib img { max-height: 95mm; }
   figcaption { font-size: 7.5pt; color: #5A6072; text-align: center; }
-  .fa-fig { clear: both; margin: 2.5mm 0; break-inside: avoid; border: .25mm solid #C6D2E8; border-radius: 1.5mm; padding: 2.5mm 3mm; background: #F6F9FD; }
-  .fa-fig > figcaption { font-size: 9.6pt; font-weight: 700; color: #0C1E3B; margin-bottom: 2mm; }
+  .fa-fig { clear: both; margin: 2.5mm 0; break-inside: avoid; border: .3mm solid #9DB2D6; border-radius: 1.5mm; padding: 0 3mm 3mm; background: #F6F9FD; }
+  .fa-fig > figcaption { font-size: 9.6pt; font-weight: 700; color: #fff; background: #1D3A6E; margin: 0 -3mm 3mm; padding: 1.3mm 3mm; border-radius: 1.2mm 1.2mm 0 0; }
   .fa-stats, .fa-flow, .fa-timeline, .fa-tree { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2.5mm; }
   :is(.fa-stats, .fa-flow, .fa-timeline, .fa-tree) > li { flex: 1 1 28mm; margin: 0; font-size: 8.5pt; line-height: 1.4; background: #fff; border: .25mm solid #D5DDEC; border-radius: 1mm; padding: 2mm 2.5mm; position: relative; }
   :is(.fa-flow, .fa-timeline, .fa-tree) > li > b { color: #0C1E3B; font-size: 9.4pt; }
   .fa-stats > li > b { color: #0C1E3B; font-size: 13pt; line-height: 1.25; display: block; } .fa-stats span { color: #4A5166; }
-  .fa-flow { gap: 2.5mm 6mm; }
+  .fa-flow { gap: 3.5mm 6mm; counter-reset: step; }
+  .fa-flow > li { counter-increment: step; background: #FFF6E6; border: .35mm solid #F28C00; border-radius: 1.5mm; }
+  .fa-flow > li > b::before { content: counter(step); display: inline-block; width: 4.6mm; height: 4.6mm; margin-right: 1.5mm; border-radius: 50%; background: #F28C00; color: #0C1E3B; font-size: 7.6pt; line-height: 4.6mm; text-align: center; }
   .fa-flow > li:not(:last-child)::after { content: "→"; position: absolute; right: -5.4mm; top: 50%; transform: translateY(-50%); font-size: 12pt; color: #A85B00; font-weight: 700; }
   .fa-timeline > li { border-top: 1mm solid #F28C00; }
   .fa-tree > li { flex-basis: 40%; border-top: 1mm solid #0C1E3B; } .fa-tree ul { margin: 0; padding-left: 3.5mm; }
@@ -317,6 +319,7 @@ export function bookHtml(site: CompilationSite, lang: PdfLang, c: Period, storie
   th, td { border: .25mm solid #C6D2E8; padding: 1.3mm 2mm; text-align: left; vertical-align: top; background: #fff; overflow-wrap: anywhere; }
   th { background: #0C1E3B; color: #fff; }
   tr { break-inside: avoid; }
+  .fa-fig table { margin: 0; } .fa-fig tr:nth-child(even) > td { background: #EEF3FB; } .fa-fig td:first-child { font-weight: 600; color: #0C1E3B; }
   .place { break-inside: avoid; }
   .place > .fa-pic { float: left; clear: left; width: 46%; margin: 1mm 5mm 1mm 0; }
   .place ul { padding-left: 0; list-style-position: inside; }

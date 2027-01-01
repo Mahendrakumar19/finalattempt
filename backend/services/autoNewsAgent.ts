@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { db, DynamicCurrentAffairEdition, DynamicCurrentAffairArticle } from '../db';
 import { ArticleCoverService, ArticlePicture, coverImageHtml, findContextMap, findPersonPhoto, findPoliticalMap, saveImage } from './articleCoverService';
+import { hasDiagram, insertDiagrams, writeDiagrams } from './diagramWriter';
 import { VISUAL_PROMPT_JSON, VISUAL_PROMPT_RULES, renderVisualHtml, visualSectionIndex, yearsAreInNote } from './articleVisuals';
 import { readEnvList } from './envConfig';
 import { BRACKETED_SCRIPT, CHALLENGES_HEADING, NEWS_STYLE_GUIDE, STRAY_SCRIPT, boldLeadLabel, missingChallengesAt, styleProblems } from './newsStyle';
@@ -952,8 +953,25 @@ ${digest}`;
       }
     }
 
-    // The key line and the hard terms of each article, a few articles in one request
     const plainArticles = newArticles.filter(a => { const n = noteById.get(String(a.id).split('-')[2]) || {}; return !n.__alsoInNews && !n.__placeName; });
+
+    // No article stays plain text: the ones the writer gave no usable diagram get one here
+    const undrawn = plainArticles.filter(a => !hasDiagram(a.content));
+    for (let i = 0; i < undrawn.length; i += 3) {
+      const group = undrawn.slice(i, i + 3);
+      try {
+        const made = await writeDiagrams(group.map(a => ({ title: a.title, content: a.content || '' })), (p, n, ms) => this.generateJson(p, n, ms));
+        for (const [k, diagrams] of made) {
+          const own = group[k].content || '', copy = group[k].content_hi === own;
+          group[k].content = insertDiagrams(own, diagrams, 'en');
+          group[k].content_hi = copy ? group[k].content : insertDiagrams(group[k].content_hi || '', diagrams, 'hi');
+        }
+      } catch (err: any) {
+        console.warn('[AutoNewsAgent] Diagrams failed:', err?.message || err);
+      }
+    }
+
+    // The key line and the hard terms of each article, a few articles in one request
     for (let i = 0; i < plainArticles.length; i += 5) {
       const group = plainArticles.slice(i, i + 5);
       try {

@@ -209,7 +209,7 @@ export function htmlToBlocks(html: string, nextList: () => number, width = PAGE_
     const inner = room - mm(8);
     const blocks: Block[] = [];
     const caption = text($(n).children('figcaption').text()).trim();
-    if (caption) blocks.push(new Paragraph({ keepNext: true, spacing: { before: 0, after: 100 }, children: [new TextRun({ text: caption, bold: true, color: NAVY, size: 19 })] }));
+    if (caption) blocks.push(new Paragraph({ keepNext: true, spacing: { before: 0, after: 130 }, shading: fill('1D3A6E'), border: { top: line('1D3A6E', 4, 3), bottom: line('1D3A6E', 4, 3) }, children: [new TextRun({ text: ` ${caption}`, bold: true, color: 'FFFFFF', size: 19 })] }));
     const list = $(n).children('.fa-stats,.fa-flow,.fa-timeline,.fa-tree').first();
     const items = list.children('li').toArray();
     if (!items.length) walk((n.children || []).filter((x: any) => x.name !== 'figcaption'), style, {}, null, blocks, inner);
@@ -221,18 +221,18 @@ export function htmlToBlocks(html: string, nextList: () => number, width = PAGE_
       const card = Math.floor((inner - space * (perRow - 1)) / perRow);
       const widths = Array.from({ length: perRow * 2 - 1 }, (_, i) => (i % 2 ? space : card));
       const small = { ...style, size: 17 };
-      const cell = (item: any, span: number) => {
+      const cell = (item: any, span: number, step: number) => {
         const inside: Block[] = [];
         const bold = $(item).children('b,strong').first();
         const label = text(bold.text()).trim();
-        if (label) inside.push(new Paragraph({ spacing: { before: 0, after: 20, line: 250 }, children: [new TextRun({ text: label, bold: true, color: NAVY, size: stats ? 26 : 19 })] }));
+        if (label) inside.push(new Paragraph({ spacing: { before: 0, after: 20, line: 250 }, children: [...(flow ? [new TextRun({ text: `${step}. `, bold: true, color: RUST, size: 19 })] : []), new TextRun({ text: label, bold: true, color: NAVY, size: stats ? 26 : 19 })] }));
         const rest = (item.children || []).filter((x: any) => x !== bold[0] && x.name !== 'br');
         const size = card * (span + 1) / 2 + space * (span - 1) / 2;
         walk(rest, stats ? { ...small, color: '4A5166' } : small, { spacing: { before: 0, after: 20, line: 250 } }, null, inside, size - mm(5));
         if (!(inside[inside.length - 1] instanceof Paragraph)) inside.push(gap(2));
         const top = kind.includes('fa-timeline') ? line(ORANGE, 24) : tree ? line(NAVY, 24) : line('D5DDEC');
         return new TableCell({
-          columnSpan: span, width: { size, type: WidthType.DXA }, shading: fill('FFFFFF'), borders: { ...box('D5DDEC'), top },
+          columnSpan: span, width: { size, type: WidthType.DXA }, shading: fill(flow ? 'FFF6E6' : 'FFFFFF'), borders: flow ? box(ORANGE) : { ...box('D5DDEC'), top },
           margins: { top: mm(1.6), bottom: mm(1.2), left: mm(2.5), right: mm(2.5) }, children: inside,
         });
       };
@@ -241,7 +241,7 @@ export function htmlToBlocks(html: string, nextList: () => number, width = PAGE_
         const cells: TableCell[] = [];
         row.forEach((item, k) => {
           // The last card fills the rest of its row
-          cells.push(cell(item, k === row.length - 1 ? (perRow - k) * 2 - 1 : 1));
+          cells.push(cell(item, k === row.length - 1 ? (perRow - k) * 2 - 1 : 1, i + k + 1));
           if (k < row.length - 1) cells.push(new TableCell({
             width: { size: space, type: WidthType.DXA }, verticalAlign: VerticalAlign.CENTER, margins: { left: 0, right: 0 },
             children: [flow ? new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 0, after: 0 }, children: [new TextRun({ text: '→', bold: true, color: RUST, size: 24 })] }) : gap(2)],
@@ -407,12 +407,12 @@ export async function compilationDocx(site: CompilationSite, lang: PdfLang, c: {
     });
   };
   const facts = factSection(lang, c), maps = mapSection(lang, c);
-  const contents = [...(facts ? [contentsLine('ch', facts.id, '', facts.name)] : []), ...(maps ? [contentsLine('ch', maps.id, '', maps.name)] : []), ...chapters.flatMap(ch => [
+  const contents = [...(facts ? [contentsLine('ch', facts.id, '', facts.name)] : []), ...chapters.flatMap(ch => [
     contentsLine('ch', ch.id, ch.no, ch.name),
     ...ch.full.map(e => contentsLine('ar', e.id, e.no, e.title + only(e))),
     ...(ch.shortsNo && ch.shorts.length ? [contentsLine('ar', `s-${ch.no}`, ch.shortsNo, t.shorts)] : []),
     ...(c.type === 'YEARLY' ? [] : ch.shorts.map(e => contentsLine('sh', e.id, e.no, e.title + only(e)))),
-  ])];
+  ]), ...(maps ? [contentsLine('ch', maps.id, '', maps.name)] : [])];
 
   const guide = framed(PAGE_W, [
     new Paragraph({ spacing: { before: 0, after: 60 }, children: [new TextRun({ text: t.guide, bold: true, color: NAVY, size: 22 })] }),
@@ -479,19 +479,6 @@ export async function compilationDocx(site: CompilationSite, lang: PdfLang, c: {
         ...x.split(/\*\*(.+?)\*\*/).flatMap((part, n) => (part ? [new TextRun({ text: text(part), bold: n % 2 === 1 })] : []))],
     }))] },
   );
-  maps?.maps.forEach((m, i) => {
-    const size = jpegSize(m.image)!, scale = Math.min(px(182) / size.width, px(145) / size.height);
-    const kinds = [...new Map(m.places.map(p => [p.kind, p.kindName] as const))];
-    sections.push({ properties: { page, type: SectionType.NEXT_PAGE }, children: [
-      ...(i ? [] : [heading(HeadingLevel.HEADING_1, maps.id, '', maps.name)]),
-      new Paragraph({ keepNext: true, spacing: { before: 0, after: 100 }, children: [new TextRun({ text: m.name, bold: true, color: NAVY, size: 26 })] }),
-      new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 0, after: 80, line: 240 }, children: [new ImageRun({ type: 'jpg', data: m.image, transformation: { width: Math.round(size.width * scale), height: Math.round(size.height * scale) } })] }),
-      new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 0, after: 120 }, children: kinds.flatMap(([k, name], n) => [new TextRun({ text: `${n ? '     ' : ''}● `, color: KIND_COLOR[k].slice(1), size: 20 }), new TextRun({ text: name, size: 17 })]) }),
-    ] }, { properties: { page, type: SectionType.CONTINUOUS, column: { count: 2, space: GAP } }, children: m.places.map((p, n) => new Paragraph({
-      keepLines: true, spacing: { before: 0, after: 90 }, tabStops: [{ type: TabStopType.LEFT, position: mm(7) }], indent: { left: mm(7), hanging: mm(7) },
-      children: [...(n === Math.ceil(m.places.length / 2) ? [new ColumnBreak()] : []), new TextRun({ text: `${n + 1}.`, bold: true, color: KIND_COLOR[p.kind].slice(1) }), new TextRun({ children: [new Tab()] }), new TextRun({ text: `${text(p.name)}: `, bold: true }), new TextRun(text(p.note))],
-    })) });
-  });
   chapters.forEach((ch, i) => {
     const body: Block[] = [heading(HeadingLevel.HEADING_1, ch.id, ch.no, ch.name), ...ch.full.flatMap(e => article(ch, e))];
     if (ch.shortsNo && ch.shorts.length) body.push(heading(HeadingLevel.HEADING_2, `s-${ch.no}`, ch.shortsNo, t.shorts));
@@ -504,6 +491,20 @@ export async function compilationDocx(site: CompilationSite, lang: PdfLang, c: {
           ...(ch.key !== DIGEST && e.story?.source ? [new Paragraph({ spacing: { before: 0, after: 60 }, children: sourceName(e.story, false) })] : [])];
       }),
     });
+  });
+  // The maps close the magazine
+  maps?.maps.forEach((m, i) => {
+    const size = jpegSize(m.image)!, scale = Math.min(px(182) / size.width, px(145) / size.height);
+    const kinds = [...new Map(m.places.map(p => [p.kind, p.kindName] as const))];
+    sections.push({ properties: { page, type: SectionType.NEXT_PAGE }, children: [
+      ...(i ? [] : [heading(HeadingLevel.HEADING_1, maps.id, '', maps.name)]),
+      new Paragraph({ keepNext: true, spacing: { before: 0, after: 100 }, children: [new TextRun({ text: m.name, bold: true, color: NAVY, size: 26 })] }),
+      new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 0, after: 80, line: 240 }, children: [new ImageRun({ type: 'jpg', data: m.image, transformation: { width: Math.round(size.width * scale), height: Math.round(size.height * scale) } })] }),
+      new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 0, after: 120 }, children: kinds.flatMap(([k, name], n) => [new TextRun({ text: `${n ? '     ' : ''}● `, color: KIND_COLOR[k].slice(1), size: 20 }), new TextRun({ text: name, size: 17 })]) }),
+    ] }, { properties: { page, type: SectionType.CONTINUOUS, column: { count: 2, space: GAP } }, children: m.places.map((p, n) => new Paragraph({
+      keepLines: true, spacing: { before: 0, after: 90 }, tabStops: [{ type: TabStopType.LEFT, position: mm(7) }], indent: { left: mm(7), hanging: mm(7) },
+      children: [...(n === Math.ceil(m.places.length / 2) ? [new ColumnBreak()] : []), new TextRun({ text: `${n + 1}.`, bold: true, color: KIND_COLOR[p.kind].slice(1) }), new TextRun({ children: [new Tab()] }), new TextRun({ text: `${text(p.name)}: `, bold: true }), new TextRun(text(p.note))],
+    })) });
   });
 
   const level = (format: any, sign: (l: number) => string) => [0, 1, 2, 3].map(l => ({

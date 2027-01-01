@@ -3,11 +3,12 @@
 // Review of weekly, monthly and yearly compilations. Each site (Final Attempt, Orbit360) has its own PDFs and its
 // own approval. Readers see nothing of a new compilation until it is approved here for their site.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Eye, FileText, FileType2, Heading, Highlighter, ImagePlus, Languages, ListChecks, ListOrdered, Loader2, Map as MapIcon, RefreshCw, Undo2, Upload } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Eye, FileText, FileType2, Heading, Highlighter, ImagePlus, Languages, ListChecks, ListOrdered, Loader2, Map as MapIcon, RefreshCw, Undo2, Upload, Workflow } from 'lucide-react';
 import { adminHeaders, warnIfRefused } from '@/utils/adminAuth';
 import { notify } from '@/utils/notify';
 import ArticleChallenges from './ArticleChallenges';
 import ArticleNotes from './ArticleNotes';
+import ArticleDiagrams from './ArticleDiagrams';
 import CompilationTopics from './CompilationTopics';
 import HindiTitles from './HindiTitles';
 import MonthMap from './MonthMap';
@@ -39,6 +40,7 @@ interface Row {
   mapPlaces?: number;
   /** Articles with no key line and no glossary. Only those printed in full are offered. */
   withoutNotes?: number;
+  withoutDiagrams?: number;
   /** Articles about a PIB release that have none of its infographics and were not looked at yet. */
   withoutPibPictures?: number;
   /** Articles with a Way Forward but no challenges section. */
@@ -86,6 +88,7 @@ export default function CompilationReviewAdmin() {
   const [challengesOf, setChallengesOf] = useState<Row | null>(null);
   const [mapOf, setMapOf] = useState<Row | null>(null);
   const [notesOf, setNotesOf] = useState<Row | null>(null);
+  const [diagramsOf, setDiagramsOf] = useState<Row | null>(null);
   const [factsOf, setFactsOf] = useState<Row | null>(null);
   const [subheadsOf, setSubheadsOf] = useState<Row | null>(null);
   const [titlesOf, setTitlesOf] = useState<Row | null>(null);
@@ -305,6 +308,7 @@ export default function CompilationReviewAdmin() {
                 {SITES.some(s => row.sites[s].files.hi?.englishOnly) && <button disabled={!!busy} onClick={() => setTitlesOf(row)} className={`${BTN} ${PLAIN}`}><Languages size={12} /> Hindi titles</button>}
                 {row.pibFacts !== undefined && <button disabled={!!busy} onClick={() => setFactsOf(row)} title="The first chapter: important PIB news in 3 to 4 lines each" className={`${BTN} ${PLAIN}`}><ListOrdered size={12} /> {row.pibFacts ? `PIB-${row.pibFacts} Orbit` : 'Add PIB-50 Orbit'}</button>}
                 {row.mapPlaces !== undefined && <button disabled={!!busy} onClick={() => setMapOf(row)} title="A world map and an India map with the places in the news" className={`${BTN} ${PLAIN}`}><MapIcon size={12} /> {row.mapPlaces ? 'Map of the Month' : 'Add Map of the Month'}</button>}
+                {!!row.withoutDiagrams && <button disabled={!!busy} onClick={() => setDiagramsOf(row)} title="Flowcharts, tables and timelines for the articles printed in full that have none" className={`${BTN} ${PLAIN}`}><Workflow size={12} /> Add flowcharts and tables</button>}
                 {!!row.withoutNotes && <button disabled={!!busy} onClick={() => setNotesOf(row)} title="One key line in large type, and a small glossary, for the articles printed in full" className={`${BTN} ${PLAIN}`}><Highlighter size={12} /> Add key lines and terms</button>}
                 {!!row.withoutSubheads && <button disabled={!!busy} onClick={() => setSubheadsOf(row)} title="Articles whose points have no bold subheads" className={`${BTN} ${PLAIN}`}><Heading size={12} /> Add subheads ({row.withoutSubheads})</button>}
                 {!!row.withoutPibPictures && <button disabled={!!busy} onClick={() => setPicturesOf(row)} title="Articles about a PIB release, to look for useful infographics on its page" className={`${BTN} ${PLAIN}`}><ImagePlus size={12} /> Add PIB pictures ({row.withoutPibPictures})</button>}
@@ -326,6 +330,7 @@ export default function CompilationReviewAdmin() {
       {fixing && <WrongLetters call={call} onClose={() => { setFixing(false); countWrong(); load(); }} />}
       {factsOf && <PibFacts key={factsOf.id} id={factsOf.id} title={factsOf.title} call={call} onClose={() => { setFactsOf(null); load(); }} />}
       {mapOf && <MonthMap key={mapOf.id} id={mapOf.id} title={mapOf.title} call={call} onClose={() => { setMapOf(null); load(); }} />}
+      {diagramsOf && <ArticleDiagrams key={diagramsOf.id} id={diagramsOf.id} title={diagramsOf.title} call={call} onClose={() => { setDiagramsOf(null); load(); }} />}
       {notesOf && <ArticleNotes key={notesOf.id} id={notesOf.id} title={notesOf.title} call={call} onClose={() => { setNotesOf(null); load(); }} />}
       {subheadsOf && <PointSubheads key={subheadsOf.id} id={subheadsOf.id} title={subheadsOf.title} call={call} onClose={() => { setSubheadsOf(null); load(); }} />}
       {picturesOf && <PibPictures key={picturesOf.id} id={picturesOf.id} title={picturesOf.title} call={call} onClose={() => { setPicturesOf(null); load(); }} />}
