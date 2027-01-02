@@ -4,27 +4,58 @@
     {
       "name": "frontend",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["--prefix", "frontend", "run", "dev"],
+      "runtimeArgs": [
+        "--prefix",
+        "frontend",
+        "run",
+        "dev"
+      ],
       "port": 3000
     },
     {
       "name": "backend",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["--prefix", "backend", "run", "dev"],
+      "runtimeArgs": [
+        "--prefix",
+        "backend",
+        "run",
+        "dev"
+      ],
       "port": 5000
     },
     {
       "name": "orbit360",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["--prefix", "orbit360", "run", "dev"],
+      "runtimeArgs": [
+        "--prefix",
+        "orbit360",
+        "run",
+        "dev"
+      ],
       "port": 3100
     },
     {
       "name": "flutter-web",
       "runtimeExecutable": "npx",
-      "runtimeArgs": ["--yes", "serve", "-s", "build/web", "-l", "3000"],
+      "runtimeArgs": [
+        "--yes",
+        "serve",
+        "-s",
+        "build/web",
+        "-l",
+        "3000"
+      ],
       "cwd": "flutter-app",
       "port": 3000
+    },
+    {
+      "name": "voice-studio",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "orbit360/video-samples/tools/record-server.js"
+      ],
+      "port": 5310,
+      "url": "http://127.0.0.1:5310"
     }
   ]
 }
