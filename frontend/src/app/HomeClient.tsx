@@ -43,7 +43,7 @@ import FreeToolsShowcase from '@/components/home/FreeToolsShowcase';
 import { useAutoScroll } from '@/hooks/useAutoScroll';
 
 // Lazy-load below-fold heavy component — deferred until viewport scroll
-const FIXED_HERO_BANNER = '/images/home-hero-banner.webp';
+const FIXED_HERO_BANNER = '/images/home-hero-banner-v2.webp';
 const MOBILE_HERO_CACHE_KEY = 'fa-hero-mobile';
 const PHONE_QUERY = '(max-width: 639px)';
 const subscribePhone = (cb: () => void) => {
