@@ -50,13 +50,45 @@ export function readDiagram(input: any, hindi: boolean): Diagram | null {
 
 const year = (s: string) => Number(/(?<!\d)(?:1[5-9]|20)\d{2}(?!\d)/.exec(s)?.[0] || 0);
 
-/** Every column has a name and every cell is filled; a timeline has only dates, in their order. */
-function wellMade(d: Diagram): boolean {
-  if (d.type === 'comparison') return d.en.rows.length >= 3 && [d.en, d.hi].every(t => t.columns.every(Boolean) && t.rows.every(r => r.length === t.columns.length && r.every(Boolean)));
-  if (d.type === 'classification') return d.en.items.every(i => i.points.length || i.text);
-  if (d.type !== 'timeline') return d.en.items.every(i => i.text);
+/** Why a diagram is badly made, or '': every column has a name and every cell is filled; a timeline has only dates, in their order. */
+function badlyMade(d: Diagram, hindi: boolean): string {
+  if (d.type === 'comparison') {
+    if (d.en.rows.length < 3) return 'The table has fewer than 3 rows.';
+    return (hindi ? [d.en, d.hi] : [d.en]).every(t => t.columns.every(Boolean) && t.rows.every(r => r.length === t.columns.length && r.every(Boolean))) ? '' : 'A column name or a cell of the table is empty.';
+  }
+  if (d.type === 'classification') return d.en.items.every(i => i.points.length || i.text) ? '' : 'A group has no points under it.';
+  if (d.type !== 'timeline') return d.en.items.every(i => i.text) ? '' : 'A step has no text.';
   const years = d.en.items.map(i => year(i.label));
-  return d.en.items.every(i => /\d/.test(i.label) && i.text) && years.every((y, i) => !i || !y || y >= years[i - 1]);
+  if (!d.en.items.every(i => /\d/.test(i.label) && i.text)) return 'A line of the timeline has no date or no text.';
+  return years.every((y, i) => !i || !y || y >= years[i - 1]) ? '' : 'The dates of the timeline are not in order.';
+}
+
+const MAIN: VisualType[] = ['flowchart', 'comparison', 'timeline'];
+/** The word around a match, to show the admin where the mistake is. */
+const around = (s: string, re: RegExp) => { const m = re.exec(s); return m ? s.slice(Math.max(0, m.index - 12), m.index + 12).trim() : ''; };
+
+/**
+ * Why a diagram cannot be used as it is, or ''. `fatal` means it is too broken to show. Otherwise it is a slip in
+ * the text (a letter of another script, a number that does not hold), which the admin can correct in a moment.
+ */
+function judge(raw: any, source: string, hindi: boolean): { d?: Diagram; why: string; fatal: boolean } {
+  const type = String(raw?.type || '').toLowerCase();
+  const kind = VISUAL_TYPES.includes(type as VisualType) ? type : 'diagram';
+  const d = readDiagram(raw, hindi);
+  if (!d) {
+    const probe = readDiagram(raw, false);
+    return { why: !VISUAL_TYPES.includes(type as VisualType) ? `The AI gave an unknown kind of diagram ("${type.slice(0, 20)}").` : !probe ? `The ${kind} was too short to draw.` : `The English and Hindi ${kind} do not have the same number of lines.`, fatal: true };
+  }
+  const made = badlyMade(d, hindi);
+  if (made) return { why: made, fatal: true };
+  const en = plain(renderVisualHtml(d, 'en')), hi = hindi ? plain(renderVisualHtml(d, 'hi')) : '';
+  const why = HINDI.test(en) ? `The English ${kind} has Hindi letters in it: “${around(en, HINDI)}”.`
+    : hindi && !HINDI.test(hi) ? `The Hindi ${kind} is not in Hindi.`
+      : STRAY_SCRIPT.test(en + hi) ? `A letter of another script (such as Urdu or Russian) is in the ${kind}: “${around(en + ' ' + hi, STRAY_SCRIPT)}”.`
+        : hindi && MIXED.test(hi) ? `An English letter is joined to a Hindi word in the ${kind}: “${around(hi, MIXED)}”.`
+          : FILLER.test(en) || FILLER.test(hi) ? `The ${kind} talks about the exam, not the news.`
+            : !numbersHold(en, hindi ? hi : en, source) ? `A number in the ${kind} is not in the article, or differs between English and Hindi.` : '';
+  return { d, why, fatal: false };
 }
 
 /** Puts the diagrams after their sections and changes nothing else. */
@@ -73,11 +105,8 @@ export function insertDiagrams(html: string, diagrams: Diagram[], lang: Lang): s
   return html;
 }
 
-/**
- * Draws up one or two diagrams for each of a few articles in one request. One with a mistake in it is left out.
- * `strict` accepts an article only with a flowchart, table or timeline; the caller asks again without it for the rest.
- */
-export async function writeDiagrams(articles: { title: string; content: string }[], generateJson: GenerateJson, strict = false): Promise<Map<number, Diagram[]>> {
+/** One request for the diagrams of a few articles: the AI's reply, with the text each diagram is checked against. */
+async function askDiagrams(articles: { title: string; content: string }[], generateJson: GenerateJson) {
   const texts = articles.map(a => plain(`${a.title}. ${a.content}`).slice(0, 6000));
   const heads = articles.map(a => diagramSections(a.content));
   const reply = await generateJson(`You design the diagrams of a current affairs magazine for UPSC and State PCS students. For EACH article below make 1 or 2 diagrams, in English and Hindi, that let a student revise the article at a glance.
@@ -101,7 +130,8 @@ Rules:
 - Use ONLY facts, names, years and numbers that stand in the article. Add nothing of your own.
 - "title" is 3 to 9 words and says what the diagram shows. Not the title of the article again.
 - "section" is the number of the heading in the article that the diagram belongs under.
-- "hi" says the same as "en", item by item and row by row, in natural exam Hindi in Devanagari with the digits 0-9. Abbreviations may stay in English letters, but never mix English letters into a Hindi word.
+- "hi" says the same as "en", item by item and row by row, with the same number of items and rows, in natural exam Hindi in Devanagari with the digits 0-9. Abbreviations may stay in English letters, but never mix English letters into a Hindi word, and never use a letter of Urdu, Arabic, Russian or any other script.
+- Every number in a diagram stands in the article, and the Hindi has the same numbers as the English.
 - Never write about the exam itself.
 Return ONLY valid JSON. A table has "columns" and "rows" of plain strings; every other kind has "items" (with "points" only for a classification):
 {"articles":[{"article":1,"diagrams":[
@@ -111,19 +141,68 @@ Return ONLY valid JSON. A table has "columns" and "rows" of plain strings; every
 
 ${texts.map((t, i) => `ARTICLE ${i + 1}: ${t}\nHEADINGS OF ARTICLE ${i + 1}: ${heads[i].map((h, n) => `${n + 1}. ${h}`).join(' | ') || '1. (none)'}`).join('\n\n')}`, 12000, 60000);
 
-  const out = new Map<number, Diagram[]>();
+  return { texts, heads, reply };
+}
+
+/** The articles of the reply, each once, as [index, its raw diagrams]. */
+const repliedArticles = (reply: any, count: number) => {
+  const seen = new Map<number, any[]>();
   for (const a of list(reply?.articles)) {
     const i = Number(a?.article) - 1;
-    if (!texts[i] || out.has(i)) continue;
-    const good: Diagram[] = [];
-    for (const raw of list(a.diagrams)) {
-      const d = readDiagram(raw, true);
-      if (!d || !wellMade(d) || good.length >= MAX_DIAGRAMS || good.some(x => x.type === d.type)) continue;
-      const en = plain(renderVisualHtml(d, 'en')), hi = plain(renderVisualHtml(d, 'hi'));
-      if (HINDI.test(en) || !HINDI.test(hi) || STRAY_SCRIPT.test(en + hi) || MIXED.test(hi) || FILLER.test(en) || FILLER.test(hi) || !numbersHold(en, hi, texts[i])) continue;
-      good.push({ ...d, section: Math.min(d.section, Math.max(heads[i].length, 1)) });
-    }
-    if (strict ? good.some(d => ['flowchart', 'comparison', 'timeline'].includes(d.type)) : good.length) out.set(i, good);
+    if (i >= 0 && i < count && !seen.has(i)) seen.set(i, list(a?.diagrams));
   }
+  return seen;
+};
+const place = (d: Diagram, heads: string[]) => ({ ...d, section: Math.min(d.section, Math.max(heads.length, 1)) });
+
+/**
+ * Draws up one or two diagrams for each of a few articles in one request, for the daily news agent: nobody checks
+ * them, so one with a mistake in it is left out. `strict` accepts an article only with a flowchart, table or timeline.
+ */
+export async function writeDiagrams(articles: { title: string; content: string }[], generateJson: GenerateJson, strict = false): Promise<Map<number, Diagram[]>> {
+  const { texts, heads, reply } = await askDiagrams(articles, generateJson);
+  const out = new Map<number, Diagram[]>();
+  for (const [i, raws] of repliedArticles(reply, texts.length)) {
+    const good: Diagram[] = [];
+    for (const raw of raws) {
+      const { d, why } = judge(raw, texts[i], true);
+      if (!d || why || good.length >= MAX_DIAGRAMS || good.some(x => x.type === d.type)) continue;
+      good.push(place(d, heads[i]));
+    }
+    if (strict ? good.some(d => MAIN.includes(d.type)) : good.length) out.set(i, good);
+  }
+  return out;
+}
+
+/** A draft for the admin. `problem` is a slip in its text that the admin should correct before saving. */
+export type DraftDiagram = Diagram & { problem?: string };
+export interface DraftResult { diagrams: DraftDiagram[]; reasons: string[] }
+
+/** How good a set of drafts is: a flowchart, table or timeline first, then drafts without slips, then more of them. */
+export const draftScore = (ds: DraftDiagram[]) => (ds.some(d => MAIN.includes(d.type) && !d.problem) ? 100 : 0) + (ds.some(d => MAIN.includes(d.type)) ? 10 : 0) + ds.filter(d => !d.problem).length * 2 + ds.length;
+/** Good enough not to ask the AI again. */
+export const draftDone = (ds: DraftDiagram[]) => ds.some(d => MAIN.includes(d.type) && !d.problem);
+
+/**
+ * Drafts for the admin window, who reads and corrects each one. A diagram with a slip in its text is kept with a
+ * note of the slip, since correcting a letter is quicker than drawing it again; only one too broken to show is left
+ * out. `reasons` says why each left-out or noted diagram was not clean, so that a failure can be explained.
+ */
+export async function draftDiagrams(articles: { title: string; content: string; hindi: boolean }[], generateJson: GenerateJson): Promise<Map<number, DraftResult>> {
+  const { texts, heads, reply } = await askDiagrams(articles, generateJson);
+  const replied = repliedArticles(reply, texts.length);
+  const out = new Map<number, DraftResult>();
+  texts.forEach((_, i) => {
+    const raws = replied.get(i);
+    const result: DraftResult = { diagrams: [], reasons: raws ? (raws.length ? [] : ['The AI gave no diagram for this article.']) : ['The AI left this article out of its reply.'] };
+    const judged = (raws || []).map(raw => judge(raw, texts[i], articles[i].hindi));
+    // Clean ones first, so that a slip is kept only where nothing clean of its kind came
+    for (const { d, why, fatal } of [...judged.filter(j => !j.why), ...judged.filter(j => j.why)]) {
+      if (why) result.reasons.push(why);
+      if (!d || fatal || result.diagrams.length >= MAX_DIAGRAMS || result.diagrams.some(x => x.type === d.type)) continue;
+      result.diagrams.push(why ? { ...place(d, heads[i]), problem: why } : place(d, heads[i]));
+    }
+    out.set(i, result);
+  });
   return out;
 }

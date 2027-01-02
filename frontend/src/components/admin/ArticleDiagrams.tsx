@@ -10,14 +10,17 @@ interface Article { articleId: string; title: string; date: string; url: string;
 interface Text { title: string; items: { label: string; text: string; points: string[] }[]; columns: string[]; rows: string[][] }
 type Kind = 'flowchart' | 'timeline' | 'classification' | 'comparison' | 'stats';
 type Lang = 'en' | 'hi';
-interface Diagram { type: Kind; section: number; en: Text; hi: Text }
+interface Diagram { type: Kind; section: number; en: Text; hi: Text; problem?: string }
 /** A diagram while it is edited: its text as lines. */
-interface Draft { type: Kind; section: number; title: Record<Lang, string>; lines: Record<Lang, string>; editing: boolean }
+/** `problem` is the slip the AI made in it, shown until the text is changed. */
+interface Draft { type: Kind; section: number; title: Record<Lang, string>; lines: Record<Lang, string>; editing: boolean; problem?: string }
 interface State { diagrams: Draft[]; error?: string; busy?: 'writing' | 'saving' }
 type Call = (path: string, init?: { method?: string; json?: unknown }) => Promise<{ success: boolean; error?: string; data?: unknown }>;
 
 const SHOWN = 3; // drafts kept ready, so that the AI does not draw a hundred nobody looks at
 const HINDI = /[\u0900-\u097F]/;
+/** Letters of scripts other than Latin and Devanagari, which the server refuses; the same list as STRAY_SCRIPT there. */
+const STRAY = /[\u0400-\u04FF\u0590-\u06FF\u0980-\u0E7F\u3001-\u30FF\u3400-\u9FFF\uAC00-\uD7AF\uFB50-\uFDFF\uFE70-\uFEFC]/;
 const BTN = 'inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold disabled:opacity-50 cursor-pointer disabled:cursor-default';
 const PLAIN = 'border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200';
 const KINDS: Record<Kind, [string, string]> = {
@@ -44,7 +47,7 @@ function read(type: Kind, title: string, lines: string): Text {
   }) };
 }
 const diagramOf = (d: Draft): Diagram => ({ type: d.type, section: d.section, en: read(d.type, d.title.en, d.lines.en), hi: read(d.type, d.title.hi, d.lines.hi) });
-const draftOf = (d: Diagram): Draft => ({ type: d.type, section: d.section, title: { en: d.en.title, hi: d.hi.title }, lines: { en: toLines(d.type, d.en), hi: toLines(d.type, d.hi) }, editing: false });
+const draftOf = (d: Diagram): Draft => ({ type: d.type, section: d.section, title: { en: d.en.title, hi: d.hi.title }, lines: { en: toLines(d.type, d.en), hi: toLines(d.type, d.hi) }, editing: false, problem: d.problem });
 
 /** What keeps a diagram from being saved, or ''. */
 function fault(d: Draft, hindi: boolean): string {
@@ -56,6 +59,8 @@ function fault(d: Draft, hindi: boolean): string {
     if (d.type === 'comparison' && (t.columns.length < 2 || t.columns.length > 4 || t.columns.length !== made.en.columns.length || t.rows.some(r => r.length !== t.columns.length))) return 'Every row needs as many cells as there are columns, 2 to 4.';
     if (d.type === 'stats' && t.items.some(i => !/\d/.test(i.label) || !i.text)) return 'Every line needs a number, a colon and what it measures.';
   }
+  const stray = (hindi ? [d.title.en, d.lines.en, d.title.hi, d.lines.hi] : [d.title.en, d.lines.en]).join('\n').match(STRAY);
+  if (stray) return `Correct the letter “${stray[0]}”: it is of another script, such as Urdu or Russian.`;
   return '';
 }
 
@@ -87,9 +92,9 @@ export default function ArticleDiagrams({ id, title, call, onClose }: { id: stri
   const write = useCallback(async (ids: string[]) => {
     ids.forEach(a => put(a, { busy: 'writing', error: undefined }));
     const r = await call(`${path}/suggest`, { method: 'POST', json: { articleIds: ids } });
-    const found = (r.data || {}) as Record<string, Diagram[]>;
-    ids.forEach(a => put(a, r.success && found[a] ? { diagrams: found[a].map(draftOf), busy: undefined }
-      : { busy: undefined, error: r.success ? 'The AI could not draw this one without a mistake. Try Draw again, or skip it.' : r.error || 'The diagrams could not be made.' }));
+    const { drafts = {}, reasons = {} } = (r.data || {}) as { drafts?: Record<string, Diagram[]>; reasons?: Record<string, string> };
+    ids.forEach(a => put(a, r.success && drafts[a]?.length ? { diagrams: drafts[a].map(draftOf), busy: undefined }
+      : { busy: undefined, diagrams: [], error: r.success ? `The AI could not draw this one. ${reasons[a] || ''} Try Draw again, or skip it.`.replace(/\s+/g, ' ') : r.error || 'The diagrams could not be made.' }));
   }, [call, path, put]);
 
   useEffect(() => {
@@ -104,7 +109,8 @@ export default function ArticleDiagrams({ id, title, call, onClose }: { id: stri
     if (next.length) Promise.resolve().then(() => write(next.map(a => a.articleId)));
   }, [list, write]);
 
-  const change = (articleId: string, at: number, d: Partial<Draft>) => put(articleId, { diagrams: states[articleId].diagrams.map((x, i) => (i === at ? { ...x, ...d } : x)) });
+  // Once its text is changed, the note of the AI's slip no longer applies
+  const change = (articleId: string, at: number, d: Partial<Draft>) => put(articleId, { diagrams: states[articleId].diagrams.map((x, i) => (i === at ? { ...x, ...d, ...(d.title || d.lines ? { problem: undefined } : {}) } : x)) });
   const drop = (articleId: string) => setList(old => old!.filter(a => a.articleId !== articleId));
   const save = async (a: Article) => {
     put(a.articleId, { busy: 'saving' });
@@ -170,7 +176,7 @@ export default function ArticleDiagrams({ id, title, call, onClose }: { id: stri
                             <button onClick={() => change(a.articleId, at, { editing: !d.editing })} aria-expanded={d.editing} className={`${BTN} ${PLAIN}`}><Pencil size={12} /> {d.editing ? 'Close editing' : 'Edit'}</button>
                             <button onClick={() => put(a.articleId, { diagrams: s.diagrams.filter((_, i) => i !== at) })} aria-label={`Remove the ${KINDS[d.type][0].toLowerCase()}`} className={`${BTN} ${PLAIN}`}><Trash2 size={12} /></button>
                           </div>
-                          {wrong && <p className="text-xs text-red-600">{wrong}</p>}
+                          {wrong ? <p className="text-xs text-red-600">{wrong}</p> : d.problem && <p className="text-xs text-amber-700 dark:text-amber-400">Check this before saving. {d.problem}</p>}
                           <div className={`grid gap-3 ${a.hindi ? 'lg:grid-cols-2' : ''}`}>
                             {langs.map(lang => (
                               <div key={lang} className="grid gap-2 content-start min-w-0" lang={lang}>

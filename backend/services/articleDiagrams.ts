@@ -8,7 +8,7 @@ import { renderVisualHtml } from './articleVisuals';
 import { autoNewsAgent } from './autoNewsAgent';
 import { memoryCache } from './cacheService';
 import { listTopics } from './compilationReview';
-import { Diagram, diagramSections, hasDiagram, insertDiagrams, MAX_DIAGRAMS, readDiagram, writeDiagrams } from './diagramWriter';
+import { Diagram, diagramSections, draftDiagrams, DraftDiagram, draftDone, draftScore, hasDiagram, insertDiagrams, MAX_DIAGRAMS, readDiagram } from './diagramWriter';
 import { DIGEST } from './magazinePlan';
 import { STRAY_SCRIPT } from './newsStyle';
 import { sectionOf } from './orbitShape';
@@ -16,6 +16,8 @@ import { ReviewError } from './reviewError';
 import { HINDI } from './textChecks';
 
 const MAX_AT_ONCE = 3;
+/** Requests at most for one set of articles. The last asks only for those still without any draft. */
+const ROUNDS = 3;
 
 /** An article that could have a diagram and does not. Places have their map, and "Also in News" is only short items. */
 export const lacksDiagram = (a: DynamicCurrentAffairArticle) =>
@@ -37,24 +39,38 @@ export async function listWithoutDiagrams(id: string) {
     .filter(a => a.sections.length);
 }
 
-/** Drafts for a few articles. Saves nothing. */
-export async function suggestDiagrams(id: string, input: unknown): Promise<Record<string, Diagram[]>> {
+/** Drafts for a few articles, and for those without any, why not. Saves nothing. */
+export async function suggestDiagrams(id: string, input: unknown): Promise<{ drafts: Record<string, DraftDiagram[]>; reasons: Record<string, string> }> {
   const wanted = new Set((Array.isArray(input) ? input : []).map(String));
   const list = (await articlesOf(id)).filter(a => wanted.has(a.id));
   if (!list.length || list.length > MAX_AT_ONCE) throw new ReviewError('These articles are no longer part of the compilation. Close this window and open it again.', 409);
-  const found: Record<string, Diagram[]> = {};
-  // What had a mistake in it is asked for once more
-  for (let round = 0; round < 2; round++) {
-    const rest = list.filter(a => !found[a.id]);
+  const best: Record<string, DraftDiagram[]> = {}, why: Record<string, string[]> = {};
+  let failed = '';
+  // An article without a clean flowchart, table or timeline is asked for again; the best drafts of all rounds are kept
+  for (let round = 0; round < ROUNDS; round++) {
+    const rest = list.filter(a => !draftDone(best[a.id] || []) && (round < ROUNDS - 1 || !(best[a.id] || []).length));
     if (!rest.length) break;
     try {
-      for (const [i, diagrams] of await writeDiagrams(rest.map(a => ({ title: a.title, content: a.content || '' })), (p, n, ms) => autoNewsAgent.generateJson(p, n, ms), !round)) found[rest[i].id] = diagrams;
+      const made = await draftDiagrams(rest.map(a => ({ title: a.title, content: a.content || '', hindi: hasHindi(a) })), (p, n, ms) => autoNewsAgent.generateJson(p, n, ms));
+      for (const [i, r] of made) {
+        const a = rest[i];
+        if (draftScore(r.diagrams) > draftScore(best[a.id] || [])) best[a.id] = r.diagrams;
+        (why[a.id] ||= []).push(...r.reasons);
+      }
     } catch (e: any) {
-      console.error('[Diagrams]', String(e?.message || e).slice(0, 300));
-      if (round && !Object.keys(found).length) throw new ReviewError('The AI did not answer. Its quota may be used up for now; try again later.', 503);
+      failed = String(e?.message || e);
+      console.error('[Diagrams] The AI request failed:', failed.slice(0, 300));
     }
   }
-  return found;
+  const drafts: Record<string, DraftDiagram[]> = {}, reasons: Record<string, string> = {};
+  for (const a of list) {
+    if (best[a.id]?.length) { drafts[a.id] = best[a.id]; continue; }
+    const seen = [...new Set(why[a.id] || [])];
+    reasons[a.id] = seen.length ? seen.slice(0, 3).join(' ') : failed ? 'The AI did not answer. Its quota may be used up for now; try again later.' : 'The AI gave nothing that could be drawn.';
+    console.warn(`[Diagrams] No draft for "${a.title.slice(0, 80)}": ${reasons[a.id]}`);
+  }
+  if (!Object.keys(drafts).length && failed && !Object.keys(why).length) throw new ReviewError('The AI did not answer. Its quota may be used up for now; try again later.', 503);
+  return { drafts, reasons };
 }
 
 export async function saveDiagrams(id: string, articleId: string, input: unknown): Promise<void> {
