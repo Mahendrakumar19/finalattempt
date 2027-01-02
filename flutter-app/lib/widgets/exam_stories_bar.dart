@@ -115,29 +115,29 @@ class _ExamStoriesBarState extends State<ExamStoriesBar> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 16),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
                 'Exam Stories & Updates',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppTheme.textDarkPrimary),
+                style: AppText.cardTitle.copyWith(color: AppTheme.textDarkPrimary),
               ),
-              Text(
+              const Text(
                 'Tap to view',
-                style: TextStyle(fontSize: 11, color: AppTheme.textMuted, fontWeight: FontWeight.w500),
+                style: TextStyle(fontSize: AppFontSize.caption, color: AppTheme.textMuted, fontWeight: FontWeight.w500),
               ),
             ],
           ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: AppSpacing.md),
         SizedBox(
           height: 84,
           child: ListView.builder(
             scrollDirection: Axis.horizontal,
             physics: const BouncingScrollPhysics(),
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
             itemCount: _stories.length,
             itemBuilder: (context, index) {
               final story = _stories[index];
@@ -146,11 +146,11 @@ class _ExamStoriesBarState extends State<ExamStoriesBar> {
               return GestureDetector(
                 onTap: () => _openStory(context, index),
                 child: Padding(
-                  padding: const EdgeInsets.only(right: 14),
+                  padding: const EdgeInsets.only(right: AppSpacing.lg),
                   child: Column(
                     children: [
                       Container(
-                        padding: const EdgeInsets.all(2.5),
+                        padding: const EdgeInsets.all(AppSpacing.xs),
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
                           gradient: isViewed
@@ -169,17 +169,17 @@ class _ExamStoriesBarState extends State<ExamStoriesBar> {
                             color: Theme.of(context).brightness == Brightness.dark
                                 ? const Color(0xFF1E293B)
                                 : Colors.white,
-                            border: Border.all(color: Colors.white, width: 2),
+                            border: Border.all(color: Colors.white, width: AppSpacing.xs),
                           ),
                           child: Center(
                             child: Text(
                               story.iconEmoji,
-                              style: const TextStyle(fontSize: 22),
+                              style: const TextStyle(fontSize: AppFontSize.display),
                             ),
                           ),
                         ),
                       ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: AppSpacing.xs),
                       SizedBox(
                         width: 64,
                         child: Text(
@@ -188,7 +188,7 @@ class _ExamStoriesBarState extends State<ExamStoriesBar> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 9,
+                            fontSize: AppFontSize.caption,
                             fontWeight: isViewed ? FontWeight.normal : FontWeight.bold,
                             color: isViewed ? AppTheme.textMuted : AppTheme.textDarkPrimary,
                           ),
@@ -287,7 +287,7 @@ class _StoryViewerDialogState extends State<_StoryViewerDialog> with SingleTicke
           children: [
             // Story Content Card
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.xl),
               child: Container(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
@@ -301,7 +301,7 @@ class _StoryViewerDialogState extends State<_StoryViewerDialog> with SingleTicke
                   borderRadius: BorderRadius.circular(24),
                 ),
                 child: Padding(
-                  padding: const EdgeInsets.all(24),
+                  padding: const EdgeInsets.all(AppSpacing.xl),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -313,7 +313,7 @@ class _StoryViewerDialogState extends State<_StoryViewerDialog> with SingleTicke
                           Row(
                             children: [
                               Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.xs),
                                 decoration: BoxDecoration(
                                   color: Colors.white.withValues(alpha: 0.2),
                                   borderRadius: BorderRadius.circular(12),
@@ -322,7 +322,7 @@ class _StoryViewerDialogState extends State<_StoryViewerDialog> with SingleTicke
                                   story.category,
                                   style: const TextStyle(
                                     color: Colors.white,
-                                    fontSize: 10,
+                                    fontSize: AppFontSize.caption,
                                     fontWeight: FontWeight.bold,
                                     letterSpacing: 0.5,
                                   ),
@@ -331,21 +331,21 @@ class _StoryViewerDialogState extends State<_StoryViewerDialog> with SingleTicke
                               const Spacer(),
                               Text(
                                 story.timeAgo,
-                                style: const TextStyle(color: Colors.white70, fontSize: 11),
+                                style: const TextStyle(color: Colors.white70, fontSize: AppFontSize.caption),
                               ),
                             ],
                           ),
                           const SizedBox(height: 20),
                           Row(
                             children: [
-                              Text(story.iconEmoji, style: const TextStyle(fontSize: 32)),
-                              const SizedBox(width: 12),
+                              Text(story.iconEmoji, style: const TextStyle(fontSize: AppFontSize.display)),
+                              const SizedBox(width: AppSpacing.md),
                               Expanded(
                                 child: Text(
                                   story.title,
                                   style: const TextStyle(
                                     color: Colors.white,
-                                    fontSize: 18,
+                                    fontSize: AppFontSize.title,
                                     fontWeight: FontWeight.bold,
                                     height: 1.25,
                                   ),
@@ -353,17 +353,17 @@ class _StoryViewerDialogState extends State<_StoryViewerDialog> with SingleTicke
                               ),
                             ],
                           ),
-                          const SizedBox(height: 6),
+                          const SizedBox(height: AppSpacing.sm),
                           Text(
                             'By ${story.author}',
-                            style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w500),
+                            style: const TextStyle(color: Colors.white70, fontSize: AppFontSize.caption, fontWeight: FontWeight.w500),
                           ),
                         ],
                       ),
 
                       // Body text
                       Container(
-                        padding: const EdgeInsets.all(18),
+                        padding: const EdgeInsets.all(20),
                         decoration: BoxDecoration(
                           color: Colors.black.withValues(alpha: 0.3),
                           borderRadius: BorderRadius.circular(16),
@@ -373,7 +373,7 @@ class _StoryViewerDialogState extends State<_StoryViewerDialog> with SingleTicke
                           story.contentText,
                           style: const TextStyle(
                             color: Colors.white,
-                            fontSize: 14,
+                            fontSize: AppFontSize.body,
                             height: 1.5,
                             fontWeight: FontWeight.w400,
                           ),
@@ -390,8 +390,8 @@ class _StoryViewerDialogState extends State<_StoryViewerDialog> with SingleTicke
                           backgroundColor: Colors.white,
                           foregroundColor: story.themeColor,
                           minimumSize: const Size(double.infinity, 48),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                          textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                          textStyle: AppText.cardTitle.copyWith(),
                         ),
                         child: Text(story.actionLabel),
                       ),
@@ -410,7 +410,7 @@ class _StoryViewerDialogState extends State<_StoryViewerDialog> with SingleTicke
                 children: List.generate(widget.stories.length, (index) {
                   return Expanded(
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 2),
+                      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
                       child: AnimatedBuilder(
                         animation: _animController,
                         builder: (context, child) {

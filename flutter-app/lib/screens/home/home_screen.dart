@@ -1,10 +1,10 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../progress/progress_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../providers/current_affairs_provider.dart';
 import '../../providers/test_series_provider.dart';
-import '../../providers/pyq_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/localization/app_localizations.dart';
@@ -16,7 +16,6 @@ import '../../models/site_settings_model.dart';
 import '../../models/test_series_model.dart';
 import '../../models/current_affair_model.dart';
 import '../../models/course_model.dart';
-import '../../models/blog_model.dart';
 import '../../providers/courses_provider.dart';
 import '../../widgets/apple_pressable.dart';
 
@@ -36,60 +35,31 @@ class HomeScreen extends ConsumerWidget {
     final authState = ref.watch(authStateProvider);
     final testSeriesAsync = ref.watch(testSeriesListProvider);
     final caAsync = ref.watch(caEditionsProvider(loc.langCode));
-    final pyqsAsync = ref.watch(pyqListProvider);
 
-    final userName = (authState.userName != null && authState.userName!.isNotEmpty)
-        ? authState.userName!.split(' ').first
-        : 'Aspirant';
-
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final screenSize = MediaQuery.of(context).size;
-    final accentCircleRadius = screenSize.width * 0.75;
+    final userName =
+        (authState.userName != null && authState.userName!.isNotEmpty)
+            ? authState.userName!.split(' ').first
+            : 'Aspirant';
 
     return Scaffold(
       backgroundColor: AppTheme.bgOf(context),
-      body: Stack(
+      body: AmbientBackground(
+        child: Stack(
         children: [
-          // Top-right pale blue organic accent
-          Positioned(
-            top: -accentCircleRadius * 0.45,
-            right: -accentCircleRadius * 0.35,
-            child: Container(
-              width: accentCircleRadius,
-              height: accentCircleRadius,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: isDark ? const Color(0xFF1E293B) : const Color(0xFFE8F1FF),
-              ),
-            ),
-          ),
-          // Bottom-left pale blue organic accent
-          Positioned(
-            bottom: -accentCircleRadius * 0.45,
-            left: -accentCircleRadius * 0.35,
-            child: Container(
-              width: accentCircleRadius,
-              height: accentCircleRadius,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: isDark ? const Color(0xFF1E293B) : const Color(0xFFEBF3FF),
-              ),
-            ),
-          ),
           // Scroll Content
           SafeArea(
             child: RefreshIndicator(
               onRefresh: () async {
                 ref.invalidate(testSeriesListProvider);
                 ref.invalidate(caEditionsProvider(loc.langCode));
-                ref.invalidate(pyqListProvider);
               },
               child: CustomScrollView(
-                physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+                physics: const AlwaysScrollableScrollPhysics(
+                    parent: BouncingScrollPhysics()),
                 slivers: [
                   // 1. Sleek Header & Greeting
                   SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                    padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.md, AppSpacing.lg, AppSpacing.sm),
                     sliver: SliverToBoxAdapter(
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -98,24 +68,27 @@ class HomeScreen extends ConsumerWidget {
                             child: Row(
                               children: [
                                 const AppLogo(height: 32),
-                                const SizedBox(width: 10),
+                                const SizedBox(width: AppSpacing.md),
                                 Expanded(
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       Text(
                                         '${_getGreeting(loc)} 👋',
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
-                                        style: AppText.caption.copyWith(color: AppTheme.textMuted),
+                                        style: AppText.caption.copyWith(
+                                            color: AppTheme.textMuted),
                                       ),
                                       Text(
                                         userName,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: AppText.sectionTitle.copyWith(
-                                          fontSize: 17,
-                                          color: AppTheme.textPrimaryOf(context),
+                                          fontSize: AppFontSize.title,
+                                          color:
+                                              AppTheme.textPrimaryOf(context),
                                         ),
                                       ),
                                     ],
@@ -124,8 +97,8 @@ class HomeScreen extends ConsumerWidget {
                               ],
                             ),
                           ),
-                          const SizedBox(width: 8),
-                          const TopHeaderActions(),
+                          const SizedBox(width: AppSpacing.sm),
+                          const TopHeaderActions(compact: true),
                         ],
                       ),
                     ),
@@ -135,52 +108,36 @@ class HomeScreen extends ConsumerWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const SizedBox(height: 8),
+                        const SizedBox(height: AppSpacing.sm),
 
                         // 2. Actionable Dynamic Featured Test Pass Card
-                        _buildContinueOrDiscoveryCard(context, ref, loc, testSeriesAsync),
+                        _buildContinueOrDiscoveryCard(
+                            context, ref, loc, testSeriesAsync),
 
-                        const SizedBox(height: 24),
+                        const SizedBox(height: AppSpacing.xl),
 
                         // 3. Quick Action Preparation Portal Grid (Matching Website Core Portal)
                         _buildPreparationPortalGrid(context, loc),
 
-                        const SizedBox(height: 28),
+                        // Streak · weekly rank · today's plan
+                        const Padding(
+                          padding: EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.md, AppSpacing.lg, 0),
+                          child: ProgressStrip(),
+                        ),
 
-                        // 4. Test Series Section (Horizontally Scrollable)
-                        _buildTestSeriesSection(context, ref, loc, testSeriesAsync),
+                        const SizedBox(height: AppSpacing.section),
 
-                        const SizedBox(height: 24),
-
-                        // 4b. Daily Quiz & Practice Hub Banner
+                        // Only what a student opens daily. PYQ lives in the
+                        // shortcuts; blogs and "why us" live in Explore.
+                        _buildTestSeriesSection(
+                            context, ref, loc, testSeriesAsync),
+                        const SizedBox(height: AppSpacing.section),
                         _buildDailyQuizSection(context, ref, loc),
-
-                        const SizedBox(height: 28),
-
-                        // 4c. Website Live Courses & Batches Section (Matching Website)
-                        _buildCoursesSection(context, ref, loc),
-
-                        const SizedBox(height: 28),
-
-                        // 5. Current Affairs Latest Edition Card
+                        const SizedBox(height: AppSpacing.section),
                         _buildCurrentAffairsSection(context, ref, loc, caAsync),
-
-                        const SizedBox(height: 28),
-
-                        // 6. PYQ Practice Banner
-                        _buildPYQSection(context, ref, loc, pyqsAsync),
-
-                        const SizedBox(height: 28),
-
-                        // 7. Why Final Attempt Stands Out (Pillars from Website)
-                        _buildWhyFinalAttemptSection(context, loc),
-
-                        const SizedBox(height: 28),
-
-                        // 8. Latest Strategy Articles & Insights (From Website)
-                        _buildLatestInsightsSection(context, ref, loc),
-
-                        const SizedBox(height: 110),
+                        const SizedBox(height: AppSpacing.section),
+                        _buildCoursesSection(context, ref, loc),
+                        const SizedBox(height: 112),
                       ],
                     ),
                   ),
@@ -189,61 +146,78 @@ class HomeScreen extends ConsumerWidget {
             ),
           ),
         ],
+        ),
       ),
     );
   }
 
   // 2. Actionable Dynamic Image Banner Carousel Slider (matching website main site hero slider)
-  Widget _buildContinueOrDiscoveryCard(BuildContext context, WidgetRef ref, AppLocalizations loc, AsyncValue<List<TestSeries>> testSeriesAsync) {
+  Widget _buildContinueOrDiscoveryCard(BuildContext context, WidgetRef ref,
+      AppLocalizations loc, AsyncValue<List<TestSeries>> testSeriesAsync) {
     final settingsAsync = ref.watch(settingsProvider);
     final settings = settingsAsync.value;
 
     return testSeriesAsync.when(
       loading: () => const Padding(
-        padding: EdgeInsets.symmetric(horizontal: 16),
+        padding: EdgeInsets.symmetric(horizontal: AppSpacing.lg),
         child: LoadingShimmer(height: 180),
       ),
-      error: (_, __) => _HeroImageCarouselSlider(settings: settings, testSeriesList: const []),
+      error: (_, __) => _HeroImageCarouselSlider(
+          settings: settings, testSeriesList: const []),
       data: (list) {
-        return _HeroImageCarouselSlider(settings: settings, testSeriesList: list);
+        return _HeroImageCarouselSlider(
+            settings: settings, testSeriesList: list);
       },
     );
   }
 
   // 4. Test Series Section
-  Widget _buildTestSeriesSection(BuildContext context, WidgetRef ref, AppLocalizations loc, AsyncValue<List<TestSeries>> testSeriesAsync) {
+  Widget _buildTestSeriesSection(BuildContext context, WidgetRef ref,
+      AppLocalizations loc, AsyncValue<List<TestSeries>> testSeriesAsync) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
           child: _SectionTitle(
             loc.tr('test_series'),
             action: TextButton(
-              onPressed: () => context.push('/test-series'),
-              child: Text(loc.tr('see_all'), style: TextStyle(color: AppTheme.primaryOf(context), fontSize: 13, fontWeight: FontWeight.bold)),
+              onPressed: () => context.go('/test-series'),
+              child: Text(loc.tr('see_all'),
+                  style: TextStyle(
+                      color: AppTheme.primaryOf(context),
+                      fontSize: AppFontSize.body,
+                      fontWeight: FontWeight.bold)),
             ),
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: AppSpacing.md),
         testSeriesAsync.when(
           loading: () => const LoadingShimmer(height: 160),
           error: (err, _) => Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
             child: Container(
-              padding: const EdgeInsets.all(14),
+              padding: const EdgeInsets.all(AppSpacing.lg),
               decoration: BoxDecoration(
                 color: Colors.red.shade50,
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(AppRadius.md),
                 border: Border.all(color: Colors.red.shade200),
               ),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text('Unable to load test series', style: TextStyle(color: Colors.red, fontSize: 12, fontWeight: FontWeight.w600)),
+                  const Text('Unable to load test series',
+                      style: TextStyle(
+                          color: Colors.red,
+                          fontSize: AppFontSize.caption,
+                          fontWeight: FontWeight.w600)),
                   TextButton(
                     onPressed: () => ref.refresh(testSeriesListProvider),
-                    child: const Text('Retry', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.red)),
+                    child: const Text('Retry',
+                        style: TextStyle(
+                            fontSize: AppFontSize.caption,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.red)),
                   ),
                 ],
               ),
@@ -252,24 +226,27 @@ class HomeScreen extends ConsumerWidget {
           data: (list) {
             if (list.isEmpty) {
               return Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
                 child: Container(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.all(AppSpacing.lg),
                   decoration: BoxDecoration(
                     color: AppTheme.cardBgOf(context),
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(AppRadius.md),
                     border: Border.all(color: AppTheme.borderOf(context)),
                   ),
-                  child: Text('No test series packages available.', style: TextStyle(fontSize: 12, color: AppTheme.textMutedOf(context))),
+                  child: Text('No test series packages available.',
+                      style: TextStyle(
+                          fontSize: AppFontSize.caption, color: AppTheme.textMutedOf(context))),
                 ),
               );
             }
             return SizedBox(
-              height: 280,
+              // Card content is ~240px (16:9 image + tag + 2-line title + price row).
+              height: 216,
               child: ListView.builder(
                 scrollDirection: Axis.horizontal,
                 physics: const BouncingScrollPhysics(),
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
                 itemCount: list.length,
                 itemBuilder: (context, i) {
                   final series = list[i];
@@ -284,31 +261,25 @@ class HomeScreen extends ConsumerWidget {
   }
 
   // 4b. Daily Quiz Practice Hub Card
-  Widget _buildDailyQuizSection(BuildContext context, WidgetRef ref, AppLocalizations loc) {
+  Widget _buildDailyQuizSection(
+      BuildContext context, WidgetRef ref, AppLocalizations loc) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final primaryColor = AppTheme.primaryOf(context);
     final cardBg = isDark ? const Color(0xFF1E293B) : Colors.white;
     final borderCol = AppTheme.borderOf(context);
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
       child: ApplePressable(
         scaleDown: 0.98,
         enableHaptic: true,
         onTap: () => context.push('/test/daily-quiz-today/instructions'),
         child: Container(
-          padding: const EdgeInsets.all(18),
+          padding: const EdgeInsets.all(AppSpacing.lg),
           decoration: BoxDecoration(
             color: cardBg,
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(AppRadius.card),
             border: Border.all(color: borderCol),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.04),
-                blurRadius: 10,
-                offset: const Offset(0, 4),
-              ),
-            ],
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -316,21 +287,25 @@ class HomeScreen extends ConsumerWidget {
               Row(
                 children: [
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
                     decoration: BoxDecoration(
                       color: const Color(0xFF10B981).withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(color: const Color(0xFF10B981).withValues(alpha: 0.3)),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                          color:
+                              const Color(0xFF10B981).withValues(alpha: 0.3)),
                     ),
                     child: const Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.bolt_rounded, size: 14, color: Color(0xFF10B981)),
-                        SizedBox(width: 4),
+                        Icon(Icons.bolt_rounded,
+                            size: 14, color: Color(0xFF10B981)),
+                        SizedBox(width: AppSpacing.xs),
                         Text(
                           'DAILY LIVE QUIZ',
                           style: TextStyle(
-                            fontSize: 10,
+                            fontSize: AppFontSize.caption,
                             fontWeight: FontWeight.w800,
                             color: Color(0xFF10B981),
                             letterSpacing: 0.5,
@@ -341,15 +316,16 @@ class HomeScreen extends ConsumerWidget {
                   ),
                   const Spacer(),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
                     decoration: BoxDecoration(
                       color: primaryColor.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(6),
+                      borderRadius: BorderRadius.circular(8),
                     ),
                     child: Text(
                       'FREE PRACTICE',
                       style: TextStyle(
-                        fontSize: 10,
+                        fontSize: AppFontSize.caption,
                         fontWeight: FontWeight.bold,
                         color: primaryColor,
                       ),
@@ -357,28 +333,26 @@ class HomeScreen extends ConsumerWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: AppSpacing.md),
               Text(
                 'Daily Current Affairs & Bihar GS Practice',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.bold,
+                style: AppText.sectionTitle.copyWith(
                   color: AppTheme.textPrimaryOf(context),
                 ),
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: AppSpacing.xs),
               Text(
                 '10 High-yield exam questions covering state economy, polity, history & international affairs.',
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: AppFontSize.caption,
                   color: AppTheme.textMutedOf(context),
                   height: 1.35,
                 ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: AppSpacing.lg),
               Wrap(
                 spacing: 12,
-                runSpacing: 10,
+                runSpacing: 12,
                 alignment: WrapAlignment.spaceBetween,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
@@ -388,23 +362,31 @@ class HomeScreen extends ConsumerWidget {
                       Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.timer_outlined, size: 14, color: AppTheme.textMutedOf(context)),
-                          const SizedBox(width: 4),
+                          Icon(Icons.timer_outlined,
+                              size: 14, color: AppTheme.textMutedOf(context)),
+                          const SizedBox(width: AppSpacing.xs),
                           Text(
                             '10 Mins',
-                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppTheme.textMutedOf(context)),
+                            style: TextStyle(
+                                fontSize: AppFontSize.caption,
+                                fontWeight: FontWeight.w600,
+                                color: AppTheme.textMutedOf(context)),
                           ),
                         ],
                       ),
-                      const SizedBox(width: 14),
+                      const SizedBox(width: AppSpacing.lg),
                       Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.help_outline_rounded, size: 14, color: AppTheme.textMutedOf(context)),
-                          const SizedBox(width: 4),
+                          Icon(Icons.help_outline_rounded,
+                              size: 14, color: AppTheme.textMutedOf(context)),
+                          const SizedBox(width: AppSpacing.xs),
                           Text(
                             '10 Questions',
-                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppTheme.textMutedOf(context)),
+                            style: TextStyle(
+                                fontSize: AppFontSize.caption,
+                                fontWeight: FontWeight.w600,
+                                color: AppTheme.textMutedOf(context)),
                           ),
                         ],
                       ),
@@ -420,9 +402,12 @@ class HomeScreen extends ConsumerWidget {
                       backgroundColor: primaryColor,
                       foregroundColor: isDark ? Colors.black : Colors.white,
                       elevation: 0,
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                      textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.lg, vertical: AppSpacing.sm),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(AppRadius.md)),
+                      textStyle: const TextStyle(
+                          fontSize: AppFontSize.caption, fontWeight: FontWeight.bold),
                     ),
                   ),
                 ],
@@ -435,39 +420,56 @@ class HomeScreen extends ConsumerWidget {
   }
 
   // 5. Current Affairs Section
-  Widget _buildCurrentAffairsSection(BuildContext context, WidgetRef ref, AppLocalizations loc, AsyncValue<List<CurrentAffairEditionModel>> caAsync) {
+  Widget _buildCurrentAffairsSection(
+      BuildContext context,
+      WidgetRef ref,
+      AppLocalizations loc,
+      AsyncValue<List<CurrentAffairEditionModel>> caAsync) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
           child: _SectionTitle(
             loc.tr('daily_current_affairs'),
             action: TextButton(
               onPressed: () => context.push('/current-affairs'),
-              child: Text(loc.tr('see_all'), style: TextStyle(color: AppTheme.primaryOf(context), fontSize: 13, fontWeight: FontWeight.bold)),
+              child: Text(loc.tr('see_all'),
+                  style: TextStyle(
+                      color: AppTheme.primaryOf(context),
+                      fontSize: AppFontSize.body,
+                      fontWeight: FontWeight.bold)),
             ),
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: AppSpacing.md),
         caAsync.when(
           loading: () => const LoadingShimmer(height: 100),
           error: (err, _) => Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
             child: Container(
-              padding: const EdgeInsets.all(14),
+              padding: const EdgeInsets.all(AppSpacing.lg),
               decoration: BoxDecoration(
                 color: Colors.red.shade50,
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(AppRadius.md),
                 border: Border.all(color: Colors.red.shade200),
               ),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text('Unable to load current affairs', style: TextStyle(color: Colors.red, fontSize: 12, fontWeight: FontWeight.w600)),
+                  const Text('Unable to load current affairs',
+                      style: TextStyle(
+                          color: Colors.red,
+                          fontSize: AppFontSize.caption,
+                          fontWeight: FontWeight.w600)),
                   TextButton(
-                    onPressed: () => ref.refresh(caEditionsProvider(loc.langCode)),
-                    child: const Text('Retry', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.red)),
+                    onPressed: () =>
+                        ref.refresh(caEditionsProvider(loc.langCode)),
+                    child: const Text('Retry',
+                        style: TextStyle(
+                            fontSize: AppFontSize.caption,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.red)),
                   ),
                 ],
               ),
@@ -476,15 +478,17 @@ class HomeScreen extends ConsumerWidget {
           data: (editions) {
             if (editions.isEmpty) {
               return Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
                 child: Container(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.all(AppSpacing.lg),
                   decoration: BoxDecoration(
                     color: AppTheme.cardBgOf(context),
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(AppRadius.md),
                     border: Border.all(color: AppTheme.borderOf(context)),
                   ),
-                  child: Text('No recent current affairs published yet.', style: TextStyle(fontSize: 12, color: AppTheme.textMutedOf(context))),
+                  child: Text('No recent current affairs published yet.',
+                      style: TextStyle(
+                          fontSize: AppFontSize.caption, color: AppTheme.textMutedOf(context))),
                 ),
               );
             }
@@ -493,43 +497,41 @@ class HomeScreen extends ConsumerWidget {
             final primaryColor = AppTheme.primaryOf(context);
 
             return Container(
-              margin: const EdgeInsets.symmetric(horizontal: 16),
-              padding: const EdgeInsets.all(16),
+              margin: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+              padding: const EdgeInsets.all(AppSpacing.lg),
               decoration: BoxDecoration(
                 color: AppTheme.cardBgOf(context),
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(AppRadius.card),
                 border: Border.all(color: AppTheme.borderOf(context)),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.03),
-                    blurRadius: 6,
-                  ),
-                ],
               ),
               child: Row(
                 children: [
                   Container(
-                    width: 44,
-                    height: 44,
+                    width: AppSize.iconBoxLg,
+                    height: AppSize.iconBoxLg,
                     decoration: BoxDecoration(
                       color: primaryColor.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(AppRadius.md),
                     ),
-                    child: Icon(Icons.newspaper_rounded, color: primaryColor, size: 22),
+                    child: Icon(Icons.newspaper_rounded,
+                        color: primaryColor, size: 22),
                   ),
-                  const SizedBox(width: 14),
+                  const SizedBox(width: AppSpacing.lg),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           '${loc.tr('daily_current_affairs')} — ${latest.publishDate}',
-                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppTheme.textPrimaryOf(context)),
+                          style: AppText.cardTitle
+                              .copyWith(color: AppTheme.textPrimaryOf(context)),
                         ),
-                        const SizedBox(height: 2),
+                        const SizedBox(height: AppSpacing.xs),
                         Text(
                           '${latest.articles.length} exam-relevant articles available',
-                          style: TextStyle(fontSize: 12, color: AppTheme.textMutedOf(context)),
+                          style: TextStyle(
+                              fontSize: AppFontSize.caption,
+                              color: AppTheme.textMutedOf(context)),
                         ),
                       ],
                     ),
@@ -540,9 +542,12 @@ class HomeScreen extends ConsumerWidget {
                       backgroundColor: primaryColor.withValues(alpha: 0.15),
                       foregroundColor: primaryColor,
                       elevation: 0,
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                      textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.lg, vertical: AppSpacing.sm),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(AppRadius.sm)),
+                      textStyle: const TextStyle(
+                          fontSize: AppFontSize.caption, fontWeight: FontWeight.bold),
                     ),
                     child: Text(loc.tr('read_now')),
                   ),
@@ -555,72 +560,9 @@ class HomeScreen extends ConsumerWidget {
     );
   }
 
-  // 6. PYQ Practice Section
-  Widget _buildPYQSection(BuildContext context, WidgetRef ref, AppLocalizations loc, AsyncValue<dynamic> pyqsAsync) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final cardBg = isDark ? const Color(0xFF1E293B) : const Color(0xFFFFFBEB);
-    final borderColor = isDark ? const Color(0xFF334155) : const Color(0xFFFDE68A);
-    final titleColor = isDark ? const Color(0xFFFBBF24) : const Color(0xFF92400E);
-    final subtitleColor = isDark ? const Color(0xFFFCD34D) : const Color(0xFFB45309);
-    final iconColor = isDark ? const Color(0xFFFBBF24) : const Color(0xFFD97706);
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: cardBg,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: borderColor),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 42,
-              height: 42,
-              decoration: BoxDecoration(
-                color: iconColor.withValues(alpha: 0.15),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Icon(Icons.library_books_rounded, color: iconColor, size: 22),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    loc.tr('practice_past_papers'),
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: titleColor),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    loc.tr('solve_pyqs_sub'),
-                    style: TextStyle(fontSize: 11, color: subtitleColor),
-                  ),
-                ],
-              ),
-            ),
-            ElevatedButton(
-              onPressed: () => context.push('/pyq'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFF59E0B),
-                foregroundColor: Colors.white,
-                elevation: 0,
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-              ),
-              child: Text(loc.tr('practice_pyq')),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   // 4c. Website Live Courses & Batches Section (Matching Website)
-  Widget _buildCoursesSection(BuildContext context, WidgetRef ref, AppLocalizations loc) {
+  Widget _buildCoursesSection(
+      BuildContext context, WidgetRef ref, AppLocalizations loc) {
     final coursesAsync = ref.watch(coursesProvider);
     final primaryColor = AppTheme.primaryOf(context);
 
@@ -628,30 +570,33 @@ class HomeScreen extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
           child: _SectionTitle(
             'Target Batches & Courses',
             action: TextButton(
               onPressed: () => context.push('/courses'),
               child: Text(
                 loc.tr('see_all'),
-                style: TextStyle(color: primaryColor, fontSize: 13, fontWeight: FontWeight.bold),
+                style: TextStyle(
+                    color: primaryColor,
+                    fontSize: AppFontSize.body,
+                    fontWeight: FontWeight.bold),
               ),
             ),
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: AppSpacing.md),
         coursesAsync.when(
-          loading: () => const LoadingShimmer(height: 150),
+          loading: () => const LoadingShimmer(height: 152),
           error: (_, __) => const SizedBox.shrink(),
           data: (courses) {
             if (courses.isEmpty) return const SizedBox.shrink();
             return SizedBox(
-              height: 190,
+              height: 180, // banner + 2-line title + meta/price row
               child: ListView.builder(
                 scrollDirection: Axis.horizontal,
                 physics: const BouncingScrollPhysics(),
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
                 itemCount: courses.length,
                 itemBuilder: (context, i) {
                   final course = courses[i];
@@ -666,734 +611,292 @@ class HomeScreen extends ConsumerWidget {
   }
 
   // 7. Core Preparation Portal 9-Grid (Matching Website Section 3.44)
-  Widget _buildPreparationPortalGrid(BuildContext context, AppLocalizations loc) {
+  Widget _buildPreparationPortalGrid(
+      BuildContext context, AppLocalizations loc) {
+    final primary = AppTheme.primaryOf(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final cardBg = isDark ? const Color(0xFF1E293B) : Colors.white;
-    final borderCol = AppTheme.borderOf(context);
+    final textPrimary = AppTheme.textPrimaryOf(context);
 
-    final portalItems = [
-      {
-        'title': 'Current affairs',
-        'icon': Icons.newspaper_rounded,
-        'color': const Color(0xFFEF4444),
-        'path': '/current-affairs',
-        'badge': null,
-      },
-      {
-        'title': 'Daily quiz',
-        'icon': Icons.local_fire_department_rounded,
-        'color': const Color(0xFFF59E0B),
-        'path': '/test/daily-quiz-today/instructions',
-        'badge': 'HOT',
-      },
-      {
-        'title': 'PYQ papers',
-        'icon': Icons.description_rounded,
-        'color': const Color(0xFF3B82F6),
-        'path': '/pyq',
-        'badge': null,
-      },
-      {
-        'title': 'NCERT books',
-        'icon': Icons.menu_book_rounded,
-        'color': const Color(0xFF10B981),
-        'path': '/downloads/ncert',
-        'badge': null,
-      },
-      {
-        'title': 'Documents',
-        'icon': Icons.bolt_rounded,
-        'color': const Color(0xFFF59E0B),
-        'path': '/downloads/useful-documents',
-        'badge': null,
-      },
-      {
-        'title': 'Mains notes',
-        'icon': Icons.lightbulb_rounded,
-        'color': const Color(0xFFA855F7),
-        'path': '/downloads/value-added-mains',
-        'badge': null,
-      },
-      {
-        'title': 'Toppers\' copies',
-        'icon': Icons.fact_check_rounded,
-        'color': const Color(0xFF14B8A6),
-        'path': '/downloads/toppers-copies',
-        'badge': null,
-      },
-      {
-        'title': 'Syllabus',
-        'icon': Icons.explore_rounded,
-        'color': const Color(0xFF6366F1),
-        'path': '/syllabus-strategy',
-        'badge': null,
-      },
-      {
-        'title': 'FA books',
-        'icon': Icons.menu_book_rounded,
-        'assetImage': 'assets/images/favicon.png',
-        'color': const Color(0xFFD97706),
-        'path': '/downloads/fa-publication',
-        'badge': 'NEW',
-      },
+    // 8 shortcuts = two clean rows of four. Everything else lives in Explore.
+    const items = [
+      (
+        'Current affairs',
+        Icons.newspaper_rounded,
+        '/current-affairs',
+        null,
+        null
+      ),
+      (
+        'Daily quiz',
+        Icons.local_fire_department_rounded,
+        '/test/daily-quiz-today/instructions',
+        'HOT',
+        null
+      ),
+      ('PYQ papers', Icons.description_rounded, '/pyq', null, null),
+      ('Syllabus', Icons.explore_rounded, '/syllabus-strategy', null, null),
+      ('NCERT', Icons.menu_book_rounded, '/downloads/ncert', null, null),
+      (
+        'Mains notes',
+        Icons.lightbulb_rounded,
+        '/downloads/value-added-mains',
+        null,
+        null
+      ),
+      (
+        "Toppers' copies",
+        Icons.fact_check_rounded,
+        '/downloads/toppers-copies',
+        null,
+        null
+      ),
+      (
+        'FA books',
+        Icons.auto_stories_rounded,
+        '/downloads/fa-publication',
+        'NEW',
+        'assets/images/favicon.png'
+      ),
     ];
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 4,
-                height: 18,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF59E0B),
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                'Quick actions',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0.5,
-                  color: AppTheme.textPrimaryOf(context),
-                ),
-              ),
-            ],
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(AppSpacing.sm, AppSpacing.lg, AppSpacing.sm, AppSpacing.sm),
+        decoration: AppTheme.iOSCardDecoration(context),
+        child: GridView.builder(
+          itemCount: items.length,
+          shrinkWrap: true,
+          padding: EdgeInsets.zero,
+          physics: const NeverScrollableScrollPhysics(),
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 4,
+            mainAxisExtent: 92,
           ),
-          const SizedBox(height: 12),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final width = constraints.maxWidth;
-              final crossAxisCount = width > 600 ? 4 : (width < 340 ? 2 : 3);
-              final aspectRatio = width < 360 ? 0.95 : 0.88;
-
-              return GridView.builder(
-                itemCount: portalItems.length,
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: crossAxisCount,
-                  crossAxisSpacing: 10,
-                  mainAxisSpacing: 10,
-                  childAspectRatio: aspectRatio,
-                ),
-                itemBuilder: (context, idx) {
-                  final item = portalItems[idx];
-                  final itemColor = item['color'] as Color;
-                  final badge = item['badge'] as String?;
-
-                  return ApplePressable(
-                    onTap: () => context.push(item['path'] as String),
-                    scaleDown: 0.94,
-                    enableHaptic: true,
+          itemBuilder: (context, idx) {
+            final (title, icon, path, badge, asset) = items[idx];
+            return ApplePressable(
+              onTap: () => context.push(path),
+              scaleDown: 0.92,
+              enableHaptic: true,
+              child: Column(
+                children: [
+                  Badge(
+                    isLabelVisible: badge != null,
+                    label: Text(badge ?? '',
+                        style: const TextStyle(
+                            fontSize: AppFontSize.caption,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.3)),
+                    backgroundColor: const Color(0xFFDC2626),
+                    largeSize: 20,
+                    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+                    offset: const Offset(-4, -4),
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                      width: 52,
+                      height: 52,
                       decoration: BoxDecoration(
-                        color: cardBg,
+                        color: primary.withValues(alpha: isDark ? 0.16 : 0.08),
                         borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: borderCol),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.03),
-                            blurRadius: 6,
-                            offset: const Offset(0, 2),
-                          ),
-                        ],
                       ),
-                      child: Stack(
-                        children: [
-                          if (badge != null)
-                            Positioned(
-                              top: 0,
-                              right: 0,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-                                decoration: BoxDecoration(
-                                  gradient: const LinearGradient(
-                                    colors: [Color(0xFFDC2626), Color(0xFFF59E0B)],
-                                  ),
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: Text(
-                                  badge,
-                                  style: const TextStyle(
-                                    fontSize: 8,
-                                    fontWeight: FontWeight.w900,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          Center(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Container(
-                                  width: 44,
-                                  height: 44,
-                                  decoration: BoxDecoration(
-                                    color: item['assetImage'] != null ? Colors.white : itemColor.withValues(alpha: 0.12),
-                                    shape: BoxShape.circle,
-                                    border: item['assetImage'] != null
-                                        ? Border.all(color: const Color(0xFFF59E0B).withValues(alpha: 0.35), width: 1.5)
-                                        : null,
-                                  ),
-                                  child: item['assetImage'] != null
-                                      ? ClipOval(
-                                          child: Padding(
-                                            padding: const EdgeInsets.all(5),
-                                            child: Image.asset(
-                                              item['assetImage'] as String,
-                                              fit: BoxFit.contain,
-                                            ),
-                                          ),
-                                        )
-                                      : Icon(
-                                          item['icon'] as IconData,
-                                          color: itemColor,
-                                          size: 20,
-                                        ),
-                                ),
-                                const SizedBox(height: 6),
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(horizontal: 2),
-                                  child: Text(
-                                    item['title'] as String,
-                                    textAlign: TextAlign.center,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                      color: AppTheme.textPrimaryOf(context),
-                                      height: 1.2,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
+                      child: asset != null
+                          ? Padding(
+                              padding: const EdgeInsets.all(AppSpacing.md),
+                              child: Image.asset(asset, fit: BoxFit.contain))
+                          : Icon(icon, color: primary, size: 24),
                     ),
-                  );
-                },
-              );
-            },
-          ),
-        ],
-      ),
-    );
-  }
-
-  // 8. Why Final Attempt Stands Out (Matching Website Section 3.4)
-  Widget _buildWhyFinalAttemptSection(BuildContext context, AppLocalizations loc) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final cardBg = isDark ? const Color(0xFF1E293B) : Colors.white;
-    final borderCol = AppTheme.borderOf(context);
-
-    final pillars = [
-      {
-        'title': 'Personalized Mentorship',
-        'desc': 'Direct 1-on-1 regular interaction, strategy guidance & answer writing feedback.',
-        'icon': Icons.people_outline_rounded,
-        'color': const Color(0xFF3B82F6),
-      },
-      {
-        'title': 'Top Educator Faculty',
-        'desc': 'Learn directly from seasoned mentors with proven civil services expertise.',
-        'icon': Icons.school_outlined,
-        'color': const Color(0xFFF59E0B),
-      },
-      {
-        'title': 'Focused State PCS Syllabus',
-        'desc': 'Complete coverage aligned with the latest evolving pattern of BPSC & State exams.',
-        'icon': Icons.track_changes_rounded,
-        'color': const Color(0xFFEF4444),
-      },
-      {
-        'title': 'Rigorous Answer Evaluation',
-        'desc': 'In-depth line-by-line Mains checking within 24-48 hours with model answers.',
-        'icon': Icons.edit_note_rounded,
-        'color': const Color(0xFFF97316),
-      },
-      {
-        'title': 'Real-Time Rank & Analytics',
-        'desc': 'Compare your preparation standing across thousands of serious state aspirants.',
-        'icon': Icons.bar_chart_rounded,
-        'color': const Color(0xFF14B8A6),
-      },
-      {
-        'title': 'AI & Digital Smart Tools',
-        'desc': 'Targeted practice papers, performance heatmaps & curated digital material.',
-        'icon': Icons.rocket_launch_outlined,
-        'color': const Color(0xFFA855F7),
-      },
-    ];
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 4,
-                height: 18,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF3B82F6),
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                'WHY FINAL ATTEMPT STANDS OUT',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0.5,
-                  color: AppTheme.textPrimaryOf(context),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          ListView.separated(
-            itemCount: pillars.length,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            separatorBuilder: (_, __) => const SizedBox(height: 8),
-            itemBuilder: (context, idx) {
-              final p = pillars[idx];
-              final pColor = p['color'] as Color;
-
-              return Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: cardBg,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: borderCol),
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      width: 36,
-                      height: 36,
-                      decoration: BoxDecoration(
-                        color: pColor.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Icon(p['icon'] as IconData, color: pColor, size: 20),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            p['title'] as String,
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.bold,
-                              color: AppTheme.textPrimaryOf(context),
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            p['desc'] as String,
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: AppTheme.textMutedOf(context),
-                              height: 1.3,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
-        ],
-      ),
-    );
-  }
-
-  // 9. Latest Strategy Articles & Insights (Matching Website Section 3.48)
-  Widget _buildLatestInsightsSection(BuildContext context, WidgetRef ref, AppLocalizations loc) {
-    final blogsAsync = ref.watch(blogsProvider);
-    final primaryColor = AppTheme.primaryOf(context);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: _SectionTitle(
-            'Strategy Insights & Articles',
-            action: TextButton(
-              onPressed: () => context.push('/blog'),
-              child: Text(
-                loc.tr('see_all'),
-                style: TextStyle(color: primaryColor, fontSize: 13, fontWeight: FontWeight.bold),
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        blogsAsync.when(
-          loading: () => const LoadingShimmer(height: 120),
-          error: (_, __) => const SizedBox.shrink(),
-          data: (blogs) {
-            if (blogs.isEmpty) return const SizedBox.shrink();
-            final topBlogs = blogs.take(3).toList();
-
-            return Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: ListView.separated(
-                itemCount: topBlogs.length,
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                separatorBuilder: (_, __) => const SizedBox(height: 10),
-                itemBuilder: (context, idx) {
-                  final b = topBlogs[idx];
-                  return _BlogHomeCard(blog: b);
-                },
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(
+                    title,
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        fontSize: AppFontSize.caption,
+                        fontWeight: FontWeight.w500,
+                        height: 1.2,
+                        color: textPrimary),
+                  ),
+                ],
               ),
             );
           },
         ),
-      ],
+      ),
     );
   }
 }
 
-// Course Home Card
-class _CourseHomeCard extends StatelessWidget {
-  final CourseModel course;
+/// Shared shell for Home rail cards: same look as the Test Series page card
+/// (poster edge to edge, tag on the poster, title, then one meta/price line).
+class _RailCard extends StatelessWidget {
+  final double width;
+  final String? imageUrl;
+  final double imageAspect;
+  final BoxFit imageFit;
+  final String? tag;
+  final String title;
+  final String meta;
+  final String price;
+  final bool isFree;
+  final VoidCallback onTap;
 
-  const _CourseHomeCard({required this.course});
+  const _RailCard({
+    required this.width,
+    required this.imageUrl,
+    required this.imageAspect,
+    this.imageFit = BoxFit.cover,
+    required this.tag,
+    required this.title,
+    required this.meta,
+    required this.price,
+    required this.isFree,
+    required this.onTap,
+  });
+
+  static String? absolute(String? url) {
+    if (url == null || url.trim().isEmpty) return null;
+    final u = url.trim();
+    if (u.startsWith('http')) return u;
+    return u.startsWith('/') ? 'https://finalattemptias.com$u' : 'https://finalattemptias.com/$u';
+  }
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final primaryColor = AppTheme.primaryOf(context);
-
-    return Container(
-      width: 240,
-      margin: const EdgeInsets.only(right: 12),
-      child: ApplePressable(
-        scaleDown: 0.96,
-        enableHaptic: true,
-        onTap: () => context.push('/courses/${course.id}'),
-        child: Card(
-          elevation: isDark ? 0 : 1,
-          color: AppTheme.cardBgOf(context),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-            side: BorderSide(color: AppTheme.borderOf(context)),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(12),
+    final primary = AppTheme.primaryOf(context);
+    final placeholder = Container(
+      color: primary.withValues(alpha: 0.08),
+      child: Center(child: Icon(Icons.school_rounded, color: primary, size: 28)),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(right: AppSpacing.md),
+      child: SizedBox(
+        width: width,
+        child: ApplePressable(
+          scaleDown: 0.96,
+          enableHaptic: true,
+          onTap: onTap,
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(AppRadius.card),
+              boxShadow: AppGlow.soft(context),
+            ),
+            child: Material(
+            color: AppTheme.cardBgOf(context),
+            borderRadius: BorderRadius.circular(AppRadius.card),
+            clipBehavior: Clip.antiAlias,
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                Stack(
                   children: [
-                    if (course.thumbnail != null && course.thumbnail!.isNotEmpty)
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
-                        child: AspectRatio(
-                          aspectRatio: 16 / 9,
-                          child: Image.network(
-                            course.thumbnail!.startsWith('http')
-                                ? course.thumbnail!
-                                : 'https://finalattemptias.com${course.thumbnail}',
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-                          ),
-                        ),
-                      )
-                    else
-                      Container(
-                        height: 70,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF2563EB).withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: const Center(
-                          child: Icon(Icons.school_rounded, color: Color(0xFF2563EB), size: 28),
-                        ),
-                      ),
-                    const SizedBox(height: 8),
-                    if (course.category != null)
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: primaryColor.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: Text(
-                          course.category!.toUpperCase(),
-                          style: TextStyle(color: primaryColor, fontSize: 9, fontWeight: FontWeight.bold),
-                        ),
-                      ),
-                    const SizedBox(height: 4),
-                    Text(
-                      course.title,
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                        color: AppTheme.textPrimaryOf(context),
-                      ),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
+                    AspectRatio(
+                      aspectRatio: imageAspect,
+                      child: imageUrl == null
+                          ? placeholder
+                          : Container(
+                              color: primary.withValues(alpha: 0.05),
+                              child: Image.network(imageUrl!,
+                                  fit: imageFit, errorBuilder: (_, __, ___) => placeholder),
+                            ),
                     ),
+                    if (tag != null && tag!.isNotEmpty)
+                      Positioned(
+                        left: 8,
+                        top: 8,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.55),
+                            borderRadius: BorderRadius.circular(AppRadius.pill),
+                          ),
+                          child: Text(tag!.toUpperCase(),
+                              style: const TextStyle(
+                                  color: Colors.white, fontSize: AppFontSize.caption, fontWeight: FontWeight.w700, letterSpacing: 0.3)),
+                        ),
+                      ),
                   ],
                 ),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      course.duration ?? 'Batch Access',
-                      style: TextStyle(fontSize: 11, color: AppTheme.textMutedOf(context)),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.md, AppSpacing.md, AppSpacing.md),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.cardTitle.copyWith(height: 1.3, color: AppTheme.textPrimaryOf(context)),
+                        ),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(meta,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppText.caption.copyWith(color: AppTheme.textMutedOf(context))),
+                            ),
+                            Text(
+                              price,
+                              style: AppText.cardTitle.copyWith(
+                                color: isFree ? const Color(0xFF16A34A) : AppTheme.textPrimaryOf(context),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
-                    Text(
-                      course.fee != null ? '₹${course.fee}' : 'Enquire',
-                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: primaryColor),
-                    ),
-                  ],
+                  ),
                 ),
               ],
             ),
           ),
+          ),
         ),
       ),
     );
   }
 }
 
-// Blog Home Card
-class _BlogHomeCard extends StatelessWidget {
-  final BlogModel blog;
-
-  const _BlogHomeCard({required this.blog});
+class _CourseHomeCard extends StatelessWidget {
+  final CourseModel course;
+  const _CourseHomeCard({required this.course});
 
   @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final primaryColor = AppTheme.primaryOf(context);
-
-    return ApplePressable(
-      onTap: () => context.push('/blog/${blog.id}'),
-      scaleDown: 0.98,
-      enableHaptic: true,
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: AppTheme.cardBgOf(context),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppTheme.borderOf(context)),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.03),
-              blurRadius: 4,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
-        child: Row(
-          children: [
-            if (blog.imageUrl != null && blog.imageUrl!.isNotEmpty)
-              ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: SizedBox(
-                  width: 70,
-                  height: 70,
-                  child: Image.network(
-                    blog.imageUrl!.startsWith('http')
-                        ? blog.imageUrl!
-                        : 'https://finalattemptias.com${blog.imageUrl}',
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => Container(
-                      color: primaryColor.withValues(alpha: 0.1),
-                      child: Icon(Icons.article_rounded, color: primaryColor, size: 24),
-                    ),
-                  ),
-                ),
-              )
-            else
-              Container(
-                width: 70,
-                height: 70,
-                decoration: BoxDecoration(
-                  color: primaryColor.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(Icons.article_rounded, color: primaryColor, size: 28),
-              ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF59E0B).withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: Text(
-                      (blog.category ?? 'STRATEGY').toUpperCase(),
-                      style: const TextStyle(
-                        fontSize: 8.5,
-                        fontWeight: FontWeight.w800,
-                        color: Color(0xFFD97706),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    blog.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.bold,
-                      color: AppTheme.textPrimaryOf(context),
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    blog.author ?? 'Final Attempt',
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      color: AppTheme.textMutedOf(context),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Icon(Icons.chevron_right_rounded, color: AppTheme.textMutedOf(context), size: 20),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => _RailCard(
+        width: 240,
+        imageUrl: _RailCard.absolute(course.thumbnail),
+        imageAspect: 2135 / 736, // course banners are ~2.9:1
+        imageFit: BoxFit.contain, // mixed banner shapes: never crop text
+        tag: course.category,
+        title: course.title,
+        meta: course.duration ?? 'Batch access',
+        price: course.fee != null ? '₹${course.fee}' : 'Enquire',
+        isFree: false,
+        onTap: () => context.push('/courses/${course.id}'),
+      );
 }
 
 class _TestSeriesHomeCard extends StatelessWidget {
   final TestSeries series;
-
   const _TestSeriesHomeCard({required this.series});
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final primaryColor = AppTheme.primaryOf(context);
-
-    return Container(
+    final p = series.discountedPrice ?? series.price;
+    return _RailCard(
       width: 220,
-      margin: const EdgeInsets.only(right: 12),
-      child: ApplePressable(
-        scaleDown: 0.96,
-        enableHaptic: true,
-        onTap: () => context.push('/test-series/${series.id}'),
-        child: Card(
-          elevation: isDark ? 0 : 1,
-          color: AppTheme.cardBgOf(context),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-            side: BorderSide(color: AppTheme.borderOf(context)),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (series.thumbnailUrl != null || series.bannerUrl != null) ...[
-                      Builder(
-                        builder: (context) {
-                          String imgUrl = series.thumbnailUrl ?? series.bannerUrl!;
-                          if (imgUrl.isNotEmpty) {
-                            if (!imgUrl.startsWith('http')) {
-                              imgUrl = imgUrl.startsWith('/') ? 'https://finalattemptias.com$imgUrl' : 'https://finalattemptias.com/$imgUrl';
-                            }
-                            return Padding(
-                              padding: const EdgeInsets.only(bottom: 8),
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(8),
-                                child: AspectRatio(
-                                  aspectRatio: 16 / 9,
-                                  child: Image.network(
-                                    imgUrl,
-                                    fit: BoxFit.cover,
-                                    width: double.infinity,
-                                    errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-                                  ),
-                                ),
-                              ),
-                            );
-                          }
-                          return const SizedBox.shrink();
-                        },
-                      ),
-                    ],
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: primaryColor.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      child: Text(
-                        series.examCategory.toUpperCase(),
-                        style: TextStyle(color: primaryColor, fontSize: 9, fontWeight: FontWeight.bold),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      series.title,
-                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, height: 1.2, color: AppTheme.textPrimaryOf(context)),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
-                ),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      '${series.totalTests} Mocks',
-                      style: TextStyle(fontSize: 11, color: AppTheme.textMutedOf(context)),
-                    ),
-                    Text(
-                      (series.discountedPrice ?? series.price) > 0 
-                          ? '₹${(series.discountedPrice ?? series.price).toInt()}' 
-                          : 'Free',
-                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: primaryColor),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+      imageUrl: _RailCard.absolute(series.thumbnailUrl ?? series.bannerUrl),
+      imageAspect: 16 / 9,
+      tag: series.examCategory,
+      title: series.title,
+      meta: '${series.totalTests} tests',
+      price: p > 0 ? '₹${p.toInt()}' : 'Free',
+      isFree: p <= 0,
+      onTap: () => context.push('/test-series/${series.id}'),
     );
   }
 }
@@ -1411,7 +914,8 @@ class _SectionTitle extends StatelessWidget {
       children: [
         Text(
           title,
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppTheme.textPrimaryOf(context)),
+          style: AppText.sectionTitle
+              .copyWith(color: AppTheme.textPrimaryOf(context)),
         ),
         if (action != null) action!,
       ],
@@ -1429,7 +933,8 @@ class _HeroImageCarouselSlider extends StatefulWidget {
   });
 
   @override
-  State<_HeroImageCarouselSlider> createState() => _HeroImageCarouselSliderState();
+  State<_HeroImageCarouselSlider> createState() =>
+      _HeroImageCarouselSliderState();
 }
 
 class _HeroImageCarouselSliderState extends State<_HeroImageCarouselSlider> {
@@ -1437,13 +942,25 @@ class _HeroImageCarouselSliderState extends State<_HeroImageCarouselSlider> {
   int _currentIndex = 0;
   Timer? _timer;
 
+  /// Phone banners (4:3) when admin has set them, else the wide website banners.
+  bool get _usesMobileBanners =>
+      (widget.settings?.heroMobileImageUrl ?? '').trim().isNotEmpty;
+
   List<String> _resolveImageUrls() {
-    final rawUrls = widget.settings?.heroImageUrl;
+    final rawUrls = _usesMobileBanners
+        ? widget.settings?.heroMobileImageUrl
+        : widget.settings?.heroImageUrl;
     if (rawUrls != null && rawUrls.trim().isNotEmpty) {
-      final split = rawUrls.split(',').map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
+      final split = rawUrls
+          .split(',')
+          .map((s) => s.trim())
+          .where((s) => s.isNotEmpty)
+          .toList();
       if (split.isNotEmpty) {
         return split.map((url) {
-          if (url.startsWith('http://') || url.startsWith('https://')) return url;
+          if (url.startsWith('http://') || url.startsWith('https://')) {
+            return url;
+          }
           if (url.startsWith('/')) return 'https://finalattemptias.com$url';
           return 'https://finalattemptias.com/$url';
         }).toList();
@@ -1483,30 +1000,26 @@ class _HeroImageCarouselSliderState extends State<_HeroImageCarouselSlider> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final imageUrls = _resolveImageUrls();
     final testSeriesList = widget.testSeriesList;
-    final featuredSeries = testSeriesList.isNotEmpty ? testSeriesList.first : null;
+    final featuredSeries =
+        testSeriesList.isNotEmpty ? testSeriesList.first : null;
 
     if (imageUrls.isNotEmpty) {
       // IMAGE SLIDER MODE (matching main website hero image carousel slider)
       return Column(
         children: [
           Container(
-            margin: const EdgeInsets.symmetric(horizontal: 16),
+            margin: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
             width: double.infinity,
             decoration: BoxDecoration(
               color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF1F5F9),
-              borderRadius: BorderRadius.circular(16),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.08),
-                  blurRadius: 10,
-                  offset: const Offset(0, 4),
-                ),
-              ],
+              borderRadius: BorderRadius.circular(AppRadius.sheet),
+              boxShadow: AppGlow.accent(context, AppTheme.primaryBlue),
             ),
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(AppRadius.sheet),
               child: AspectRatio(
-                aspectRatio: 3840 / 1326, // Exact banner aspect ratio from website
+                // Phone banners are 4:3 (1200x900); the wide ones match the website (3840x1326)
+                aspectRatio: _usesMobileBanners ? 4 / 3 : 3840 / 1326,
                 child: PageView.builder(
                   controller: _pageController,
                   itemCount: imageUrls.length,
@@ -1520,7 +1033,7 @@ class _HeroImageCarouselSliderState extends State<_HeroImageCarouselSlider> {
                         if (featuredSeries != null) {
                           context.push('/test-series/${featuredSeries.id}');
                         } else {
-                          context.push('/test-series');
+                          context.go('/test-series');
                         }
                       },
                       child: Image.network(
@@ -1531,18 +1044,23 @@ class _HeroImageCarouselSliderState extends State<_HeroImageCarouselSlider> {
                         gaplessPlayback: true,
                         filterQuality: FilterQuality.medium,
                         errorBuilder: (context, error, stackTrace) {
-                          return _buildFallbackCard(context, index, isDark, featuredSeries);
+                          return _buildFallbackCard(
+                              context, index, isDark, featuredSeries);
                         },
                         loadingBuilder: (context, child, loadingProgress) {
                           if (loadingProgress == null) return child;
                           return AnimatedContainer(
                             duration: const Duration(milliseconds: 200),
-                            color: isDark ? const Color(0xFF1E293B) : const Color(0xFFE2E8F0),
+                            color: isDark
+                                ? const Color(0xFF1E293B)
+                                : const Color(0xFFE2E8F0),
                             child: const Center(
                               child: SizedBox(
-                                width: 24,
-                                height: 24,
-                                child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primaryBlue),
+                                width: AppSpacing.xl,
+                                height: AppSpacing.xl,
+                                child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: AppColors.primaryBlue),
                               ),
                             ),
                           );
@@ -1554,7 +1072,7 @@ class _HeroImageCarouselSliderState extends State<_HeroImageCarouselSlider> {
               ),
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: AppSpacing.md),
 
           // Indicator Dots
           if (imageUrls.length > 1)
@@ -1564,14 +1082,14 @@ class _HeroImageCarouselSliderState extends State<_HeroImageCarouselSlider> {
                 imageUrls.length,
                 (index) => AnimatedContainer(
                   duration: const Duration(milliseconds: 300),
-                  margin: const EdgeInsets.symmetric(horizontal: 3),
-                  width: _currentIndex == index ? 22 : 6,
-                  height: 6,
+                  margin: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+                  width: _currentIndex == index ? 24 : 8,
+                  height: 8,
                   decoration: BoxDecoration(
                     color: _currentIndex == index
                         ? AppTheme.primaryOf(context)
                         : AppTheme.textMutedOf(context).withValues(alpha: 0.3),
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(AppRadius.md),
                   ),
                 ),
               ),
@@ -1597,14 +1115,15 @@ class _HeroImageCarouselSliderState extends State<_HeroImageCarouselSlider> {
           if (featuredSeries != null) {
             context.push('/test-series/${featuredSeries.id}');
           } else {
-            context.push('/test-series');
+            context.go('/test-series');
           }
         },
       ),
       _SlideData(
         tag: 'ADMISSIONS OPEN • BATCH 2026',
         title: '71st BPSC Foundation & Prelims Master Batch',
-        subtitle: 'Live Classes • Daily Mains Copy Evaluation • Bilingual Study Notes',
+        subtitle:
+            'Live Classes • Daily Mains Copy Evaluation • Bilingual Study Notes',
         buttonText: 'Explore Course',
         buttonIcon: Icons.school_rounded,
         gradient: isDark
@@ -1615,7 +1134,8 @@ class _HeroImageCarouselSliderState extends State<_HeroImageCarouselSlider> {
       _SlideData(
         tag: 'DAILY UPDATE • BILINGUAL',
         title: 'Daily Current Affairs & Editorial Analysis',
-        subtitle: 'National, International & Bihar Special Mains Analysis with MCQs',
+        subtitle:
+            'National, International & Bihar Special Mains Analysis with MCQs',
         buttonText: 'Read Today\'s CA',
         buttonIcon: Icons.newspaper_rounded,
         gradient: isDark
@@ -1626,7 +1146,8 @@ class _HeroImageCarouselSliderState extends State<_HeroImageCarouselSlider> {
       _SlideData(
         tag: 'FREE DOWNLOADS • PYQ BANK',
         title: 'Official 10+ Years PYQs & NCERT Study Notes',
-        subtitle: 'Download Prelims & Mains Past Year Question Papers with Answer Keys',
+        subtitle:
+            'Download Prelims & Mains Past Year Question Papers with Answer Keys',
         buttonText: 'Practice PYQs',
         buttonIcon: Icons.library_books_rounded,
         gradient: isDark
@@ -1639,7 +1160,7 @@ class _HeroImageCarouselSliderState extends State<_HeroImageCarouselSlider> {
     return Column(
       children: [
         SizedBox(
-          height: 185,
+          height: 184,
           child: PageView.builder(
             controller: _pageController,
             itemCount: fallbackSlides.length,
@@ -1649,9 +1170,9 @@ class _HeroImageCarouselSliderState extends State<_HeroImageCarouselSlider> {
             itemBuilder: (context, index) {
               final slide = fallbackSlides[index];
               return Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
                 child: Container(
-                  padding: const EdgeInsets.all(20),
+                  padding: const EdgeInsets.all(AppSpacing.lg),
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
                       colors: slide.gradient,
@@ -1660,16 +1181,10 @@ class _HeroImageCarouselSliderState extends State<_HeroImageCarouselSlider> {
                     ),
                     borderRadius: BorderRadius.circular(24),
                     border: Border.all(
-                      color: Colors.white.withValues(alpha: isDark ? 0.20 : 0.40),
+                      color:
+                          Colors.white.withValues(alpha: isDark ? 0.20 : 0.40),
                       width: 1.2,
                     ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: slide.gradient.last.withValues(alpha: 0.3),
-                        blurRadius: 16,
-                        offset: const Offset(0, 6),
-                      ),
-                    ],
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -1679,22 +1194,24 @@ class _HeroImageCarouselSliderState extends State<_HeroImageCarouselSlider> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: AppSpacing.md, vertical: AppSpacing.xs),
                             decoration: BoxDecoration(
                               color: Colors.white.withValues(alpha: 0.18),
-                              borderRadius: BorderRadius.circular(12),
+                              borderRadius: BorderRadius.circular(AppRadius.md),
                             ),
                             child: Text(
                               slide.tag,
                               style: const TextStyle(
-                                fontSize: 10,
+                                fontSize: AppFontSize.caption,
                                 fontWeight: FontWeight.bold,
                                 color: Colors.white,
                                 letterSpacing: 0.6,
                               ),
                             ),
                           ),
-                          const Icon(Icons.arrow_forward_ios_rounded, color: Colors.white70, size: 14),
+                          const Icon(Icons.arrow_forward_ios_rounded,
+                              color: Colors.white70, size: 14),
                         ],
                       ),
                       Column(
@@ -1704,19 +1221,18 @@ class _HeroImageCarouselSliderState extends State<_HeroImageCarouselSlider> {
                             slide.title,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.bold,
+                            style: AppText.headerTitle.copyWith(
                               color: Colors.white,
                               height: 1.2,
                             ),
                           ),
-                          const SizedBox(height: 4),
+                          const SizedBox(height: AppSpacing.xs),
                           Text(
                             slide.subtitle,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 12, color: Colors.white70),
+                            style: const TextStyle(
+                                fontSize: AppFontSize.caption, color: Colors.white70),
                           ),
                         ],
                       ),
@@ -1728,9 +1244,13 @@ class _HeroImageCarouselSliderState extends State<_HeroImageCarouselSlider> {
                           backgroundColor: Colors.white,
                           foregroundColor: slide.gradient.first,
                           elevation: 0,
-                          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-                          textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 20, vertical: AppSpacing.sm),
+                          shape: RoundedRectangleBorder(
+                              borderRadius:
+                                  BorderRadius.circular(AppRadius.sheet)),
+                          textStyle: const TextStyle(
+                              fontSize: AppFontSize.caption, fontWeight: FontWeight.bold),
                         ),
                       ),
                     ],
@@ -1740,7 +1260,7 @@ class _HeroImageCarouselSliderState extends State<_HeroImageCarouselSlider> {
             },
           ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: AppSpacing.md),
 
         // Indicator Dots
         Row(
@@ -1749,14 +1269,14 @@ class _HeroImageCarouselSliderState extends State<_HeroImageCarouselSlider> {
             fallbackSlides.length,
             (index) => AnimatedContainer(
               duration: const Duration(milliseconds: 300),
-              margin: const EdgeInsets.symmetric(horizontal: 3),
+              margin: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
               width: _currentIndex == index ? 22 : 6,
-              height: 6,
+              height: 8,
               decoration: BoxDecoration(
                 color: _currentIndex == index
                     ? AppTheme.primaryOf(context)
                     : AppTheme.textMutedOf(context).withValues(alpha: 0.3),
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(AppRadius.md),
               ),
             ),
           ),
@@ -1765,22 +1285,24 @@ class _HeroImageCarouselSliderState extends State<_HeroImageCarouselSlider> {
     );
   }
 
-  Widget _buildFallbackCard(BuildContext context, int index, bool isDark, TestSeries? featuredSeries) {
+  Widget _buildFallbackCard(BuildContext context, int index, bool isDark,
+      TestSeries? featuredSeries) {
     return Container(
       color: isDark ? const Color(0xFF1E293B) : const Color(0xFF2563EB),
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(AppSpacing.lg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Text(
             featuredSeries?.title ?? 'Final Attempt - IAS & BPSC Prep',
-            style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+            style: const TextStyle(
+                color: Colors.white, fontSize: AppFontSize.title, fontWeight: FontWeight.bold),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: AppSpacing.xs),
           const Text(
             'Explore test series, daily current affairs, and mentorship.',
-            style: TextStyle(color: Colors.white70, fontSize: 12),
+            style: TextStyle(color: Colors.white70, fontSize: AppFontSize.caption),
           ),
         ],
       ),

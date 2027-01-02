@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:socket_io_client/socket_io_client.dart' as io;
 import '../core/services/chat_service.dart';
 import '../core/services/storage_service.dart';
@@ -319,3 +320,33 @@ class ChatNotifier extends StateNotifier<ChatState> {
     super.dispose();
   }
 }
+
+/// Unread mentor/admin replies for the dock badge.
+/// One REST check (no socket); the chat screen marks messages seen.
+const _chatLastSeenKey = 'chat_last_seen_at';
+
+Future<void> markChatSeen(ProviderContainer container) async {
+  final prefs = await SharedPreferences.getInstance();
+  await prefs.setString(_chatLastSeenKey, DateTime.now().toUtc().toIso8601String());
+  container.invalidate(chatUnreadCountProvider);
+}
+
+final chatUnreadCountProvider = FutureProvider<int>((ref) async {
+  final auth = ref.watch(authStateProvider);
+  if (!auth.isLoggedIn || auth.userId == null) return 0;
+  try {
+    final service = ref.read(chatServiceProvider);
+    final room = await service.getSupportRoom(auth.userId!, auth.userEmail);
+    if (room == null) return 0;
+    final messages = await service.getMessages(room.id);
+    final prefs = await SharedPreferences.getInstance();
+    final lastSeen = DateTime.tryParse(prefs.getString(_chatLastSeenKey) ?? '');
+    return messages.where((m) {
+      if (m.senderId == auth.userId) return false;
+      final at = DateTime.tryParse(m.createdAt);
+      return at != null && (lastSeen == null || at.isAfter(lastSeen));
+    }).length;
+  } catch (_) {
+    return 0;
+  }
+});

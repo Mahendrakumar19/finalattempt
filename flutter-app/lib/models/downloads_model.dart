@@ -120,6 +120,10 @@ class PublicationBookModel {
   final String? language;
   final int pages;
   final bool inStock;
+  /// PDF link for free items (website "Download PDF").
+  final String? fileUrl;
+
+  bool get isFree => price <= 0;
 
   const PublicationBookModel({
     required this.id,
@@ -134,10 +138,21 @@ class PublicationBookModel {
     this.language,
     this.pages = 0,
     this.inStock = true,
+    this.fileUrl,
   });
 
   factory PublicationBookModel.fromJson(Map<String, dynamic> json) {
-    String? img = json['coverImage'] ?? json['cover_image'] ?? json['imageUrl'] ?? json['image'];
+    String? img = json['coverImage'] ?? json['cover_image'] ?? json['thumbnailUrl'] ?? json['imageUrl'] ?? json['image'];
+    double? numOf(dynamic v) => v is num ? v.toDouble() : double.tryParse(v?.toString() ?? '');
+    // Website items use price (list) + discountedPrice (selling). No price at all means a free PDF.
+    final listPrice = numOf(json['price']) ?? 0.0;
+    final selling = numOf(json['discountedPrice']);
+    final effectivePrice = (selling != null && selling > 0) ? selling : listPrice;
+    final effectiveMrp = numOf(json['mrp']) ?? ((selling != null && selling > 0 && listPrice > selling) ? listPrice : effectivePrice);
+    String? file = json['url'] ?? json['fileUrl'];
+    if (file != null && file.isNotEmpty && !file.startsWith('http')) {
+      file = file.startsWith('/') ? 'https://finalattemptias.com$file' : 'https://finalattemptias.com/$file';
+    }
     if (img != null && !img.startsWith('http')) {
       img = img.startsWith('/') ? 'https://finalattemptias.com$img' : 'https://finalattemptias.com/$img';
     }
@@ -145,16 +160,26 @@ class PublicationBookModel {
     return PublicationBookModel(
       id: json['id']?.toString() ?? '',
       title: json['title'] ?? json['name'] ?? '',
-      subtitle: json['subtitle'],
+      subtitle: json['subtitle'] ?? json['examCategory'],
       description: json['description'],
       author: json['author'] ?? 'Final Attempt Editorial Board',
-      mrp: (json['mrp'] is num) ? (json['mrp'] as num).toDouble() : (double.tryParse(json['mrp']?.toString() ?? '0') ?? 0.0),
-      price: (json['price'] is num) ? (json['price'] as num).toDouble() : (double.tryParse(json['price']?.toString() ?? '0') ?? 0.0),
+      mrp: effectiveMrp,
+      price: effectivePrice,
       coverImage: img,
-      edition: json['edition'] ?? 'Latest Edition',
+      edition: json['edition'] ?? json['editionYear'] ?? 'Latest Edition',
       language: json['language'] ?? 'Bilingual (Hindi / English)',
       pages: json['pages'] is int ? json['pages'] : int.tryParse(json['pages']?.toString() ?? '0') ?? 0,
-      inStock: json['inStock'] ?? json['in_stock'] ?? true,
+      inStock: _asBool(json['inStock'] ?? json['in_stock'], true),
+      fileUrl: (file != null && file.isNotEmpty) ? file : null,
     );
   }
+}
+
+/// The API sends flags as true/false, 1/0 or "1"/"0"; a plain cast fails on 1.
+bool _asBool(dynamic v, bool fallback) {
+  if (v == null) return fallback;
+  if (v is bool) return v;
+  if (v is num) return v != 0;
+  final s = v.toString().toLowerCase();
+  return s == 'true' || s == '1';
 }

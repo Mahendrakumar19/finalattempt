@@ -1,3 +1,4 @@
+import 'package:go_router/go_router.dart';
 import '../../widgets/app_header.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -40,7 +41,7 @@ class AboutScreen extends ConsumerWidget {
           ),
           settingsAsync.when(
             data: (s) => SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(AppSpacing.lg),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -48,31 +49,52 @@ class AboutScreen extends ConsumerWidget {
                     child: AppLogo(height: 80),
                   ),
 
-                  const SizedBox(height: 16),
+                  const SizedBox(height: AppSpacing.lg),
                   Center(
                     child: Text(
                       'Final Attempt',
-                      style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: textPrimary),
+                      style: AppText.title.copyWith(color: textPrimary),
                     ),
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: AppSpacing.xs),
                   const Center(
                     child: Text(
                       'PREPARE • PRACTICE • SUCCEED',
-                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.primaryBlue, letterSpacing: 1.0),
+                      style: TextStyle(fontSize: AppFontSize.caption, fontWeight: FontWeight.w700, color: AppColors.primaryBlue, letterSpacing: 1.0),
                     ),
                   ),
-                  const SizedBox(height: 24),
+                  if (s.tagline != null && s.tagline!.trim().isNotEmpty) ...[
+                    const SizedBox(height: AppSpacing.md),
+                    Center(
+                      child: Text(
+                        s.tagline!,
+                        textAlign: TextAlign.center,
+                        style: AppText.body.copyWith(color: textPrimary, fontStyle: FontStyle.italic),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: AppSpacing.xl),
                   if (s.aboutMission != null) _InfoCard(title: '🎯 Our Mission', content: s.aboutMission!),
                   if (s.aboutVision != null) _InfoCard(title: '🔭 Our Vision', content: s.aboutVision!),
                   if (s.contactAddress != null)
-                    _ContactItem(icon: Icons.location_on_rounded, label: s.contactAddress!),
+                    _ContactItem(
+                      icon: Icons.location_on_rounded,
+                      label: s.contactAddress!,
+                      onTap: () => _launch('https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent(s.contactAddress!)}'),
+                    ),
                   if (s.contactPhone != null)
                     _ContactItem(icon: Icons.phone_rounded, label: s.contactPhone!, onTap: () => _launch('tel:${s.contactPhone}')),
                   if (s.contactEmail != null)
                     _ContactItem(icon: Icons.email_rounded, label: s.contactEmail!, onTap: () => _launch('mailto:${s.contactEmail}')),
                   if (s.whatsappLink != null)
                     _ContactItem(icon: Icons.chat_rounded, label: 'WhatsApp Community', onTap: () => _launch(s.whatsappLink!)),
+                  const SizedBox(height: 20),
+                  Text('Explore Final Attempt', style: AppText.sectionTitle.copyWith(color: textPrimary)),
+                  const SizedBox(height: AppSpacing.md),
+                  _ContactItem(icon: Icons.assignment_rounded, label: 'Test series', onTap: () => context.go('/test-series')),
+                  _ContactItem(icon: Icons.school_rounded, label: 'Courses & mentorship', onTap: () => context.push('/courses')),
+                  _ContactItem(icon: Icons.newspaper_rounded, label: 'Daily current affairs', onTap: () => context.push('/current-affairs')),
+                  _ContactItem(icon: Icons.support_agent_rounded, label: 'Ask a mentor', onTap: () => context.go('/chat')),
                   if (s.telegramLink != null)
                     _ContactItem(icon: Icons.telegram_rounded, label: 'Telegram Channel', onTap: () => _launch(s.telegramLink!)),
                 ],
@@ -100,19 +122,19 @@ class _InfoCard extends StatelessWidget {
 
     return Container(
       width: double.infinity,
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(16),
+      margin: const EdgeInsets.only(bottom: AppSpacing.md),
+      padding: const EdgeInsets.all(AppSpacing.lg),
       decoration: BoxDecoration(
         color: cardBg,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppRadius.card),
         border: Border.all(color: borderCol),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: textPrimary)),
-          const SizedBox(height: 8),
-          Text(content, style: const TextStyle(fontSize: 13, color: AppColors.textSecondary, height: 1.6)),
+          Text(title, style: AppText.cardTitle.copyWith(color: textPrimary)),
+          const SizedBox(height: AppSpacing.sm),
+          Text(content, style: const TextStyle(fontSize: AppFontSize.body, color: AppColors.textSecondary, height: 1.6)),
         ],
       ),
     );
@@ -133,18 +155,18 @@ class _ContactItem extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        margin: const EdgeInsets.only(bottom: AppSpacing.md),
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.lg),
         decoration: BoxDecoration(
           color: cardBg,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(AppRadius.md),
           border: Border.all(color: borderCol),
         ),
         child: Row(
           children: [
             Icon(icon, size: 18, color: AppColors.primaryBlue),
-            const SizedBox(width: 12),
-            Expanded(child: Text(label, style: const TextStyle(fontSize: 13, color: AppColors.textSecondary))),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(child: Text(label, style: const TextStyle(fontSize: AppFontSize.body, color: AppColors.textSecondary))),
             if (onTap != null) const Icon(Icons.open_in_new_rounded, size: 14, color: AppColors.textSecondary),
           ],
         ),

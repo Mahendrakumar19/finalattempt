@@ -18,19 +18,21 @@ class StudentDashboardScreen extends ConsumerStatefulWidget {
   const StudentDashboardScreen({super.key});
 
   @override
-  ConsumerState<StudentDashboardScreen> createState() => _StudentDashboardScreenState();
+  ConsumerState<StudentDashboardScreen> createState() =>
+      _StudentDashboardScreenState();
 }
 
-class _StudentDashboardScreenState extends ConsumerState<StudentDashboardScreen> with SingleTickerProviderStateMixin {
+class _StudentDashboardScreenState extends ConsumerState<StudentDashboardScreen>
+    with SingleTickerProviderStateMixin {
   late TabController _tabController;
 
   final List<String> _tabs = [
-    'Dashboard',
-    'My Courses',
-    'Prelims Mocks',
-    'Mains Submissions',
+    'Overview',
+    'Courses',
+    'Prelims',
+    'Mains',
     'Analytics',
-    'Mentor Connect',
+    'Mentor',
   ];
 
   @override
@@ -67,13 +69,13 @@ class _StudentDashboardScreenState extends ConsumerState<StudentDashboardScreen>
       appBar: AppBar(
         automaticallyImplyLeading: false,
         backgroundColor: cardBg,
-        elevation: 0.5,
-        scrolledUnderElevation: 0.5,
+        elevation: 0,
+        scrolledUnderElevation: 0,
         title: Row(
           children: [
             Container(
-              width: 36,
-              height: 36,
+              width: AppSize.iconBox,
+              height: AppSize.iconBox,
               decoration: BoxDecoration(
                 gradient: const LinearGradient(
                   colors: [Color(0xFF2563EB), Color(0xFF4F46E5)],
@@ -86,28 +88,27 @@ class _StudentDashboardScreenState extends ConsumerState<StudentDashboardScreen>
               child: Center(
                 child: Text(
                   userName.isNotEmpty ? userName[0].toUpperCase() : 'S',
-                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16),
+                  style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: AppFontSize.title),
                 ),
               ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: AppSpacing.md),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Hello, $userName 👋',
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w800,
-                      color: textPrimary,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                    'My dashboard',
+                    style: AppText.caption.copyWith(color: textMuted),
                   ),
                   Text(
-                    'Civil Services Student Portal',
-                    style: TextStyle(fontSize: 10, color: textMuted, fontWeight: FontWeight.w600),
+                    userName,
+                    style: AppText.headerTitle.copyWith(color: textPrimary),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ],
               ),
@@ -118,10 +119,11 @@ class _StudentDashboardScreenState extends ConsumerState<StudentDashboardScreen>
           IconButton(
             tooltip: 'My Profile',
             onPressed: () => context.push('/student/profile'),
-            icon: Icon(Icons.person_outline_rounded, color: textPrimary, size: 22),
+            icon: Icon(Icons.person_outline_rounded,
+                color: textPrimary, size: 22),
           ),
-          const TopHeaderActions(compact: true),
-          const SizedBox(width: 8),
+          const TopHeaderActions(compact: true, showAvatar: false),
+          const SizedBox(width: AppSpacing.sm),
         ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(48),
@@ -132,11 +134,13 @@ class _StudentDashboardScreenState extends ConsumerState<StudentDashboardScreen>
               isScrollable: true,
               tabAlignment: TabAlignment.start,
               physics: const BouncingScrollPhysics(),
-              labelColor: AppTheme.primaryBlue,
+              labelColor: AppTheme.primaryOf(context),
               unselectedLabelColor: textMuted,
-              labelStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
-              unselectedLabelStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
-              indicatorColor: AppTheme.primaryBlue,
+              labelStyle:
+                  const TextStyle(fontSize: AppFontSize.body, fontWeight: FontWeight.w700),
+              unselectedLabelStyle:
+                  const TextStyle(fontSize: AppFontSize.body, fontWeight: FontWeight.w500),
+              indicatorColor: AppTheme.primaryOf(context),
               indicatorWeight: 3,
               indicatorSize: TabBarIndicatorSize.label,
               dividerColor: borderCol,
@@ -145,7 +149,8 @@ class _StudentDashboardScreenState extends ConsumerState<StudentDashboardScreen>
           ),
         ),
       ),
-      body: TabBarView(
+      body: AmbientBackground(
+        child: TabBarView(
         controller: _tabController,
         children: [
           // 1. Overview Dashboard
@@ -169,11 +174,13 @@ class _StudentDashboardScreenState extends ConsumerState<StudentDashboardScreen>
           _buildMainsTab(context, submissionsAsync, mainsTestsAsync),
 
           // 5. Performance Analytics Tab
-          _buildAnalyticsTab(context, analyticsAsync, attemptsAsync, enrollmentsAsync),
+          _buildAnalyticsTab(
+              context, analyticsAsync, attemptsAsync, enrollmentsAsync),
 
           // 6. Mentor Connect Tab
           _buildMentorConnectTab(context),
         ],
+        ),
       ),
     );
   }
@@ -190,11 +197,8 @@ class _StudentDashboardScreenState extends ConsumerState<StudentDashboardScreen>
     AsyncValue<List<CourseModel>> coursesAsync,
     AsyncValue<List<TestSeries>> testSeriesAsync,
   ) {
-    final cardBg = AppTheme.cardBgOf(context);
-    final borderCol = AppTheme.borderOf(context);
     final textPrimary = AppTheme.textPrimaryOf(context);
     final textMuted = AppTheme.textMutedOf(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     final enrolledList = enrollmentsAsync.valueOrNull ?? [];
     final attemptsList = attemptsAsync.valueOrNull ?? [];
@@ -202,7 +206,8 @@ class _StudentDashboardScreenState extends ConsumerState<StudentDashboardScreen>
 
     int avgProgress = 0;
     if (enrolledList.isNotEmpty) {
-      final sum = enrolledList.fold<int>(0, (prev, e) => prev + e.completionPercentage);
+      final sum =
+          enrolledList.fold<int>(0, (prev, e) => prev + e.completionPercentage);
       avgProgress = (sum / enrolledList.length).round();
     }
 
@@ -214,83 +219,111 @@ class _StudentDashboardScreenState extends ConsumerState<StudentDashboardScreen>
         ref.invalidate(studentAnalyticsProvider);
       },
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 120),
-        physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+        padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.lg, AppSpacing.lg, 120),
+        physics: const AlwaysScrollableScrollPhysics(
+            parent: BouncingScrollPhysics()),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // KPI Summary Cards
-            Row(
-              children: [
-                _StatTile(
-                  icon: Icons.menu_book_rounded,
-                  label: 'Courses',
-                  value: enrolledList.length.toString(),
-                  color: const Color(0xFF2563EB),
-                ),
-                const SizedBox(width: 8),
-                _StatTile(
-                  icon: Icons.quiz_outlined,
-                  label: 'Prelims Taken',
-                  value: attemptsList.length.toString(),
-                  color: const Color(0xFFD97706),
-                ),
-                const SizedBox(width: 8),
-                _StatTile(
-                  icon: Icons.assignment_turned_in_outlined,
-                  label: 'Mains Copies',
-                  value: submissionsList.length.toString(),
-                  color: const Color(0xFFE11D48),
-                ),
-                const SizedBox(width: 8),
-                _StatTile(
-                  icon: Icons.trending_up_rounded,
-                  label: 'Avg Progress',
-                  value: '$avgProgress%',
-                  color: const Color(0xFF10B981),
-                ),
-              ],
+            // The one main thing on this screen: overall progress, on the hero
+            // gradient, with the three counts as glass tiles below it.
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(AppSpacing.xl),
+              decoration: BoxDecoration(
+                gradient: AppGlow.hero,
+                borderRadius: BorderRadius.circular(AppRadius.sheet),
+                boxShadow: AppGlow.accent(context, AppTheme.secondaryBlue),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Course progress',
+                    style: AppText.caption.copyWith(color: Colors.white.withValues(alpha: 0.72)),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    enrolledList.isEmpty ? 'Not started' : '$avgProgress%',
+                    style: AppText.display.copyWith(color: Colors.white),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(AppRadius.pill),
+                    child: LinearProgressIndicator(
+                      value: enrolledList.isEmpty ? 0 : avgProgress / 100,
+                      minHeight: 8,
+                      backgroundColor: Colors.white.withValues(alpha: 0.16),
+                      valueColor: const AlwaysStoppedAnimation(AppTheme.accentGold),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  Row(
+                    children: [
+                      _StatTile(
+                        icon: Icons.menu_book_rounded,
+                        label: 'Courses',
+                        value: enrolledList.length.toString(),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      _StatTile(
+                        icon: Icons.quiz_outlined,
+                        label: 'Prelims',
+                        value: attemptsList.length.toString(),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      _StatTile(
+                        icon: Icons.assignment_turned_in_outlined,
+                        label: 'Mains',
+                        value: submissionsList.length.toString(),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: AppSpacing.section),
 
             // Quick Hub Actions
             Text(
-              'QUICK SHORTCUTS',
-              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: textMuted, letterSpacing: 0.6),
+              'Shortcuts',
+              style: AppText.sectionTitle.copyWith(color: textPrimary),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: AppSpacing.md),
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _QuickActionPill(
                   icon: Icons.upload_file_rounded,
                   label: 'Upload Mains',
-                  color: const Color(0xFFF43F5E),
+                  color: AppTheme.primaryOf(context),
                   onTap: () => UploadMainsModal.show(context),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: AppSpacing.md),
                 _QuickActionPill(
                   icon: Icons.quiz_rounded,
                   label: 'Daily Quiz',
-                  color: const Color(0xFF10B981),
-                  onTap: () => context.push('/test/daily-quiz-today/instructions'),
+                  color: AppTheme.primaryOf(context),
+                  onTap: () =>
+                      context.push('/test/daily-quiz-today/instructions'),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: AppSpacing.md),
                 _QuickActionPill(
                   icon: Icons.newspaper_rounded,
                   label: 'Current Affairs',
-                  color: const Color(0xFF3B82F6),
+                  color: AppTheme.primaryOf(context),
                   onTap: () => context.push('/current-affairs'),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: AppSpacing.md),
                 _QuickActionPill(
                   icon: Icons.chat_bubble_outline_rounded,
                   label: 'Doubt Chat',
-                  color: const Color(0xFF8B5CF6),
-                  onTap: () => context.push('/chat'),
+                  color: AppTheme.primaryOf(context),
+                  onTap: () => context.go('/chat'),
                 ),
               ],
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: AppSpacing.section),
 
             // Recent Enrolled Courses
             Row(
@@ -298,40 +331,40 @@ class _StudentDashboardScreenState extends ConsumerState<StudentDashboardScreen>
               children: [
                 Text(
                   'Continue Learning',
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: textPrimary),
+                  style: AppText.sectionTitle.copyWith(color: textPrimary),
                 ),
                 TextButton(
                   onPressed: () => _tabController.animateTo(1),
-                  child: const Text('View All', style: TextStyle(color: AppTheme.primaryBlue, fontSize: 12, fontWeight: FontWeight.w700)),
+                  child: Text('View All',
+                      style: TextStyle(
+                          color: AppTheme.primaryOf(context),
+                          fontSize: AppFontSize.caption,
+                          fontWeight: FontWeight.w700)),
                 ),
               ],
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: AppSpacing.sm),
 
             if (enrolledList.isEmpty)
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.all(24),
-                decoration: BoxDecoration(
-                  color: cardBg,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: borderCol),
-                ),
+                padding: const EdgeInsets.all(AppSpacing.xl),
+                decoration: AppTheme.iOSCardDecoration(context),
                 child: Column(
                   children: [
                     Icon(Icons.school_outlined, size: 40, color: textMuted),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: AppSpacing.md),
                     Text(
                       'No Enrolled Courses Yet',
-                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: textPrimary),
+                      style: AppText.cardTitle.copyWith(color: textPrimary),
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: AppSpacing.xs),
                     Text(
                       'Enroll in a course or test series to access lectures, tests & study materials.',
                       textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 11, color: textMuted),
+                      style: TextStyle(fontSize: AppFontSize.caption, color: textMuted),
                     ),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: AppSpacing.lg),
                     ElevatedButton.icon(
                       onPressed: () => context.push('/courses'),
                       icon: const Icon(Icons.explore_rounded, size: 16),
@@ -339,7 +372,8 @@ class _StudentDashboardScreenState extends ConsumerState<StudentDashboardScreen>
                       style: ElevatedButton.styleFrom(
                         backgroundColor: AppTheme.primaryBlue,
                         foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(AppRadius.md)),
                       ),
                     ),
                   ],
@@ -348,60 +382,60 @@ class _StudentDashboardScreenState extends ConsumerState<StudentDashboardScreen>
             else
               ...enrolledList.take(3).map((e) => _buildCourseCard(context, e)),
 
-            const SizedBox(height: 24),
+            const SizedBox(height: AppSpacing.xl),
 
             // Mains Evaluation Callout Banner
             Container(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(AppSpacing.lg),
               decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: isDark
-                      ? [const Color(0xFF1E1B4B), const Color(0xFF311042)]
-                      : [const Color(0xFFEEF2FF), const Color(0xFFFDF2F8)],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFF6366F1).withValues(alpha: 0.3)),
+                color: AppTheme.cardBgOf(context), // Clean minimal: flat card
+                borderRadius: BorderRadius.circular(AppRadius.card),
+                border: Border.all(color: AppTheme.borderOf(context)),
               ),
               child: Row(
                 children: [
                   Container(
-                    width: 44,
-                    height: 44,
+                    width: AppSize.iconBoxLg,
+                    height: AppSize.iconBoxLg,
                     decoration: BoxDecoration(
-                      color: const Color(0xFF6366F1).withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(12),
+                      color:
+                          AppTheme.primaryOf(context).withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(AppRadius.md),
                     ),
-                    child: const Icon(Icons.edit_note_rounded, color: Color(0xFF6366F1), size: 24),
+                    child: Icon(Icons.edit_note_rounded,
+                        color: AppTheme.primaryOf(context), size: 24),
                   ),
-                  const SizedBox(width: 14),
+                  const SizedBox(width: AppSpacing.lg),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           'Mains Answer Evaluation',
-                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: textPrimary),
+                          style: AppText.cardTitle.copyWith(color: textPrimary),
                         ),
-                        const SizedBox(height: 2),
+                        const SizedBox(height: AppSpacing.xs),
                         Text(
                           'Upload your written answers to receive 1-on-1 feedback and line-by-line mark breakdown.',
-                          style: TextStyle(fontSize: 11, color: textMuted),
+                          style: TextStyle(fontSize: AppFontSize.caption, color: textMuted),
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: AppSpacing.sm),
                   ElevatedButton(
                     onPressed: () => UploadMainsModal.show(context),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF6366F1),
+                      backgroundColor: AppTheme.primaryOf(context),
                       foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.md, vertical: AppSpacing.sm),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(AppRadius.md)),
                     ),
-                    child: const Text('Upload', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                    child: const Text('Upload',
+                        style: TextStyle(
+                            fontSize: AppFontSize.caption, fontWeight: FontWeight.bold)),
                   ),
                 ],
               ),
@@ -424,27 +458,36 @@ class _StudentDashboardScreenState extends ConsumerState<StudentDashboardScreen>
     final textMuted = AppTheme.textMutedOf(context);
 
     return enrollmentsAsync.when(
-      loading: () => const Center(child: CircularProgressIndicator(color: AppTheme.primaryBlue)),
-      error: (e, _) => Center(child: Text('Error: $e', style: const TextStyle(color: AppTheme.error))),
+      loading: () => Center(
+          child: CircularProgressIndicator(color: AppTheme.primaryOf(context))),
+      error: (e, _) => Center(
+          child:
+              Text('Error: $e', style: const TextStyle(color: AppTheme.error))),
       data: (allEnrollments) {
         final packages = ref.watch(purchasedPackagesProvider).valueOrNull ?? [];
         // A series that is listed as a package is not repeated as a course
         final enrollments = allEnrollments
-            .where((e) => e.totalLessons > 0 || !packages.any((p) => p.seriesId == e.courseId))
+            .where((e) =>
+                e.totalLessons > 0 ||
+                !packages.any((p) => p.seriesId == e.courseId))
             .toList();
         if (enrollments.isEmpty && packages.isEmpty) {
           return Center(
             child: Padding(
-              padding: const EdgeInsets.all(24),
+              padding: const EdgeInsets.all(AppSpacing.xl),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Icon(Icons.school_outlined, size: 54, color: textMuted),
-                  const SizedBox(height: 12),
-                  Text('No Courses Enrolled', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: textPrimary)),
-                  const SizedBox(height: 4),
-                  Text('Start your preparation with our GS foundation and optional programs.', textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: textMuted)),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: AppSpacing.md),
+                  Text('No Courses Enrolled',
+                      style: AppText.sectionTitle.copyWith(color: textPrimary)),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                      'Start your preparation with our GS foundation and optional programs.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: AppFontSize.caption, color: textMuted)),
+                  const SizedBox(height: AppSpacing.lg),
                   ElevatedButton(
                     onPressed: () => context.push('/courses'),
                     style: ElevatedButton.styleFrom(
@@ -465,8 +508,9 @@ class _StudentDashboardScreenState extends ConsumerState<StudentDashboardScreen>
             ref.invalidate(purchasedPackagesProvider);
           },
           child: ListView.builder(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 120),
-            physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+            padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.lg, AppSpacing.lg, 120),
+            physics: const AlwaysScrollableScrollPhysics(
+                parent: BouncingScrollPhysics()),
             itemCount: packages.length + enrollments.length,
             itemBuilder: (context, i) => i < packages.length
                 ? _buildPackageCard(context, packages[i])
@@ -478,26 +522,30 @@ class _StudentDashboardScreenState extends ConsumerState<StudentDashboardScreen>
   }
 
   Widget _buildPackageCard(BuildContext context, PurchasedPackage p) {
-    final tests = p.testCount > 0 ? ' • ${p.testCount} ${p.testCount == 1 ? 'test' : 'tests'}' : '';
+    final tests = p.testCount > 0
+        ? ' • ${p.testCount} ${p.testCount == 1 ? 'test' : 'tests'}'
+        : '';
     return Card(
-      margin: const EdgeInsets.only(bottom: 12),
+      margin: const EdgeInsets.only(bottom: AppSpacing.md),
       color: AppTheme.cardBgOf(context),
       elevation: 0,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadius.card),
         side: BorderSide(color: AppTheme.borderOf(context)),
       ),
       clipBehavior: Clip.antiAlias,
       child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        leading: const Icon(Icons.layers_rounded, color: Color(0xFFD97706), size: 28),
+        contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.sm),
+        leading: const Icon(Icons.layers_rounded,
+            color: Color(0xFFD97706), size: 28),
         title: Text(
           p.seriesTitle,
-          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: AppTheme.textPrimaryOf(context)),
+          style: AppText.cardTitle
+              .copyWith(color: AppTheme.textPrimaryOf(context)),
         ),
         subtitle: Text(
           'Test Series • ${p.name}$tests',
-          style: TextStyle(fontSize: 12, color: AppTheme.textMutedOf(context)),
+          style: TextStyle(fontSize: AppFontSize.caption, color: AppTheme.textMutedOf(context)),
         ),
         trailing: const Icon(Icons.chevron_right_rounded),
         onTap: () => context.push('/test-series/${p.seriesId}'),
@@ -525,28 +573,22 @@ class _StudentDashboardScreenState extends ConsumerState<StudentDashboardScreen>
     final clampedProgress = (e.completionPercentage).clamp(0, 100);
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 12),
+      margin: const EdgeInsets.only(bottom: AppSpacing.md),
       decoration: BoxDecoration(
         color: cardBg,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadius.card),
         border: Border.all(color: borderCol),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.03),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
       ),
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(AppRadius.card),
           onTap: () {
             if (isTestSeries) {
-              final targetSlug = (e.testSeriesSlug != null && e.testSeriesSlug!.isNotEmpty)
-                  ? e.testSeriesSlug!
-                  : e.courseId;
+              final targetSlug =
+                  (e.testSeriesSlug != null && e.testSeriesSlug!.isNotEmpty)
+                      ? e.testSeriesSlug!
+                      : e.courseId;
               context.push('/test-series/$targetSlug');
             } else {
               Navigator.of(context).push(
@@ -560,7 +602,7 @@ class _StudentDashboardScreenState extends ConsumerState<StudentDashboardScreen>
             }
           },
           child: Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(AppSpacing.lg),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -568,18 +610,15 @@ class _StudentDashboardScreenState extends ConsumerState<StudentDashboardScreen>
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Container(
-                      width: 48,
-                      height: 48,
+                      width: AppSize.iconBoxLg,
+                      height: AppSize.iconBoxLg,
                       decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          colors: [Color(0xFF2563EB), Color(0xFF4F46E5)],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        ),
-                        borderRadius: BorderRadius.circular(12),
+                        color: AppTheme.primaryOf(context),
+                        borderRadius: BorderRadius.circular(AppRadius.md),
                       ),
                       clipBehavior: Clip.antiAlias,
-                      child: (e.thumbnailUrl != null && e.thumbnailUrl!.trim().isNotEmpty)
+                      child: (e.thumbnailUrl != null &&
+                              e.thumbnailUrl!.trim().isNotEmpty)
                           ? Image.network(
                               e.thumbnailUrl!.trim().startsWith('/')
                                   ? 'https://finalattemptias.com${e.thumbnailUrl!.trim()}'
@@ -587,63 +626,108 @@ class _StudentDashboardScreenState extends ConsumerState<StudentDashboardScreen>
                               fit: BoxFit.cover,
                               errorBuilder: (_, __, ___) => Center(
                                 child: Text(
-                                  e.title.isNotEmpty ? e.title.substring(0, e.title.length >= 2 ? 2 : 1).toUpperCase() : 'FA',
-                                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
+                                  e.title.trim().isNotEmpty
+                                      ? e.title
+                                          .trim()
+                                          .substring(0, 1)
+                                          .toUpperCase()
+                                      : (isTestSeries ? 'T' : 'C'),
+                                  style: const TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: AppFontSize.body),
                                 ),
                               ),
                             )
                           : Center(
                               child: Text(
-                                e.title.isNotEmpty ? e.title.substring(0, e.title.length >= 2 ? 2 : 1).toUpperCase() : 'FA',
-                                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
+                                e.title.trim().isNotEmpty
+                                    ? e.title
+                                        .trim()
+                                        .substring(0, 1)
+                                        .toUpperCase()
+                                    : (isTestSeries ? 'T' : 'C'),
+                                style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: AppFontSize.body),
                               ),
                             ),
                     ),
-                    const SizedBox(width: 12),
+                    const SizedBox(width: AppSpacing.md),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            e.title,
-                            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: textPrimary),
+                            e.title.trim().isNotEmpty
+                                ? e.title
+                                : (isTestSeries ? 'Test series' : 'Course'),
+                            style:
+                                AppText.cardTitle.copyWith(color: textPrimary),
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                           ),
-                          const SizedBox(height: 4),
+                          const SizedBox(height: AppSpacing.xs),
                           Text(
                             '${e.category} • Enrolled on ${e.enrolledAt.length > 10 ? e.enrolledAt.substring(0, 10) : e.enrolledAt}',
-                            style: TextStyle(fontSize: 11, color: textMuted),
+                            style: TextStyle(fontSize: AppFontSize.caption, color: textMuted),
                           ),
                         ],
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      isTestSeries ? 'Package Access' : 'Course Progress',
-                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppTheme.textMuted),
-                    ),
-                    Text(
-                      '$clampedProgress%',
-                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppTheme.primaryBlue),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(4),
-                  child: LinearProgressIndicator(
-                    value: (clampedProgress / 100).clamp(0.0, 1.0),
-                    minHeight: 6,
-                    backgroundColor: borderCol,
-                    valueColor: const AlwaysStoppedAnimation<Color>(AppTheme.primaryBlue),
+                const SizedBox(height: AppSpacing.md),
+                if (clampedProgress <= 0)
+                  // A row of 0% bars reads as broken; say what it means instead.
+                  Row(
+                    children: [
+                      Icon(Icons.play_circle_outline_rounded,
+                          size: 16, color: AppTheme.primaryOf(context)),
+                      const SizedBox(width: AppSpacing.sm),
+                      Text(
+                        isTestSeries
+                            ? 'Not started yet: take your first test'
+                            : 'Not started yet',
+                        style: AppText.caption.copyWith(
+                            color: AppTheme.primaryOf(context),
+                            fontWeight: FontWeight.w600),
+                      ),
+                    ],
+                  )
+                else ...[
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        isTestSeries ? 'Tests taken' : 'Course progress',
+                        style: const TextStyle(
+                            fontSize: AppFontSize.caption,
+                            fontWeight: FontWeight.w600,
+                            color: AppTheme.textMuted),
+                      ),
+                      Text(
+                        '$clampedProgress%',
+                        style: TextStyle(
+                            fontSize: AppFontSize.caption,
+                            fontWeight: FontWeight.w800,
+                            color: AppTheme.primaryOf(context)),
+                      ),
+                    ],
                   ),
-                ),
+                  const SizedBox(height: AppSpacing.sm),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: LinearProgressIndicator(
+                      value: (clampedProgress / 100).clamp(0.0, 1.0),
+                      minHeight: 8,
+                      backgroundColor: borderCol,
+                      valueColor: AlwaysStoppedAnimation<Color>(
+                          AppTheme.primaryOf(context)),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -666,38 +750,44 @@ class _StudentDashboardScreenState extends ConsumerState<StudentDashboardScreen>
     final textMuted = AppTheme.textMutedOf(context);
 
     return attemptsAsync.when(
-      loading: () => const Center(child: CircularProgressIndicator(color: AppTheme.primaryBlue)),
-      error: (e, _) => Center(child: Text('Error: $e', style: const TextStyle(color: AppTheme.error))),
+      loading: () => Center(
+          child: CircularProgressIndicator(color: AppTheme.primaryOf(context))),
+      error: (e, _) => Center(
+          child:
+              Text('Error: $e', style: const TextStyle(color: AppTheme.error))),
       data: (attempts) {
         return SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 120),
+          padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.lg, AppSpacing.lg, 120),
           physics: const BouncingScrollPhysics(),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // Prelims banner
               Container(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(AppSpacing.lg),
                 decoration: BoxDecoration(
                   color: const Color(0xFFD97706).withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: const Color(0xFFD97706).withValues(alpha: 0.25)),
+                  borderRadius: BorderRadius.circular(AppRadius.card),
+                  border: Border.all(
+                      color: const Color(0xFFD97706).withValues(alpha: 0.25)),
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.timer_outlined, color: Color(0xFFD97706), size: 28),
-                    const SizedBox(width: 12),
+                    const Icon(Icons.timer_outlined,
+                        color: Color(0xFFD97706), size: 28),
+                    const SizedBox(width: AppSpacing.md),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
+                          Text(
                             'Prelims Test Attempts & Performance',
-                            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Color(0xFFD97706)),
+                            style: AppText.cardTitle
+                                .copyWith(color: const Color(0xFFD97706)),
                           ),
                           Text(
                             'Track your live speed, accuracy and rank progression across full mocks.',
-                            style: TextStyle(fontSize: 11, color: textMuted),
+                            style: TextStyle(fontSize: AppFontSize.caption, color: textMuted),
                           ),
                         ],
                       ),
@@ -712,37 +802,46 @@ class _StudentDashboardScreenState extends ConsumerState<StudentDashboardScreen>
                 children: [
                   Text(
                     'Attempts History (${attempts.length})',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: textPrimary),
+                    style: AppText.sectionTitle.copyWith(color: textPrimary),
                   ),
                   TextButton.icon(
-                    onPressed: () => context.push('/test-series'),
+                    onPressed: () => context.go('/test-series'),
                     icon: const Icon(Icons.add, size: 16),
-                    label: const Text('Take Test', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                    label: const Text('Take Test',
+                        style: TextStyle(
+                            fontSize: AppFontSize.caption, fontWeight: FontWeight.bold)),
                   ),
                 ],
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: AppSpacing.md),
 
               if (attempts.isEmpty)
                 Container(
                   width: double.infinity,
-                  padding: const EdgeInsets.all(24),
+                  padding: const EdgeInsets.all(AppSpacing.xl),
                   decoration: BoxDecoration(
                     color: cardBg,
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: BorderRadius.circular(AppRadius.card),
                     border: Border.all(color: borderCol),
                   ),
                   child: Column(
                     children: [
                       Icon(Icons.quiz_outlined, size: 40, color: textMuted),
-                      const SizedBox(height: 10),
-                      Text('No Prelims Attempts Yet', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: textPrimary)),
-                      const SizedBox(height: 4),
-                      Text('Select any Test Series to practice full mocks, sectional & PYQ tests.', textAlign: TextAlign.center, style: TextStyle(fontSize: 11, color: textMuted)),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: AppSpacing.md),
+                      Text('No Prelims Attempts Yet',
+                          style:
+                              AppText.cardTitle.copyWith(color: textPrimary)),
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                          'Select any Test Series to practice full mocks, sectional & PYQ tests.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: AppFontSize.caption, color: textMuted)),
+                      const SizedBox(height: AppSpacing.lg),
                       ElevatedButton(
-                        onPressed: () => context.push('/test-series'),
-                        style: ElevatedButton.styleFrom(backgroundColor: AppTheme.primaryBlue, foregroundColor: Colors.white),
+                        onPressed: () => context.go('/test-series'),
+                        style: ElevatedButton.styleFrom(
+                            backgroundColor: AppTheme.primaryBlue,
+                            foregroundColor: Colors.white),
                         child: const Text('Go to Test Series'),
                       ),
                     ],
@@ -751,54 +850,73 @@ class _StudentDashboardScreenState extends ConsumerState<StudentDashboardScreen>
               else
                 ...attempts.map((att) {
                   final title = att['quizTitle'] ?? att['title'] ?? 'Mock Test';
-                  final score = (att['score'] != null ? (att['score'] as num).toDouble() : 0.0);
-                  final maxScore = (att['maxScore'] != null ? (att['maxScore'] as num).toDouble() : 150.0);
-                  final timeSecs = (att['timeTakenSecs'] != null ? (att['timeTakenSecs'] as num).toInt() : 0);
+                  final score = (att['score'] != null
+                      ? (att['score'] as num).toDouble()
+                      : 0.0);
+                  final maxScore = (att['maxScore'] != null
+                      ? (att['maxScore'] as num).toDouble()
+                      : 150.0);
+                  final timeSecs = (att['timeTakenSecs'] != null
+                      ? (att['timeTakenSecs'] as num).toInt()
+                      : 0);
                   final quizId = att['quizId']?.toString() ?? '';
 
                   return Container(
-                    margin: const EdgeInsets.only(bottom: 10),
-                    padding: const EdgeInsets.all(14),
+                    margin: const EdgeInsets.only(bottom: AppSpacing.md),
+                    padding: const EdgeInsets.all(AppSpacing.lg),
                     decoration: BoxDecoration(
                       color: cardBg,
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(AppRadius.card),
                       border: Border.all(color: borderCol),
                     ),
                     child: Row(
                       children: [
                         Container(
-                          width: 44,
-                          height: 44,
+                          width: AppSize.iconBoxLg,
+                          height: AppSize.iconBoxLg,
                           decoration: BoxDecoration(
-                            color: const Color(0xFFD97706).withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(12),
+                            color:
+                                const Color(0xFFD97706).withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(AppRadius.md),
                           ),
                           child: Center(
                             child: Text(
                               '${score.toStringAsFixed(1)}\npts',
                               textAlign: TextAlign.center,
-                              style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: Color(0xFFD97706)),
+                              style: const TextStyle(
+                                  fontSize: AppFontSize.caption,
+                                  fontWeight: FontWeight.w900,
+                                  color: Color(0xFFD97706)),
                             ),
                           ),
                         ),
-                        const SizedBox(width: 12),
+                        const SizedBox(width: AppSpacing.md),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(title, style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: textPrimary), maxLines: 1, overflow: TextOverflow.ellipsis),
-                              const SizedBox(height: 2),
+                              Text(title,
+                                  style: TextStyle(
+                                      fontSize: AppFontSize.body,
+                                      fontWeight: FontWeight.bold,
+                                      color: textPrimary),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis),
+                              const SizedBox(height: AppSpacing.xs),
                               Text(
                                 'Score: ${score.toStringAsFixed(1)} / ${maxScore.toStringAsFixed(0)} • Time: ${(timeSecs / 60).toStringAsFixed(0)} mins',
-                                style: TextStyle(fontSize: 11, color: textMuted),
+                                style:
+                                    TextStyle(fontSize: AppFontSize.caption, color: textMuted),
                               ),
                             ],
                           ),
                         ),
                         if (quizId.isNotEmpty)
                           IconButton(
-                            icon: const Icon(Icons.arrow_forward_ios_rounded, size: 14),
-                            onPressed: () => context.push('/test/$quizId/instructions'),
+                            icon: const Icon(Icons.arrow_forward_ios_rounded,
+                                size: 14),
+                            onPressed: () =>
+                                context.push('/test/$quizId/instructions'),
                           ),
                       ],
                     ),
@@ -829,14 +947,14 @@ class _StudentDashboardScreenState extends ConsumerState<StudentDashboardScreen>
     final tests = mainsTestsAsync.valueOrNull ?? [];
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 120),
+      padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.lg, AppSpacing.lg, 120),
       physics: const BouncingScrollPhysics(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Header Banner Card
           Container(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(AppSpacing.lg),
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 colors: isDark
@@ -845,58 +963,64 @@ class _StudentDashboardScreenState extends ConsumerState<StudentDashboardScreen>
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: const Color(0xFFF43F5E).withValues(alpha: 0.25)),
+              borderRadius: BorderRadius.circular(AppRadius.card),
+              border: Border.all(
+                  color: const Color(0xFFF43F5E).withValues(alpha: 0.25)),
             ),
             child: Row(
               children: [
                 Container(
-                  padding: const EdgeInsets.all(10),
+                  padding: const EdgeInsets.all(AppSpacing.md),
                   decoration: BoxDecoration(
                     color: const Color(0xFFE11D48).withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(AppRadius.md),
                   ),
-                  child: const Icon(Icons.history_edu_rounded, color: Color(0xFFE11D48), size: 26),
+                  child: const Icon(Icons.history_edu_rounded,
+                      color: Color(0xFFE11D48), size: 26),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: AppSpacing.md),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
                         'Mains Answer Writing & Evaluation',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w800,
-                          color: isDark ? Colors.white : const Color(0xFF9F1239),
+                        style: AppText.cardTitle.copyWith(
+                          color:
+                              isDark ? Colors.white : const Color(0xFF9F1239),
                         ),
                       ),
-                      const SizedBox(height: 2),
+                      const SizedBox(height: AppSpacing.xs),
                       Text(
                         'Download question papers, upload your handwritten copy, and receive detailed mentor feedback within 48h.',
                         style: TextStyle(
-                          fontSize: 11,
-                          color: isDark ? Colors.white70 : const Color(0xFF881337),
+                          fontSize: AppFontSize.caption,
+                          color:
+                              isDark ? Colors.white70 : const Color(0xFF881337),
                         ),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: AppSpacing.sm),
                 ElevatedButton(
                   onPressed: () => UploadMainsModal.show(context),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFFE11D48),
                     foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.md, vertical: AppSpacing.md),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(AppRadius.md)),
                   ),
-                  child: const Text('Upload Copy', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                  child: const Text('Upload Copy',
+                      style:
+                          TextStyle(fontSize: AppFontSize.caption, fontWeight: FontWeight.bold)),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: AppSpacing.xl),
 
           // ──────────────────────────────────────────────────────────
           // SECTION 1: AVAILABLE MAINS TEST PAPERS
@@ -906,41 +1030,48 @@ class _StudentDashboardScreenState extends ConsumerState<StudentDashboardScreen>
             children: [
               Text(
                 'Available Mains Papers (${tests.length})',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: textPrimary),
+                style: AppText.sectionTitle.copyWith(color: textPrimary),
               ),
               if (mainsTestsAsync.isLoading)
-                const SizedBox(
-                  width: 14,
-                  height: 14,
-                  child: CircularProgressIndicator(strokeWidth: 2, color: AppTheme.primaryBlue),
+                SizedBox(
+                  width: AppSpacing.lg,
+                  height: AppSpacing.lg,
+                  child: CircularProgressIndicator(
+                      strokeWidth: 2, color: AppTheme.primaryOf(context)),
                 ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: AppSpacing.md),
 
           if (mainsTestsAsync.isLoading && tests.isEmpty)
-            const Center(
+            Center(
               child: Padding(
-                padding: EdgeInsets.all(24),
-                child: CircularProgressIndicator(color: AppTheme.primaryBlue),
+                padding: const EdgeInsets.all(AppSpacing.xl),
+                child: CircularProgressIndicator(color: AppTheme.primaryOf(context)),
               ),
             )
           else if (tests.isEmpty)
             Container(
               width: double.infinity,
-              padding: const EdgeInsets.all(20),
+              padding: const EdgeInsets.all(AppSpacing.lg),
               decoration: BoxDecoration(
                 color: cardBg,
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(AppRadius.card),
                 border: Border.all(color: borderCol),
               ),
               child: Column(
                 children: [
                   Icon(Icons.description_outlined, size: 36, color: textMuted),
-                  const SizedBox(height: 8),
-                  Text('No Active Mains Papers', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: textPrimary)),
-                  const SizedBox(height: 2),
-                  Text('New tests and mock assignments will appear here once published.', style: TextStyle(fontSize: 11, color: textMuted)),
+                  const SizedBox(height: AppSpacing.sm),
+                  Text('No Active Mains Papers',
+                      style: TextStyle(
+                          fontSize: AppFontSize.body,
+                          fontWeight: FontWeight.bold,
+                          color: textPrimary)),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                      'New tests and mock assignments will appear here once published.',
+                      style: TextStyle(fontSize: AppFontSize.caption, color: textMuted)),
                 ],
               ),
             )
@@ -959,11 +1090,11 @@ class _StudentDashboardScreenState extends ConsumerState<StudentDashboardScreen>
               final discussionVideoUrl = t['discussionVideoUrl']?.toString();
 
               return Container(
-                margin: const EdgeInsets.only(bottom: 12),
-                padding: const EdgeInsets.all(16),
+                margin: const EdgeInsets.only(bottom: AppSpacing.md),
+                padding: const EdgeInsets.all(AppSpacing.lg),
                 decoration: BoxDecoration(
                   color: cardBg,
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(AppRadius.card),
                   border: Border.all(color: borderCol),
                 ),
                 child: Column(
@@ -978,15 +1109,17 @@ class _StudentDashboardScreenState extends ConsumerState<StudentDashboardScreen>
                             children: [
                               Text(
                                 title,
-                                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: textPrimary),
+                                style: AppText.cardTitle
+                                    .copyWith(color: textPrimary),
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                               ),
                               if (desc.isNotEmpty) ...[
-                                const SizedBox(height: 4),
+                                const SizedBox(height: AppSpacing.xs),
                                 Text(
                                   desc,
-                                  style: TextStyle(fontSize: 11, color: textMuted),
+                                  style:
+                                      TextStyle(fontSize: AppFontSize.caption, color: textMuted),
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                 ),
@@ -994,75 +1127,99 @@ class _StudentDashboardScreenState extends ConsumerState<StudentDashboardScreen>
                             ],
                           ),
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: AppSpacing.sm),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
                           decoration: BoxDecoration(
-                            color: const Color(0xFF6366F1).withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(8),
+                            color:
+                                const Color(0xFF6366F1).withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(AppRadius.sm),
                           ),
                           child: Text(
                             '$maxMarks Marks',
-                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF6366F1)),
+                            style: const TextStyle(
+                                fontSize: AppFontSize.caption,
+                                fontWeight: FontWeight.w800,
+                                color: Color(0xFF6366F1)),
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: AppSpacing.sm),
                     Row(
                       children: [
-                        Icon(Icons.schedule_rounded, size: 13, color: textMuted),
-                        const SizedBox(width: 4),
-                        Text('$durationMins Mins', style: TextStyle(fontSize: 11, color: textMuted, fontWeight: FontWeight.w600)),
-                        const SizedBox(width: 14),
-                        Icon(Icons.language_rounded, size: 13, color: textMuted),
-                        const SizedBox(width: 4),
-                        Text('Bilingual (Hindi / English)', style: TextStyle(fontSize: 11, color: textMuted, fontWeight: FontWeight.w600)),
+                        Icon(Icons.schedule_rounded,
+                            size: 13, color: textMuted),
+                        const SizedBox(width: AppSpacing.xs),
+                        Text('$durationMins Mins',
+                            style: TextStyle(
+                                fontSize: AppFontSize.caption,
+                                color: textMuted,
+                                fontWeight: FontWeight.w600)),
+                        const SizedBox(width: AppSpacing.lg),
+                        Icon(Icons.language_rounded,
+                            size: 13, color: textMuted),
+                        const SizedBox(width: AppSpacing.xs),
+                        Text('Bilingual (Hindi / English)',
+                            style: TextStyle(
+                                fontSize: AppFontSize.caption,
+                                color: textMuted,
+                                fontWeight: FontWeight.w600)),
                       ],
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: AppSpacing.md),
                     const Divider(height: 1),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: AppSpacing.md),
 
                     // Resource action chips
                     Wrap(
                       spacing: 8,
                       runSpacing: 8,
                       children: [
-                        if (questionPaperUrl != null && questionPaperUrl.isNotEmpty)
+                        if (questionPaperUrl != null &&
+                            questionPaperUrl.isNotEmpty)
                           _MainsActionChip(
                             icon: Icons.download_rounded,
                             label: 'Question Paper',
                             color: const Color(0xFF2563EB),
-                            onTap: () => launchUrl(Uri.parse(questionPaperUrl), mode: LaunchMode.externalApplication),
+                            onTap: () => launchUrl(Uri.parse(questionPaperUrl),
+                                mode: LaunchMode.externalApplication),
                           ),
-                        if (answerBookletUrl != null && answerBookletUrl.isNotEmpty)
+                        if (answerBookletUrl != null &&
+                            answerBookletUrl.isNotEmpty)
                           _MainsActionChip(
                             icon: Icons.menu_book_rounded,
                             label: 'Blank Booklet',
                             color: const Color(0xFF0D9488),
-                            onTap: () => launchUrl(Uri.parse(answerBookletUrl), mode: LaunchMode.externalApplication),
+                            onTap: () => launchUrl(Uri.parse(answerBookletUrl),
+                                mode: LaunchMode.externalApplication),
                           ),
                         if (modelAnswerUrl != null && modelAnswerUrl.isNotEmpty)
                           _MainsActionChip(
                             icon: Icons.verified_rounded,
                             label: 'Model Answer',
                             color: const Color(0xFF16A34A),
-                            onTap: () => launchUrl(Uri.parse(modelAnswerUrl), mode: LaunchMode.externalApplication),
+                            onTap: () => launchUrl(Uri.parse(modelAnswerUrl),
+                                mode: LaunchMode.externalApplication),
                           ),
                         if (syllabusPdfUrl != null && syllabusPdfUrl.isNotEmpty)
                           _MainsActionChip(
                             icon: Icons.list_alt_rounded,
                             label: 'Syllabus',
                             color: const Color(0xFFD97706),
-                            onTap: () => launchUrl(Uri.parse(syllabusPdfUrl), mode: LaunchMode.externalApplication),
+                            onTap: () => launchUrl(Uri.parse(syllabusPdfUrl),
+                                mode: LaunchMode.externalApplication),
                           ),
-                        if (discussionVideoUrl != null && discussionVideoUrl.isNotEmpty)
+                        if (discussionVideoUrl != null &&
+                            discussionVideoUrl.isNotEmpty)
                           _MainsActionChip(
                             icon: Icons.play_circle_outline_rounded,
                             label: 'Discussion',
                             color: const Color(0xFF7C3AED),
-                            onTap: () => launchUrl(Uri.parse(discussionVideoUrl), mode: LaunchMode.externalApplication),
+                            onTap: () => launchUrl(
+                                Uri.parse(discussionVideoUrl),
+                                mode: LaunchMode.externalApplication),
                           ),
                         _MainsActionChip(
                           icon: Icons.upload_file_rounded,
@@ -1089,34 +1246,38 @@ class _StudentDashboardScreenState extends ConsumerState<StudentDashboardScreen>
           // ──────────────────────────────────────────────────────────
           Text(
             'My Submitted Copies (${subs.length})',
-            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: textPrimary),
+            style: AppText.sectionTitle.copyWith(color: textPrimary),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: AppSpacing.md),
 
           if (submissionsAsync.isLoading && subs.isEmpty)
-            const Center(
+            Center(
               child: Padding(
-                padding: EdgeInsets.all(24),
-                child: CircularProgressIndicator(color: AppTheme.primaryBlue),
+                padding: const EdgeInsets.all(AppSpacing.xl),
+                child: CircularProgressIndicator(color: AppTheme.primaryOf(context)),
               ),
             )
           else if (subs.isEmpty)
             Container(
               width: double.infinity,
-              padding: const EdgeInsets.all(24),
+              padding: const EdgeInsets.all(AppSpacing.xl),
               decoration: BoxDecoration(
                 color: cardBg,
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(AppRadius.card),
                 border: Border.all(color: borderCol),
               ),
               child: Column(
                 children: [
                   Icon(Icons.assignment_outlined, size: 40, color: textMuted),
-                  const SizedBox(height: 10),
-                  Text('No Mains Copies Submitted Yet', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: textPrimary)),
-                  const SizedBox(height: 4),
-                  Text('Upload handwritten answer copies in PDF format to receive marks and evaluator remarks.', textAlign: TextAlign.center, style: TextStyle(fontSize: 11, color: textMuted)),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: AppSpacing.md),
+                  Text('No Mains Copies Submitted Yet',
+                      style: AppText.cardTitle.copyWith(color: textPrimary)),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                      'Upload handwritten answer copies in PDF format to receive marks and evaluator remarks.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: AppFontSize.caption, color: textMuted)),
+                  const SizedBox(height: AppSpacing.lg),
                   ElevatedButton.icon(
                     onPressed: () => UploadMainsModal.show(context),
                     icon: const Icon(Icons.upload_file_rounded, size: 16),
@@ -1139,12 +1300,15 @@ class _StudentDashboardScreenState extends ConsumerState<StudentDashboardScreen>
               final feedback = s['feedback']?.toString();
 
               return Container(
-                margin: const EdgeInsets.only(bottom: 12),
-                padding: const EdgeInsets.all(16),
+                margin: const EdgeInsets.only(bottom: AppSpacing.md),
+                padding: const EdgeInsets.all(AppSpacing.lg),
                 decoration: BoxDecoration(
                   color: cardBg,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: isEvaluated ? const Color(0xFF10B981).withValues(alpha: 0.3) : borderCol),
+                  borderRadius: BorderRadius.circular(AppRadius.card),
+                  border: Border.all(
+                      color: isEvaluated
+                          ? const Color(0xFF10B981).withValues(alpha: 0.3)
+                          : borderCol),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1155,63 +1319,83 @@ class _StudentDashboardScreenState extends ConsumerState<StudentDashboardScreen>
                         Expanded(
                           child: Text(
                             title,
-                            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: textPrimary),
+                            style:
+                                AppText.cardTitle.copyWith(color: textPrimary),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
                           decoration: BoxDecoration(
                             color: isEvaluated
-                                ? const Color(0xFF10B981).withValues(alpha: 0.12)
-                                : const Color(0xFFD97706).withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(6),
+                                ? const Color(0xFF10B981)
+                                    .withValues(alpha: 0.12)
+                                : const Color(0xFFD97706)
+                                    .withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(8),
                           ),
                           child: Text(
                             status.toUpperCase(),
                             style: TextStyle(
-                              fontSize: 10,
+                              fontSize: AppFontSize.caption,
                               fontWeight: FontWeight.w800,
-                              color: isEvaluated ? const Color(0xFF10B981) : const Color(0xFFD97706),
+                              color: isEvaluated
+                                  ? const Color(0xFF10B981)
+                                  : const Color(0xFFD97706),
                             ),
                           ),
                         ),
                       ],
                     ),
                     if (isEvaluated && grade != null) ...[
-                      const SizedBox(height: 8),
+                      const SizedBox(height: AppSpacing.sm),
                       Row(
                         children: [
                           Text(
                             'Score: ',
-                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: textMuted),
+                            style: TextStyle(
+                                fontSize: AppFontSize.caption,
+                                fontWeight: FontWeight.bold,
+                                color: textMuted),
                           ),
                           Text(
                             '$grade Marks',
-                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: Color(0xFF10B981)),
+                            style: const TextStyle(
+                                fontSize: AppFontSize.body,
+                                fontWeight: FontWeight.w900,
+                                color: Color(0xFF10B981)),
                           ),
                         ],
                       ),
                     ],
                     if (feedback != null && feedback.isNotEmpty) ...[
-                      const SizedBox(height: 6),
+                      const SizedBox(height: AppSpacing.sm),
                       Text(
                         'Evaluator Feedback: $feedback',
-                        style: TextStyle(fontSize: 11, fontStyle: FontStyle.italic, color: textPrimary),
+                        style: TextStyle(
+                            fontSize: AppFontSize.caption,
+                            fontStyle: FontStyle.italic,
+                            color: textPrimary),
                       ),
                     ],
                     if (evalPdf != null && evalPdf.isNotEmpty) ...[
-                      const SizedBox(height: 10),
+                      const SizedBox(height: AppSpacing.md),
                       InkWell(
-                        onTap: () => launchUrl(Uri.parse(evalPdf), mode: LaunchMode.externalApplication),
-                        child: const Row(
+                        onTap: () => launchUrl(Uri.parse(evalPdf),
+                            mode: LaunchMode.externalApplication),
+                        child: Row(
                           children: [
-                            Icon(Icons.picture_as_pdf_rounded, color: AppTheme.primaryBlue, size: 16),
-                            SizedBox(width: 6),
+                            Icon(Icons.picture_as_pdf_rounded,
+                                color: AppTheme.primaryOf(context), size: 16),
+                            const SizedBox(width: AppSpacing.sm),
                             Text(
                               'Download Evaluated Copy PDF',
-                              style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppTheme.primaryBlue),
+                              style: TextStyle(
+                                  fontSize: AppFontSize.caption,
+                                  fontWeight: FontWeight.bold,
+                                  color: AppTheme.primaryOf(context)),
                             ),
                           ],
                         ),
@@ -1245,65 +1429,82 @@ class _StudentDashboardScreenState extends ConsumerState<StudentDashboardScreen>
 
     double avgScore = 0;
     if (attempts.isNotEmpty) {
-      final total = attempts.fold<double>(0, (prev, a) => prev + ((a['score'] as num?)?.toDouble() ?? 0.0));
+      final total = attempts.fold<double>(
+          0, (prev, a) => prev + ((a['score'] as num?)?.toDouble() ?? 0.0));
       avgScore = total / attempts.length;
     }
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 120),
+      padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.lg, AppSpacing.lg, 120),
       physics: const BouncingScrollPhysics(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             'Performance Analytics & Rank Tracker',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: textPrimary),
+            style: AppText.sectionTitle.copyWith(color: textPrimary),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: AppSpacing.xs),
           Text(
             'Aggregated insights from your test series and lectures',
-            style: TextStyle(fontSize: 11, color: textMuted),
+            style: TextStyle(fontSize: AppFontSize.caption, color: textMuted),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: AppSpacing.lg),
 
           // Cards Row
           Row(
             children: [
               Expanded(
                 child: Container(
-                  padding: const EdgeInsets.all(14),
+                  padding: const EdgeInsets.all(AppSpacing.lg),
                   decoration: BoxDecoration(
                     color: const Color(0xFF2563EB).withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: const Color(0xFF2563EB).withValues(alpha: 0.2)),
+                    borderRadius: BorderRadius.circular(AppRadius.card),
+                    border: Border.all(
+                        color: const Color(0xFF2563EB).withValues(alpha: 0.2)),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('COURSES', style: TextStyle(fontSize: 9, fontWeight: FontWeight.w800, color: Color(0xFF2563EB))),
-                      const SizedBox(height: 4),
-                      Text(enrollments.length.toString(), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Color(0xFF2563EB))),
-                      Text('Active Subscriptions', style: TextStyle(fontSize: 10, color: textMuted)),
+                      const Text('COURSES',
+                          style: TextStyle(
+                              fontSize: AppFontSize.caption,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF2563EB))),
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(enrollments.length.toString(),
+                          style: AppText.title
+                              .copyWith(color: const Color(0xFF2563EB))),
+                      Text('Active Subscriptions',
+                          style: TextStyle(fontSize: AppFontSize.caption, color: textMuted)),
                     ],
                   ),
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: AppSpacing.md),
               Expanded(
                 child: Container(
-                  padding: const EdgeInsets.all(14),
+                  padding: const EdgeInsets.all(AppSpacing.lg),
                   decoration: BoxDecoration(
                     color: const Color(0xFF10B981).withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: const Color(0xFF10B981).withValues(alpha: 0.2)),
+                    borderRadius: BorderRadius.circular(AppRadius.card),
+                    border: Border.all(
+                        color: const Color(0xFF10B981).withValues(alpha: 0.2)),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('AVG SCORE', style: TextStyle(fontSize: 9, fontWeight: FontWeight.w800, color: Color(0xFF10B981))),
-                      const SizedBox(height: 4),
-                      Text(avgScore.toStringAsFixed(1), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Color(0xFF10B981))),
-                      Text('Across Mocks', style: TextStyle(fontSize: 10, color: textMuted)),
+                      const Text('AVG SCORE',
+                          style: TextStyle(
+                              fontSize: AppFontSize.caption,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF10B981))),
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(avgScore.toStringAsFixed(1),
+                          style: AppText.title
+                              .copyWith(color: const Color(0xFF10B981))),
+                      Text('Across Mocks',
+                          style: TextStyle(fontSize: AppFontSize.caption, color: textMuted)),
                     ],
                   ),
                 ),
@@ -1315,20 +1516,28 @@ class _StudentDashboardScreenState extends ConsumerState<StudentDashboardScreen>
           // Course Progress Breakdown
           Text(
             'Course Syllabi Coverage',
-            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: textPrimary),
+            style: AppText.cardTitle.copyWith(color: textPrimary),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: AppSpacing.md),
           if (enrollments.isEmpty)
             Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(color: cardBg, borderRadius: BorderRadius.circular(14), border: Border.all(color: borderCol)),
-              child: Center(child: Text('Enroll in courses to see syllabus tracking', style: TextStyle(fontSize: 12, color: textMuted))),
+              padding: const EdgeInsets.all(AppSpacing.lg),
+              decoration: BoxDecoration(
+                  color: cardBg,
+                  borderRadius: BorderRadius.circular(AppRadius.card),
+                  border: Border.all(color: borderCol)),
+              child: Center(
+                  child: Text('Enroll in courses to see syllabus tracking',
+                      style: TextStyle(fontSize: AppFontSize.caption, color: textMuted))),
             )
           else
             ...enrollments.map((e) => Container(
-                  margin: const EdgeInsets.only(bottom: 10),
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(color: cardBg, borderRadius: BorderRadius.circular(14), border: Border.all(color: borderCol)),
+                  margin: const EdgeInsets.only(bottom: AppSpacing.md),
+                  padding: const EdgeInsets.all(AppSpacing.lg),
+                  decoration: BoxDecoration(
+                      color: cardBg,
+                      borderRadius: BorderRadius.circular(AppRadius.card),
+                      border: Border.all(color: borderCol)),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -1336,19 +1545,30 @@ class _StudentDashboardScreenState extends ConsumerState<StudentDashboardScreen>
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Expanded(
-                            child: Text(e.title, style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: textPrimary), maxLines: 1, overflow: TextOverflow.ellipsis),
+                            child: Text(e.title,
+                                style: TextStyle(
+                                    fontSize: AppFontSize.body,
+                                    fontWeight: FontWeight.bold,
+                                    color: textPrimary),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis),
                           ),
-                          Text('${e.completionPercentage}%', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppTheme.primaryBlue)),
+                          Text('${e.completionPercentage}%',
+                              style: TextStyle(
+                                  fontSize: AppFontSize.caption,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppTheme.primaryOf(context))),
                         ],
                       ),
-                      const SizedBox(height: 6),
+                      const SizedBox(height: AppSpacing.sm),
                       ClipRRect(
                         borderRadius: BorderRadius.circular(4),
                         child: LinearProgressIndicator(
                           value: (e.completionPercentage / 100).clamp(0.0, 1.0),
-                          minHeight: 6,
+                          minHeight: 8,
                           backgroundColor: borderCol,
-                          valueColor: const AlwaysStoppedAnimation<Color>(AppTheme.primaryBlue),
+                          valueColor: AlwaysStoppedAnimation<Color>(
+                              AppTheme.primaryOf(context)),
                         ),
                       ),
                     ],
@@ -1366,69 +1586,72 @@ class _StudentDashboardScreenState extends ConsumerState<StudentDashboardScreen>
     final textPrimary = AppTheme.textPrimaryOf(context);
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 120),
+      padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.lg, AppSpacing.lg, 120),
       physics: const BouncingScrollPhysics(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.all(AppSpacing.lg),
             decoration: BoxDecoration(
               gradient: const LinearGradient(
                 colors: [Color(0xFF4F46E5), Color(0xFF7C3AED)],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ),
-              borderRadius: BorderRadius.circular(20),
-              boxShadow: [
-                BoxShadow(
-                  color: const Color(0xFF4F46E5).withValues(alpha: 0.25),
-                  blurRadius: 12,
-                  offset: const Offset(0, 4),
-                ),
-              ],
+              borderRadius: BorderRadius.circular(AppRadius.sheet),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
                   decoration: BoxDecoration(
                     color: Colors.white.withValues(alpha: 0.2),
-                    borderRadius: BorderRadius.circular(6),
+                    borderRadius: BorderRadius.circular(8),
                   ),
-                  child: const Text('1-ON-1 GUIDANCE', style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: 0.5)),
+                  child: const Text('1-ON-1 GUIDANCE',
+                      style: TextStyle(
+                          color: Colors.white,
+                          fontSize: AppFontSize.caption,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 0.5)),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: AppSpacing.md),
                 const Text(
                   'Connect with Top Mentors & Faculty',
-                  style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900),
+                  style: TextStyle(
+                      color: Colors.white,
+                      fontSize: AppFontSize.title,
+                      fontWeight: FontWeight.w900),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: AppSpacing.xs),
                 const Text(
                   'Resolve your exam strategy doubts, request Mains copy feedback clarifications, and discuss optional subject preparation.',
-                  style: TextStyle(color: Colors.white70, fontSize: 12, height: 1.4),
+                  style: TextStyle(
+                      color: Colors.white70, fontSize: AppFontSize.caption, height: 1.4),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: AppSpacing.lg),
                 ElevatedButton.icon(
-                  onPressed: () => context.push('/chat'),
+                  onPressed: () => context.go('/chat'),
                   icon: const Icon(Icons.chat_bubble_outline_rounded, size: 16),
                   label: const Text('Open Mentorship Chat'),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: Colors.white,
                     foregroundColor: const Color(0xFF4F46E5),
                     elevation: 0,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(AppRadius.md)),
                   ),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 24),
-
-          Text('Mentorship Channels', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: textPrimary)),
-          const SizedBox(height: 12),
-
+          const SizedBox(height: AppSpacing.xl),
+          Text('Mentorship Channels',
+              style: AppText.sectionTitle.copyWith(color: textPrimary)),
+          const SizedBox(height: AppSpacing.md),
           _buildMentorTile(
             context,
             icon: Icons.question_answer_outlined,
@@ -1436,13 +1659,14 @@ class _StudentDashboardScreenState extends ConsumerState<StudentDashboardScreen>
             desc: 'Real-time response from Final Attempt IAS academic mentors.',
             badge: 'ONLINE',
             badgeColor: const Color(0xFF10B981),
-            onTap: () => context.push('/chat'),
+            onTap: () => context.go('/chat'),
           ),
           _buildMentorTile(
             context,
             icon: Icons.edit_calendar_outlined,
             title: 'Mains Evaluation Follow-up',
-            desc: 'Ask questions regarding marks awarded in your evaluated answer copy.',
+            desc:
+                'Ask questions regarding marks awarded in your evaluated answer copy.',
             badge: 'MAINS PORTAL',
             badgeColor: const Color(0xFF6366F1),
             onTap: () => _tabController.animateTo(3),
@@ -1451,7 +1675,8 @@ class _StudentDashboardScreenState extends ConsumerState<StudentDashboardScreen>
             context,
             icon: Icons.groups_outlined,
             title: 'Faculty Profiles & Strategies',
-            desc: 'Explore insights and guidance lectures from our experienced educators.',
+            desc:
+                'Explore insights and guidance lectures from our experienced educators.',
             badge: 'FACULTY',
             badgeColor: const Color(0xFFD97706),
             onTap: () => context.push('/faculty'),
@@ -1476,31 +1701,31 @@ class _StudentDashboardScreenState extends ConsumerState<StudentDashboardScreen>
     final textMuted = AppTheme.textMutedOf(context);
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 12),
+      margin: const EdgeInsets.only(bottom: AppSpacing.md),
       decoration: BoxDecoration(
         color: cardBg,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadius.card),
         border: Border.all(color: borderCol),
       ),
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(AppRadius.card),
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(AppSpacing.lg),
             child: Row(
               children: [
                 Container(
-                  width: 44,
-                  height: 44,
+                  width: AppSize.iconBoxLg,
+                  height: AppSize.iconBoxLg,
                   decoration: BoxDecoration(
                     color: badgeColor.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(AppRadius.md),
                   ),
                   child: Icon(icon, color: badgeColor, size: 22),
                 ),
-                const SizedBox(width: 14),
+                const SizedBox(width: AppSpacing.lg),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -1510,31 +1735,40 @@ class _StudentDashboardScreenState extends ConsumerState<StudentDashboardScreen>
                           Expanded(
                             child: Text(
                               title,
-                              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: textPrimary),
+                              style: TextStyle(
+                                  fontSize: AppFontSize.body,
+                                  fontWeight: FontWeight.w800,
+                                  color: textPrimary),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
                             decoration: BoxDecoration(
                               color: badgeColor.withValues(alpha: 0.1),
                               borderRadius: BorderRadius.circular(4),
                             ),
                             child: Text(
                               badge,
-                              style: TextStyle(fontSize: 9, fontWeight: FontWeight.w900, color: badgeColor),
+                              style: TextStyle(
+                                  fontSize: AppFontSize.caption,
+                                  fontWeight: FontWeight.w900,
+                                  color: badgeColor),
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 3),
-                      Text(desc, style: TextStyle(fontSize: 11, color: textMuted)),
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(desc,
+                          style: TextStyle(fontSize: AppFontSize.caption, color: textMuted)),
                     ],
                   ),
                 ),
-                const SizedBox(width: 8),
-                Icon(Icons.arrow_forward_ios_rounded, size: 14, color: textMuted),
+                const SizedBox(width: AppSpacing.sm),
+                Icon(Icons.arrow_forward_ios_rounded,
+                    size: 14, color: textMuted),
               ],
             ),
           ),
@@ -1549,26 +1783,32 @@ class _StatTile extends StatelessWidget {
   final IconData icon;
   final String label;
   final String value;
-  final Color color;
 
-  const _StatTile({required this.icon, required this.label, required this.value, required this.color});
+  const _StatTile({required this.icon, required this.label, required this.value});
 
   @override
   Widget build(BuildContext context) {
     return Expanded(
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: color.withValues(alpha: 0.2)),
-        ),
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.md),
+        decoration: AppGlass.onColor(radius: AppRadius.md),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, color: color, size: 20),
-            const SizedBox(height: 4),
-            Text(value, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: color)),
-            Text(label, textAlign: TextAlign.center, style: const TextStyle(fontSize: 9, color: AppTheme.textMuted, fontWeight: FontWeight.w600)),
+            Text(value, style: AppText.sectionTitle.copyWith(color: Colors.white)),
+            const SizedBox(height: AppSpacing.xs),
+            Row(
+              children: [
+                Icon(icon, color: Colors.white.withValues(alpha: 0.72), size: 12),
+                const SizedBox(width: AppSpacing.xs),
+                Flexible(
+                  child: Text(label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppText.caption.copyWith(color: Colors.white.withValues(alpha: 0.72))),
+                ),
+              ],
+            ),
           ],
         ),
       ),
@@ -1582,7 +1822,11 @@ class _QuickActionPill extends StatelessWidget {
   final Color color;
   final VoidCallback onTap;
 
-  const _QuickActionPill({required this.icon, required this.label, required this.color, required this.onTap});
+  const _QuickActionPill(
+      {required this.icon,
+      required this.label,
+      required this.color,
+      required this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -1590,24 +1834,32 @@ class _QuickActionPill extends StatelessWidget {
       child: ApplePressable(
         scaleDown: 0.96,
         onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
-          decoration: BoxDecoration(
-            color: color.withValues(alpha: 0.08),
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: color.withValues(alpha: 0.2)),
-          ),
-          child: Column(
-            children: [
-              Icon(icon, color: color, size: 22),
-              const SizedBox(height: 6),
-              Text(
-                label,
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: color),
+        child: Column(
+          children: [
+            Container(
+              width: 52,
+              height: 52,
+              decoration: BoxDecoration(
+                color: color.withValues(
+                    alpha: Theme.of(context).brightness == Brightness.dark
+                        ? 0.16
+                        : 0.08),
+                borderRadius: BorderRadius.circular(16),
               ),
-            ],
-          ),
+              child: Icon(icon, color: color, size: 24),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              label,
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              style: TextStyle(
+                  fontSize: AppFontSize.caption,
+                  height: 1.2,
+                  fontWeight: FontWeight.w500,
+                  color: AppTheme.textPrimaryOf(context)),
+            ),
+          ],
         ),
       ),
     );
@@ -1633,23 +1885,25 @@ class _MainsActionChip extends StatelessWidget {
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(AppRadius.sm),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
         decoration: BoxDecoration(
           color: isFilled ? color : color.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(8),
-          border: isFilled ? null : Border.all(color: color.withValues(alpha: 0.25)),
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+          border: isFilled
+              ? null
+              : Border.all(color: color.withValues(alpha: 0.25)),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(icon, size: 14, color: isFilled ? Colors.white : color),
-            const SizedBox(width: 5),
+            const SizedBox(width: AppSpacing.xs),
             Text(
               label,
               style: TextStyle(
-                fontSize: 11,
+                fontSize: AppFontSize.caption,
                 fontWeight: FontWeight.w700,
                 color: isFilled ? Colors.white : color,
               ),

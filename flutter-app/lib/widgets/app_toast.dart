@@ -1,3 +1,4 @@
+import '../core/theme/app_theme.dart';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -214,16 +215,16 @@ class _TopToastWidgetState extends State<_TopToastWidget> with SingleTickerProvi
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 420),
                 child: ClipRRect(
-                  borderRadius: BorderRadius.circular(22),
+                  borderRadius: BorderRadius.circular(AppRadius.sheet),
                   child: BackdropFilter(
                     filter: ui.ImageFilter.blur(sigmaX: 20, sigmaY: 20),
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.md),
                       decoration: BoxDecoration(
                         color: isDark
                             ? const Color(0xFF0F172A).withValues(alpha: 0.88)
                             : Colors.white.withValues(alpha: 0.94),
-                        borderRadius: BorderRadius.circular(22),
+                        borderRadius: BorderRadius.circular(AppRadius.sheet),
                         border: Border.all(
                           color: isDark
                               ? Colors.white.withValues(alpha: 0.12)
@@ -243,7 +244,7 @@ class _TopToastWidgetState extends State<_TopToastWidget> with SingleTickerProvi
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Container(
-                            padding: const EdgeInsets.all(7),
+                            padding: const EdgeInsets.all(AppSpacing.sm),
                             decoration: BoxDecoration(
                               color: accent.withValues(alpha: 0.14),
                               shape: BoxShape.circle,
@@ -254,7 +255,7 @@ class _TopToastWidgetState extends State<_TopToastWidget> with SingleTickerProvi
                               size: 18,
                             ),
                           ),
-                          const SizedBox(width: 12),
+                          const SizedBox(width: AppSpacing.md),
                           Flexible(
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
@@ -264,7 +265,7 @@ class _TopToastWidgetState extends State<_TopToastWidget> with SingleTickerProvi
                                   Text(
                                     widget.title!,
                                     style: TextStyle(
-                                      fontSize: 13,
+                                      fontSize: AppFontSize.body,
                                       fontWeight: FontWeight.w700,
                                       color: isDark ? Colors.white : const Color(0xFF0F172A),
                                       letterSpacing: -0.2,
@@ -275,7 +276,7 @@ class _TopToastWidgetState extends State<_TopToastWidget> with SingleTickerProvi
                                 Text(
                                   widget.message,
                                   style: TextStyle(
-                                    fontSize: 12,
+                                    fontSize: AppFontSize.caption,
                                     fontWeight: FontWeight.w500,
                                     color: isDark
                                         ? const Color(0xFFCBD5E1)
@@ -288,11 +289,11 @@ class _TopToastWidgetState extends State<_TopToastWidget> with SingleTickerProvi
                               ],
                             ),
                           ),
-                          const SizedBox(width: 8),
+                          const SizedBox(width: AppSpacing.sm),
                           GestureDetector(
                             onTap: _dismiss,
                             child: Padding(
-                              padding: const EdgeInsets.all(4),
+                              padding: const EdgeInsets.all(AppSpacing.xs),
                               child: Icon(
                                 Icons.close_rounded,
                                 size: 16,

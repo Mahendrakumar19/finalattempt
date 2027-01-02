@@ -40,7 +40,7 @@ class _UsefulDocumentsScreenState extends ConsumerState<UsefulDocumentsScreen> {
         final textMuted = AppTheme.textMutedOf(sheetContext);
 
         return Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+          padding: const EdgeInsets.fromLTRB(20, AppSpacing.sm, 20, AppSpacing.xl),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -48,42 +48,42 @@ class _UsefulDocumentsScreenState extends ConsumerState<UsefulDocumentsScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Container(
-                    width: 50,
-                    height: 50,
+                    width: AppSize.iconBoxLg,
+                    height: AppSize.iconBoxLg,
                     decoration: BoxDecoration(
                       color: const Color(0xFFF59E0B).withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(AppRadius.card),
                     ),
                     child: const Icon(Icons.description_rounded, color: Color(0xFFF59E0B), size: 28),
                   ),
-                  const SizedBox(width: 14),
+                  const SizedBox(width: AppSpacing.lg),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           item.title,
-                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: textPrimary),
+                          style: AppText.sectionTitle.copyWith(color: textPrimary),
                         ),
-                        const SizedBox(height: 4),
+                        const SizedBox(height: AppSpacing.xs),
                         Row(
                           children: [
                             if (item.language != null)
                               Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                                margin: const EdgeInsets.only(right: 6),
+                                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
+                                margin: const EdgeInsets.only(right: AppSpacing.sm),
                                 decoration: BoxDecoration(
                                   color: const Color(0xFF3B82F6).withValues(alpha: 0.12),
-                                  borderRadius: BorderRadius.circular(6),
+                                  borderRadius: BorderRadius.circular(8),
                                 ),
                                 child: Text(
                                   item.language!.toUpperCase(),
-                                  style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w800, color: Color(0xFF3B82F6)),
+                                  style: const TextStyle(fontSize: AppFontSize.caption, fontWeight: FontWeight.w800, color: Color(0xFF3B82F6)),
                                 ),
                               ),
                             Text(
                               'Format: ${item.fileType ?? "PDF"}',
-                              style: TextStyle(fontSize: 11, color: textMuted, fontWeight: FontWeight.w600),
+                              style: TextStyle(fontSize: AppFontSize.caption, color: textMuted, fontWeight: FontWeight.w600),
                             ),
                           ],
                         ),
@@ -92,16 +92,16 @@ class _UsefulDocumentsScreenState extends ConsumerState<UsefulDocumentsScreen> {
                   ),
                 ],
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: AppSpacing.lg),
               if (item.description != null && item.description!.isNotEmpty) ...[
                 Text(
                   'About Document',
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: textPrimary),
+                  style: TextStyle(fontSize: AppFontSize.caption, fontWeight: FontWeight.w700, color: textPrimary),
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: AppSpacing.sm),
                 Text(
                   item.description!,
-                  style: TextStyle(fontSize: 12.5, color: textMuted, height: 1.4),
+                  style: TextStyle(fontSize: AppFontSize.caption, color: textMuted, height: 1.4),
                 ),
                 const SizedBox(height: 20),
               ],
@@ -115,28 +115,21 @@ class _UsefulDocumentsScreenState extends ConsumerState<UsefulDocumentsScreen> {
                     }
                   },
                   child: Container(
-                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
                     decoration: BoxDecoration(
                       gradient: const LinearGradient(
                         colors: [Color(0xFFD97706), Color(0xFFF59E0B)],
                       ),
-                      borderRadius: BorderRadius.circular(14),
-                      boxShadow: [
-                        BoxShadow(
-                          color: const Color(0xFFF59E0B).withValues(alpha: 0.3),
-                          blurRadius: 10,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
+                      borderRadius: BorderRadius.circular(AppRadius.card),
                     ),
                     child: const Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Icon(Icons.download_rounded, color: Colors.white, size: 18),
-                        SizedBox(width: 8),
+                        SizedBox(width: AppSpacing.sm),
                         Text(
                           'Download PDF Document',
-                          style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w800),
+                          style: TextStyle(color: Colors.white, fontSize: AppFontSize.body, fontWeight: FontWeight.w800),
                         ),
                       ],
                     ),
@@ -174,31 +167,31 @@ class _UsefulDocumentsScreenState extends ConsumerState<UsefulDocumentsScreen> {
         ),
         title: Text(
           'Useful Documents & Notes',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: textPrimary),
+          style: AppText.sectionTitle.copyWith(color: textPrimary),
         ),
       ),
       body: Column(
         children: [
           // Search & Filter Header
           Container(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+            padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.md, AppSpacing.lg, AppSpacing.md),
             color: cardBg,
             child: Column(
               children: [
                 Container(
-                  height: 42,
+                  height: 44,
                   decoration: BoxDecoration(
                     color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(AppRadius.md),
                     border: Border.all(color: borderCol),
                   ),
                   child: TextField(
                     controller: _searchController,
                     onChanged: (val) => setState(() => _searchQuery = val.trim().toLowerCase()),
-                    style: TextStyle(fontSize: 13, color: textPrimary),
+                    style: TextStyle(fontSize: AppFontSize.body, color: textPrimary),
                     decoration: InputDecoration(
                       hintText: 'Search documents, revision notes...',
-                      hintStyle: TextStyle(fontSize: 12, color: textMuted),
+                      hintStyle: TextStyle(fontSize: AppFontSize.caption, color: textMuted),
                       prefixIcon: Icon(Icons.search, size: 18, color: textMuted),
                       suffixIcon: _searchQuery.isNotEmpty
                           ? IconButton(
@@ -210,11 +203,11 @@ class _UsefulDocumentsScreenState extends ConsumerState<UsefulDocumentsScreen> {
                             )
                           : null,
                       border: InputBorder.none,
-                      contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                      contentPadding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
                     ),
                   ),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: AppSpacing.md),
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   physics: const BouncingScrollPhysics(),
@@ -222,7 +215,7 @@ class _UsefulDocumentsScreenState extends ConsumerState<UsefulDocumentsScreen> {
                     children: ['ALL', 'Bilingual', 'English', 'Hindi'].map((cat) {
                       final isSelected = _selectedCategory == cat;
                       return Padding(
-                        padding: const EdgeInsets.only(right: 8),
+                        padding: const EdgeInsets.only(right: AppSpacing.sm),
                         child: ChoiceChip(
                           label: Text(cat == 'ALL' ? 'All Types' : cat),
                           selected: isSelected,
@@ -230,11 +223,11 @@ class _UsefulDocumentsScreenState extends ConsumerState<UsefulDocumentsScreen> {
                           selectedColor: const Color(0xFFF59E0B),
                           backgroundColor: isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
                           labelStyle: TextStyle(
-                            fontSize: 11,
+                            fontSize: AppFontSize.caption,
                             fontWeight: FontWeight.bold,
                             color: isSelected ? Colors.white : textPrimary,
                           ),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
                           side: BorderSide(color: isSelected ? Colors.transparent : borderCol),
                         ),
                       );
@@ -272,38 +265,38 @@ class _UsefulDocumentsScreenState extends ConsumerState<UsefulDocumentsScreen> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(Icons.folder_open_rounded, size: 48, color: textMuted),
-                        const SizedBox(height: 12),
-                        Text('No documents found in this section', style: TextStyle(color: textMuted, fontSize: 13)),
+                        const SizedBox(height: AppSpacing.md),
+                        Text('No documents found in this section', style: TextStyle(color: textMuted, fontSize: AppFontSize.body)),
                       ],
                     ),
                   );
                 }
 
                 return ListView.separated(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.all(AppSpacing.lg),
                   physics: const BouncingScrollPhysics(),
                   itemCount: filtered.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 12),
+                  separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.md),
                   itemBuilder: (context, idx) {
                     final item = filtered[idx];
                     return ApplePressable(
                       onTap: () => _showDocumentSheet(context, item),
                       scaleDown: 0.98,
                       child: Container(
-                        padding: const EdgeInsets.all(14),
+                        padding: const EdgeInsets.all(AppSpacing.lg),
                         decoration: BoxDecoration(
                           color: cardBg,
-                          borderRadius: BorderRadius.circular(14),
+                          borderRadius: BorderRadius.circular(AppRadius.card),
                           border: Border.all(color: borderCol),
                         ),
                       child: Row(
                         children: [
                           Container(
-                            width: 52,
-                            height: 52,
+                            width: AppSize.iconBoxLg,
+                            height: AppSize.iconBoxLg,
                             decoration: BoxDecoration(
                               color: const Color(0xFFF59E0B).withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(10),
+                              borderRadius: BorderRadius.circular(AppRadius.md),
                             ),
                             clipBehavior: Clip.antiAlias,
                             child: (item.coverImage != null && item.coverImage!.isNotEmpty)
@@ -318,7 +311,7 @@ class _UsefulDocumentsScreenState extends ConsumerState<UsefulDocumentsScreen> {
                                   )
                                 : const Icon(Icons.description_rounded, color: Color(0xFFF59E0B), size: 24),
                           ),
-                          const SizedBox(width: 14),
+                          const SizedBox(width: AppSpacing.lg),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -327,35 +320,35 @@ class _UsefulDocumentsScreenState extends ConsumerState<UsefulDocumentsScreen> {
                                   children: [
                                     if (item.language != null)
                                       Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
                                         decoration: BoxDecoration(
                                           color: const Color(0xFF3B82F6).withValues(alpha: 0.1),
                                           borderRadius: BorderRadius.circular(4),
                                         ),
                                         child: Text(
                                           item.language!.toUpperCase(),
-                                          style: const TextStyle(fontSize: 8.5, fontWeight: FontWeight.bold, color: Color(0xFF3B82F6)),
+                                          style: const TextStyle(fontSize: AppFontSize.caption, fontWeight: FontWeight.bold, color: Color(0xFF3B82F6)),
                                         ),
                                       ),
-                                    const SizedBox(width: 6),
+                                    const SizedBox(width: AppSpacing.sm),
                                     Text(
                                       item.fileType ?? 'PDF',
-                                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: textMuted),
+                                      style: TextStyle(fontSize: AppFontSize.caption, fontWeight: FontWeight.bold, color: textMuted),
                                     ),
                                   ],
                                 ),
-                                const SizedBox(height: 4),
+                                const SizedBox(height: AppSpacing.xs),
                                 Text(
                                   item.title,
-                                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: textPrimary),
+                                  style: TextStyle(fontSize: AppFontSize.body, fontWeight: FontWeight.bold, color: textPrimary),
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                 ),
                                 if (item.description != null && item.description!.isNotEmpty) ...[
-                                  const SizedBox(height: 2),
+                                  const SizedBox(height: AppSpacing.xs),
                                   Text(
                                     item.description!,
-                                    style: TextStyle(fontSize: 11, color: textMuted),
+                                    style: TextStyle(fontSize: AppFontSize.caption, color: textMuted),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                   ),
@@ -363,7 +356,7 @@ class _UsefulDocumentsScreenState extends ConsumerState<UsefulDocumentsScreen> {
                               ],
                             ),
                           ),
-                          const SizedBox(width: 8),
+                          const SizedBox(width: AppSpacing.sm),
                           IconButton(
                             tooltip: 'Copy Share Link',
                             onPressed: () {
@@ -382,7 +375,7 @@ class _UsefulDocumentsScreenState extends ConsumerState<UsefulDocumentsScreen> {
                             padding: EdgeInsets.zero,
                             constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                           ),
-                          const SizedBox(width: 4),
+                          const SizedBox(width: AppSpacing.xs),
                           ApplePressable(
                             onTap: () {
                               if (item.fileUrl != null && item.fileUrl!.isNotEmpty) {
@@ -393,22 +386,17 @@ class _UsefulDocumentsScreenState extends ConsumerState<UsefulDocumentsScreen> {
                                 );
                               }
                             },
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFF59E0B),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: const Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(Icons.download_rounded, color: Colors.white, size: 16),
-                                  SizedBox(width: 4),
-                                  Text(
-                                    'Download',
-                                    style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
-                                  ),
-                                ],
+                            // Icon-only download keeps room for the document title (it was cut to ~2 words).
+                            child: Tooltip(
+                              message: 'Download',
+                              child: Container(
+                                width: AppSize.iconBox,
+                                height: AppSize.iconBox,
+                                decoration: BoxDecoration(
+                                  color: AppTheme.primaryOf(context).withValues(alpha: 0.14),
+                                  borderRadius: BorderRadius.circular(AppRadius.md),
+                                ),
+                                child: Icon(Icons.download_rounded, color: AppTheme.primaryOf(context), size: 20),
                               ),
                             ),
                           ),

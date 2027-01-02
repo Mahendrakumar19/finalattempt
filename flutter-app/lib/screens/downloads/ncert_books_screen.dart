@@ -73,16 +73,16 @@ class _NcertBooksScreenState extends ConsumerState<NcertBooksScreen> {
               child: Column(
                 children: [
                   // Drag Handle
-                  const SizedBox(height: 12),
+                  const SizedBox(height: AppSpacing.md),
                   Container(
                     width: 40,
                     height: 4,
                     decoration: BoxDecoration(
                       color: Colors.grey.withValues(alpha: 0.3),
-                      borderRadius: BorderRadius.circular(2),
+                      borderRadius: BorderRadius.circular(4),
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: AppSpacing.md),
 
                   // Header
                   Padding(
@@ -93,28 +93,26 @@ class _NcertBooksScreenState extends ConsumerState<NcertBooksScreen> {
                         Row(
                           children: [
                             Container(
-                              padding: const EdgeInsets.all(8),
+                              padding: const EdgeInsets.all(AppSpacing.sm),
                               decoration: BoxDecoration(
                                 color: subjectColor.withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(10),
+                                borderRadius: BorderRadius.circular(AppRadius.md),
                               ),
                               child: Icon(Icons.menu_book_rounded, color: subjectColor, size: 22),
                             ),
-                            const SizedBox(width: 12),
+                            const SizedBox(width: AppSpacing.md),
                             Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
                                   '$subject NCERT Vault',
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w800,
+                                  style: AppText.sectionTitle.copyWith(
                                     color: textPrimary,
                                   ),
                                 ),
                                 Text(
                                   'Class 6 to 12 Textbook PDFs (Hindi & English)',
-                                  style: TextStyle(fontSize: 11, color: textMuted),
+                                  style: TextStyle(fontSize: AppFontSize.caption, color: textMuted),
                                 ),
                               ],
                             ),
@@ -131,7 +129,7 @@ class _NcertBooksScreenState extends ConsumerState<NcertBooksScreen> {
 
                   // Filters inside Modal
                   Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
                     child: Column(
                       children: [
                         // Search Box
@@ -139,7 +137,7 @@ class _NcertBooksScreenState extends ConsumerState<NcertBooksScreen> {
                           height: 40,
                           decoration: BoxDecoration(
                             color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
-                            borderRadius: BorderRadius.circular(10),
+                            borderRadius: BorderRadius.circular(AppRadius.md),
                             border: Border.all(color: borderCol),
                           ),
                           child: TextField(
@@ -149,17 +147,17 @@ class _NcertBooksScreenState extends ConsumerState<NcertBooksScreen> {
                                 _searchQuery = val.trim().toLowerCase();
                               });
                             },
-                            style: TextStyle(fontSize: 13, color: textPrimary),
+                            style: TextStyle(fontSize: AppFontSize.body, color: textPrimary),
                             decoration: InputDecoration(
                               hintText: 'Search $subject books...',
-                              hintStyle: TextStyle(fontSize: 12, color: textMuted),
+                              hintStyle: TextStyle(fontSize: AppFontSize.caption, color: textMuted),
                               prefixIcon: Icon(Icons.search, size: 18, color: textMuted),
                               border: InputBorder.none,
-                              contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                              contentPadding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
                             ),
                           ),
                         ),
-                        const SizedBox(height: 10),
+                        const SizedBox(height: AppSpacing.md),
 
                         // Class Level Filter Chips (All Classes, Class 6 to 12)
                         SingleChildScrollView(
@@ -169,25 +167,25 @@ class _NcertBooksScreenState extends ConsumerState<NcertBooksScreen> {
                             children: _classes.map((cls) {
                               final isSel = _modalClassFilter == cls;
                               return Padding(
-                                padding: const EdgeInsets.only(right: 6),
+                                padding: const EdgeInsets.only(right: AppSpacing.sm),
                                 child: InkWell(
                                   onTap: () {
                                     setModalState(() {
                                       _modalClassFilter = cls;
                                     });
                                   },
-                                  borderRadius: BorderRadius.circular(14),
+                                  borderRadius: BorderRadius.circular(AppRadius.card),
                                   child: Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                                    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.xs),
                                     decoration: BoxDecoration(
                                       color: isSel ? subjectColor : (isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9)),
-                                      borderRadius: BorderRadius.circular(14),
+                                      borderRadius: BorderRadius.circular(AppRadius.card),
                                       border: Border.all(color: isSel ? subjectColor : borderCol),
                                     ),
                                     child: Text(
                                       cls == 'ALL' ? 'All Classes' : 'Class $cls',
                                       style: TextStyle(
-                                        fontSize: 11,
+                                        fontSize: AppFontSize.caption,
                                         fontWeight: isSel ? FontWeight.w800 : FontWeight.w600,
                                         color: isSel ? Colors.white : textPrimary,
                                       ),
@@ -198,7 +196,7 @@ class _NcertBooksScreenState extends ConsumerState<NcertBooksScreen> {
                             }).toList(),
                           ),
                         ),
-                        const SizedBox(height: 8),
+                        const SizedBox(height: AppSpacing.sm),
 
                         // Language Toggle Filter (All, Hindi, English)
                         SingleChildScrollView(
@@ -212,27 +210,27 @@ class _NcertBooksScreenState extends ConsumerState<NcertBooksScreen> {
                             ].map((lang) {
                               final isSel = _modalLanguageFilter == lang['val'];
                               return Padding(
-                                padding: const EdgeInsets.only(right: 6),
+                                padding: const EdgeInsets.only(right: AppSpacing.sm),
                                 child: InkWell(
                                   onTap: () {
                                     setModalState(() {
                                       _modalLanguageFilter = lang['val']!;
                                     });
                                   },
-                                  borderRadius: BorderRadius.circular(14),
+                                  borderRadius: BorderRadius.circular(AppRadius.card),
                                   child: Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.xs),
                                     decoration: BoxDecoration(
                                       color: isSel
                                           ? (isDark ? Colors.white : const Color(0xFF0F172A))
                                           : (isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9)),
-                                      borderRadius: BorderRadius.circular(14),
+                                      borderRadius: BorderRadius.circular(AppRadius.card),
                                       border: Border.all(color: isSel ? Colors.transparent : borderCol),
                                     ),
                                     child: Text(
                                       lang['label']!,
                                       style: TextStyle(
-                                        fontSize: 10,
+                                        fontSize: AppFontSize.caption,
                                         fontWeight: isSel ? FontWeight.w800 : FontWeight.w600,
                                         color: isSel ? (isDark ? Colors.black : Colors.white) : textPrimary,
                                       ),
@@ -246,7 +244,7 @@ class _NcertBooksScreenState extends ConsumerState<NcertBooksScreen> {
                       ],
                     ),
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: AppSpacing.md),
                   Divider(height: 1, color: borderCol),
 
                   // Books List
@@ -280,15 +278,15 @@ class _NcertBooksScreenState extends ConsumerState<NcertBooksScreen> {
                         if (subjectBooks.isEmpty) {
                           return Center(
                             child: Padding(
-                              padding: const EdgeInsets.all(24),
+                              padding: const EdgeInsets.all(AppSpacing.xl),
                               child: Column(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
                                   Icon(Icons.menu_book_rounded, size: 48, color: textMuted),
-                                  const SizedBox(height: 10),
-                                  Text('No NCERT Books Found', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: textPrimary)),
-                                  const SizedBox(height: 4),
-                                  Text('Try clearing the class or language filter.', style: TextStyle(fontSize: 11, color: textMuted)),
+                                  const SizedBox(height: AppSpacing.md),
+                                  Text('No NCERT Books Found', style: AppText.cardTitle.copyWith(color: textPrimary)),
+                                  const SizedBox(height: AppSpacing.xs),
+                                  Text('Try clearing the class or language filter.', style: TextStyle(fontSize: AppFontSize.caption, color: textMuted)),
                                 ],
                               ),
                             ),
@@ -296,10 +294,10 @@ class _NcertBooksScreenState extends ConsumerState<NcertBooksScreen> {
                         }
 
                         return ListView.separated(
-                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                          padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.md, AppSpacing.lg, AppSpacing.xl),
                           physics: const BouncingScrollPhysics(),
                           itemCount: subjectBooks.length,
-                          separatorBuilder: (_, __) => const SizedBox(height: 10),
+                          separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.md),
                           itemBuilder: (context, idx) {
                             final item = subjectBooks[idx];
                             return _buildBookRow(context, item, subjectColor, cardBg, borderCol, textPrimary, textMuted, isDark);
@@ -328,24 +326,24 @@ class _NcertBooksScreenState extends ConsumerState<NcertBooksScreen> {
     bool isDark,
   ) {
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(AppSpacing.lg),
       decoration: BoxDecoration(
         color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppRadius.card),
         border: Border.all(color: borderCol),
       ),
       child: Row(
         children: [
           Container(
-            width: 44,
-            height: 44,
+            width: AppSize.iconBoxLg,
+            height: AppSize.iconBoxLg,
             decoration: BoxDecoration(
               color: subjectColor.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(AppRadius.md),
             ),
             child: Icon(Icons.auto_stories_rounded, color: subjectColor, size: 24),
           ),
-          const SizedBox(width: 14),
+          const SizedBox(width: AppSpacing.lg),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -353,34 +351,34 @@ class _NcertBooksScreenState extends ConsumerState<NcertBooksScreen> {
                 Row(
                   children: [
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
                       decoration: BoxDecoration(
                         color: subjectColor.withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(4),
                       ),
                       child: Text(
                         'CLASS ${item.classLevel} • ${item.subject.toUpperCase()}',
-                        style: TextStyle(fontSize: 8.5, fontWeight: FontWeight.bold, color: subjectColor),
+                        style: TextStyle(fontSize: AppFontSize.caption, fontWeight: FontWeight.bold, color: subjectColor),
                       ),
                     ),
-                    const SizedBox(width: 6),
+                    const SizedBox(width: AppSpacing.sm),
                     Text(
                       item.language,
-                      style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.bold, color: textMuted),
+                      style: TextStyle(fontSize: AppFontSize.caption, fontWeight: FontWeight.bold, color: textMuted),
                     ),
                   ],
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: AppSpacing.xs),
                 Text(
                   item.title.isNotEmpty ? item.title : item.bookName,
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: textPrimary),
+                  style: TextStyle(fontSize: AppFontSize.body, fontWeight: FontWeight.bold, color: textPrimary),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
               ],
             ),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: AppSpacing.md),
           ApplePressable(
             onTap: () {
               if (item.fileUrl != null && item.fileUrl!.isNotEmpty) {
@@ -392,19 +390,19 @@ class _NcertBooksScreenState extends ConsumerState<NcertBooksScreen> {
               }
             },
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
               decoration: BoxDecoration(
                 color: subjectColor,
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(AppRadius.sm),
               ),
               child: const Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(Icons.download_rounded, color: Colors.white, size: 16),
-                  SizedBox(width: 4),
+                  SizedBox(width: AppSpacing.xs),
                   Text(
                     'PDF',
-                    style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                    style: TextStyle(color: Colors.white, fontSize: AppFontSize.caption, fontWeight: FontWeight.bold),
                   ),
                 ],
               ),
@@ -439,17 +437,17 @@ class _NcertBooksScreenState extends ConsumerState<NcertBooksScreen> {
       appBar: const AppHeader(title: 'NCERT Textbooks'),
       body: booksAsync.when(
         loading: () => ListView.separated(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(AppSpacing.lg),
           itemCount: 4,
-          separatorBuilder: (_, __) => const SizedBox(height: 12),
-          itemBuilder: (_, __) => const LoadingShimmer(height: 110),
+          separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.md),
+          itemBuilder: (_, __) => const LoadingShimmer(height: 112),
         ),
         error: (err, _) => Center(
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Text('Unable to load NCERT books: $err', style: TextStyle(color: textMuted)),
-              const SizedBox(height: 12),
+              const SizedBox(height: AppSpacing.md),
               ElevatedButton(
                 onPressed: () => ref.invalidate(ncertBooksProvider),
                 child: const Text('Retry'),
@@ -471,13 +469,13 @@ class _NcertBooksScreenState extends ConsumerState<NcertBooksScreen> {
 
           return SingleChildScrollView(
             physics: const BouncingScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 120),
+            padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.lg, AppSpacing.lg, 120),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 // Header Vault Banner
                 Container(
-                  padding: const EdgeInsets.all(18),
+                  padding: const EdgeInsets.all(AppSpacing.lg),
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
                       colors: isDark
@@ -486,7 +484,7 @@ class _NcertBooksScreenState extends ConsumerState<NcertBooksScreen> {
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                     ),
-                    borderRadius: BorderRadius.circular(20),
+                    borderRadius: BorderRadius.circular(AppRadius.sheet),
                     border: Border.all(
                       color: const Color(0xFF10B981).withValues(alpha: 0.3),
                     ),
@@ -494,31 +492,29 @@ class _NcertBooksScreenState extends ConsumerState<NcertBooksScreen> {
                   child: Row(
                     children: [
                       Container(
-                        padding: const EdgeInsets.all(10),
+                        padding: const EdgeInsets.all(AppSpacing.md),
                         decoration: BoxDecoration(
                           color: const Color(0xFF10B981).withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(14),
+                          borderRadius: BorderRadius.circular(AppRadius.card),
                         ),
                         child: const Icon(Icons.school_rounded, color: Color(0xFF059669), size: 28),
                       ),
-                      const SizedBox(width: 14),
+                      const SizedBox(width: AppSpacing.lg),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
                               'NCERT Subject Vaults',
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w900,
+                              style: AppText.sectionTitle.copyWith(
                                 color: isDark ? Colors.white : const Color(0xFF065F46),
                               ),
                             ),
-                            const SizedBox(height: 2),
+                            const SizedBox(height: AppSpacing.xs),
                             Text(
                               'Select a subject folder below to browse and download Class 6th to 12th textbook PDFs in Hindi & English.',
                               style: TextStyle(
-                                fontSize: 11,
+                                fontSize: AppFontSize.caption,
                                 color: isDark ? Colors.white70 : const Color(0xFF047857),
                               ),
                             ),
@@ -536,26 +532,24 @@ class _NcertBooksScreenState extends ConsumerState<NcertBooksScreen> {
                   children: [
                     Text(
                       'Subject Folders (${sortedSubjects.length})',
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w800,
+                      style: AppText.sectionTitle.copyWith(
                         color: textPrimary,
                       ),
                     ),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
                       decoration: BoxDecoration(
                         color: const Color(0xFF10B981).withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(AppRadius.md),
                       ),
                       child: Text(
                         '${books.length} Total Books',
-                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF059669)),
+                        style: const TextStyle(fontSize: AppFontSize.caption, fontWeight: FontWeight.bold, color: Color(0xFF059669)),
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: AppSpacing.md),
 
                 // SUBJECT FOLDER CARDS (Matching website colorful cards)
                 ...sortedSubjects.map((sub) {
@@ -569,27 +563,20 @@ class _NcertBooksScreenState extends ConsumerState<NcertBooksScreen> {
                   final englishCount = subBooks.where((b) => b.language.toLowerCase() == 'english').length;
 
                   return Container(
-                    margin: const EdgeInsets.only(bottom: 14),
+                    margin: const EdgeInsets.only(bottom: AppSpacing.lg),
                     decoration: BoxDecoration(
                       color: cardBg,
-                      borderRadius: BorderRadius.circular(18),
+                      borderRadius: BorderRadius.circular(AppRadius.card),
                       border: Border.all(
                         color: subjectColor.withValues(alpha: 0.3),
                         width: 1.2,
                       ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.03),
-                          blurRadius: 10,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
                     ),
                     child: ApplePressable(
                       scaleDown: 0.98,
                       onTap: () => _openSubjectVault(context, sub, subjectColor),
                       child: Padding(
-                        padding: const EdgeInsets.all(16),
+                        padding: const EdgeInsets.all(AppSpacing.lg),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -597,36 +584,34 @@ class _NcertBooksScreenState extends ConsumerState<NcertBooksScreen> {
                               children: [
                                 // Subject Icon Box
                                 Container(
-                                  width: 48,
-                                  height: 48,
+                                  width: AppSize.iconBoxLg,
+                                  height: AppSize.iconBoxLg,
                                   decoration: BoxDecoration(
                                     color: subjectColor.withValues(alpha: 0.12),
-                                    borderRadius: BorderRadius.circular(14),
+                                    borderRadius: BorderRadius.circular(AppRadius.card),
                                     border: Border.all(color: subjectColor.withValues(alpha: 0.25)),
                                   ),
                                   child: Center(
                                     child: Icon(Icons.folder_rounded, color: subjectColor, size: 26),
                                   ),
                                 ),
-                                const SizedBox(width: 14),
+                                const SizedBox(width: AppSpacing.lg),
                                 Expanded(
                                   child: Column(
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
                                       Text(
                                         sub,
-                                        style: TextStyle(
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.w800,
+                                        style: AppText.sectionTitle.copyWith(
                                           color: textPrimary,
                                         ),
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                       ),
-                                      const SizedBox(height: 3),
+                                      const SizedBox(height: AppSpacing.xs),
                                       Text(
                                         '${subBooks.length} Textbook PDFs Available',
-                                        style: TextStyle(fontSize: 12, color: textMuted, fontWeight: FontWeight.w500),
+                                        style: TextStyle(fontSize: AppFontSize.caption, color: textMuted, fontWeight: FontWeight.w500),
                                       ),
                                     ],
                                   ),
@@ -634,9 +619,9 @@ class _NcertBooksScreenState extends ConsumerState<NcertBooksScreen> {
                                 Icon(Icons.arrow_forward_ios_rounded, size: 14, color: textMuted),
                               ],
                             ),
-                            const SizedBox(height: 14),
+                            const SizedBox(height: AppSpacing.lg),
                             const Divider(height: 1),
-                            const SizedBox(height: 10),
+                            const SizedBox(height: AppSpacing.md),
 
                             // Tags Row (Class levels and languages)
                             Row(
@@ -646,34 +631,34 @@ class _NcertBooksScreenState extends ConsumerState<NcertBooksScreen> {
                                   children: [
                                     if (availableClasses.isNotEmpty)
                                       Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
                                         decoration: BoxDecoration(
                                           color: subjectColor.withValues(alpha: 0.1),
-                                          borderRadius: BorderRadius.circular(8),
+                                          borderRadius: BorderRadius.circular(AppRadius.sm),
                                         ),
                                         child: Text(
                                           'Class ${availableClasses.first}th - ${availableClasses.last}th',
-                                          style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: subjectColor),
+                                          style: TextStyle(fontSize: AppFontSize.caption, fontWeight: FontWeight.w800, color: subjectColor),
                                         ),
                                       ),
-                                    const SizedBox(width: 6),
+                                    const SizedBox(width: AppSpacing.sm),
                                     if (hindiCount > 0 && englishCount > 0)
                                       Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                                        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
                                         decoration: BoxDecoration(
                                           color: const Color(0xFF6366F1).withValues(alpha: 0.1),
-                                          borderRadius: BorderRadius.circular(8),
+                                          borderRadius: BorderRadius.circular(AppRadius.sm),
                                         ),
                                         child: const Text(
                                           'Hindi & English',
-                                          style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFF6366F1)),
+                                          style: TextStyle(fontSize: AppFontSize.caption, fontWeight: FontWeight.w800, color: Color(0xFF6366F1)),
                                         ),
                                       ),
                                   ],
                                 ),
                                 Text(
                                   'Explore →',
-                                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: subjectColor),
+                                  style: TextStyle(fontSize: AppFontSize.caption, fontWeight: FontWeight.w800, color: subjectColor),
                                 ),
                               ],
                             ),

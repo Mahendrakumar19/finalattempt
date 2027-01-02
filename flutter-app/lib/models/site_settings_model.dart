@@ -3,6 +3,8 @@ class SiteSettingsModel {
   final String heroSubtitle;
   final String? tagline;
   final String? heroImageUrl;
+  /// Phone-shaped (4:3) banners set in admin; shown instead of the wide ones when present.
+  final String? heroMobileImageUrl;
   final String? contactAddress;
   final String? contactPhone;
   final String? contactEmail;
@@ -20,6 +22,7 @@ class SiteSettingsModel {
     required this.heroSubtitle,
     this.tagline,
     this.heroImageUrl,
+    this.heroMobileImageUrl,
     this.contactAddress,
     this.contactPhone,
     this.contactEmail,
@@ -44,6 +47,7 @@ class SiteSettingsModel {
     heroSubtitle: json['heroSubtitle'] ?? 'Your journey to success starts here.',
     tagline: json['tagline'],
     heroImageUrl: json['heroImageUrl'],
+    heroMobileImageUrl: json['heroMobileImageUrl'],
     contactAddress: json['contactAddress'],
     contactPhone: json['contactPhone'],
     contactEmail: json['contactEmail'],

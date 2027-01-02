@@ -1,3 +1,5 @@
+import '../../widgets/app_header.dart';
+import '../../widgets/empty_state.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -28,47 +30,50 @@ class _TestInstructionsScreenState extends ConsumerState<TestInstructionsScreen>
 
     return Scaffold(
       backgroundColor: bg,
-      appBar: AppBar(
-        backgroundColor: cardBg,
-        elevation: 0.5,
-        leading: IconButton(
-          icon: Icon(Icons.arrow_back_ios_new, size: 18, color: textPrimary),
-          onPressed: () => Navigator.of(context).canPop() ? context.pop() : context.go('/test-series'),
-        ),
-        title: Text(
-          'Exam Instructions & Guidelines',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: textPrimary),
-        ),
-      ),
+      appBar: const AppHeader(title: 'Instructions', showActions: false),
       body: paperAsync.when(
         loading: () => const Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               CircularProgressIndicator(color: AppColors.primaryBlue),
-              SizedBox(height: 16),
+              SizedBox(height: AppSpacing.lg),
               Text('Preparing exam paper...', style: TextStyle(color: AppColors.textSecondary)),
             ],
           ),
         ),
-        error: (err, _) => Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.error_outline, color: Colors.red, size: 48),
-                const SizedBox(height: 16),
-                Text(err.toString(), textAlign: TextAlign.center, style: TextStyle(color: textPrimary)),
-                const SizedBox(height: 24),
-                ElevatedButton(
-                  onPressed: () => context.pop(),
-                  child: const Text('Go Back'),
-                )
-              ],
+        error: (err, _) {
+          final msg = err.toString().replaceFirst('Exception: ', '');
+          final alreadyDone = msg.toLowerCase().contains('already submitted');
+          // Already-submitted is a normal state, not a failure: point the student to their result.
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.xl),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  EmptyState(
+                    icon: alreadyDone ? Icons.task_alt_rounded : Icons.error_outline_rounded,
+                    title: alreadyDone ? 'You have already taken this test' : 'Could not open this test',
+                    message: alreadyDone
+                        ? 'Each test can be attempted once so rankings stay fair. Your score is in your dashboard under Prelims.'
+                        : msg,
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  if (alreadyDone)
+                    ElevatedButton(
+                      onPressed: () => context.push('/student/dashboard'),
+                      child: const Text('View my results'),
+                    ),
+                  TextButton(
+                    onPressed: () => context.canPop() ? context.pop() : context.go('/test-series'),
+                    child: const Text('Go back'),
+                  ),
+                ],
+              ),
             ),
-          ),
-        ),
+          );
+        },
         data: (paper) {
           final notifier = ref.read(testPlayerProvider(widget.quizId).notifier);
           final quizState = ref.watch(testPlayerProvider(widget.quizId));
@@ -83,7 +88,7 @@ class _TestInstructionsScreenState extends ConsumerState<TestInstructionsScreen>
             children: [
               Expanded(
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.all(AppSpacing.lg),
                   physics: const BouncingScrollPhysics(),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -91,51 +96,44 @@ class _TestInstructionsScreenState extends ConsumerState<TestInstructionsScreen>
                       // Header Summary Card
                       Container(
                         width: double.infinity,
-                        padding: const EdgeInsets.all(18),
+                        padding: const EdgeInsets.all(AppSpacing.lg),
                         decoration: BoxDecoration(
                           gradient: const LinearGradient(
                             colors: [Color(0xFF1E3A8A), Color(0xFF0F172A)],
                             begin: Alignment.topLeft,
                             end: Alignment.bottomRight,
                           ),
-                          borderRadius: BorderRadius.circular(16),
-                          boxShadow: [
-                            BoxShadow(
-                              color: AppColors.primaryBlue.withValues(alpha: 0.25),
-                              blurRadius: 10,
-                              offset: const Offset(0, 4),
-                            ),
-                          ],
+                          borderRadius: BorderRadius.circular(AppRadius.card),
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.xs),
                               decoration: BoxDecoration(
                                 color: Colors.white.withValues(alpha: 0.15),
-                                borderRadius: BorderRadius.circular(20),
+                                borderRadius: BorderRadius.circular(AppRadius.sheet),
                               ),
                               child: const Text(
                                 'ONLINE EXAMINATION',
                                 style: TextStyle(
                                   color: Color(0xFF93C5FD),
-                                  fontSize: 10,
+                                  fontSize: AppFontSize.caption,
                                   fontWeight: FontWeight.bold,
                                   letterSpacing: 1.2,
                                 ),
                               ),
                             ),
-                            const SizedBox(height: 10),
+                            const SizedBox(height: AppSpacing.md),
                             Text(
                               quiz.title,
                               style: const TextStyle(
                                 color: Colors.white,
-                                fontSize: 18,
+                                fontSize: AppFontSize.title,
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
-                            const SizedBox(height: 16),
+                            const SizedBox(height: AppSpacing.lg),
                             // Stats Row
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -152,16 +150,16 @@ class _TestInstructionsScreenState extends ConsumerState<TestInstructionsScreen>
 
                       // Marking Scheme Alert
                       Container(
-                        padding: const EdgeInsets.all(14),
+                        padding: const EdgeInsets.all(AppSpacing.lg),
                         decoration: BoxDecoration(
                           color: const Color(0xFFEFF6FF),
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(AppRadius.md),
                           border: Border.all(color: const Color(0xFFBFDBFE)),
                         ),
                         child: Row(
                           children: [
                             const Icon(Icons.info_outline, color: Color(0xFF1D4ED8), size: 22),
-                            const SizedBox(width: 12),
+                            const SizedBox(width: AppSpacing.md),
                             Expanded(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -170,14 +168,14 @@ class _TestInstructionsScreenState extends ConsumerState<TestInstructionsScreen>
                                     'Marking Scheme',
                                     style: TextStyle(
                                       fontWeight: FontWeight.bold,
-                                      fontSize: 13,
+                                      fontSize: AppFontSize.body,
                                       color: Color(0xFF1E40AF),
                                     ),
                                   ),
-                                  const SizedBox(height: 2),
+                                  const SizedBox(height: AppSpacing.xs),
                                   Text(
                                     'Correct Answer: +${marksPerQ.toStringAsFixed(1)} Marks | Incorrect Answer: -${(marksPerQ / 3).toStringAsFixed(2)} Marks (1/3 Negative)',
-                                    style: const TextStyle(fontSize: 11, color: Color(0xFF1E3A8A)),
+                                    style: const TextStyle(fontSize: AppFontSize.caption, color: Color(0xFF1E3A8A)),
                                   ),
                                 ],
                               ),
@@ -190,9 +188,9 @@ class _TestInstructionsScreenState extends ConsumerState<TestInstructionsScreen>
                       // Instructions Section
                       Text(
                         'General Exam Rules & Instructions',
-                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: textPrimary),
+                        style: AppText.sectionTitle.copyWith(color: textPrimary),
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: AppSpacing.md),
 
                       _buildInstructionCard(
                         context,
@@ -200,36 +198,36 @@ class _TestInstructionsScreenState extends ConsumerState<TestInstructionsScreen>
                         borderCol,
                         textPrimary,
                         [
-                          '1. The test clock will start as soon as you click the "Start Exam Now" button.',
+                          '1. The test clock starts as soon as you tap "Start test" at the bottom.',
                           '2. The timer at the top-right corner of the screen will show the remaining time available to complete the test.',
                           '3. Question Palette status color legend:',
                         ],
                       ),
 
-                      const SizedBox(height: 12),
+                      const SizedBox(height: AppSpacing.md),
 
                       // Question Palette Legend
                       Container(
-                        padding: const EdgeInsets.all(14),
+                        padding: const EdgeInsets.all(AppSpacing.lg),
                         decoration: BoxDecoration(
                           color: cardBg,
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(AppRadius.md),
                           border: Border.all(color: borderCol),
                         ),
                         child: Column(
                           children: [
                             _buildLegendRow(Colors.green.shade600, 'Answered', 'You have selected an answer.'),
-                            const SizedBox(height: 8),
+                            const SizedBox(height: AppSpacing.sm),
                             _buildLegendRow(Colors.purple.shade600, 'Marked for Review', 'Question marked for later review.'),
-                            const SizedBox(height: 8),
+                            const SizedBox(height: AppSpacing.sm),
                             _buildLegendRow(Colors.red.shade400, 'Unanswered', 'Visited but no answer selected.'),
-                            const SizedBox(height: 8),
+                            const SizedBox(height: AppSpacing.sm),
                             _buildLegendRow(Colors.grey.shade400, 'Not Visited', 'Question has not been opened yet.'),
                           ],
                         ),
                       ),
 
-                      const SizedBox(height: 16),
+                      const SizedBox(height: AppSpacing.lg),
 
                       _buildInstructionCard(
                         context,
@@ -248,9 +246,9 @@ class _TestInstructionsScreenState extends ConsumerState<TestInstructionsScreen>
                       // Default Language Selection
                       Text(
                         'Choose Default Question Paper Language',
-                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: textPrimary),
+                        style: AppText.cardTitle.copyWith(color: textPrimary),
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: AppSpacing.sm),
                       Row(
                         children: [
                           Expanded(
@@ -264,7 +262,7 @@ class _TestInstructionsScreenState extends ConsumerState<TestInstructionsScreen>
                               borderCol: borderCol,
                             ),
                           ),
-                          const SizedBox(width: 12),
+                          const SizedBox(width: AppSpacing.md),
                           Expanded(
                             child: _buildLangSelector(
                               label: 'हिन्दी माध्यम',
@@ -279,14 +277,14 @@ class _TestInstructionsScreenState extends ConsumerState<TestInstructionsScreen>
                         ],
                       ),
 
-                      const SizedBox(height: 24),
+                      const SizedBox(height: AppSpacing.xl),
 
                       // Declaration Checkbox
                       Container(
-                        padding: const EdgeInsets.all(12),
+                        padding: const EdgeInsets.all(AppSpacing.md),
                         decoration: BoxDecoration(
                           color: _agreedToTerms ? AppColors.lightBlueBackground : cardBg,
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(AppRadius.md),
                           border: Border.all(
                             color: _agreedToTerms ? AppColors.primaryBlue : borderCol,
                           ),
@@ -299,7 +297,7 @@ class _TestInstructionsScreenState extends ConsumerState<TestInstructionsScreen>
                           controlAffinity: ListTileControlAffinity.leading,
                           title: const Text(
                             'I have read and understood all instructions. I agree to abide by the exam regulations and start the test with full integrity.',
-                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, height: 1.4),
+                            style: TextStyle(fontSize: AppFontSize.caption, fontWeight: FontWeight.w600, height: 1.4),
                           ),
                         ),
                       ),
@@ -310,17 +308,10 @@ class _TestInstructionsScreenState extends ConsumerState<TestInstructionsScreen>
 
               // Bottom Start Bar
               Container(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(AppSpacing.lg),
                 decoration: BoxDecoration(
                   color: cardBg,
                   border: Border(top: BorderSide(color: borderCol)),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.05),
-                      blurRadius: 10,
-                      offset: const Offset(0, -3),
-                    ),
-                  ],
                 ),
                 child: SafeArea(
                   child: ElevatedButton(
@@ -345,23 +336,23 @@ class _TestInstructionsScreenState extends ConsumerState<TestInstructionsScreen>
                           }
                         : null,
                     style: ElevatedButton.styleFrom(
-                      minimumSize: const Size(double.infinity, 50),
+                      minimumSize: const Size(double.infinity, AppSize.button),
                       backgroundColor: AppColors.primaryBlue,
                       foregroundColor: Colors.white,
                       disabledBackgroundColor: Colors.grey.shade300,
                       disabledForegroundColor: Colors.grey.shade600,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.md)),
                       elevation: 0,
                     ),
-                    child: const Row(
+                    child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Text(
-                          'I AM READY TO BEGIN',
-                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, letterSpacing: 0.5),
+                          'Start test',
+                          style: AppText.sectionTitle.copyWith(letterSpacing: 0),
                         ),
-                        SizedBox(width: 8),
-                        Icon(Icons.arrow_forward_rounded, size: 18),
+                        const SizedBox(width: AppSpacing.sm),
+                        const Icon(Icons.arrow_forward_rounded, size: 18),
                       ],
                     ),
                   ),
@@ -380,17 +371,17 @@ class _TestInstructionsScreenState extends ConsumerState<TestInstructionsScreen>
         Row(
           children: [
             Icon(icon, size: 16, color: const Color(0xFF93C5FD)),
-            const SizedBox(width: 4),
+            const SizedBox(width: AppSpacing.xs),
             Text(
               val,
-              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
+              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: AppFontSize.body),
             ),
           ],
         ),
-        const SizedBox(height: 2),
+        const SizedBox(height: AppSpacing.xs),
         Text(
           label,
-          style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
+          style: const TextStyle(color: Color(0xFF94A3B8), fontSize: AppFontSize.caption),
         ),
       ],
     );
@@ -404,20 +395,20 @@ class _TestInstructionsScreenState extends ConsumerState<TestInstructionsScreen>
     List<String> rules,
   ) {
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(AppSpacing.lg),
       decoration: BoxDecoration(
         color: cardBg,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppRadius.md),
         border: Border.all(color: borderCol),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: rules
             .map((r) => Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.only(bottom: AppSpacing.sm),
                   child: Text(
                     r,
-                    style: TextStyle(fontSize: 12.5, color: textPrimary, height: 1.4),
+                    style: TextStyle(fontSize: AppFontSize.caption, color: textPrimary, height: 1.4),
                   ),
                 ))
             .toList(),
@@ -433,18 +424,18 @@ class _TestInstructionsScreenState extends ConsumerState<TestInstructionsScreen>
           height: 24,
           decoration: BoxDecoration(color: color, shape: BoxShape.circle),
         ),
-        const SizedBox(width: 12),
+        const SizedBox(width: AppSpacing.md),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
                 label,
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: AppFontSize.caption),
               ),
               Text(
                 desc,
-                style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                style: const TextStyle(fontSize: AppFontSize.caption, color: AppColors.textSecondary),
               ),
             ],
           ),
@@ -464,12 +455,12 @@ class _TestInstructionsScreenState extends ConsumerState<TestInstructionsScreen>
   }) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(AppRadius.md),
       child: Container(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(AppSpacing.md),
         decoration: BoxDecoration(
           color: selected ? AppColors.lightBlueBackground : cardBg,
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(AppRadius.md),
           border: Border.all(
             color: selected ? AppColors.primaryBlue : borderCol,
             width: selected ? 2 : 1,
@@ -485,21 +476,21 @@ class _TestInstructionsScreenState extends ConsumerState<TestInstructionsScreen>
                   size: 18,
                   color: selected ? AppColors.primaryBlue : Colors.grey,
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: AppSpacing.sm),
                 Text(
                   label,
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
-                    fontSize: 13,
+                    fontSize: AppFontSize.body,
                     color: selected ? AppColors.primaryBlue : AppColors.textSecondary,
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: AppSpacing.xs),
             Text(
               subLabel,
-              style: const TextStyle(fontSize: 10, color: AppColors.textSecondary),
+              style: const TextStyle(fontSize: AppFontSize.caption, color: AppColors.textSecondary),
             ),
           ],
         ),

@@ -1,3 +1,4 @@
+import '../../widgets/empty_state.dart';
 import '../../widgets/app_header.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -49,22 +50,22 @@ class _ValueAddedMainsScreenState extends ConsumerState<ValueAddedMainsScreen> {
         children: [
           // Search Bar
           Container(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+            padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.md, AppSpacing.lg, AppSpacing.md),
             color: cardBg,
             child: Container(
-              height: 42,
+              height: 44,
               decoration: BoxDecoration(
                 color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(AppRadius.md),
                 border: Border.all(color: borderCol),
               ),
               child: TextField(
                 controller: _searchController,
                 onChanged: (val) => setState(() => _searchQuery = val.trim().toLowerCase()),
-                style: TextStyle(fontSize: 13, color: textPrimary),
+                style: TextStyle(fontSize: AppFontSize.body, color: textPrimary),
                 decoration: InputDecoration(
                   hintText: 'Search Supreme Court judgments, data points...',
-                  hintStyle: TextStyle(fontSize: 12, color: textMuted),
+                  hintStyle: TextStyle(fontSize: AppFontSize.caption, color: textMuted),
                   prefixIcon: Icon(Icons.search, size: 18, color: textMuted),
                   suffixIcon: _searchQuery.isNotEmpty
                       ? IconButton(
@@ -76,7 +77,7 @@ class _ValueAddedMainsScreenState extends ConsumerState<ValueAddedMainsScreen> {
                         )
                       : null,
                   border: InputBorder.none,
-                  contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                  contentPadding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
                 ),
               ),
             ),
@@ -87,9 +88,9 @@ class _ValueAddedMainsScreenState extends ConsumerState<ValueAddedMainsScreen> {
           Expanded(
             child: docsAsync.when(
               loading: () => ListView.separated(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(AppSpacing.lg),
                 itemCount: 5,
-                separatorBuilder: (_, __) => const SizedBox(height: 12),
+                separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.md),
                 itemBuilder: (_, __) => const LoadingShimmer(height: 80),
               ),
               error: (err, _) => Center(
@@ -106,44 +107,37 @@ class _ValueAddedMainsScreenState extends ConsumerState<ValueAddedMainsScreen> {
                 }).toList();
 
                 if (filtered.isEmpty) {
-                  return Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.lightbulb_outline_rounded, size: 48, color: Color(0xFFA855F7)),
-                        const SizedBox(height: 12),
-                        Text('No Mains materials available right now', style: TextStyle(color: textMuted, fontSize: 13)),
-                      ],
-                    ),
-                  );
+                  return _searchQuery.isNotEmpty
+                      ? EmptyState(icon: Icons.search_off_rounded, title: 'No matches', message: 'Nothing matches "$_searchQuery". Try a different word.')
+                      : const EmptyState(icon: Icons.lightbulb_outline_rounded, title: "Mains notes coming soon", message: 'Judgments, data points and value-add notes will appear here.');
                 }
 
                 return ListView.separated(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.all(AppSpacing.lg),
                   physics: const BouncingScrollPhysics(),
                   itemCount: filtered.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 12),
+                  separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.md),
                   itemBuilder: (context, idx) {
                     final item = filtered[idx];
                     return Container(
-                      padding: const EdgeInsets.all(14),
+                      padding: const EdgeInsets.all(AppSpacing.lg),
                       decoration: BoxDecoration(
                         color: cardBg,
-                        borderRadius: BorderRadius.circular(14),
+                        borderRadius: BorderRadius.circular(AppRadius.card),
                         border: Border.all(color: borderCol),
                       ),
                       child: Row(
                         children: [
                           Container(
-                            width: 44,
-                            height: 44,
+                            width: AppSize.iconBoxLg,
+                            height: AppSize.iconBoxLg,
                             decoration: BoxDecoration(
                               color: const Color(0xFFA855F7).withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(10),
+                              borderRadius: BorderRadius.circular(AppRadius.md),
                             ),
                             child: const Icon(Icons.lightbulb_rounded, color: Color(0xFFA855F7), size: 24),
                           ),
-                          const SizedBox(width: 14),
+                          const SizedBox(width: AppSpacing.lg),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -151,35 +145,35 @@ class _ValueAddedMainsScreenState extends ConsumerState<ValueAddedMainsScreen> {
                                 Row(
                                   children: [
                                     Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
                                       decoration: BoxDecoration(
                                         color: const Color(0xFFA855F7).withValues(alpha: 0.1),
                                         borderRadius: BorderRadius.circular(4),
                                       ),
                                       child: const Text(
                                         'MAINS ENRICHMENT',
-                                        style: TextStyle(fontSize: 8.5, fontWeight: FontWeight.bold, color: Color(0xFFA855F7)),
+                                        style: TextStyle(fontSize: AppFontSize.caption, fontWeight: FontWeight.bold, color: Color(0xFFA855F7)),
                                       ),
                                     ),
-                                    const SizedBox(width: 6),
+                                    const SizedBox(width: AppSpacing.sm),
                                     Text(
                                       item.fileType ?? 'PDF',
-                                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: textMuted),
+                                      style: TextStyle(fontSize: AppFontSize.caption, fontWeight: FontWeight.bold, color: textMuted),
                                     ),
                                   ],
                                 ),
-                                const SizedBox(height: 4),
+                                const SizedBox(height: AppSpacing.xs),
                                 Text(
                                   item.title,
-                                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: textPrimary),
+                                  style: TextStyle(fontSize: AppFontSize.body, fontWeight: FontWeight.bold, color: textPrimary),
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                 ),
                                 if (item.description != null && item.description!.isNotEmpty) ...[
-                                  const SizedBox(height: 2),
+                                  const SizedBox(height: AppSpacing.xs),
                                   Text(
                                     item.description!,
-                                    style: TextStyle(fontSize: 11, color: textMuted),
+                                    style: TextStyle(fontSize: AppFontSize.caption, color: textMuted),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                   ),
@@ -187,7 +181,7 @@ class _ValueAddedMainsScreenState extends ConsumerState<ValueAddedMainsScreen> {
                               ],
                             ),
                           ),
-                          const SizedBox(width: 10),
+                          const SizedBox(width: AppSpacing.md),
                           ApplePressable(
                             onTap: () {
                               if (item.fileUrl != null && item.fileUrl!.isNotEmpty) {
@@ -199,19 +193,19 @@ class _ValueAddedMainsScreenState extends ConsumerState<ValueAddedMainsScreen> {
                               }
                             },
                             child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
                               decoration: BoxDecoration(
                                 color: const Color(0xFFA855F7),
-                                borderRadius: BorderRadius.circular(8),
+                                borderRadius: BorderRadius.circular(AppRadius.sm),
                               ),
                               child: const Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Icon(Icons.download_rounded, color: Colors.white, size: 16),
-                                  SizedBox(width: 4),
+                                  SizedBox(width: AppSpacing.xs),
                                   Text(
                                     'Download',
-                                    style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                                    style: TextStyle(color: Colors.white, fontSize: AppFontSize.caption, fontWeight: FontWeight.bold),
                                   ),
                                 ],
                               ),

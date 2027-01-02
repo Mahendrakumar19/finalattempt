@@ -68,38 +68,38 @@ class _LiveClassesCarouselState extends State<LiveClassesCarousel> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Column(
+              Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     'SuperCoaching Live Classes',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppTheme.textDarkPrimary),
+                    style: AppText.sectionTitle.copyWith(color: AppTheme.textDarkPrimary),
                   ),
-                  SizedBox(height: 2),
-                  Text(
+                  const SizedBox(height: AppSpacing.xs),
+                  const Text(
                     'Join top educators for live interactive sessions',
-                    style: TextStyle(fontSize: 11, color: AppTheme.textMuted),
+                    style: TextStyle(fontSize: AppFontSize.caption, color: AppTheme.textMuted),
                   ),
                 ],
               ),
               TextButton(
                 onPressed: () => context.push('/courses'),
-                child: const Text('All Courses', style: TextStyle(color: AppTheme.primaryBlue, fontSize: 13, fontWeight: FontWeight.bold)),
+                child: const Text('All Courses', style: TextStyle(color: AppTheme.primaryBlue, fontSize: AppFontSize.body, fontWeight: FontWeight.bold)),
               ),
             ],
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: AppSpacing.md),
         SizedBox(
-          height: 165,
+          height: 164,
           child: ListView.builder(
             scrollDirection: Axis.horizontal,
             physics: const BouncingScrollPhysics(),
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
             itemCount: _classes.length,
             itemBuilder: (context, index) {
               final item = _classes[index];
@@ -107,21 +107,14 @@ class _LiveClassesCarouselState extends State<LiveClassesCarousel> {
 
               return Container(
                 width: 280,
-                margin: const EdgeInsets.only(right: 14),
+                margin: const EdgeInsets.only(right: AppSpacing.lg),
                 decoration: BoxDecoration(
                   color: AppTheme.cardBgOf(context),
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(AppRadius.card),
                   border: Border.all(color: AppTheme.borderOf(context)),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.04),
-                      blurRadius: 10,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
                 ),
                 child: Padding(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.all(AppSpacing.lg),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -133,18 +126,18 @@ class _LiveClassesCarouselState extends State<LiveClassesCarousel> {
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
                               Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
                                 decoration: BoxDecoration(
                                   color: item.isLiveNow ? Colors.red.withValues(alpha: 0.12) : AppTheme.primaryBlue.withValues(alpha: 0.08),
-                                  borderRadius: BorderRadius.circular(6),
+                                  borderRadius: BorderRadius.circular(8),
                                 ),
                                 child: Row(
                                   children: [
                                     if (item.isLiveNow)
                                       Container(
-                                        width: 6,
-                                        height: 6,
-                                        margin: const EdgeInsets.only(right: 5),
+                                        width: AppSpacing.sm,
+                                        height: AppSpacing.sm,
+                                        margin: const EdgeInsets.only(right: AppSpacing.xs),
                                         decoration: const BoxDecoration(
                                           shape: BoxShape.circle,
                                           color: Colors.red,
@@ -153,7 +146,7 @@ class _LiveClassesCarouselState extends State<LiveClassesCarousel> {
                                     Text(
                                       item.time,
                                       style: TextStyle(
-                                        fontSize: 10,
+                                        fontSize: AppFontSize.caption,
                                         fontWeight: FontWeight.bold,
                                         color: item.isLiveNow ? Colors.red : AppTheme.primaryBlue,
                                       ),
@@ -163,17 +156,17 @@ class _LiveClassesCarouselState extends State<LiveClassesCarousel> {
                               ),
                               Text(
                                 item.targetExam,
-                                style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: AppTheme.textMuted),
+                                style: const TextStyle(fontSize: AppFontSize.caption, fontWeight: FontWeight.w600, color: AppTheme.textMuted),
                               ),
                             ],
                           ),
-                          const SizedBox(height: 8),
+                          const SizedBox(height: AppSpacing.sm),
                           Text(
                             item.title,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 13,
+                              fontSize: AppFontSize.body,
                               fontWeight: FontWeight.bold,
                               color: AppTheme.textPrimaryOf(context),
                               height: 1.25,
@@ -191,13 +184,13 @@ class _LiveClassesCarouselState extends State<LiveClassesCarousel> {
                                 backgroundColor: item.themeColor.withValues(alpha: 0.15),
                                 child: Text(
                                   item.instructor[0],
-                                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: item.themeColor),
+                                  style: TextStyle(fontSize: AppFontSize.caption, fontWeight: FontWeight.bold, color: item.themeColor),
                                 ),
                               ),
-                              const SizedBox(width: 6),
+                              const SizedBox(width: AppSpacing.sm),
                               Text(
                                 item.instructor,
-                                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppTheme.textMuted),
+                                style: const TextStyle(fontSize: AppFontSize.caption, fontWeight: FontWeight.w600, color: AppTheme.textMuted),
                               ),
                             ],
                           ),
@@ -209,12 +202,12 @@ class _LiveClassesCarouselState extends State<LiveClassesCarousel> {
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: Colors.red,
                                 foregroundColor: Colors.white,
-                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
                                 minimumSize: Size.zero,
                                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
                               ),
-                              child: const Text('Join Live', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                              child: const Text('Join Live', style: TextStyle(fontSize: AppFontSize.caption, fontWeight: FontWeight.bold)),
                             )
                           else
                             IconButton(

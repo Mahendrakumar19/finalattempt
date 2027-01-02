@@ -1,4 +1,8 @@
+import '../../core/theme/app_theme.dart';
+import '../../widgets/app_header.dart';
+import '../../widgets/empty_state.dart';
 import 'package:flutter/material.dart';
+import '../progress/progress_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_html/flutter_html.dart';
@@ -31,22 +35,25 @@ class _TestResultScreenState extends ConsumerState<TestResultScreen> {
 
     if (summary.resultsHidden) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Test Submitted')),
+        appBar: const AppHeader(title: 'Test submitted', showActions: false),
         body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.check_circle_rounded, color: Colors.green, size: 56),
-                const SizedBox(height: 16),
-                const Text('Your test is submitted.', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                const SizedBox(height: 8),
-                const Text('Your score will be published later.', textAlign: TextAlign.center),
-                const SizedBox(height: 24),
-                ElevatedButton(onPressed: () => context.pop(), child: const Text('Back to Test Series')),
-              ],
-            ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const EmptyState(
+                icon: Icons.task_alt_rounded,
+                title: 'Your answers are saved',
+                message: 'Scores for this test are released together for everyone. You will see yours in your dashboard once they are published.',
+              ),
+              ElevatedButton(
+                onPressed: () => context.go('/student/dashboard'),
+                child: const Text('Go to my dashboard'),
+              ),
+              TextButton(
+                onPressed: () => context.canPop() ? context.pop() : context.go('/test-series'),
+                child: const Text('Back to test series'),
+              ),
+            ],
           ),
         ),
       );
@@ -60,7 +67,7 @@ class _TestResultScreenState extends ConsumerState<TestResultScreen> {
       length: ranking == null ? 2 : 3,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Performance & Scorecard'),
+          title: const Text('Your result'),
           bottom: TabBar(
             isScrollable: false,
             tabs: [
@@ -74,16 +81,16 @@ class _TestResultScreenState extends ConsumerState<TestResultScreen> {
           children: [
             // Already Attempted Notification Banner
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.sm),
               color: const Color(0xFFEFF6FF),
               child: const Row(
                 children: [
                   Icon(Icons.info_outline_rounded, color: Color(0xFF2563EB), size: 18),
-                  SizedBox(width: 8),
+                  SizedBox(width: AppSpacing.sm),
                   Expanded(
                     child: Text(
                       'You have already completed this test. Viewing your result.',
-                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF1E40AF)),
+                      style: TextStyle(fontSize: AppFontSize.caption, fontWeight: FontWeight.w600, color: Color(0xFF1E40AF)),
                     ),
                   ),
                 ],
@@ -94,26 +101,26 @@ class _TestResultScreenState extends ConsumerState<TestResultScreen> {
                 children: [
                   // Tab 1: Scorecard
                   SingleChildScrollView(
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.all(AppSpacing.lg),
                     child: Column(
                       children: [
                         // Hero Score Card
                         Container(
                           width: double.infinity,
-                          padding: const EdgeInsets.all(20),
+                          padding: const EdgeInsets.all(AppSpacing.lg),
                           decoration: BoxDecoration(
                             gradient: LinearGradient(
                               colors: [theme.primaryColor, Colors.blue.shade900],
                             ),
-                            borderRadius: BorderRadius.circular(16),
+                            borderRadius: BorderRadius.circular(AppRadius.card),
                           ),
                           child: Column(
                             children: [
                               const Text(
                                 'YOUR TOTAL SCORE',
-                                style: TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.bold),
+                                style: TextStyle(color: Colors.white70, fontSize: AppFontSize.caption, fontWeight: FontWeight.bold),
                               ),
-                              const SizedBox(height: 8),
+                              const SizedBox(height: AppSpacing.sm),
                               Row(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 crossAxisAlignment: CrossAxisAlignment.baseline,
@@ -122,18 +129,18 @@ class _TestResultScreenState extends ConsumerState<TestResultScreen> {
                                   Text(
                                     '${summary.score}',
                                     style: const TextStyle(
-                                      fontSize: 42,
+                                      fontSize: AppFontSize.display,
                                       fontWeight: FontWeight.bold,
                                       color: Colors.white,
                                     ),
                                   ),
                                   Text(
                                     ' / ${summary.maxScore.toInt()}',
-                                    style: const TextStyle(fontSize: 18, color: Colors.white70),
+                                    style: const TextStyle(fontSize: AppFontSize.title, color: Colors.white70),
                                   ),
                                 ],
                               ),
-                              const SizedBox(height: 16),
+                              const SizedBox(height: AppSpacing.lg),
                               Row(
                                 mainAxisAlignment: MainAxisAlignment.spaceAround,
                                 children: [
@@ -151,13 +158,15 @@ class _TestResultScreenState extends ConsumerState<TestResultScreen> {
                         Row(
                           children: [
                             Expanded(child: _breakdownTile(Icons.check_circle_rounded, 'Correct', '${summary.correctCount}', Colors.green)),
-                            const SizedBox(width: 12),
+                            const SizedBox(width: AppSpacing.md),
                             Expanded(child: _breakdownTile(Icons.cancel_rounded, 'Incorrect', '${summary.incorrectCount}', Colors.red)),
-                            const SizedBox(width: 12),
+                            const SizedBox(width: AppSpacing.md),
                             Expanded(child: _breakdownTile(Icons.help_outline_rounded, 'Unattempted', '${summary.unattemptedCount}', Colors.orange)),
                           ],
                         ),
-                        const SizedBox(height: 24),
+                        // Rank, percentile and weak subjects
+                        if (summary.hasRanking) TestAnalysisCard(quizId: summary.quizId),
+                        const SizedBox(height: AppSpacing.xl),
 
                         ElevatedButton.icon(
                           onPressed: () {
@@ -181,7 +190,7 @@ class _TestResultScreenState extends ConsumerState<TestResultScreen> {
                     children: [
                       // Filter chips
                       Padding(
-                        padding: const EdgeInsets.all(12),
+                        padding: const EdgeInsets.all(AppSpacing.md),
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                           children: ['All', 'Incorrect', 'Correct', 'Unattempted'].map((f) {
@@ -216,18 +225,18 @@ class _TestResultScreenState extends ConsumerState<TestResultScreen> {
   Widget _whiteStatTile(String label, String value) {
     return Column(
       children: [
-        Text(value, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
-        Text(label, style: const TextStyle(color: Colors.white70, fontSize: 11)),
+        Text(value, style: const TextStyle(color: Colors.white, fontSize: AppFontSize.title, fontWeight: FontWeight.bold)),
+        Text(label, style: const TextStyle(color: Colors.white70, fontSize: AppFontSize.caption)),
       ],
     );
   }
 
   Widget _breakdownTile(IconData icon, String label, String count, Color color) {
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg, horizontal: AppSpacing.sm),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(AppRadius.md),
         border: Border.all(color: color.withValues(alpha: 0.3)),
       ),
       child: Column(
@@ -238,13 +247,13 @@ class _TestResultScreenState extends ConsumerState<TestResultScreen> {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Icon(icon, size: 16, color: color),
-                const SizedBox(width: 4),
-                Text(label, style: TextStyle(fontSize: 12, color: color.withValues(alpha: 0.9))),
+                const SizedBox(width: AppSpacing.xs),
+                Text(label, style: TextStyle(fontSize: AppFontSize.caption, color: color.withValues(alpha: 0.9))),
               ],
             ),
           ),
-          const SizedBox(height: 4),
-          Text(count, style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: color)),
+          const SizedBox(height: AppSpacing.xs),
+          Text(count, style: AppText.title.copyWith(color: color)),
         ],
       ),
     );
@@ -268,7 +277,7 @@ class _TestResultScreenState extends ConsumerState<TestResultScreen> {
     }
 
     return ListView.builder(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppSpacing.lg),
       itemCount: filtered.length,
       itemBuilder: (context, index) {
         final q = filtered[index];
@@ -277,9 +286,9 @@ class _TestResultScreenState extends ConsumerState<TestResultScreen> {
         final isUnattempted = userAns == null;
 
         return Card(
-          margin: const EdgeInsets.only(bottom: 16),
+          margin: const EdgeInsets.only(bottom: AppSpacing.lg),
           child: Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(AppSpacing.lg),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -288,7 +297,7 @@ class _TestResultScreenState extends ConsumerState<TestResultScreen> {
                   children: [
                     Text('Question ${q.orderIndex}', style: const TextStyle(fontWeight: FontWeight.bold)),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
                       decoration: BoxDecoration(
                         color: isCorrect
                             ? Colors.green.shade100
@@ -298,7 +307,7 @@ class _TestResultScreenState extends ConsumerState<TestResultScreen> {
                       child: Text(
                         isCorrect ? 'CORRECT' : (isUnattempted ? 'UNATTEMPTED' : 'INCORRECT'),
                         style: TextStyle(
-                          fontSize: 10,
+                          fontSize: AppFontSize.caption,
                           fontWeight: FontWeight.bold,
                           color: isCorrect ? Colors.green : (isUnattempted ? Colors.orange.shade900 : Colors.red),
                         ),
@@ -306,22 +315,22 @@ class _TestResultScreenState extends ConsumerState<TestResultScreen> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: AppSpacing.md),
                 Html(
                   data: q.questionTextEn,
                   style: {
                     "body": Style(
-                      fontSize: FontSize(14.0),
+                      fontSize: FontSize(AppFontSize.body),
                       fontWeight: FontWeight.w600,
                       margin: Margins.zero,
                       padding: HtmlPaddings.zero,
                     ),
                   },
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: AppSpacing.md),
 
                 // All Options with Visual Feedback
-                const SizedBox(height: 8),
+                const SizedBox(height: AppSpacing.sm),
                 ...[
                   {'key': 'A', 'text': q.optionAEn},
                   {'key': 'B', 'text': q.optionBEn},
@@ -347,11 +356,11 @@ class _TestResultScreenState extends ConsumerState<TestResultScreen> {
                   }
 
                   return Container(
-                    margin: const EdgeInsets.only(bottom: 6),
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+                    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
                     decoration: BoxDecoration(
                       color: optBg,
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(AppRadius.sm),
                       border: Border.all(color: optBorder, width: (isThisCorrect || isUserSelected) ? 1.5 : 1),
                     ),
                     child: Row(
@@ -369,19 +378,19 @@ class _TestResultScreenState extends ConsumerState<TestResultScreen> {
                             child: Text(
                               opt['key']!,
                               style: TextStyle(
-                                fontSize: 11,
+                                fontSize: AppFontSize.caption,
                                 fontWeight: FontWeight.bold,
                                 color: (isThisCorrect || isUserSelected) ? Colors.white : Colors.black87,
                               ),
                             ),
                           ),
                         ),
-                        const SizedBox(width: 10),
+                        const SizedBox(width: AppSpacing.md),
                         Expanded(
                           child: Text(
                             opt['text']!,
                             style: TextStyle(
-                              fontSize: 13,
+                              fontSize: AppFontSize.body,
                               fontWeight: (isThisCorrect || isUserSelected) ? FontWeight.bold : FontWeight.normal,
                               color: textColor,
                             ),
@@ -395,20 +404,20 @@ class _TestResultScreenState extends ConsumerState<TestResultScreen> {
                     ),
                   );
                 }),
-                const SizedBox(height: 10),
+                const SizedBox(height: AppSpacing.md),
 
                 // Correct answer badge
                 Container(
-                  padding: const EdgeInsets.all(10),
+                  padding: const EdgeInsets.all(AppSpacing.md),
                   decoration: BoxDecoration(
                     color: Colors.green.shade50,
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
                     border: Border.all(color: Colors.green.shade200),
                   ),
                   child: Row(
                     children: [
                       const Icon(Icons.check_circle, color: Colors.green, size: 18),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: AppSpacing.sm),
                       Expanded(
                         child: Text(
                           'Correct Answer: Option ${q.correctAnswer}',
@@ -419,18 +428,18 @@ class _TestResultScreenState extends ConsumerState<TestResultScreen> {
                   ),
                 ),
                 if (!isUnattempted && !isCorrect) ...[
-                  const SizedBox(height: 6),
+                  const SizedBox(height: AppSpacing.sm),
                   Container(
-                    padding: const EdgeInsets.all(10),
+                    padding: const EdgeInsets.all(AppSpacing.md),
                     decoration: BoxDecoration(
                       color: Colors.red.shade50,
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(AppRadius.sm),
                       border: Border.all(color: Colors.red.shade200),
                     ),
                     child: Row(
                       children: [
                         const Icon(Icons.cancel, color: Colors.red, size: 18),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: AppSpacing.sm),
                         Expanded(
                           child: Text(
                             'Your Answer: Option $userAns',
@@ -441,17 +450,17 @@ class _TestResultScreenState extends ConsumerState<TestResultScreen> {
                     ),
                   ),
                 ],
-                const SizedBox(height: 12),
+                const SizedBox(height: AppSpacing.md),
 
                 // Explanation
-                const Text('Explanation:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                const SizedBox(height: 4),
+                const Text('Explanation:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: AppFontSize.body)),
+                const SizedBox(height: AppSpacing.xs),
                 q.explanationEn != null
                     ? Html(
                         data: q.explanationEn!,
                         style: {
                           "body": Style(
-                            fontSize: FontSize(13.0),
+                            fontSize: FontSize(AppFontSize.body),
                             color: Colors.grey.shade800,
                             margin: Margins.zero,
                             padding: HtmlPaddings.zero,
@@ -460,7 +469,7 @@ class _TestResultScreenState extends ConsumerState<TestResultScreen> {
                       )
                     : Text(
                         'No detailed explanation provided.',
-                        style: TextStyle(fontSize: 13, color: Colors.grey.shade800, height: 1.3),
+                        style: TextStyle(fontSize: AppFontSize.body, color: Colors.grey.shade800, height: 1.3),
                       ),
               ],
             ),
@@ -475,13 +484,13 @@ class _TestResultScreenState extends ConsumerState<TestResultScreen> {
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (error, _) => Center(
         child: Padding(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(AppSpacing.xl),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               // The api service throws readable messages as text
               Text(error is String ? error : 'The ranking could not be loaded.', textAlign: TextAlign.center),
-              const SizedBox(height: 16),
+              const SizedBox(height: AppSpacing.lg),
               ElevatedButton(
                 onPressed: () => ref.invalidate(testRankingProvider(widget.summary.quizId)),
                 child: const Text('Try again'),
@@ -504,32 +513,32 @@ class _TestResultScreenState extends ConsumerState<TestResultScreen> {
     final shown = [...rows.take(10), ...rows.skip(10).where((r) => r.isMe)];
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppSpacing.lg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(AppSpacing.lg),
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 colors: [theme.primaryColor.withValues(alpha: 0.15), theme.primaryColor.withValues(alpha: 0.05)],
               ),
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(AppRadius.card),
               border: Border.all(color: theme.primaryColor.withValues(alpha: 0.2)),
             ),
             child: Row(
               children: [
                 const Icon(Icons.emoji_events_rounded, color: Color(0xFFEAB308), size: 36),
-                const SizedBox(width: 14),
+                const SizedBox(width: AppSpacing.lg),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('Test Leaderboard', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                      const SizedBox(height: 2),
+                      Text('Test Leaderboard', style: AppText.sectionTitle.copyWith()),
+                      const SizedBox(height: AppSpacing.xs),
                       Text(
                         rows.length == 1 ? '1 student has completed this test.' : '${rows.length} students have completed this test.',
-                        style: TextStyle(fontSize: 11, color: Colors.grey.shade700),
+                        style: TextStyle(fontSize: AppFontSize.caption, color: Colors.grey.shade700),
                       ),
                     ],
                   ),
@@ -540,17 +549,17 @@ class _TestResultScreenState extends ConsumerState<TestResultScreen> {
           const SizedBox(height: 20),
           const Text(
             'TOP RANKERS',
-            style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, letterSpacing: 0.8, color: Colors.grey),
+            style: TextStyle(fontSize: AppFontSize.caption, fontWeight: FontWeight.bold, letterSpacing: 0.8, color: Colors.grey),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: AppSpacing.md),
           ...shown.map((r) {
             final isUser = r.isMe;
             return Container(
-              margin: const EdgeInsets.only(bottom: 10),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              margin: const EdgeInsets.only(bottom: AppSpacing.md),
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.md),
               decoration: BoxDecoration(
                 color: isUser ? theme.primaryColor.withValues(alpha: 0.12) : Colors.white,
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(AppRadius.md),
                 border: Border.all(
                   color: isUser ? theme.primaryColor : Colors.grey.shade200,
                   width: isUser ? 1.5 : 1,
@@ -564,15 +573,13 @@ class _TestResultScreenState extends ConsumerState<TestResultScreen> {
                 children: [
                   Text(
                     '#${r.rank}',
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w900,
+                    style: AppText.sectionTitle.copyWith(
                       color: isUser ? theme.primaryColor : Colors.black87,
                     ),
                   ),
-                  const SizedBox(width: 14),
-                  Text(switch (r.rank) { 1 => '🥇', 2 => '🥈', 3 => '🥉', _ => '👤' }, style: const TextStyle(fontSize: 20)),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: AppSpacing.lg),
+                  Text(switch (r.rank) { 1 => '🥇', 2 => '🥈', 3 => '🥉', _ => '👤' }, style: const TextStyle(fontSize: AppFontSize.display)),
+                  const SizedBox(width: AppSpacing.md),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -580,23 +587,21 @@ class _TestResultScreenState extends ConsumerState<TestResultScreen> {
                         Text(
                           isUser ? '${r.name} (You)' : r.name,
                           style: TextStyle(
-                            fontSize: 14,
+                            fontSize: AppFontSize.body,
                             fontWeight: isUser ? FontWeight.w800 : FontWeight.w600,
                             color: isUser ? theme.primaryColor : Colors.black87,
                           ),
                         ),
                         Text(
                           'Time: ${_formatTime(r.timeTakenSeconds)}',
-                          style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                          style: TextStyle(fontSize: AppFontSize.caption, color: Colors.grey.shade600),
                         ),
                       ],
                     ),
                   ),
                   Text(
                     '${r.score.toStringAsFixed(2)} / ${r.maxScore.toStringAsFixed(0)}',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.bold,
+                    style: AppText.cardTitle.copyWith(
                       color: isUser ? theme.primaryColor : Colors.black87,
                     ),
                   ),

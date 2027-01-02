@@ -40,22 +40,22 @@ class TestPlayerScreen extends ConsumerWidget {
         appBar: AppBar(
           backgroundColor: cardBg,
           elevation: 0.5,
-          title: Text('Access Error', style: TextStyle(color: textPrimary, fontSize: 16)),
+          title: Text('Access Error', style: TextStyle(color: textPrimary, fontSize: AppFontSize.title)),
         ),
         body: Center(
           child: Padding(
-            padding: const EdgeInsets.all(24.0),
+            padding: const EdgeInsets.all(AppSpacing.xl),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 const Icon(Icons.error_outline_rounded, color: Colors.red, size: 48),
-                const SizedBox(height: 16),
+                const SizedBox(height: AppSpacing.lg),
                 Text(
                   paperAsync.error.toString(),
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 14, color: textPrimary),
+                  style: TextStyle(fontSize: AppFontSize.body, color: textPrimary),
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: AppSpacing.xl),
                 ElevatedButton(
                   onPressed: () {
                     if (Navigator.of(context).canPop()) {
@@ -83,17 +83,17 @@ class TestPlayerScreen extends ConsumerWidget {
         appBar: AppBar(
           backgroundColor: cardBg,
           elevation: 0.5,
-          title: Text(playerState.quiz.title, style: TextStyle(color: textPrimary, fontSize: 16)),
+          title: Text(playerState.quiz.title, style: TextStyle(color: textPrimary, fontSize: AppFontSize.title)),
         ),
         body: Center(
           child: Padding(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.all(AppSpacing.xl),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (playerState.errorMessage != null) ...[
                   Text(playerState.errorMessage!, textAlign: TextAlign.center, style: TextStyle(color: textPrimary)),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: AppSpacing.lg),
                 ],
                 ElevatedButton(onPressed: notifier.begin, child: const Text('Start Test')),
               ],
@@ -109,14 +109,14 @@ class TestPlayerScreen extends ConsumerWidget {
         appBar: AppBar(
           backgroundColor: cardBg,
           elevation: 0.5,
-          title: Text('Loading Exam Paper...', style: TextStyle(color: textPrimary, fontSize: 16)),
+          title: Text('Loading Exam Paper...', style: TextStyle(color: textPrimary, fontSize: AppFontSize.title)),
         ),
         body: const Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               CircularProgressIndicator(color: AppColors.primaryBlue),
-              SizedBox(height: 16),
+              SizedBox(height: AppSpacing.lg),
               Text('Fetching questions from secure server...', style: TextStyle(color: AppColors.textSecondary)),
             ],
           ),
@@ -171,12 +171,12 @@ class TestPlayerScreen extends ConsumerWidget {
                   }
                 },
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: Text(
                   playerState.quiz.title,
                   style: TextStyle(
-                    fontSize: 15,
+                    fontSize: AppFontSize.body,
                     fontWeight: FontWeight.bold,
                     color: textPrimary,
                   ),
@@ -188,7 +188,7 @@ class TestPlayerScreen extends ConsumerWidget {
           actions: [
             // Bilingual Language Switcher Pill
             Container(
-              margin: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+              margin: const EdgeInsets.symmetric(vertical: AppSpacing.md, horizontal: AppSpacing.xs),
               decoration: BoxDecoration(
                 color: AppColors.primaryBlue.withValues(alpha: 0.08),
                 border: Border.all(color: AppColors.primaryBlue.withValues(alpha: 0.3)),
@@ -198,16 +198,16 @@ class TestPlayerScreen extends ConsumerWidget {
                 onTap: notifier.toggleLanguage,
                 borderRadius: BorderRadius.circular(20),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.xs),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       const Icon(Icons.translate, size: 14, color: AppColors.primaryBlue),
-                      const SizedBox(width: 4),
+                      const SizedBox(width: AppSpacing.xs),
                       Text(
                         playerState.isHindi ? 'हिन्दी' : 'ENG',
                         style: const TextStyle(
-                          fontSize: 11,
+                          fontSize: AppFontSize.caption,
                           fontWeight: FontWeight.bold,
                           color: AppColors.primaryBlue,
                         ),
@@ -230,16 +230,16 @@ class TestPlayerScreen extends ConsumerWidget {
                   right: 4,
                   top: 8,
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs, vertical: 0),
                     decoration: BoxDecoration(
                       color: const Color(0xFF10B981),
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(12),
                     ),
                     child: Text(
                       '$answeredCount/${playerState.questions.length}',
                       style: const TextStyle(
                         color: Colors.white,
-                        fontSize: 9,
+                        fontSize: AppFontSize.caption,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
@@ -247,7 +247,7 @@ class TestPlayerScreen extends ConsumerWidget {
                 ),
               ],
             ),
-            const SizedBox(width: 6),
+            const SizedBox(width: AppSpacing.sm),
           ],
         ),
         body: Stack(
@@ -256,7 +256,7 @@ class TestPlayerScreen extends ConsumerWidget {
               children: [
                 // Sub-Header: Progress & Countdown Timer Bar
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.md),
               decoration: BoxDecoration(
                 color: isLowTime ? const Color(0xFFFEF2F2) : cardBg,
                 border: Border(bottom: BorderSide(color: borderCol)),
@@ -268,23 +268,23 @@ class TestPlayerScreen extends ConsumerWidget {
                   Row(
                     children: [
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.xs),
                         decoration: BoxDecoration(
                           color: AppColors.primaryBlue,
-                          borderRadius: BorderRadius.circular(6),
+                          borderRadius: BorderRadius.circular(8),
                         ),
                         child: Text(
                           'Q ${playerState.currentIndex + 1} / ${playerState.questions.length}',
                           style: const TextStyle(
                             color: Colors.white,
                             fontWeight: FontWeight.bold,
-                            fontSize: 12,
+                            fontSize: AppFontSize.caption,
                           ),
                         ),
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: AppSpacing.sm),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
                         decoration: BoxDecoration(
                           color: const Color(0xFFDCFCE7),
                           borderRadius: BorderRadius.circular(4),
@@ -293,7 +293,7 @@ class TestPlayerScreen extends ConsumerWidget {
                           '+2.0, -0.66',
                           style: TextStyle(
                             color: Color(0xFF15803D),
-                            fontSize: 10,
+                            fontSize: AppFontSize.caption,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
@@ -303,7 +303,7 @@ class TestPlayerScreen extends ConsumerWidget {
 
                   // Timer Badge
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.xs),
                     decoration: BoxDecoration(
                       color: isLowTime ? const Color(0xFFDC2626) : const Color(0xFF0F172A),
                       borderRadius: BorderRadius.circular(20),
@@ -322,12 +322,12 @@ class TestPlayerScreen extends ConsumerWidget {
                           size: 15,
                           color: isLowTime ? Colors.white : const Color(0xFF38BDF8),
                         ),
-                        const SizedBox(width: 6),
+                        const SizedBox(width: AppSpacing.sm),
                         Text(
                           '$mins:$secs',
                           style: TextStyle(
                             fontWeight: FontWeight.w800,
-                            fontSize: 13,
+                            fontSize: AppFontSize.body,
                             color: isLowTime ? Colors.white : const Color(0xFF38BDF8),
                             letterSpacing: 0.5,
                           ),
@@ -342,7 +342,7 @@ class TestPlayerScreen extends ConsumerWidget {
             // Question Content & Options Container
             Expanded(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(AppSpacing.lg),
                 physics: const BouncingScrollPhysics(),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -350,7 +350,7 @@ class TestPlayerScreen extends ConsumerWidget {
                     // Question Box Card
                     Container(
                       width: double.infinity,
-                      padding: const EdgeInsets.all(16),
+                      padding: const EdgeInsets.all(AppSpacing.lg),
                       decoration: BoxDecoration(
                         color: cardBg,
                         borderRadius: BorderRadius.circular(16),
@@ -369,7 +369,7 @@ class TestPlayerScreen extends ConsumerWidget {
                           Row(
                             children: [
                               Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
                                 decoration: BoxDecoration(
                                   color: AppColors.primaryBlue.withValues(alpha: 0.1),
                                   borderRadius: BorderRadius.circular(4),
@@ -378,7 +378,7 @@ class TestPlayerScreen extends ConsumerWidget {
                                   'QUESTION ${playerState.currentIndex + 1}',
                                   style: const TextStyle(
                                     color: AppColors.primaryBlue,
-                                    fontSize: 10,
+                                    fontSize: AppFontSize.caption,
                                     fontWeight: FontWeight.bold,
                                     letterSpacing: 0.8,
                                   ),
@@ -387,7 +387,7 @@ class TestPlayerScreen extends ConsumerWidget {
                               const Spacer(),
                               if (playerState.markedForReview[currentQ.id] == true)
                                 Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
                                   decoration: BoxDecoration(
                                     color: Colors.purple.shade50,
                                     border: Border.all(color: Colors.purple.shade200),
@@ -396,12 +396,12 @@ class TestPlayerScreen extends ConsumerWidget {
                                   child: Row(
                                     children: [
                                       Icon(Icons.bookmark, size: 11, color: Colors.purple.shade700),
-                                      const SizedBox(width: 4),
+                                      const SizedBox(width: AppSpacing.xs),
                                       Text(
                                         'Marked for Review',
                                         style: TextStyle(
                                           color: Colors.purple.shade800,
-                                          fontSize: 10,
+                                          fontSize: AppFontSize.caption,
                                           fontWeight: FontWeight.bold,
                                         ),
                                       ),
@@ -410,12 +410,12 @@ class TestPlayerScreen extends ConsumerWidget {
                                 ),
                             ],
                           ),
-                          const SizedBox(height: 12),
+                          const SizedBox(height: AppSpacing.md),
                           Html(
                             data: questionText,
                             style: {
                               "body": Style(
-                                fontSize: FontSize(15.5),
+                                fontSize: FontSize(AppFontSize.body),
                                 fontWeight: FontWeight.w600,
                                 color: textPrimary,
                                 lineHeight: const LineHeight(1.5),
@@ -433,13 +433,13 @@ class TestPlayerScreen extends ConsumerWidget {
                     const Text(
                       'Select Choice:',
                       style: TextStyle(
-                        fontSize: 13,
+                        fontSize: AppFontSize.body,
                         fontWeight: FontWeight.bold,
                         color: AppColors.textSecondary,
                         letterSpacing: 0.5,
                       ),
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: AppSpacing.md),
 
                     // Options List
                     _buildOptionTile(context, notifier, playerState, 'A', currentQ.optionAEn, currentQ.optionAHi, cardBg, textPrimary, borderCol),
@@ -459,13 +459,13 @@ class TestPlayerScreen extends ConsumerWidget {
               Container(
                 width: double.infinity,
                 color: Colors.red.shade50,
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.sm),
                 child: Row(
                   children: [
                     Expanded(
                       child: Text(
                         'Your test is not submitted yet. ${playerState.errorMessage} Your answers are still here.',
-                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.red.shade900),
+                        style: TextStyle(fontSize: AppFontSize.caption, fontWeight: FontWeight.w600, color: Colors.red.shade900),
                       ),
                     ),
                     TextButton(onPressed: notifier.submitTest, child: const Text('Try again')),
@@ -475,7 +475,7 @@ class TestPlayerScreen extends ConsumerWidget {
 
             // Bottom Action Navigation Bar
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.md),
               decoration: BoxDecoration(
                 color: cardBg,
                 border: Border(top: BorderSide(color: borderCol)),
@@ -494,19 +494,19 @@ class TestPlayerScreen extends ConsumerWidget {
                     OutlinedButton(
                       onPressed: notifier.clearResponse,
                       style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.md),
                         side: BorderSide(color: borderCol),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                       ),
-                      child: const Text('Clear', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.textSecondary)),
+                      child: const Text('Clear', style: TextStyle(fontSize: AppFontSize.caption, fontWeight: FontWeight.w600, color: AppColors.textSecondary)),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: AppSpacing.sm),
 
                     // Mark for review
                     OutlinedButton(
                       onPressed: notifier.toggleMarkForReview,
                       style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.md),
                         side: BorderSide(
                           color: (playerState.markedForReview[currentQ.id] ?? false) ? Colors.purple : borderCol,
                         ),
@@ -516,7 +516,7 @@ class TestPlayerScreen extends ConsumerWidget {
                       child: Text(
                         (playerState.markedForReview[currentQ.id] ?? false) ? '🟣 Marked' : 'Mark Review',
                         style: TextStyle(
-                          fontSize: 12,
+                          fontSize: AppFontSize.caption,
                           fontWeight: FontWeight.bold,
                           color: (playerState.markedForReview[currentQ.id] ?? false) ? Colors.purple.shade700 : textPrimary,
                         ),
@@ -533,7 +533,7 @@ class TestPlayerScreen extends ConsumerWidget {
                         tooltip: 'Previous Question',
                       ),
 
-                    const SizedBox(width: 4),
+                    const SizedBox(width: AppSpacing.xs),
 
                     // Next / Submit Button
                     ElevatedButton(
@@ -547,7 +547,7 @@ class TestPlayerScreen extends ConsumerWidget {
                       style: ElevatedButton.styleFrom(
                         backgroundColor: AppColors.primaryBlue,
                         foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: AppSpacing.md),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                         elevation: 0,
                       ),
@@ -555,9 +555,9 @@ class TestPlayerScreen extends ConsumerWidget {
                         children: [
                           Text(
                             playerState.currentIndex < playerState.questions.length - 1 ? 'Save & Next' : 'Submit Test',
-                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                            style: const TextStyle(fontSize: AppFontSize.body, fontWeight: FontWeight.bold),
                           ),
-                          const SizedBox(width: 6),
+                          const SizedBox(width: AppSpacing.sm),
                           Icon(
                             playerState.currentIndex < playerState.questions.length - 1
                                 ? Icons.arrow_forward_rounded
@@ -612,13 +612,13 @@ class TestPlayerScreen extends ConsumerWidget {
     final text = state.isHindi ? (textHi ?? textEn) : textEn;
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.only(bottom: AppSpacing.md),
       child: InkWell(
         onTap: () => notifier.selectOption(optionKey),
         borderRadius: BorderRadius.circular(12),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 150),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.md),
           decoration: BoxDecoration(
             color: isSelected ? AppColors.lightBlueBackground : cardBg,
             border: Border.all(
@@ -657,18 +657,18 @@ class TestPlayerScreen extends ConsumerWidget {
                           style: TextStyle(
                             color: textPrimary,
                             fontWeight: FontWeight.bold,
-                            fontSize: 13,
+                            fontSize: AppFontSize.body,
                           ),
                         ),
                 ),
               ),
-              const SizedBox(width: 14),
+              const SizedBox(width: AppSpacing.lg),
               Expanded(
                 child: Html(
                   data: text,
                   style: {
                     "body": Style(
-                      fontSize: FontSize(14.0),
+                      fontSize: FontSize(AppFontSize.body),
                       color: isSelected ? AppColors.primaryBlue : textPrimary,
                       fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
                       margin: Margins.zero,
@@ -717,7 +717,7 @@ class TestPlayerScreen extends ConsumerWidget {
       ),
       builder: (context) {
         return Container(
-          padding: const EdgeInsets.all(18),
+          padding: const EdgeInsets.all(20),
           height: MediaQuery.of(context).size.height * 0.75,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -725,7 +725,7 @@ class TestPlayerScreen extends ConsumerWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text('Question Palette', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+                  const Text('Question Palette', style: TextStyle(fontSize: AppFontSize.title, fontWeight: FontWeight.bold)),
                   IconButton(
                     icon: const Icon(Icons.close),
                     onPressed: () => Navigator.pop(context),
@@ -733,7 +733,7 @@ class TestPlayerScreen extends ConsumerWidget {
                 ],
               ),
               const Divider(),
-              const SizedBox(height: 8),
+              const SizedBox(height: AppSpacing.sm),
 
               // Status Summary Chips
               Row(
@@ -745,7 +745,7 @@ class TestPlayerScreen extends ConsumerWidget {
                   _statusChip(Colors.grey.shade400, '$notVisited', 'Not Visited'),
                 ],
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: AppSpacing.lg),
 
               // Grid of Questions
               Expanded(
@@ -808,7 +808,7 @@ class TestPlayerScreen extends ConsumerWidget {
                             style: TextStyle(
                               color: textColor,
                               fontWeight: FontWeight.bold,
-                              fontSize: 14,
+                              fontSize: AppFontSize.body,
                             ),
                           ),
                         ),
@@ -817,7 +817,7 @@ class TestPlayerScreen extends ConsumerWidget {
                   },
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: AppSpacing.md),
               ElevatedButton(
                 onPressed: () {
                   Navigator.pop(context);
@@ -827,9 +827,9 @@ class TestPlayerScreen extends ConsumerWidget {
                   minimumSize: const Size(double.infinity, 50),
                   backgroundColor: AppColors.primaryBlue,
                   foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 ),
-                child: const Text('SUBMIT TEST NOW', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                child: const Text('SUBMIT TEST NOW', style: TextStyle(fontWeight: FontWeight.bold, fontSize: AppFontSize.body)),
               ),
             ],
           ),
@@ -840,7 +840,7 @@ class TestPlayerScreen extends ConsumerWidget {
 
   Widget _statusChip(Color color, String count, String label) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(8),
@@ -848,8 +848,8 @@ class TestPlayerScreen extends ConsumerWidget {
       ),
       child: Column(
         children: [
-          Text(count, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: color)),
-          Text(label, style: const TextStyle(fontSize: 10, color: AppColors.textSecondary)),
+          Text(count, style: TextStyle(fontWeight: FontWeight.bold, fontSize: AppFontSize.body, color: color)),
+          Text(label, style: const TextStyle(fontSize: AppFontSize.caption, color: AppColors.textSecondary)),
         ],
       ),
     );
@@ -878,29 +878,29 @@ class TestPlayerScreen extends ConsumerWidget {
         title: const Row(
           children: [
             Icon(Icons.assignment_turned_in, color: AppColors.primaryBlue),
-            SizedBox(width: 8),
-            Text('Submit Test Confirmation', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+            SizedBox(width: AppSpacing.sm),
+            Text('Submit Test Confirmation', style: TextStyle(fontSize: AppFontSize.title, fontWeight: FontWeight.bold)),
           ],
         ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Are you sure you want to submit your test now?', style: TextStyle(fontSize: 13)),
-            const SizedBox(height: 16),
+            const Text('Are you sure you want to submit your test now?', style: TextStyle(fontSize: AppFontSize.body)),
+            const SizedBox(height: AppSpacing.lg),
             Container(
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.all(AppSpacing.md),
               decoration: BoxDecoration(
                 color: Colors.grey.shade50,
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: Colors.grey.shade200),
               ),
               child: Column(
                 children: [
                   _summaryRow(Colors.green, 'Answered Questions', '$answered'),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: AppSpacing.sm),
                   _summaryRow(Colors.purple, 'Marked for Review', '$marked'),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: AppSpacing.sm),
                   _summaryRow(Colors.red.shade400, 'Unanswered Questions', '$unanswered'),
                 ],
               ),
@@ -935,11 +935,11 @@ class TestPlayerScreen extends ConsumerWidget {
         Row(
           children: [
             Container(width: 8, height: 8, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
-            const SizedBox(width: 8),
-            Text(label, style: const TextStyle(fontSize: 12)),
+            const SizedBox(width: AppSpacing.sm),
+            Text(label, style: const TextStyle(fontSize: AppFontSize.caption)),
           ],
         ),
-        Text(val, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+        Text(val, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: AppFontSize.caption)),
       ],
     );
   }

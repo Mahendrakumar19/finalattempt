@@ -77,36 +77,36 @@ class _SyllabusStrategyScreenState extends ConsumerState<SyllabusStrategyScreen>
             return Column(
               children: [
                 Padding(
-                  padding: const EdgeInsets.only(top: 12, bottom: 8),
+                  padding: const EdgeInsets.only(top: AppSpacing.md, bottom: AppSpacing.sm),
                   child: Center(
                     child: Container(
                       width: 44,
                       height: 4,
                       decoration: BoxDecoration(
                         color: Colors.grey.withValues(alpha: 0.3),
-                        borderRadius: BorderRadius.circular(2),
+                        borderRadius: BorderRadius.circular(4),
                       ),
                     ),
                   ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: AppSpacing.sm),
                   child: Row(
                     children: [
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.xs),
                         decoration: BoxDecoration(
                           color: primaryCol.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(20),
+                          borderRadius: BorderRadius.circular(AppRadius.sheet),
                         ),
                         child: Text(
                           item.stage,
-                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: primaryCol),
+                          style: TextStyle(fontSize: AppFontSize.caption, fontWeight: FontWeight.bold, color: primaryCol),
                         ),
                       ),
                       if (item.version != null) ...[
-                        const SizedBox(width: 8),
-                        Text('v${item.version}', style: TextStyle(fontSize: 11, color: AppTheme.textMutedOf(context))),
+                        const SizedBox(width: AppSpacing.sm),
+                        Text('v${item.version}', style: TextStyle(fontSize: AppFontSize.caption, color: AppTheme.textMutedOf(context))),
                       ],
                       const Spacer(),
                       IconButton(
@@ -124,7 +124,7 @@ class _SyllabusStrategyScreenState extends ConsumerState<SyllabusStrategyScreen>
                     alignment: Alignment.centerLeft,
                     child: Text(
                       item.examName ?? 'Official Syllabus',
-                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: textPrimary),
+                      style: AppText.headerTitle.copyWith(color: textPrimary),
                     ),
                   ),
                 ),
@@ -143,7 +143,7 @@ class _SyllabusStrategyScreenState extends ConsumerState<SyllabusStrategyScreen>
                               "body": Style(
                                 margin: Margins.zero,
                                 padding: HtmlPaddings.zero,
-                                fontSize: FontSize(14),
+                                fontSize: FontSize(AppFontSize.body),
                                 lineHeight: const LineHeight(1.5),
                                 color: textPrimary,
                               ),
@@ -152,19 +152,19 @@ class _SyllabusStrategyScreenState extends ConsumerState<SyllabusStrategyScreen>
                                 color: textPrimary,
                               ),
                               "h1": Style(
-                                fontSize: FontSize(18),
+                                fontSize: FontSize(AppFontSize.title),
                                 fontWeight: FontWeight.bold,
                                 margin: Margins.only(top: 14, bottom: 8),
                                 color: textPrimary,
                               ),
                               "h2": Style(
-                                fontSize: FontSize(16),
+                                fontSize: FontSize(AppFontSize.title),
                                 fontWeight: FontWeight.bold,
                                 margin: Margins.only(top: 12, bottom: 6),
                                 color: primaryCol,
                               ),
                               "h3": Style(
-                                fontSize: FontSize(15),
+                                fontSize: FontSize(AppFontSize.body),
                                 fontWeight: FontWeight.w600,
                                 margin: Margins.only(top: 10, bottom: 4),
                                 color: textPrimary,
@@ -195,14 +195,14 @@ class _SyllabusStrategyScreenState extends ConsumerState<SyllabusStrategyScreen>
                               ),
                             },
                           ),
-                        const SizedBox(height: 24),
+                        const SizedBox(height: AppSpacing.xl),
                       ],
                     ),
                   ),
                 ),
                 if (item.fileUrl != null && item.fileUrl!.isNotEmpty)
                   Container(
-                    padding: EdgeInsets.fromLTRB(20, 10, 20, MediaQuery.of(context).padding.bottom + 14),
+                    padding: EdgeInsets.fromLTRB(20, AppSpacing.md, 20, MediaQuery.of(context).padding.bottom + AppSpacing.lg),
                     decoration: BoxDecoration(
                       color: cardBg,
                       border: Border(top: BorderSide(color: AppTheme.borderOf(context))),
@@ -213,11 +213,11 @@ class _SyllabusStrategyScreenState extends ConsumerState<SyllabusStrategyScreen>
                         _openUrl(item.fileUrl!);
                       },
                       icon: const Icon(Icons.picture_as_pdf_rounded, size: 18),
-                      label: const Text('Download Official Syllabus PDF', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
+                      label: const Text('Download Official Syllabus PDF', style: TextStyle(fontSize: AppFontSize.body, fontWeight: FontWeight.bold)),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: primaryCol,
                         foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.md)),
                         minimumSize: const Size(double.infinity, 48),
                         elevation: 0,
                       ),
@@ -254,32 +254,32 @@ class _SyllabusStrategyScreenState extends ConsumerState<SyllabusStrategyScreen>
             return Column(
               children: [
                 Padding(
-                  padding: const EdgeInsets.only(top: 12, bottom: 8),
+                  padding: const EdgeInsets.only(top: AppSpacing.md, bottom: AppSpacing.sm),
                   child: Center(
                     child: Container(
                       width: 44,
                       height: 4,
                       decoration: BoxDecoration(
                         color: Colors.grey.withValues(alpha: 0.3),
-                        borderRadius: BorderRadius.circular(2),
+                        borderRadius: BorderRadius.circular(4),
                       ),
                     ),
                   ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: AppSpacing.sm),
                   child: Row(
                     children: [
                       if (block.category != null && block.category!.isNotEmpty)
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.xs),
                           decoration: BoxDecoration(
                             color: primaryCol.withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(20),
+                            borderRadius: BorderRadius.circular(AppRadius.sheet),
                           ),
                           child: Text(
                             block.category!.toUpperCase(),
-                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: primaryCol),
+                            style: TextStyle(fontSize: AppFontSize.caption, fontWeight: FontWeight.bold, color: primaryCol),
                           ),
                         ),
                       const Spacer(),
@@ -298,7 +298,7 @@ class _SyllabusStrategyScreenState extends ConsumerState<SyllabusStrategyScreen>
                     alignment: Alignment.centerLeft,
                     child: Text(
                       block.title,
-                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: textPrimary),
+                      style: AppText.headerTitle.copyWith(color: textPrimary),
                     ),
                   ),
                 ),
@@ -317,7 +317,7 @@ class _SyllabusStrategyScreenState extends ConsumerState<SyllabusStrategyScreen>
                               "body": Style(
                                 margin: Margins.zero,
                                 padding: HtmlPaddings.zero,
-                                fontSize: FontSize(14),
+                                fontSize: FontSize(AppFontSize.body),
                                 lineHeight: const LineHeight(1.5),
                                 color: textPrimary,
                               ),
@@ -326,19 +326,19 @@ class _SyllabusStrategyScreenState extends ConsumerState<SyllabusStrategyScreen>
                                 color: textPrimary,
                               ),
                               "h1": Style(
-                                fontSize: FontSize(18),
+                                fontSize: FontSize(AppFontSize.title),
                                 fontWeight: FontWeight.bold,
                                 margin: Margins.only(top: 14, bottom: 8),
                                 color: textPrimary,
                               ),
                               "h2": Style(
-                                fontSize: FontSize(16),
+                                fontSize: FontSize(AppFontSize.title),
                                 fontWeight: FontWeight.bold,
                                 margin: Margins.only(top: 12, bottom: 6),
                                 color: primaryCol,
                               ),
                               "h3": Style(
-                                fontSize: FontSize(15),
+                                fontSize: FontSize(AppFontSize.body),
                                 fontWeight: FontWeight.w600,
                                 margin: Margins.only(top: 10, bottom: 4),
                                 color: textPrimary,
@@ -369,14 +369,14 @@ class _SyllabusStrategyScreenState extends ConsumerState<SyllabusStrategyScreen>
                               ),
                             },
                           ),
-                        const SizedBox(height: 24),
+                        const SizedBox(height: AppSpacing.xl),
                       ],
                     ),
                   ),
                 ),
                 if (block.ctaText != null && block.ctaUrl != null)
                   Container(
-                    padding: EdgeInsets.fromLTRB(20, 10, 20, MediaQuery.of(context).padding.bottom + 14),
+                    padding: EdgeInsets.fromLTRB(20, AppSpacing.md, 20, MediaQuery.of(context).padding.bottom + AppSpacing.lg),
                     decoration: BoxDecoration(
                       color: cardBg,
                       border: Border(top: BorderSide(color: AppTheme.borderOf(context))),
@@ -387,11 +387,11 @@ class _SyllabusStrategyScreenState extends ConsumerState<SyllabusStrategyScreen>
                         _openUrl(block.ctaUrl!);
                       },
                       icon: const Icon(Icons.launch_rounded, size: 18),
-                      label: Text(block.ctaText!, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
+                      label: Text(block.ctaText!, style: const TextStyle(fontSize: AppFontSize.body, fontWeight: FontWeight.bold)),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: primaryCol,
                         foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.md)),
                         minimumSize: const Size(double.infinity, 48),
                         elevation: 0,
                       ),
@@ -434,15 +434,13 @@ class _SyllabusStrategyScreenState extends ConsumerState<SyllabusStrategyScreen>
         ),
         title: Text(
           'Syllabus & Strategy',
-          style: TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.bold,
+          style: AppText.sectionTitle.copyWith(
             color: textPrimary,
           ),
         ),
         actions: const [
           TopHeaderActions(compact: true),
-          SizedBox(width: 8),
+          SizedBox(width: AppSpacing.sm),
         ],
         bottom: TabBar(
           controller: _tabController,
@@ -450,7 +448,7 @@ class _SyllabusStrategyScreenState extends ConsumerState<SyllabusStrategyScreen>
           unselectedLabelColor: AppTheme.textMutedOf(context),
           indicatorColor: primaryCol,
           indicatorWeight: 3,
-          labelStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+          labelStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: AppFontSize.body),
           tabs: const [
             Tab(text: 'Exam Syllabus'),
             Tab(text: 'Prep Strategy'),
@@ -461,11 +459,11 @@ class _SyllabusStrategyScreenState extends ConsumerState<SyllabusStrategyScreen>
         children: [
           // Top Exam Filter Bar matching Website
           Container(
-            padding: const EdgeInsets.symmetric(vertical: 10),
+            padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
             color: cardBg,
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
               child: Row(
                 children: [
                   _FilterChipItem(
@@ -473,13 +471,13 @@ class _SyllabusStrategyScreenState extends ConsumerState<SyllabusStrategyScreen>
                     isSelected: _selectedExamId == 'all',
                     onTap: () => setState(() => _selectedExamId = 'all'),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: AppSpacing.sm),
                   ...examsAsync.maybeWhen(
                     data: (exams) => exams.map((exam) {
                       final isSelected = _selectedExamId.toLowerCase() == exam.id.toLowerCase() ||
                           _selectedExamId.toLowerCase() == exam.name.toLowerCase();
                       return Padding(
-                        padding: const EdgeInsets.only(right: 8),
+                        padding: const EdgeInsets.only(right: AppSpacing.sm),
                         child: _FilterChipItem(
                           label: exam.name,
                           isSelected: isSelected,
@@ -493,13 +491,13 @@ class _SyllabusStrategyScreenState extends ConsumerState<SyllabusStrategyScreen>
                         isSelected: _selectedExamId == 'bpsc',
                         onTap: () => setState(() => _selectedExamId = 'bpsc'),
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: AppSpacing.sm),
                       _FilterChipItem(
                         label: 'APPSC',
                         isSelected: _selectedExamId == 'appsc',
                         onTap: () => setState(() => _selectedExamId = 'appsc'),
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: AppSpacing.sm),
                       _FilterChipItem(
                         label: 'UPPSC',
                         isSelected: _selectedExamId == 'uppsc',
@@ -538,9 +536,9 @@ class _SyllabusStrategyScreenState extends ConsumerState<SyllabusStrategyScreen>
                       );
                     }
                     return ListView.separated(
-                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
+                      padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.lg, AppSpacing.lg, 100),
                       itemCount: filtered.length,
-                      separatorBuilder: (_, __) => const SizedBox(height: 12),
+                      separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.md),
                       itemBuilder: (context, i) => _SyllabusCard(
                         item: filtered[i],
                         onDownload: _openUrl,
@@ -549,9 +547,9 @@ class _SyllabusStrategyScreenState extends ConsumerState<SyllabusStrategyScreen>
                     );
                   },
                   loading: () => ListView.separated(
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.all(AppSpacing.lg),
                     itemCount: 4,
-                    separatorBuilder: (_, __) => const SizedBox(height: 12),
+                    separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.md),
                     itemBuilder: (_, __) => const LoadingShimmer(height: 120),
                   ),
                   error: (e, _) => Center(
@@ -580,9 +578,9 @@ class _SyllabusStrategyScreenState extends ConsumerState<SyllabusStrategyScreen>
                       );
                     }
                     return ListView.separated(
-                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
+                      padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.lg, AppSpacing.lg, 100),
                       itemCount: filtered.length,
-                      separatorBuilder: (_, __) => const SizedBox(height: 12),
+                      separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.md),
                       itemBuilder: (context, i) => _StrategyCard(
                         block: filtered[i],
                         onOpenCta: _openUrl,
@@ -591,9 +589,9 @@ class _SyllabusStrategyScreenState extends ConsumerState<SyllabusStrategyScreen>
                     );
                   },
                   loading: () => ListView.separated(
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.all(AppSpacing.lg),
                     itemCount: 4,
-                    separatorBuilder: (_, __) => const SizedBox(height: 12),
+                    separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.md),
                     itemBuilder: (_, __) => const LoadingShimmer(height: 120),
                   ),
                   error: (e, _) => Center(
@@ -627,13 +625,13 @@ class _FilterChipItem extends StatelessWidget {
 
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(20),
+      borderRadius: BorderRadius.circular(AppRadius.sheet),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 150),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.sm),
         decoration: BoxDecoration(
           color: isSelected ? primaryCol : Colors.transparent,
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(AppRadius.sheet),
           border: Border.all(
             color: isSelected ? primaryCol : borderCol,
           ),
@@ -641,7 +639,7 @@ class _FilterChipItem extends StatelessWidget {
         child: Text(
           label,
           style: TextStyle(
-            fontSize: 12,
+            fontSize: AppFontSize.caption,
             fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
             color: isSelected ? Colors.white : AppTheme.textPrimaryOf(context),
           ),
@@ -677,12 +675,12 @@ class _SyllabusCard extends StatelessWidget {
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadius.card),
         child: Container(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(AppSpacing.lg),
           decoration: BoxDecoration(
             color: cardBg,
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(AppRadius.card),
             border: Border.all(color: AppTheme.borderOf(context)),
           ),
           child: Column(
@@ -691,65 +689,63 @@ class _SyllabusCard extends StatelessWidget {
               Row(
                 children: [
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.xs),
                     decoration: BoxDecoration(
                       color: primaryCol.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(20),
+                      borderRadius: BorderRadius.circular(AppRadius.sheet),
                     ),
                     child: Text(
                       item.stage,
                       style: TextStyle(
-                        fontSize: 11,
+                        fontSize: AppFontSize.caption,
                         fontWeight: FontWeight.bold,
                         color: primaryCol,
                       ),
                     ),
                   ),
                   if (item.version != null) ...[
-                    const SizedBox(width: 8),
+                    const SizedBox(width: AppSpacing.sm),
                     Text(
                       'v${item.version}',
-                      style: TextStyle(fontSize: 11, color: AppTheme.textMutedOf(context)),
+                      style: TextStyle(fontSize: AppFontSize.caption, color: AppTheme.textMutedOf(context)),
                     ),
                   ],
                   const Spacer(),
                   Icon(Icons.arrow_forward_ios_rounded, size: 13, color: AppTheme.textMutedOf(context)),
                 ],
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: AppSpacing.md),
               Text(
                 item.examName ?? 'Official Syllabus',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.bold,
+                style: AppText.sectionTitle.copyWith(
                   color: textPrimary,
                 ),
               ),
               if (cleanDesc.isNotEmpty) ...[
-                const SizedBox(height: 6),
+                const SizedBox(height: AppSpacing.sm),
                 Text(
                   cleanDesc,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: AppFontSize.caption,
                     color: AppTheme.textMutedOf(context),
                     height: 1.35,
                   ),
                 ),
               ],
               if (item.fileUrl != null && item.fileUrl!.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                ElevatedButton.icon(
+                const SizedBox(height: AppSpacing.md),
+                // Secondary action: an outlined button keeps a list of cards from turning solid navy.
+                OutlinedButton.icon(
                   onPressed: () => onDownload(item.fileUrl!),
-                  icon: const Icon(Icons.picture_as_pdf_rounded, size: 16),
-                  label: const Text('Download Official Syllabus PDF', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: primaryCol,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    minimumSize: const Size(double.infinity, 38),
-                    elevation: 0,
+                  icon: const Icon(Icons.download_rounded, size: 16),
+                  label: const Text('Download PDF', style: TextStyle(fontSize: AppFontSize.body, fontWeight: FontWeight.w600)),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: primaryCol,
+                    side: BorderSide(color: primaryCol.withValues(alpha: 0.35)),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.md)),
+                    minimumSize: const Size(double.infinity, AppSize.button),
                   ),
                 ),
               ],
@@ -780,12 +776,12 @@ class _StrategyCard extends StatelessWidget {
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadius.card),
         child: Container(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(AppSpacing.lg),
           decoration: BoxDecoration(
             color: cardBg,
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(AppRadius.card),
             border: Border.all(color: AppTheme.borderOf(context)),
           ),
           child: Column(
@@ -795,15 +791,15 @@ class _StrategyCard extends StatelessWidget {
                 children: [
                   if (block.category != null && block.category!.isNotEmpty)
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
                       decoration: BoxDecoration(
                         color: primaryCol.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(6),
+                        borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(
                         block.category!.toUpperCase(),
                         style: TextStyle(
-                          fontSize: 10,
+                          fontSize: AppFontSize.caption,
                           fontWeight: FontWeight.bold,
                           letterSpacing: 0.6,
                           color: primaryCol,
@@ -814,39 +810,37 @@ class _StrategyCard extends StatelessWidget {
                   Icon(Icons.arrow_forward_ios_rounded, size: 13, color: AppTheme.textMutedOf(context)),
                 ],
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: AppSpacing.sm),
               Text(
                 block.title,
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.bold,
+                style: AppText.sectionTitle.copyWith(
                   color: textPrimary,
                 ),
               ),
               if (cleanContent.isNotEmpty) ...[
-                const SizedBox(height: 8),
+                const SizedBox(height: AppSpacing.sm),
                 Text(
                   cleanContent,
                   maxLines: 3,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: AppFontSize.caption,
                     color: AppTheme.textMutedOf(context),
                     height: 1.35,
                   ),
                 ),
               ],
               if (block.ctaText != null && block.ctaUrl != null) ...[
-                const SizedBox(height: 12),
+                const SizedBox(height: AppSpacing.md),
                 OutlinedButton.icon(
                   onPressed: () => onOpenCta(block.ctaUrl!),
                   icon: const Icon(Icons.launch_rounded, size: 16),
-                  label: Text(block.ctaText!, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                  label: Text(block.ctaText!, style: const TextStyle(fontSize: AppFontSize.caption, fontWeight: FontWeight.bold)),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: primaryCol,
                     side: BorderSide(color: primaryCol),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    minimumSize: const Size(double.infinity, 38),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.md)),
+                    minimumSize: const Size(double.infinity, AppSize.button),
                   ),
                 ),
               ],

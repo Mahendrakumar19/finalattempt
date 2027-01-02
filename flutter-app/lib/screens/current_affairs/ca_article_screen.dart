@@ -138,28 +138,26 @@ class _CAArticleScreenState extends ConsumerState<CAArticleScreen> {
               children: [
                 // Top Grab Bar
                 Container(
-                  margin: const EdgeInsets.only(top: 10, bottom: 8),
+                  margin: const EdgeInsets.only(top: AppSpacing.md, bottom: AppSpacing.sm),
                   width: 36,
                   height: 4,
                   decoration: BoxDecoration(
                     color: Colors.grey.withValues(alpha: 0.3),
-                    borderRadius: BorderRadius.circular(2),
+                    borderRadius: BorderRadius.circular(4),
                   ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                  padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.xs, AppSpacing.lg, AppSpacing.md),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Row(
                         children: [
                           Icon(Icons.menu_book_rounded, color: AppColors.primaryOf(context), size: 20),
-                          const SizedBox(width: 8),
+                          const SizedBox(width: AppSpacing.sm),
                           Text(
                             'Table of Contents (Index)',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w800,
+                            style: AppText.sectionTitle.copyWith(
                               color: textPrimary,
                             ),
                           ),
@@ -176,7 +174,7 @@ class _CAArticleScreenState extends ConsumerState<CAArticleScreen> {
                 Expanded(
                   child: ListView(
                     controller: sheetScrollController,
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.all(AppSpacing.lg),
                     children: [
                       // Overview / Summary item
                       if (article.summary.isNotEmpty) ...[
@@ -185,39 +183,39 @@ class _CAArticleScreenState extends ConsumerState<CAArticleScreen> {
                             Navigator.pop(ctx);
                             _scrollToKey(_summaryKey);
                           },
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(AppRadius.md),
                           child: Container(
-                            padding: const EdgeInsets.all(12),
-                            margin: const EdgeInsets.only(bottom: 8),
+                            padding: const EdgeInsets.all(AppSpacing.md),
+                            margin: const EdgeInsets.only(bottom: AppSpacing.sm),
                             decoration: BoxDecoration(
                               color: Theme.of(context).brightness == Brightness.dark
                                   ? const Color(0xFF1E293B)
                                   : const Color(0xFFF8FAFC),
-                              borderRadius: BorderRadius.circular(12),
+                              borderRadius: BorderRadius.circular(AppRadius.md),
                               border: Border.all(color: borderCol),
                             ),
                             child: Row(
                               children: [
                                 Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
                                   decoration: BoxDecoration(
                                     color: AppColors.primaryOf(context).withValues(alpha: 0.15),
-                                    borderRadius: BorderRadius.circular(8),
+                                    borderRadius: BorderRadius.circular(AppRadius.sm),
                                   ),
                                   child: Text(
                                     '#00',
                                     style: TextStyle(
-                                      fontSize: 11,
+                                      fontSize: AppFontSize.caption,
                                       fontWeight: FontWeight.w900,
                                       color: AppColors.primaryOf(context),
                                     ),
                                   ),
                                 ),
-                                const SizedBox(width: 10),
+                                const SizedBox(width: AppSpacing.md),
                                 Expanded(
                                   child: Text(
                                     'Executive Summary / Overview',
-                                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: textPrimary),
+                                    style: TextStyle(fontSize: AppFontSize.body, fontWeight: FontWeight.w700, color: textPrimary),
                                   ),
                                 ),
                                 Icon(Icons.arrow_forward_ios, size: 12, color: AppTheme.textSecondaryOf(context)),
@@ -236,15 +234,15 @@ class _CAArticleScreenState extends ConsumerState<CAArticleScreen> {
                             Navigator.pop(ctx);
                             _scrollToKey(sec.key);
                           },
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(AppRadius.md),
                           child: Container(
-                            padding: const EdgeInsets.all(12),
-                            margin: const EdgeInsets.only(bottom: 8),
+                            padding: const EdgeInsets.all(AppSpacing.md),
+                            margin: const EdgeInsets.only(bottom: AppSpacing.sm),
                             decoration: BoxDecoration(
                               color: Theme.of(context).brightness == Brightness.dark
                                   ? const Color(0xFF1E293B)
                                   : const Color(0xFFF8FAFC),
-                              borderRadius: BorderRadius.circular(12),
+                              borderRadius: BorderRadius.circular(AppRadius.md),
                               border: Border.all(
                                 color: sec.highlight ? AppColors.primaryOf(context).withValues(alpha: 0.5) : borderCol,
                               ),
@@ -252,27 +250,27 @@ class _CAArticleScreenState extends ConsumerState<CAArticleScreen> {
                             child: Row(
                               children: [
                                 Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
                                   decoration: BoxDecoration(
                                     color: (sec.highlight ? const Color(0xFFF43F5E) : AppColors.primaryOf(context))
                                         .withValues(alpha: 0.15),
-                                    borderRadius: BorderRadius.circular(8),
+                                    borderRadius: BorderRadius.circular(AppRadius.sm),
                                   ),
                                   child: Text(
                                     '#${idx.toString().padLeft(2, '0')}',
                                     style: TextStyle(
-                                      fontSize: 11,
+                                      fontSize: AppFontSize.caption,
                                       fontWeight: FontWeight.w900,
                                       color: sec.highlight ? const Color(0xFFF43F5E) : AppColors.primaryOf(context),
                                     ),
                                   ),
                                 ),
-                                const SizedBox(width: 10),
+                                const SizedBox(width: AppSpacing.md),
                                 Expanded(
                                   child: Text(
                                     sec.title,
                                     style: TextStyle(
-                                      fontSize: 13,
+                                      fontSize: AppFontSize.body,
                                       fontWeight: FontWeight.w700,
                                       color: textPrimary,
                                     ),
@@ -287,25 +285,25 @@ class _CAArticleScreenState extends ConsumerState<CAArticleScreen> {
 
                       // Subtopics inside analysis
                       if (htmlHeadings.isNotEmpty) ...[
-                        const SizedBox(height: 12),
+                        const SizedBox(height: AppSpacing.md),
                         Padding(
-                          padding: const EdgeInsets.only(left: 4, bottom: 8),
+                          padding: const EdgeInsets.only(left: AppSpacing.xs, bottom: AppSpacing.sm),
                           child: Text(
                             'Topics & Headings Covered',
-                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppTheme.textSecondaryOf(context)),
+                            style: TextStyle(fontSize: AppFontSize.caption, fontWeight: FontWeight.bold, color: AppTheme.textSecondaryOf(context)),
                           ),
                         ),
                         ...htmlHeadings.map((hText) {
                           return Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 4),
+                            padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs, horizontal: AppSpacing.xs),
                             child: Row(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Padding(
-                                  padding: const EdgeInsets.only(top: 5, right: 8),
+                                  padding: const EdgeInsets.only(top: AppSpacing.xs, right: AppSpacing.sm),
                                   child: Container(
-                                    width: 5,
-                                    height: 5,
+                                    width: 4,
+                                    height: 4,
                                     decoration: BoxDecoration(
                                       shape: BoxShape.circle,
                                       color: AppColors.primaryOf(context),
@@ -316,7 +314,7 @@ class _CAArticleScreenState extends ConsumerState<CAArticleScreen> {
                                   child: Text(
                                     hText,
                                     style: TextStyle(
-                                      fontSize: 12,
+                                      fontSize: AppFontSize.caption,
                                       color: AppTheme.textSecondaryOf(context),
                                       fontWeight: FontWeight.w500,
                                     ),
@@ -364,7 +362,7 @@ class _CAArticleScreenState extends ConsumerState<CAArticleScreen> {
         ),
         title: Text(
           'Current Affairs Analysis',
-          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: textPrimary),
+          style: AppText.sectionTitle.copyWith(color: textPrimary),
         ),
         actions: [
           // Index / Table of Contents Icon button in AppBar
@@ -383,10 +381,10 @@ class _CAArticleScreenState extends ConsumerState<CAArticleScreen> {
           ),
           // Language Switcher (ENG / हिंदी)
           Container(
-            margin: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+            margin: const EdgeInsets.symmetric(vertical: AppSpacing.md, horizontal: AppSpacing.sm),
             decoration: BoxDecoration(
               color: AppColors.primaryBlue.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(AppRadius.sheet),
               border: Border.all(color: AppColors.primaryBlue.withValues(alpha: 0.3)),
             ),
             child: Row(
@@ -405,7 +403,7 @@ class _CAArticleScreenState extends ConsumerState<CAArticleScreen> {
           if (article == null) return null;
           final sections = _buildSections(article);
           return Container(
-            margin: const EdgeInsets.only(bottom: 96), // Lifted well above floating liquid dock & navigation bar
+            margin: EdgeInsets.zero, // Articles never show the bottom nav
             child: FloatingActionButton.extended(
               heroTag: 'ca_article_index_fab',
               onPressed: () => _showTableOfContentsModal(context, article, sections),
@@ -415,7 +413,7 @@ class _CAArticleScreenState extends ConsumerState<CAArticleScreen> {
               icon: const Icon(Icons.menu_book_rounded, size: 18),
               label: const Text(
                 'Index',
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, letterSpacing: 0.3),
+                style: TextStyle(fontSize: AppFontSize.body, fontWeight: FontWeight.w800, letterSpacing: 0.3),
               ),
             ),
           );
@@ -443,7 +441,7 @@ class _CAArticleScreenState extends ConsumerState<CAArticleScreen> {
 
           return SingleChildScrollView(
             controller: _scrollController,
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(AppSpacing.lg),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -454,34 +452,34 @@ class _CAArticleScreenState extends ConsumerState<CAArticleScreen> {
                     Row(
                       children: [
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.xs),
                           decoration: BoxDecoration(
                             color: categoryColor.withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(20),
+                            borderRadius: BorderRadius.circular(AppRadius.sheet),
                             border: Border.all(color: categoryColor.withValues(alpha: 0.3)),
                           ),
                           child: Text(
                             category,
                             style: TextStyle(
-                              fontSize: 10,
+                              fontSize: AppFontSize.caption,
                               fontWeight: FontWeight.w800,
                               color: categoryColor,
                               letterSpacing: 0.5,
                             ),
                           ),
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: AppSpacing.sm),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
                           decoration: BoxDecoration(
                             color: Theme.of(context).brightness == Brightness.dark
                                 ? const Color(0xFF1E293B)
                                 : const Color(0xFFF1F5F9),
-                            borderRadius: BorderRadius.circular(20),
+                            borderRadius: BorderRadius.circular(AppRadius.sheet),
                           ),
                           child: Text(
                             '${article.importance} importance',
-                            style: const TextStyle(fontSize: 10, color: AppColors.textSecondary, fontWeight: FontWeight.w600),
+                            style: const TextStyle(fontSize: AppFontSize.caption, color: AppColors.textSecondary, fontWeight: FontWeight.w600),
                           ),
                         ),
                       ],
@@ -490,21 +488,21 @@ class _CAArticleScreenState extends ConsumerState<CAArticleScreen> {
                     GestureDetector(
                       onTap: () => _showTableOfContentsModal(context, article, sections),
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.xs),
                         decoration: BoxDecoration(
                           color: AppColors.primaryOf(context).withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(16),
+                          borderRadius: BorderRadius.circular(AppRadius.card),
                           border: Border.all(color: AppColors.primaryOf(context).withValues(alpha: 0.3)),
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Icon(Icons.list_alt_rounded, size: 14, color: AppColors.primaryOf(context)),
-                            const SizedBox(width: 4),
+                            const SizedBox(width: AppSpacing.xs),
                             Text(
                               'Index (${sections.length})',
                               style: TextStyle(
-                                fontSize: 11,
+                                fontSize: AppFontSize.caption,
                                 fontWeight: FontWeight.w800,
                                 color: AppColors.primaryOf(context),
                               ),
@@ -515,31 +513,29 @@ class _CAArticleScreenState extends ConsumerState<CAArticleScreen> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: AppSpacing.md),
 
                 // Main Article Title
                 Text(
                   article.getTitle(_activeLang),
-                  style: TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.w900,
+                  style: AppText.title.copyWith(
                     color: textPrimary,
                     height: 1.3,
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: AppSpacing.sm),
 
                 // Reading time & publication date
                 Row(
                   children: [
                     const Icon(Icons.schedule_rounded, size: 13, color: AppColors.textSecondary),
-                    const SizedBox(width: 4),
-                    Text(article.readingTime, style: const TextStyle(fontSize: 11, color: AppColors.textSecondary)),
+                    const SizedBox(width: AppSpacing.xs),
+                    Text(article.readingTime, style: const TextStyle(fontSize: AppFontSize.caption, color: AppColors.textSecondary)),
                     if (article.publishedDate.isNotEmpty) ...[
-                      const SizedBox(width: 12),
+                      const SizedBox(width: AppSpacing.md),
                       const Icon(Icons.calendar_today_rounded, size: 13, color: AppColors.textSecondary),
-                      const SizedBox(width: 4),
-                      Text(article.publishedDate, style: const TextStyle(fontSize: 11, color: AppColors.textSecondary)),
+                      const SizedBox(width: AppSpacing.xs),
+                      Text(article.publishedDate, style: const TextStyle(fontSize: AppFontSize.caption, color: AppColors.textSecondary)),
                     ],
                   ],
                 ),
@@ -553,11 +549,11 @@ class _CAArticleScreenState extends ConsumerState<CAArticleScreen> {
                       color: Theme.of(context).brightness == Brightness.dark
                           ? const Color(0xFF0F172A)
                           : const Color(0xFFF1F5F9),
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: BorderRadius.circular(AppRadius.card),
                       border: Border.all(color: borderCol, width: 0.5),
                     ),
                     child: ClipRRect(
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: BorderRadius.circular(AppRadius.card),
                       child: Image.network(
                         article.coverImageUrl!.startsWith('http')
                             ? article.coverImageUrl!
@@ -568,7 +564,7 @@ class _CAArticleScreenState extends ConsumerState<CAArticleScreen> {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: AppSpacing.lg),
                 ],
 
                 // Summary / Context Box
@@ -576,10 +572,10 @@ class _CAArticleScreenState extends ConsumerState<CAArticleScreen> {
                   Container(
                     key: _summaryKey,
                     width: double.infinity,
-                    padding: const EdgeInsets.all(14),
+                    padding: const EdgeInsets.all(AppSpacing.lg),
                     decoration: BoxDecoration(
                       color: cardBg,
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(AppRadius.md),
                       border: Border.all(color: borderCol),
                     ),
                     child: Column(
@@ -588,29 +584,29 @@ class _CAArticleScreenState extends ConsumerState<CAArticleScreen> {
                         Row(
                           children: [
                             Icon(Icons.lightbulb_outline_rounded, size: 16, color: AppColors.primaryOf(context)),
-                            const SizedBox(width: 6),
+                            const SizedBox(width: AppSpacing.sm),
                             Text(
                               _activeLang == 'hi' ? 'अवलोकन (Overview)' : 'Overview',
-                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.primaryOf(context)),
+                              style: TextStyle(fontSize: AppFontSize.caption, fontWeight: FontWeight.w800, color: AppColors.primaryOf(context)),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 6),
+                        const SizedBox(height: AppSpacing.sm),
                         Text(
                           article.getSummary(_activeLang),
-                          style: TextStyle(fontSize: 13, color: AppTheme.textSecondaryOf(context), height: 1.6),
+                          style: TextStyle(fontSize: AppFontSize.body, color: AppTheme.textSecondaryOf(context), height: 1.6),
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: AppSpacing.lg),
                 ],
 
                 // All Dynamic Article Sections (with GlobalKeys for accurate scroll jumping)
                 ...sections.map((sec) {
                   return Container(
                     key: sec.key,
-                    margin: const EdgeInsets.only(bottom: 4),
+                    margin: const EdgeInsets.only(bottom: AppSpacing.xs),
                     child: _Section(
                       title: sec.title,
                       content: sec.content,
@@ -621,18 +617,18 @@ class _CAArticleScreenState extends ConsumerState<CAArticleScreen> {
 
                 // Tags
                 if (article.tags.isNotEmpty) ...[
-                  const SizedBox(height: 8),
+                  const SizedBox(height: AppSpacing.sm),
                   Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
+                    spacing: 8,
+                    runSpacing: 8,
                     children: article.tags.map((t) => Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.xs),
                       decoration: BoxDecoration(
                         color: cardBg,
-                        borderRadius: BorderRadius.circular(20),
+                        borderRadius: BorderRadius.circular(AppRadius.sheet),
                         border: Border.all(color: borderCol),
                       ),
-                      child: Text('#$t', style: TextStyle(fontSize: 10, color: AppTheme.textSecondaryOf(context), fontWeight: FontWeight.w600)),
+                      child: Text('#$t', style: TextStyle(fontSize: AppFontSize.caption, color: AppTheme.textSecondaryOf(context), fontWeight: FontWeight.w600)),
                     )).toList(),
                   ),
                 ],
@@ -652,15 +648,15 @@ class _CAArticleScreenState extends ConsumerState<CAArticleScreen> {
     return GestureDetector(
       onTap: () => setState(() => _activeLang = code),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.xs),
         decoration: BoxDecoration(
           color: isSel ? AppColors.primaryBlue : Colors.transparent,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(AppRadius.card),
         ),
         child: Text(
           label,
           style: TextStyle(
-            fontSize: 11,
+            fontSize: AppFontSize.caption,
             fontWeight: FontWeight.w800,
             color: isSel ? Colors.white : AppColors.primaryBlue,
           ),
@@ -806,8 +802,8 @@ class _Section extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (title.isNotEmpty) ...[
-          Text(title, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: textPrimary)),
-          const SizedBox(height: 8),
+          Text(title, style: AppText.sectionTitle.copyWith(color: textPrimary)),
+          const SizedBox(height: AppSpacing.sm),
         ],
         Html(
           data: content,
@@ -832,9 +828,9 @@ class _Section extends StatelessWidget {
                 }
                 return Container(
                   width: double.infinity,
-                  margin: const EdgeInsets.symmetric(vertical: 10),
+                  margin: const EdgeInsets.symmetric(vertical: AppSpacing.md),
                   child: ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(AppRadius.md),
                     child: Image.network(
                       resolvedUrl,
                       width: double.infinity,
@@ -853,7 +849,7 @@ class _Section extends StatelessWidget {
             ),
             'body': Style(
               color: textSecondary,
-              fontSize: FontSize(14),
+              fontSize: FontSize(AppFontSize.body),
               lineHeight: const LineHeight(1.6),
               margin: Margins.zero,
               padding: HtmlPaddings.zero,
@@ -863,23 +859,23 @@ class _Section extends StatelessWidget {
               padding: HtmlPaddings.zero,
             ),
             'span': Style(
-              fontSize: FontSize(14),
+              fontSize: FontSize(AppFontSize.body),
               lineHeight: const LineHeight(1.6),
             ),
             'p': Style(
-              fontSize: FontSize(14),
+              fontSize: FontSize(AppFontSize.body),
               lineHeight: const LineHeight(1.6),
               color: textSecondary,
               margin: Margins.only(bottom: 10),
             ),
-            'h1': Style(fontSize: FontSize(18), fontWeight: FontWeight.w800, color: textPrimary, margin: Margins.only(top: 8, bottom: 8)),
-            'h2': Style(fontSize: FontSize(16), fontWeight: FontWeight.w800, color: textPrimary, margin: Margins.only(top: 8, bottom: 8)),
-            'h3': Style(fontSize: FontSize(15), fontWeight: FontWeight.w700, color: textPrimary, margin: Margins.only(top: 6, bottom: 6)),
+            'h1': Style(fontSize: FontSize(AppFontSize.title), fontWeight: FontWeight.w800, color: textPrimary, margin: Margins.only(top: 8, bottom: 8)),
+            'h2': Style(fontSize: FontSize(AppFontSize.title), fontWeight: FontWeight.w800, color: textPrimary, margin: Margins.only(top: 8, bottom: 8)),
+            'h3': Style(fontSize: FontSize(AppFontSize.body), fontWeight: FontWeight.w700, color: textPrimary, margin: Margins.only(top: 6, bottom: 6)),
             'strong': Style(color: textPrimary, fontWeight: FontWeight.w700),
             'b': Style(color: textPrimary, fontWeight: FontWeight.w700),
             'ul': Style(padding: HtmlPaddings.only(left: 16), margin: Margins.only(bottom: 10)),
             'ol': Style(padding: HtmlPaddings.only(left: 16), margin: Margins.only(bottom: 10)),
-            'li': Style(color: textSecondary, fontSize: FontSize(13.5), lineHeight: const LineHeight(1.5), margin: Margins.only(bottom: 4)),
+            'li': Style(color: textSecondary, fontSize: FontSize(AppFontSize.body), lineHeight: const LineHeight(1.5), margin: Margins.only(bottom: 4)),
             'table': Style(
               border: Border.all(color: borderCol, width: 1),
               margin: Margins.only(top: 8, bottom: 8),
@@ -888,7 +884,7 @@ class _Section extends StatelessWidget {
             'th': Style(padding: HtmlPaddings.all(8), backgroundColor: borderCol.withValues(alpha: 0.3), fontWeight: FontWeight.bold),
           },
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: AppSpacing.lg),
       ],
     );
   }

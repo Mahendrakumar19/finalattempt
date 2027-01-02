@@ -42,6 +42,7 @@ class AuthService {
           role: user['role'] ?? 'student',
           mobile: userMobile?.toString(),
         );
+        if (user is Map) await _storage.saveServerProfile(Map<String, dynamic>.from(user));
         return {'success': true, 'user': user};
       }
       
@@ -151,6 +152,60 @@ class AuthService {
       return e.toString();
     }
     return 'Password reset failed. Check your OTP and try again.';
+  }
+
+  /// Loads the latest profile from the server and stores it on the phone.
+  /// Returns the user map, or null when it could not be loaded.
+  Future<Map<String, dynamic>?> fetchMe() async {
+    try {
+      final data = await _api.get('/auth/me');
+      if (data is Map && data['success'] == true && data['data'] is Map) {
+        final user = Map<String, dynamic>.from(data['data'] as Map);
+        await _storage.saveServerProfile(user);
+        return user;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  /// Saves the profile on the server. Returns null on success, or an error message.
+  Future<String?> updateProfile({
+    required String fullName,
+    String? mobile,
+    String? targetExam,
+    String? avatarUrl,
+  }) async {
+    try {
+      final body = <String, dynamic>{'fullName': fullName};
+      if (mobile != null && mobile.isNotEmpty) body['mobile'] = mobile;
+      if (targetExam != null && targetExam.isNotEmpty) body['targetExam'] = targetExam;
+      if (avatarUrl != null) body['avatarUrl'] = avatarUrl;
+      final data = await _api.put('/auth/profile', data: body);
+      if (data is Map && data['success'] == true) {
+        await _storage.saveServerProfile(body);
+        return null;
+      }
+      if (data is Map && data['error'] != null) return data['error'].toString();
+    } catch (e) {
+      return e.toString();
+    }
+    return 'Could not save your profile. Please try again.';
+  }
+
+  /// Uploads a photo and saves it as the profile picture.
+  Future<String?> uploadAvatar(List<int> bytes, String filename, String fullName) async {
+    try {
+      final res = await _api.uploadFile('/upload', bytes, filename);
+      final url = (res is Map) ? (res['url'] ?? res['cdnUrl'] ?? res['fileUrl']) : null;
+      if (url == null || url.toString().isEmpty) {
+        return (res is Map && res['error'] != null)
+            ? res['error'].toString()
+            : 'Photo upload failed. Please try again.';
+      }
+      return await updateProfile(fullName: fullName, avatarUrl: url.toString());
+    } catch (e) {
+      return e.toString();
+    }
   }
 
   bool isLoggedIn() => _storage.isLoggedIn();

@@ -43,8 +43,9 @@ class _CoursesScreenState extends ConsumerState<CoursesScreen> {
       backgroundColor: bg,
       appBar: AppBar(
         backgroundColor: cardBg,
-        elevation: 0.5,
-        scrolledUnderElevation: 0.5,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        titleSpacing: 0,
         leading: IconButton(
           icon: Icon(Icons.arrow_back_ios_new, size: 18, color: textPrimary),
           onPressed: () {
@@ -57,44 +58,43 @@ class _CoursesScreenState extends ConsumerState<CoursesScreen> {
         ),
         title: Text(
           loc.tr('all_courses'),
-          style: TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.w700,
-            letterSpacing: -0.3,
-            color: textPrimary,
-          ),
+          style: AppText.headerTitle.copyWith(color: textPrimary),
         ),
         actions: const [
           TopHeaderActions(compact: true),
-          SizedBox(width: 8),
+          SizedBox(width: AppSpacing.sm),
         ],
       ),
-      body: Column(
+      body: AmbientBackground(
+        child: Column(
         children: [
           // Filter Chips and Search Bar
           Container(
-            color: cardBg,
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+            decoration: BoxDecoration(
+              color: cardBg,
+              boxShadow: AppGlow.soft(context),
+            ),
+            padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, AppSpacing.md),
             child: Column(
               children: [
                 // Search Input
                 Container(
-                  height: 40,
+                  height: AppSize.button,
                   decoration: BoxDecoration(
                     color: Theme.of(context).brightness == Brightness.dark
                         ? const Color(0xFF1E293B)
                         : const Color(0xFFF1F5F9),
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(AppRadius.md),
                     border: Border.all(color: borderCol),
                   ),
                   child: TextField(
                     controller: _searchController,
                     onChanged: (val) => setState(() => _searchQuery = val),
-                    style: TextStyle(fontSize: 13, color: textPrimary),
+                    style: TextStyle(fontSize: AppFontSize.body, color: textPrimary),
                     decoration: InputDecoration(
                       hintText: 'Search courses, subjects & batches...',
-                      hintStyle: const TextStyle(fontSize: 12, color: AppColors.textMuted),
-                      prefixIcon: const Icon(Icons.search_rounded, size: 18, color: AppColors.textMuted),
+                      hintStyle: TextStyle(fontSize: AppFontSize.body, color: AppTheme.textMutedOf(context)),
+                      prefixIcon: Icon(Icons.search_rounded, size: 20, color: AppTheme.textMutedOf(context)),
                       suffixIcon: _searchQuery.isNotEmpty
                           ? IconButton(
                               icon: const Icon(Icons.clear, size: 16),
@@ -105,11 +105,11 @@ class _CoursesScreenState extends ConsumerState<CoursesScreen> {
                             )
                           : null,
                       border: InputBorder.none,
-                      contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                      contentPadding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
                     ),
                   ),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: AppSpacing.md),
                 // Exam Chips (BPSC, Arunachal PCS)
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
@@ -117,28 +117,31 @@ class _CoursesScreenState extends ConsumerState<CoursesScreen> {
                     children: _exams.map((exam) {
                       final isSelected = _selectedExam == exam;
                       return Padding(
-                        padding: const EdgeInsets.only(right: 8),
+                        padding: const EdgeInsets.only(right: AppSpacing.sm),
                         child: ChoiceChip(
                           label: Text(exam == 'ALL' ? 'All Exams' : exam),
                           selected: isSelected,
                           onSelected: (_) => setState(() => _selectedExam = exam),
                           selectedColor: AppTheme.primaryOf(context),
+                          showCheckmark: false,
                           labelStyle: TextStyle(
-                            fontSize: 11,
+                            fontSize: AppFontSize.caption,
                             fontWeight: FontWeight.w700,
-                            color: isSelected ? Colors.white : AppColors.textSecondary,
+                            color: isSelected
+                                ? (Theme.of(context).brightness == Brightness.dark ? AppTheme.darkBg : Colors.white)
+                                : AppTheme.textSecondaryOf(context),
                           ),
                           backgroundColor: Theme.of(context).brightness == Brightness.dark
                               ? const Color(0xFF1E293B)
                               : const Color(0xFFF1F5F9),
                           side: BorderSide(color: isSelected ? AppTheme.primaryOf(context) : borderCol),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.pill)),
                         ),
                       );
                     }).toList(),
                   ),
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: AppSpacing.sm),
                 // Category Chips (Prelims, Mains, Interview, Foundation)
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
@@ -146,22 +149,20 @@ class _CoursesScreenState extends ConsumerState<CoursesScreen> {
                     children: _categories.map((cat) {
                       final isSelected = _selectedCategory == cat;
                       return Padding(
-                        padding: const EdgeInsets.only(right: 6),
+                        padding: const EdgeInsets.only(right: AppSpacing.sm),
                         child: ActionChip(
                           label: Text(cat == 'ALL' ? 'All Stages' : cat),
                           onPressed: () => setState(() => _selectedCategory = cat),
                           backgroundColor: isSelected
-                              ? const Color(0xFFEFF6FF)
-                              : (Theme.of(context).brightness == Brightness.dark
-                                  ? const Color(0xFF0F172A)
-                                  : Colors.white),
+                              ? AppTheme.primaryOf(context).withValues(alpha: 0.12)
+                              : Colors.transparent,
                           labelStyle: TextStyle(
-                            fontSize: 10,
-                            fontWeight: isSelected ? FontWeight.w800 : FontWeight.w500,
-                            color: isSelected ? const Color(0xFF1D4ED8) : AppColors.textSecondary,
+                            fontSize: AppFontSize.caption,
+                            fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                            color: isSelected ? AppTheme.primaryOf(context) : AppTheme.textMutedOf(context),
                           ),
-                          side: BorderSide(color: isSelected ? const Color(0xFF3B82F6) : borderCol),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          side: BorderSide(color: isSelected ? AppTheme.primaryOf(context).withValues(alpha: 0.4) : borderCol),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.pill)),
                         ),
                       );
                     }).toList(),
@@ -170,7 +171,6 @@ class _CoursesScreenState extends ConsumerState<CoursesScreen> {
               ],
             ),
           ),
-          Divider(height: 1, color: borderCol),
 
           // Courses Grid
           Expanded(
@@ -198,12 +198,12 @@ class _CoursesScreenState extends ConsumerState<CoursesScreen> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         const Icon(Icons.school_outlined, size: 48, color: AppColors.textMuted),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: AppSpacing.md),
                         Text(
                           'No courses found for selected filter',
-                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: textPrimary),
+                          style: AppText.cardTitle.copyWith(color: textPrimary),
                         ),
-                        const SizedBox(height: 6),
+                        const SizedBox(height: AppSpacing.sm),
                         TextButton(
                           onPressed: () => setState(() {
                             _selectedExam = 'ALL';
@@ -219,13 +219,14 @@ class _CoursesScreenState extends ConsumerState<CoursesScreen> {
                 }
 
                 return GridView.builder(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+                  padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.lg, AppSpacing.lg, 96),
                   physics: const BouncingScrollPhysics(),
                   gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: 2,
-                    mainAxisSpacing: 12,
-                    crossAxisSpacing: 12,
-                    childAspectRatio: 0.78,
+                    mainAxisSpacing: AppSpacing.lg,
+                    crossAxisSpacing: AppSpacing.md,
+                    // Height fits banner + tag + 2-line title + price, no empty tail.
+                    mainAxisExtent: 200,
                   ),
                   itemCount: filtered.length,
                   itemBuilder: (_, i) => CourseCard(
@@ -234,11 +235,12 @@ class _CoursesScreenState extends ConsumerState<CoursesScreen> {
                   ),
                 );
               },
-              loading: () => const LoadingGrid(),
+              loading: () => const LoadingGrid(itemHeight: 200),
               error: (e, _) => Center(child: Text('Error: $e', style: const TextStyle(color: AppColors.error))),
             ),
           ),
         ],
+        ),
       ),
     );
   }

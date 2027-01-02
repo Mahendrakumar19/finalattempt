@@ -57,7 +57,7 @@ class BlogDetailScreen extends ConsumerWidget {
         ),
         title: Text(
           'Article',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: textPrimary),
+          style: AppText.sectionTitle.copyWith(color: textPrimary),
         ),
         actions: [
           blogsAsync.maybeWhen(
@@ -76,7 +76,7 @@ class BlogDetailScreen extends ConsumerWidget {
             },
             orElse: () => const SizedBox.shrink(),
           ),
-          const SizedBox(width: 4),
+          const SizedBox(width: AppSpacing.xs),
         ],
       ),
       body: blogsAsync.when(
@@ -117,8 +117,8 @@ class BlogDetailScreen extends ConsumerWidget {
                           color: borderCol.withValues(alpha: 0.1),
                           child: const Center(
                             child: SizedBox(
-                              width: 28,
-                              height: 28,
+                              width: AppSize.iconBoxSm,
+                              height: AppSize.iconBoxSm,
                               child: CircularProgressIndicator(strokeWidth: 2),
                             ),
                           ),
@@ -136,7 +136,7 @@ class BlogDetailScreen extends ConsumerWidget {
 
                 // 2. Main Article Content Container
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: 20),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -145,16 +145,16 @@ class BlogDetailScreen extends ConsumerWidget {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.xs),
                             decoration: BoxDecoration(
                               color: AppColors.primaryOf(context).withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(16),
+                              borderRadius: BorderRadius.circular(AppRadius.card),
                               border: Border.all(color: AppColors.primaryOf(context).withValues(alpha: 0.25)),
                             ),
                             child: Text(
                               category,
                               style: TextStyle(
-                                fontSize: 10,
+                                fontSize: AppFontSize.caption,
                                 fontWeight: FontWeight.w800,
                                 color: AppColors.primaryOf(context),
                                 letterSpacing: 0.5,
@@ -165,40 +165,40 @@ class BlogDetailScreen extends ConsumerWidget {
                             Row(
                               children: [
                                 const Icon(Icons.schedule_rounded, size: 12, color: AppTheme.textMuted),
-                                const SizedBox(width: 4),
+                                const SizedBox(width: AppSpacing.xs),
                                 Text(
                                   blog.readTime!,
-                                  style: const TextStyle(fontSize: 11, color: AppTheme.textMuted, fontWeight: FontWeight.w600),
+                                  style: const TextStyle(fontSize: AppFontSize.caption, color: AppTheme.textMuted, fontWeight: FontWeight.w600),
                                 ),
                               ],
                             ),
                         ],
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: AppSpacing.md),
 
                       // Article Title (adaptive theme text)
                       Text(
                         blog.title,
                         style: TextStyle(
-                          fontSize: 21,
+                          fontSize: AppFontSize.display,
                           fontWeight: FontWeight.w900,
                           color: textPrimary,
                           height: 1.35,
                           letterSpacing: -0.3,
                         ),
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: AppSpacing.md),
 
                       // Author & Date Meta bar
                       Row(
                         children: [
                           if (blog.displayAuthorImage.isNotEmpty)
                             ClipRRect(
-                              borderRadius: BorderRadius.circular(14),
+                              borderRadius: BorderRadius.circular(AppRadius.card),
                               child: CachedNetworkImage(
                                 imageUrl: _resolveUrl(blog.displayAuthorImage),
-                                width: 28,
-                                height: 28,
+                                width: AppSize.iconBoxSm,
+                                height: AppSize.iconBoxSm,
                                 fit: BoxFit.cover,
                                 errorWidget: (_, __, ___) => CircleAvatar(
                                   radius: 14,
@@ -213,19 +213,19 @@ class BlogDetailScreen extends ConsumerWidget {
                               backgroundColor: AppColors.primaryOf(context).withValues(alpha: 0.15),
                               child: Icon(Icons.person_rounded, size: 16, color: AppColors.primaryOf(context)),
                             ),
-                          const SizedBox(width: 8),
+                          const SizedBox(width: AppSpacing.sm),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
                                   blog.displayAuthor,
-                                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: textPrimary),
+                                  style: TextStyle(fontSize: AppFontSize.caption, fontWeight: FontWeight.w700, color: textPrimary),
                                 ),
                                 if (blog.publishDate != null && blog.publishDate!.isNotEmpty)
                                   Text(
                                     blog.publishDate!,
-                                    style: const TextStyle(fontSize: 10.5, color: AppTheme.textMuted, fontWeight: FontWeight.w500),
+                                    style: const TextStyle(fontSize: AppFontSize.caption, color: AppTheme.textMuted, fontWeight: FontWeight.w500),
                                   ),
                               ],
                             ),
@@ -238,25 +238,25 @@ class BlogDetailScreen extends ConsumerWidget {
                       if (blog.blurb != null && blog.blurb!.trim().isNotEmpty) ...[
                         Container(
                           width: double.infinity,
-                          padding: const EdgeInsets.all(14),
+                          padding: const EdgeInsets.all(AppSpacing.lg),
                           decoration: BoxDecoration(
                             color: Theme.of(context).brightness == Brightness.dark
                                 ? const Color(0xFF1E293B)
                                 : const Color(0xFFF8FAFC),
-                            borderRadius: BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(AppRadius.md),
                             border: Border.all(color: borderCol),
                           ),
                           child: Text(
                             blog.blurb!,
                             style: TextStyle(
-                              fontSize: 13,
+                              fontSize: AppFontSize.body,
                               color: textSecondary,
                               height: 1.6,
                               fontStyle: FontStyle.italic,
                             ),
                           ),
                         ),
-                        const SizedBox(height: 18),
+                        const SizedBox(height: 20),
                       ],
 
                       // 3. Rich HTML Body with Full Responsive Styling & Embedded Images
@@ -276,9 +276,9 @@ class BlogDetailScreen extends ConsumerWidget {
                               String resolvedUrl = _resolveUrl(src.trim().replaceAll(r'\"', '').replaceAll(r'"', ''));
                               return Container(
                                 width: double.infinity,
-                                margin: const EdgeInsets.symmetric(vertical: 12),
+                                margin: const EdgeInsets.symmetric(vertical: AppSpacing.md),
                                 child: ClipRRect(
-                                  borderRadius: BorderRadius.circular(12),
+                                  borderRadius: BorderRadius.circular(AppRadius.md),
                                   child: CachedNetworkImage(
                                     imageUrl: resolvedUrl,
                                     width: double.infinity,
@@ -297,7 +297,7 @@ class BlogDetailScreen extends ConsumerWidget {
                           ),
                           'body': Style(
                             color: textSecondary,
-                            fontSize: FontSize(14.5),
+                            fontSize: FontSize(AppFontSize.body),
                             lineHeight: const LineHeight(1.68),
                             margin: Margins.zero,
                             padding: HtmlPaddings.zero,
@@ -308,30 +308,30 @@ class BlogDetailScreen extends ConsumerWidget {
                           ),
                           'p': Style(
                             color: textSecondary,
-                            fontSize: FontSize(14.5),
+                            fontSize: FontSize(AppFontSize.body),
                             lineHeight: const LineHeight(1.68),
                             margin: Margins.only(bottom: 12),
                           ),
                           'span': Style(
-                            fontSize: FontSize(14.5),
+                            fontSize: FontSize(AppFontSize.body),
                             lineHeight: const LineHeight(1.68),
                           ),
                           'h1': Style(
-                            fontSize: FontSize(19),
+                            fontSize: FontSize(AppFontSize.title),
                             fontWeight: FontWeight.w800,
                             color: textPrimary,
                             margin: Margins.only(top: 14, bottom: 8),
                             lineHeight: const LineHeight(1.3),
                           ),
                           'h2': Style(
-                            fontSize: FontSize(17),
+                            fontSize: FontSize(AppFontSize.title),
                             fontWeight: FontWeight.w800,
                             color: textPrimary,
                             margin: Margins.only(top: 14, bottom: 8),
                             lineHeight: const LineHeight(1.3),
                           ),
                           'h3': Style(
-                            fontSize: FontSize(15.5),
+                            fontSize: FontSize(AppFontSize.body),
                             fontWeight: FontWeight.w700,
                             color: textPrimary,
                             margin: Margins.only(top: 10, bottom: 6),
@@ -353,7 +353,7 @@ class BlogDetailScreen extends ConsumerWidget {
                             backgroundColor: Theme.of(context).brightness == Brightness.dark
                                 ? const Color(0xFF1E293B)
                                 : const Color(0xFFF8FAFC),
-                            border: Border(left: BorderSide(color: AppColors.primaryOf(context), width: 3.5)),
+                            border: Border(left: BorderSide(color: AppColors.primaryOf(context), width: 4)),
                             margin: Margins.only(top: 8, bottom: 12),
                             padding: HtmlPaddings.symmetric(horizontal: 14, vertical: 10),
                             color: textSecondary,
@@ -369,7 +369,7 @@ class BlogDetailScreen extends ConsumerWidget {
                           ),
                           'li': Style(
                             color: textSecondary,
-                            fontSize: FontSize(14),
+                            fontSize: FontSize(AppFontSize.body),
                             lineHeight: const LineHeight(1.6),
                             margin: Margins.only(bottom: 5),
                           ),
@@ -380,14 +380,14 @@ class BlogDetailScreen extends ConsumerWidget {
                           'td': Style(
                             padding: HtmlPaddings.all(8),
                             border: Border.all(color: borderCol, width: 0.5),
-                            fontSize: FontSize(12.5),
+                            fontSize: FontSize(AppFontSize.caption),
                             color: textSecondary,
                           ),
                           'th': Style(
                             padding: HtmlPaddings.all(8),
                             backgroundColor: borderCol.withValues(alpha: 0.35),
                             fontWeight: FontWeight.bold,
-                            fontSize: FontSize(13),
+                            fontSize: FontSize(AppFontSize.body),
                             color: textPrimary,
                           ),
                         },
@@ -395,21 +395,21 @@ class BlogDetailScreen extends ConsumerWidget {
 
                       // 4. Tags Section
                       if (blog.tags.isNotEmpty) ...[
-                        const SizedBox(height: 16),
+                        const SizedBox(height: AppSpacing.lg),
                         Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
+                          spacing: 8,
+                          runSpacing: 8,
                           children: blog.tags.map((tag) => Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
                             decoration: BoxDecoration(
                               color: cardBg,
-                              borderRadius: BorderRadius.circular(14),
+                              borderRadius: BorderRadius.circular(AppRadius.card),
                               border: Border.all(color: borderCol),
                             ),
                             child: Text(
                               '#$tag',
                               style: TextStyle(
-                                fontSize: 11,
+                                fontSize: AppFontSize.caption,
                                 color: AppTheme.textMutedOf(context),
                                 fontWeight: FontWeight.w600,
                               ),

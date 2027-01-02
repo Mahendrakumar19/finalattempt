@@ -10,7 +10,6 @@ import '../../providers/auth_provider.dart';
 import '../../providers/chat_provider.dart';
 import '../../core/services/chat_service.dart';
 import '../../core/theme/app_theme.dart';
-import '../../widgets/top_header_actions.dart';
 
 class ChatScreen extends ConsumerStatefulWidget {
   const ChatScreen({super.key});
@@ -25,8 +24,43 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   String? _editingMsgId;
   bool _isUploading = false;
 
+  late final ProviderContainer _container =
+      ProviderScope.containerOf(context, listen: false);
+
+  @override
+  void initState() {
+    super.initState();
+    // Opening chat clears the Mentorship badge on the dock.
+    WidgetsBinding.instance
+        .addPostFrameCallback((_) => markChatSeen(_container));
+    // Send button lights up only when there is something to send.
+    _inputController.addListener(() {
+      final has = _inputController.text.trim().isNotEmpty;
+      if (has != _hasText) setState(() => _hasText = has);
+    });
+  }
+
+  bool _hasText = false;
+  bool _didInitialScroll = false;
+
+  /// Open on the newest message. Runs after layout, then once more in case
+  /// fonts or images changed the list height.
+  void _jumpToLatest() {
+    void jump() {
+      if (_scrollController.hasClients) {
+        _scrollController.jumpTo(_scrollController.position.maxScrollExtent);
+      }
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      jump();
+      Future.delayed(const Duration(milliseconds: 350), jump);
+    });
+  }
+
   @override
   void dispose() {
+    // Replies read while here should not show as unread after leaving.
+    markChatSeen(_container);
     _inputController.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -46,7 +80,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     try {
       final result = await FilePicker.pickFiles(
         type: FileType.custom,
-        allowedExtensions: ['jpg', 'jpeg', 'png', 'webp', 'pdf', 'doc', 'docx', 'txt', 'zip'],
+        allowedExtensions: [
+          'jpg',
+          'jpeg',
+          'png',
+          'webp',
+          'pdf',
+          'doc',
+          'docx',
+          'txt',
+          'zip'
+        ],
         withData: true,
       );
 
@@ -73,10 +117,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       });
 
       final success = await ref.read(chatProvider.notifier).sendFile(
-        bytes,
-        fileName,
-        caption: _inputController.text.trim().isNotEmpty ? _inputController.text.trim() : null,
-      );
+            bytes,
+            fileName,
+            caption: _inputController.text.trim().isNotEmpty
+                ? _inputController.text.trim()
+                : null,
+          );
 
       if (mounted) {
         if (success) {
@@ -84,7 +130,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           Future.delayed(const Duration(milliseconds: 100), _scrollToBottom);
         } else {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Failed to upload file. Please try again.')),
+            const SnackBar(
+                content: Text('Failed to upload file. Please try again.')),
           );
         }
       }
@@ -120,6 +167,56 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     Future.delayed(const Duration(milliseconds: 100), _scrollToBottom);
   }
 
+  String _dayKey(String iso) {
+    final dt = DateTime.tryParse(iso)?.toLocal();
+    return dt == null ? '' : '${dt.year}-${dt.month}-${dt.day}';
+  }
+
+  String _dayLabel(String iso) {
+    final dt = DateTime.tryParse(iso)?.toLocal();
+    if (dt == null) return '';
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final d = DateTime(dt.year, dt.month, dt.day);
+    final diff = today.difference(d).inDays;
+    if (diff == 0) return 'Today';
+    if (diff == 1) return 'Yesterday';
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec'
+    ];
+    return '${dt.day} ${months[dt.month - 1]}${dt.year == now.year ? '' : ' ${dt.year}'}';
+  }
+
+  static const _starters = [
+    'How should I start BPSC Prelims?',
+    'Which test series is right for me?',
+    'Can you review my answer writing?',
+  ];
+
+  static const _groupGap = Duration(minutes: 5);
+
+  bool _sameGroup(ChatMessageModel a, ChatMessageModel b) {
+    if (a.senderId != b.senderId ||
+        _dayKey(a.createdAt) != _dayKey(b.createdAt)) {
+      return false;
+    }
+    final ta = DateTime.tryParse(a.createdAt),
+        tb = DateTime.tryParse(b.createdAt);
+    if (ta == null || tb == null) return true;
+    return tb.difference(ta).abs() < _groupGap;
+  }
+
   @override
   Widget build(BuildContext context) {
     final authState = ref.watch(authStateProvider);
@@ -129,69 +226,83 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final cardBg = AppTheme.cardBgOf(context);
     final borderCol = AppTheme.borderOf(context);
     final textPrimary = AppTheme.textPrimaryOf(context);
+    final muted = AppTheme.textMutedOf(context);
+    final myId = authState.userId ?? 'guest-user';
 
-    // Auto-scroll on new messages
     ref.listen(chatProvider, (previous, next) {
       if (previous?.messages.length != next.messages.length) {
         Future.delayed(const Duration(milliseconds: 150), _scrollToBottom);
       }
     });
 
+    final canType = !chatState.isBlocked && !_isUploading;
+    if (!_didInitialScroll && !chatState.isLoading && chatState.messages.isNotEmpty) {
+      _didInitialScroll = true;
+      _jumpToLatest();
+    }
+
     return Scaffold(
       backgroundColor: AppTheme.bgOf(context),
       appBar: AppBar(
         backgroundColor: cardBg,
-        elevation: 0.5,
-        scrolledUnderElevation: 0.5,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        titleSpacing: 0,
+        shape: Border(bottom: BorderSide(color: borderCol)),
         leading: IconButton(
-          icon: Icon(Icons.arrow_back_ios_new, size: 18, color: textPrimary),
-          onPressed: () {
-            if (Navigator.of(context).canPop()) {
-              context.pop();
-            } else {
-              context.go('/');
-            }
-          },
+          tooltip: 'Back',
+          icon: Icon(Icons.arrow_back_ios_new_rounded,
+              size: 18, color: textPrimary),
+          onPressed: () =>
+              Navigator.of(context).canPop() ? context.pop() : context.go('/'),
         ),
         title: Row(
           children: [
             Stack(
+              clipBehavior: Clip.none,
               children: [
-                CircleAvatar(
-                  radius: 17,
-                  backgroundColor: primaryCol.withValues(alpha: 0.15),
-                  child: Icon(Icons.support_agent_rounded, color: primaryCol, size: 20),
+                Container(
+                  width: AppSize.iconBox,
+                  height: AppSize.iconBox,
+                  decoration: BoxDecoration(
+                      color: primaryCol.withValues(alpha: 0.12),
+                      shape: BoxShape.circle),
+                  child: Icon(Icons.support_agent_rounded,
+                      color: primaryCol, size: 22),
                 ),
                 Positioned(
-                  right: 0,
-                  bottom: 0,
-                  child: Container(
-                    width: 10,
-                    height: 10,
+                  right: -1,
+                  bottom: -1,
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 300),
+                    width: 12,
+                    height: 12,
                     decoration: BoxDecoration(
-                      color: chatState.isConnected ? const Color(0xFF10B981) : Colors.amber,
+                      color: chatState.isConnected
+                          ? const Color(0xFF10B981)
+                          : const Color(0xFFF59E0B),
                       shape: BoxShape.circle,
-                      border: Border.all(color: cardBg, width: 1.5),
+                      border: Border.all(color: cardBg, width: 2),
                     ),
                   ),
                 ),
               ],
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: AppSpacing.md),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
                 children: [
+                  Text('Mentorship',
+                      style: AppText.headerTitle.copyWith(color: textPrimary)),
+                  const SizedBox(height: 1),
                   Text(
-                    'Mentorship & Support',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: textPrimary),
-                  ),
-                  Text(
-                    chatState.isConnected ? 'Admin & Mentors Online' : 'Connecting server...',
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w500,
-                      color: chatState.isConnected ? const Color(0xFF10B981) : AppTheme.textMutedOf(context),
+                    chatState.isConnected ? 'Mentors online' : 'Connecting…',
+                    style: AppText.caption.copyWith(
+                      color: chatState.isConnected
+                          ? const Color(0xFF10B981)
+                          : muted,
                     ),
                   ),
                 ],
@@ -199,501 +310,232 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             ),
           ],
         ),
-        actions: const [
-          TopHeaderActions(compact: true),
-          SizedBox(width: 8),
-        ],
       ),
-      body: SafeArea(
-        child: Column(
-          children: [
-            // Top Officer Banner
+      body: Column(
+        children: [
+          if (chatState.isBlocked)
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              width: double.infinity,
+              margin: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.md, AppSpacing.lg, 0),
+              padding: const EdgeInsets.all(AppSpacing.md),
               decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF1E293B) : const Color(0xFFEFF6FF),
-                border: Border(bottom: BorderSide(color: borderCol)),
+                color: const Color(0xFFDC2626).withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(AppRadius.md),
+                border: Border.all(
+                    color: const Color(0xFFDC2626).withValues(alpha: 0.3)),
               ),
               child: Row(
                 children: [
-                  Icon(Icons.verified_user_rounded, color: primaryCol, size: 18),
-                  const SizedBox(width: 10),
+                  const Icon(Icons.block_rounded,
+                      color: Color(0xFFDC2626), size: 18),
+                  const SizedBox(width: AppSpacing.sm),
                   Expanded(
                     child: Text(
-                      'Direct Line with Admin & Support. Post your doubts anytime.',
-                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: textPrimary),
+                      'Messaging is turned off for your account. Contact support to fix this.',
+                      style: AppText.caption
+                          .copyWith(color: const Color(0xFFB91C1C)),
                     ),
                   ),
                 ],
               ),
             ),
 
-            // Blocked user banner warning
-            if (chatState.isBlocked)
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(12),
-                color: Colors.red.shade900.withValues(alpha: 0.2),
-                child: const Row(
-                  children: [
-                    Icon(Icons.block_rounded, color: Colors.redAccent, size: 18),
-                    SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'You are blocked from sending messages by Admin. Contact support for resolution.',
-                        style: TextStyle(fontSize: 11, color: Colors.redAccent, fontWeight: FontWeight.bold),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+          Expanded(
+            child: chatState.isLoading
+                ? Center(
+                    child: CircularProgressIndicator(
+                        color: primaryCol, strokeWidth: 2))
+                : chatState.messages.isEmpty
+                    ? _buildEmpty(context, canType)
+                    : ListView.builder(
+                        controller: _scrollController,
+                        padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.sm, AppSpacing.md, AppSpacing.lg),
+                        itemCount: chatState.messages.length + 1,
+                        itemBuilder: (context, idx) {
+                          if (idx == 0) return _introNote(context);
+                          final i = idx - 1;
+                          final msgs = chatState.messages;
+                          final msg = msgs[i];
+                          final isSelf = msg.senderId == myId;
+                          final showDay = i == 0 ||
+                              _dayKey(msgs[i - 1].createdAt) !=
+                                  _dayKey(msg.createdAt);
+                          final first = i == 0 || !_sameGroup(msgs[i - 1], msg);
+                          final last = i == msgs.length - 1 ||
+                              !_sameGroup(msg, msgs[i + 1]);
 
-            // Chat Messages Body
-            Expanded(
-              child: chatState.isLoading
-                  ? Center(child: CircularProgressIndicator(color: primaryCol, strokeWidth: 2))
-                  : chatState.messages.isEmpty
-                      ? Center(
-                          child: Padding(
-                            padding: const EdgeInsets.all(32),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(Icons.chat_bubble_outline_rounded, size: 48, color: AppTheme.textMutedOf(context)),
-                                const SizedBox(height: 12),
-                                Text(
-                                  'No messages yet',
-                                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: textPrimary),
+                          final bubble = _ChatMessageBubble(
+                            msg: msg,
+                            isSelf: isSelf,
+                            isFirstInGroup: first,
+                            isLastInGroup: last,
+                            onEdit: () => setState(() {
+                              _editingMsgId = msg.id;
+                              _inputController.text = msg.messageText;
+                            }),
+                            onDelete: () => ref
+                                .read(chatProvider.notifier)
+                                .deleteMessage(msg.id),
+                          );
+                          if (!showDay) return bubble;
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Center(
+                                child: Container(
+                                  margin: const EdgeInsets.symmetric(
+                                      vertical: AppSpacing.md),
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: AppSpacing.md,
+                                      vertical: AppSpacing.xs),
+                                  decoration: BoxDecoration(
+                                    color: isDark
+                                        ? Colors.white.withValues(alpha: 0.08)
+                                        : Colors.black.withValues(alpha: 0.05),
+                                    borderRadius:
+                                        BorderRadius.circular(AppRadius.pill),
+                                  ),
+                                  child: Text(_dayLabel(msg.createdAt),
+                                      style:
+                                          AppText.label.copyWith(color: muted)),
                                 ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  'Type your query below to start direct conversation with our officers & mentors.',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(fontSize: 12, color: AppTheme.textMutedOf(context)),
-                                ),
-                              ],
-                            ),
-                          ),
-                        )
-                      : ListView.builder(
-                          controller: _scrollController,
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-                          itemCount: chatState.messages.length,
-                          itemBuilder: (context, i) {
-                            final msg = chatState.messages[i];
-                            final isSelf = msg.senderId == (authState.userId ?? 'guest-user');
-
-                            return _ChatMessageBubble(
-                              msg: msg,
-                              isSelf: isSelf,
-                              onEdit: () {
-                                setState(() {
-                                  _editingMsgId = msg.id;
-                                  _inputController.text = msg.messageText;
-                                });
-                              },
-                              onDelete: () {
-                                ref.read(chatProvider.notifier).deleteMessage(msg.id);
-                              },
-                            );
-                          },
-                        ),
-            ),
-
-            // Editing indicator banner
-            if (_editingMsgId != null)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                color: primaryCol.withValues(alpha: 0.1),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text('Editing message...', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: primaryCol)),
-                    IconButton(
-                      icon: const Icon(Icons.close_rounded, size: 16),
-                      onPressed: () {
-                        setState(() {
-                          _editingMsgId = null;
-                          _inputController.clear();
-                        });
-                      },
-                    ),
-                  ],
-                ),
-              ),
-
-            // Bottom Input Bar
-            SafeArea(
-              top: false,
-              child: Container(
-                margin: const EdgeInsets.only(bottom: 84),
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-                decoration: BoxDecoration(
-                  color: isDark
-                      ? const Color(0xFF0F172A).withValues(alpha: 0.95)
-                      : Colors.white.withValues(alpha: 0.95),
-                  border: Border(
-                    top: BorderSide(
-                      color: isDark
-                          ? Colors.white.withValues(alpha: 0.10)
-                          : borderCol.withValues(alpha: 0.60),
-                    ),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    InkWell(
-                      onTap: (_isUploading || chatState.isBlocked) ? null : _pickAndSendFile,
-                      borderRadius: BorderRadius.circular(24),
-                      child: Container(
-                        width: 42,
-                        height: 42,
-                        margin: const EdgeInsets.only(right: 8),
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: isDark
-                              ? const Color(0xFF1E293B).withValues(alpha: 0.80)
-                              : const Color(0xFFF1F5F9),
-                          border: Border.all(
-                            color: isDark
-                                ? Colors.white.withValues(alpha: 0.12)
-                                : Colors.black.withValues(alpha: 0.06),
-                          ),
-                        ),
-                        child: _isUploading
-                            ? const Padding(
-                                padding: EdgeInsets.all(11),
-                                child: CircularProgressIndicator(strokeWidth: 2),
-                              )
-                            : Icon(
-                                Icons.attach_file_rounded,
-                                size: 20,
-                                color: primaryCol,
                               ),
+                              bubble,
+                            ],
+                          );
+                        },
                       ),
-                    ),
-                    Expanded(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        decoration: BoxDecoration(
-                          color: isDark
-                              ? const Color(0xFF1E293B).withValues(alpha: 0.80)
-                              : const Color(0xFFF1F5F9),
-                          borderRadius: BorderRadius.circular(24),
-                          border: Border.all(
-                            color: isDark
-                                ? Colors.white.withValues(alpha: 0.12)
-                                : Colors.black.withValues(alpha: 0.06),
-                          ),
-                        ),
-                        child: TextField(
-                          controller: _inputController,
-                          enabled: !chatState.isBlocked && !_isUploading,
-                          textInputAction: TextInputAction.send,
-                          onSubmitted: (_) => _handleSend(),
-                          style: TextStyle(fontSize: 14, color: textPrimary),
-                          decoration: InputDecoration(
-                            hintText: chatState.isBlocked
-                                ? 'Sending disabled'
-                                : _isUploading
-                                    ? 'Uploading attachment...'
-                                    : 'Type your doubt or query...',
-                            hintStyle: TextStyle(fontSize: 13, color: AppTheme.textMutedOf(context)),
-                            border: InputBorder.none,
-                            contentPadding: const EdgeInsets.symmetric(vertical: 11),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    InkWell(
-                      onTap: (chatState.isBlocked || _isUploading) ? null : _handleSend,
-                      borderRadius: BorderRadius.circular(24),
-                      child: Container(
-                        width: 44,
-                        height: 44,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: primaryCol,
-                          boxShadow: [
-                            BoxShadow(
-                              color: primaryCol.withValues(alpha: 0.3),
-                              blurRadius: 8,
-                              offset: const Offset(0, 3),
-                            ),
-                          ],
-                        ),
-                        child: Icon(
-                          Icons.send_rounded,
-                          size: 20,
-                          color: isDark ? Colors.black : Colors.white,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+          ),
+
+          // Composer: attach, pill field, send. Sits above the floating dock.
+          Container(
+            margin: const EdgeInsets.only(bottom: 84),
+            padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.sm, AppSpacing.md, AppSpacing.sm),
+            decoration: BoxDecoration(
+              color: cardBg,
+              border: Border(top: BorderSide(color: borderCol)),
             ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ChatMessageBubble extends StatelessWidget {
-  final ChatMessageModel msg;
-  final bool isSelf;
-  final VoidCallback onEdit;
-  final VoidCallback onDelete;
-
-  const _ChatMessageBubble({
-    required this.msg,
-    required this.isSelf,
-    required this.onEdit,
-    required this.onDelete,
-  });
-
-  bool _isImageFile(String? url, String? name) {
-    final target = (url ?? name ?? '').toLowerCase();
-    return target.endsWith('.png') ||
-        target.endsWith('.jpg') ||
-        target.endsWith('.jpeg') ||
-        target.endsWith('.webp') ||
-        target.endsWith('.gif');
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final primaryCol = AppTheme.primaryOf(context);
-    final borderCol = AppTheme.borderOf(context);
-    final textPrimary = AppTheme.textPrimaryOf(context);
-
-    final hasFile = msg.fileUrl != null && msg.fileUrl!.isNotEmpty;
-    final isImage = hasFile && _isImageFile(msg.fileUrl, msg.fileName);
-    final showText = msg.messageText.isNotEmpty && msg.messageText != msg.fileName;
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Row(
-        mainAxisAlignment: isSelf ? MainAxisAlignment.end : MainAxisAlignment.start,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (!isSelf) ...[
-            CircleAvatar(
-              radius: 14,
-              backgroundColor: primaryCol.withValues(alpha: 0.2),
-              child: Text(
-                msg.fullName.isNotEmpty ? msg.fullName[0].toUpperCase() : 'A',
-                style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: primaryCol),
-              ),
-            ),
-            const SizedBox(width: 8),
-          ],
-          Flexible(
             child: Column(
-              crossAxisAlignment: isSelf ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
-                if (!isSelf)
+                if (_editingMsgId != null)
                   Padding(
-                    padding: const EdgeInsets.only(bottom: 2, left: 4),
-                    child: Text(
-                      msg.fullName,
-                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AppTheme.textMutedOf(context)),
-                    ),
-                  ),
-                PopupMenuButton<String>(
-                  enabled: isSelf,
-                  offset: const Offset(0, 30),
-                  onSelected: (val) {
-                    if (val == 'edit') onEdit();
-                    if (val == 'delete') onDelete();
-                  },
-                  itemBuilder: (context) => [
-                    const PopupMenuItem(
-                      value: 'edit',
-                      child: Row(
-                        children: [
-                          Icon(Icons.edit_outlined, size: 16),
-                          SizedBox(width: 8),
-                          Text('Edit Message', style: TextStyle(fontSize: 12)),
-                        ],
-                      ),
-                    ),
-                    const PopupMenuItem(
-                      value: 'delete',
-                      child: Row(
-                        children: [
-                          Icon(Icons.delete_outline_rounded, size: 16, color: Colors.red),
-                          SizedBox(width: 8),
-                          Text('Delete', style: TextStyle(fontSize: 12, color: Colors.red)),
-                        ],
-                      ),
-                    ),
-                  ],
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                    decoration: BoxDecoration(
-                      color: isSelf
-                          ? primaryCol
-                          : (isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9)),
-                      borderRadius: BorderRadius.only(
-                        topLeft: const Radius.circular(16),
-                        topRight: const Radius.circular(16),
-                        bottomLeft: Radius.circular(isSelf ? 16 : 4),
-                        bottomRight: Radius.circular(isSelf ? 4 : 16),
-                      ),
-                      border: isSelf ? null : Border.all(color: borderCol),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                    padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                    child: Row(
                       children: [
-                        if (showText)
-                          Padding(
-                            padding: EdgeInsets.only(bottom: hasFile ? 8 : 0),
-                            child: Text(
-                              msg.messageText,
-                              style: TextStyle(
-                                fontSize: 13,
-                                height: 1.3,
-                                color: isSelf
-                                    ? (isDark ? Colors.black : Colors.white)
-                                    : AppTheme.textPrimaryOf(context),
-                              ),
-                            ),
-                          ),
-                        if (hasFile && isImage)
-                          GestureDetector(
-                            onTap: () async {
-                              if (await canLaunchUrlString(msg.fileUrl!)) {
-                                await launchUrlString(msg.fileUrl!, mode: LaunchMode.externalApplication);
-                              }
-                            },
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(10),
-                              child: CachedNetworkImage(
-                                imageUrl: msg.fileUrl!,
-                                height: 200,
-                                fit: BoxFit.cover,
-                                placeholder: (context, url) => Container(
-                                  height: 120,
-                                  color: Colors.black12,
-                                  child: const Center(child: CircularProgressIndicator(strokeWidth: 2)),
-                                ),
-                                errorWidget: (context, url, err) => Container(
-                                  padding: const EdgeInsets.all(12),
-                                  color: Colors.black12,
-                                  child: const Icon(Icons.broken_image_rounded),
-                                ),
-                              ),
-                            ),
-                          ),
-                        if (hasFile && !isImage)
-                          InkWell(
-                            onTap: () async {
-                              if (await canLaunchUrlString(msg.fileUrl!)) {
-                                await launchUrlString(msg.fileUrl!, mode: LaunchMode.externalApplication);
-                              }
-                            },
-                            borderRadius: BorderRadius.circular(10),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                              decoration: BoxDecoration(
-                                color: isSelf
-                                    ? (isDark ? Colors.black.withValues(alpha: 0.15) : Colors.white.withValues(alpha: 0.20))
-                                    : (isDark ? Colors.white.withValues(alpha: 0.05) : Colors.black.withValues(alpha: 0.04)),
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(
-                                  color: isSelf
-                                      ? (isDark ? Colors.black26 : Colors.white24)
-                                      : borderCol,
-                                ),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    Icons.insert_drive_file_rounded,
-                                    size: 22,
-                                    color: isSelf
-                                        ? (isDark ? Colors.black87 : Colors.white)
-                                        : primaryCol,
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Flexible(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          msg.fileName ?? 'Attachment',
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.bold,
-                                            color: isSelf
-                                                ? (isDark ? Colors.black : Colors.white)
-                                                : textPrimary,
-                                          ),
-                                        ),
-                                        Text(
-                                          'Tap to open file',
-                                          style: TextStyle(
-                                            fontSize: 10,
-                                            color: isSelf
-                                                ? (isDark ? Colors.black54 : Colors.white70)
-                                                : AppTheme.textMutedOf(context),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Icon(
-                                    Icons.download_rounded,
-                                    size: 16,
-                                    color: isSelf
-                                        ? (isDark ? Colors.black87 : Colors.white)
-                                        : primaryCol,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        if (!showText && !hasFile)
-                          Text(
-                            msg.messageText,
-                            style: TextStyle(
-                              fontSize: 13,
-                              height: 1.3,
-                              color: isSelf
-                                  ? (isDark ? Colors.black : Colors.white)
-                                  : AppTheme.textPrimaryOf(context),
-                            ),
-                          ),
-                        if (msg.isEdited)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 2),
-                            child: Text(
-                              '(edited)',
-                              style: TextStyle(
-                                fontSize: 9,
-                                fontStyle: FontStyle.italic,
-                                color: isSelf
-                                    ? (isDark ? Colors.black87 : Colors.white70)
-                                    : AppTheme.textMutedOf(context),
-                              ),
-                            ),
-                          ),
+                        Icon(Icons.edit_rounded, size: 14, color: primaryCol),
+                        const SizedBox(width: AppSpacing.sm),
+                        Expanded(
+                            child: Text('Editing message',
+                                style: AppText.caption
+                                    .copyWith(color: primaryCol))),
+                        InkWell(
+                          onTap: () => setState(() {
+                            _editingMsgId = null;
+                            _inputController.clear();
+                          }),
+                          child:
+                              Icon(Icons.close_rounded, size: 18, color: muted),
+                        ),
                       ],
                     ),
                   ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  _formatTime(msg.createdAt),
-                  style: TextStyle(fontSize: 9, color: AppTheme.textMutedOf(context)),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    IconButton(
+                      tooltip: 'Attach file',
+                      onPressed: canType ? _pickAndSendFile : null,
+                      icon: _isUploading
+                          ? SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(
+                                  strokeWidth: 2, color: primaryCol))
+                          : Icon(Icons.add_circle_outline_rounded,
+                              color: primaryCol, size: 26),
+                    ),
+                    Expanded(
+                      child: Container(
+                        padding: const EdgeInsets.only(left: AppSpacing.lg, right: AppSpacing.xs),
+                        decoration: BoxDecoration(
+                          color: isDark
+                              ? Colors.white.withValues(alpha: 0.06)
+                              : AppTheme.bgOf(context),
+                          borderRadius: BorderRadius.circular(24),
+                          border: Border.all(color: borderCol),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: _inputController,
+                                enabled: canType,
+                                minLines: 1,
+                                maxLines: 4,
+                                textInputAction: TextInputAction.send,
+                                onSubmitted: (_) => _handleSend(),
+                                style:
+                                    AppText.body.copyWith(color: textPrimary),
+                                decoration: InputDecoration(
+                                  isDense: true,
+                                  filled: false,
+                                  hintText: chatState.isBlocked
+                                      ? 'Messaging is off'
+                                      : _isUploading
+                                          ? 'Uploading file…'
+                                          : 'Message your mentor',
+                                  hintStyle:
+                                      AppText.body.copyWith(color: muted),
+                                  border: InputBorder.none,
+                                  enabledBorder: InputBorder.none,
+                                  focusedBorder: InputBorder.none,
+                                  disabledBorder: InputBorder.none,
+                                  contentPadding:
+                                      const EdgeInsets.symmetric(vertical: AppSpacing.md),
+                                ),
+                              ),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+                              child: AnimatedScale(
+                                scale: _hasText ? 1 : 0.85,
+                                duration: const Duration(milliseconds: 180),
+                                child: Material(
+                                  color: _hasText && canType
+                                      ? primaryCol
+                                      : borderCol,
+                                  shape: const CircleBorder(),
+                                  child: InkWell(
+                                    customBorder: const CircleBorder(),
+                                    onTap: _hasText && canType
+                                        ? _handleSend
+                                        : null,
+                                    child: SizedBox(
+                                      width: AppSize.iconBoxSm,
+                                      height: AppSize.iconBoxSm,
+                                      child: Icon(
+                                        _editingMsgId != null
+                                            ? Icons.check_rounded
+                                            : Icons.arrow_upward_rounded,
+                                        size: 18,
+                                        color: _hasText && canType
+                                            ? (isDark
+                                                ? Colors.black
+                                                : Colors.white)
+                                            : muted,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -703,12 +545,355 @@ class _ChatMessageBubble extends StatelessWidget {
     );
   }
 
-  String _formatTime(String isoString) {
-    try {
-      final dt = DateTime.parse(isoString).toLocal();
-      return '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
-    } catch (_) {
-      return '';
+  Widget _introNote(BuildContext context) {
+    final muted = AppTheme.textMutedOf(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(AppSpacing.xl, AppSpacing.sm, AppSpacing.xl, AppSpacing.xs),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(Icons.lock_outline_rounded, size: 13, color: muted),
+          const SizedBox(width: AppSpacing.sm),
+          Flexible(
+            child: Text(
+              'Private chat with Final Attempt mentors. Ask anything about your prep.',
+              textAlign: TextAlign.center,
+              style: AppText.caption.copyWith(color: muted),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEmpty(BuildContext context, bool canType) {
+    final primaryCol = AppTheme.primaryOf(context);
+    final textPrimary = AppTheme.textPrimaryOf(context);
+    final muted = AppTheme.textMutedOf(context);
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(AppSpacing.xl, AppSpacing.xxxl, AppSpacing.xl, AppSpacing.xl),
+      children: [
+        Center(
+          child: Container(
+            width: 72,
+            height: 72,
+            decoration: BoxDecoration(
+                color: primaryCol.withValues(alpha: 0.10),
+                shape: BoxShape.circle),
+            child: Icon(Icons.forum_outlined, color: primaryCol, size: 34),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.lg),
+        Text('Ask your first doubt',
+            textAlign: TextAlign.center,
+            style: AppText.sectionTitle.copyWith(color: textPrimary)),
+        const SizedBox(height: AppSpacing.sm),
+        Text(
+          'Mentors reply here. You can also send a photo or PDF of your answer.',
+          textAlign: TextAlign.center,
+          style: AppText.body.copyWith(color: muted),
+        ),
+        const SizedBox(height: AppSpacing.xl),
+        for (final q in _starters)
+          Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+            child: OutlinedButton(
+              onPressed: canType ? () => _inputController.text = q : null,
+              style: OutlinedButton.styleFrom(
+                alignment: Alignment.centerLeft,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.md),
+                side: BorderSide(color: AppTheme.borderOf(context)),
+                backgroundColor: AppTheme.cardBgOf(context),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AppRadius.card)),
+              ),
+              child: Text(q, style: AppText.body.copyWith(color: textPrimary)),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _ChatMessageBubble extends StatelessWidget {
+  final ChatMessageModel msg;
+  final bool isSelf;
+  final bool isFirstInGroup;
+  final bool isLastInGroup;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
+
+  const _ChatMessageBubble({
+    required this.msg,
+    required this.isSelf,
+    required this.isFirstInGroup,
+    required this.isLastInGroup,
+    required this.onEdit,
+    required this.onDelete,
+  });
+
+  bool _isImageFile(String? url, String? name) {
+    final t = (url ?? name ?? '').toLowerCase();
+    return t.endsWith('.png') ||
+        t.endsWith('.jpg') ||
+        t.endsWith('.jpeg') ||
+        t.endsWith('.webp') ||
+        t.endsWith('.gif');
+  }
+
+  Future<void> _open(String url) async {
+    if (await canLaunchUrlString(url)) {
+      await launchUrlString(url, mode: LaunchMode.externalApplication);
     }
+  }
+
+  void _showActions(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (msg.fileUrl == null || msg.fileUrl!.isEmpty)
+              ListTile(
+                leading: const Icon(Icons.edit_outlined),
+                title: const Text('Edit'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  onEdit();
+                },
+              ),
+            ListTile(
+              leading: const Icon(Icons.delete_outline_rounded,
+                  color: Color(0xFFDC2626)),
+              title: const Text('Delete',
+                  style: TextStyle(color: Color(0xFFDC2626))),
+              onTap: () {
+                Navigator.pop(ctx);
+                onDelete();
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final primaryCol = AppTheme.primaryOf(context);
+    final borderCol = AppTheme.borderOf(context);
+    final muted = AppTheme.textMutedOf(context);
+
+    // Own messages: brand blue with white text (a deeper blue in dark mode).
+    final bubbleCol = isSelf
+        ? (isDark ? const Color(0xFF2563EB) : AppTheme.primaryBlue)
+        : AppTheme.cardBgOf(context);
+    final fg = isSelf ? Colors.white : AppTheme.textPrimaryOf(context);
+    final fgMuted = isSelf ? Colors.white.withValues(alpha: 0.72) : muted;
+
+    final hasFile = msg.fileUrl != null && msg.fileUrl!.isNotEmpty;
+    final isImage = hasFile && _isImageFile(msg.fileUrl, msg.fileName);
+    final text = msg.messageText;
+    final showText = text.isNotEmpty && text != msg.fileName;
+
+    const big = Radius.circular(20);
+    const small = Radius.circular(8);
+    // Tail corner only on the last bubble of a group, like iMessage.
+    final radius = BorderRadius.only(
+      topLeft: !isSelf && !isFirstInGroup ? small : big,
+      topRight: isSelf && !isFirstInGroup ? small : big,
+      bottomLeft: !isSelf && !isLastInGroup
+          ? small
+          : (!isSelf ? const Radius.circular(4) : big),
+      bottomRight: isSelf && !isLastInGroup
+          ? small
+          : (isSelf ? const Radius.circular(4) : big),
+    );
+
+    final time = Text(
+      '${_formatTime(msg.createdAt)}${msg.isEdited ? ' · edited' : ''}',
+      style: TextStyle(fontSize: AppFontSize.caption, color: fgMuted),
+    );
+
+    Widget content;
+    if (isImage) {
+      content = Column(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          GestureDetector(
+            onTap: () => _open(msg.fileUrl!),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: CachedNetworkImage(
+                imageUrl: msg.fileUrl!,
+                width: 220,
+                height: 180,
+                fit: BoxFit.cover,
+                placeholder: (_, __) =>
+                    Container(width: 220, height: 180, color: Colors.black12),
+                errorWidget: (_, __, ___) => Container(
+                  width: 220,
+                  height: 120,
+                  color: Colors.black12,
+                  child: const Icon(Icons.broken_image_rounded),
+                ),
+              ),
+            ),
+          ),
+          if (showText) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Align(
+                alignment: Alignment.centerLeft,
+                child: Text(text, style: AppText.body.copyWith(color: fg))),
+          ],
+          const SizedBox(height: AppSpacing.xs),
+          time,
+        ],
+      );
+    } else if (hasFile) {
+      content = Column(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          InkWell(
+            onTap: () => _open(msg.fileUrl!),
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            child: Container(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              decoration: BoxDecoration(
+                color: isSelf
+                    ? Colors.white.withValues(alpha: 0.14)
+                    : (isDark
+                        ? Colors.white.withValues(alpha: 0.05)
+                        : AppTheme.bgOf(context)),
+                borderRadius: BorderRadius.circular(AppRadius.md),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.description_outlined,
+                      size: 24, color: isSelf ? Colors.white : primaryCol),
+                  const SizedBox(width: AppSpacing.md),
+                  Flexible(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          msg.fileName ?? 'Attachment',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.cardTitle
+                              .copyWith(fontSize: AppFontSize.body, color: fg),
+                        ),
+                        Text('Tap to open',
+                            style: TextStyle(fontSize: AppFontSize.caption, color: fgMuted)),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (showText) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Align(
+                alignment: Alignment.centerLeft,
+                child: Text(text, style: AppText.body.copyWith(color: fg))),
+          ],
+          const SizedBox(height: AppSpacing.xs),
+          time,
+        ],
+      );
+    } else {
+      // Text with the time tucked at the end, WhatsApp-style.
+      content = Wrap(
+        alignment: WrapAlignment.end,
+        crossAxisAlignment: WrapCrossAlignment.end,
+        spacing: 8,
+        runSpacing: 4,
+        children: [
+          Text(text, style: AppText.body.copyWith(color: fg, height: 1.35)),
+          Padding(padding: const EdgeInsets.only(top: AppSpacing.xs), child: time),
+        ],
+      );
+    }
+
+    final maxW = MediaQuery.of(context).size.width * 0.76;
+    final bubble = GestureDetector(
+      onLongPress: isSelf ? () => _showActions(context) : null,
+      child: Container(
+        constraints: BoxConstraints(maxWidth: maxW),
+        padding: isImage
+            ? const EdgeInsets.all(AppSpacing.xs)
+            : const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.sm, AppSpacing.md, AppSpacing.sm),
+        decoration: BoxDecoration(
+          color: bubbleCol,
+          borderRadius: radius,
+          border: isSelf ? null : Border.all(color: borderCol),
+        ),
+        child: content,
+      ),
+    );
+
+    return Padding(
+      padding: EdgeInsets.only(top: isFirstInGroup ? AppSpacing.md : AppSpacing.xs),
+      child: Row(
+        mainAxisAlignment:
+            isSelf ? MainAxisAlignment.end : MainAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          if (!isSelf) ...[
+            // Avatar only next to the last bubble of a mentor's group.
+            SizedBox(
+              width: 28,
+              child: isLastInGroup
+                  ? CircleAvatar(
+                      radius: 14,
+                      backgroundColor: primaryCol.withValues(alpha: 0.14),
+                      child: Text(
+                        msg.fullName.isNotEmpty
+                            ? msg.fullName[0].toUpperCase()
+                            : 'M',
+                        style: TextStyle(
+                            fontSize: AppFontSize.caption,
+                            fontWeight: FontWeight.w700,
+                            color: primaryCol),
+                      ),
+                    )
+                  : null,
+            ),
+            const SizedBox(width: AppSpacing.sm),
+          ],
+          Flexible(
+            child: Column(
+              crossAxisAlignment:
+                  isSelf ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+              children: [
+                if (!isSelf && isFirstInGroup)
+                  Padding(
+                    padding: const EdgeInsets.only(left: AppSpacing.md, bottom: AppSpacing.xs),
+                    child: Text(
+                      msg.fullName.isNotEmpty ? msg.fullName : 'Mentor',
+                      style: AppText.label
+                          .copyWith(color: primaryCol, letterSpacing: 0),
+                    ),
+                  ),
+                bubble,
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _formatTime(String iso) {
+    final dt = DateTime.tryParse(iso)?.toLocal();
+    if (dt == null) return '';
+    final h = dt.hour % 12 == 0 ? 12 : dt.hour % 12;
+    return '$h:${dt.minute.toString().padLeft(2, '0')} ${dt.hour < 12 ? 'AM' : 'PM'}';
   }
 }

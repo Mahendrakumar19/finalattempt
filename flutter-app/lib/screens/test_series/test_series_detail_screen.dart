@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:razorpay_flutter/razorpay_flutter.dart';
+import '../../widgets/installment_checkout.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../providers/test_series_provider.dart';
@@ -423,9 +424,7 @@ class _TestSeriesDetailScreenState extends ConsumerState<TestSeriesDetailScreen>
               series.title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
+              style: AppText.sectionTitle.copyWith(
                 color: textPrimary,
               ),
             ),
@@ -437,8 +436,8 @@ class _TestSeriesDetailScreenState extends ConsumerState<TestSeriesDetailScreen>
             unselectedLabelColor: AppColors.textSecondary,
             indicatorColor: AppColors.primaryBlue,
             indicatorWeight: 3,
-            labelStyle: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
-            unselectedLabelStyle: TextStyle(fontWeight: FontWeight.w500, fontSize: 13),
+            labelStyle: TextStyle(fontWeight: FontWeight.w700, fontSize: AppFontSize.body),
+            unselectedLabelStyle: TextStyle(fontWeight: FontWeight.w500, fontSize: AppFontSize.body),
             tabs: [
               Tab(text: 'Tests List'),
               Tab(text: 'Packages & Overview'),
@@ -515,7 +514,7 @@ class _TestSeriesDetailScreenState extends ConsumerState<TestSeriesDetailScreen>
         // Sub-filter bar (All, Full Mock, Sectional, PYQ, Current Affairs, Free)
         Container(
           color: cardBg,
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.md),
           child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
@@ -537,7 +536,7 @@ class _TestSeriesDetailScreenState extends ConsumerState<TestSeriesDetailScreen>
           child: filteredQuizzes.isEmpty
               ? _buildEmptyQuizState(context, noTestsYet: quizzes.isEmpty)
               : ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 120),
+                  padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.lg, AppSpacing.lg, 120),
                   physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
                   itemCount: filteredQuizzes.length,
                   itemBuilder: (context, index) {
@@ -545,21 +544,14 @@ class _TestSeriesDetailScreenState extends ConsumerState<TestSeriesDetailScreen>
                     final canAttempt = _isQuizAccessible(quiz, index, series, entitlements, plans);
 
                     return Container(
-                      margin: const EdgeInsets.only(bottom: 12),
+                      margin: const EdgeInsets.only(bottom: AppSpacing.md),
                       decoration: BoxDecoration(
                         color: cardBg,
-                        borderRadius: BorderRadius.circular(14),
+                        borderRadius: BorderRadius.circular(AppRadius.card),
                         border: Border.all(color: borderCol),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.02),
-                            blurRadius: 6,
-                            offset: const Offset(0, 2),
-                          ),
-                        ],
                       ),
                       child: Padding(
-                        padding: const EdgeInsets.all(16),
+                        padding: const EdgeInsets.all(AppSpacing.lg),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -570,8 +562,8 @@ class _TestSeriesDetailScreenState extends ConsumerState<TestSeriesDetailScreen>
                                   children: [
                                     if (quiz.isFree)
                                       Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                        margin: const EdgeInsets.only(right: 8),
+                                        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
+                                        margin: const EdgeInsets.only(right: AppSpacing.sm),
                                         decoration: BoxDecoration(
                                           color: const Color(0xFFDCFCE7),
                                           borderRadius: BorderRadius.circular(4),
@@ -580,13 +572,13 @@ class _TestSeriesDetailScreenState extends ConsumerState<TestSeriesDetailScreen>
                                           'FREE DEMO',
                                           style: TextStyle(
                                             color: Color(0xFF15803D),
-                                            fontSize: 10,
+                                            fontSize: AppFontSize.caption,
                                             fontWeight: FontWeight.w700,
                                           ),
                                         ),
                                       ),
                                     Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
                                       decoration: BoxDecoration(
                                         color: Theme.of(context).brightness == Brightness.dark
                                             ? const Color(0xFF1E293B)
@@ -597,7 +589,7 @@ class _TestSeriesDetailScreenState extends ConsumerState<TestSeriesDetailScreen>
                                         quiz.testCategory.toUpperCase(),
                                         style: const TextStyle(
                                           color: AppColors.textSecondary,
-                                          fontSize: 10,
+                                          fontSize: AppFontSize.caption,
                                           fontWeight: FontWeight.w700,
                                         ),
                                       ),
@@ -608,11 +600,11 @@ class _TestSeriesDetailScreenState extends ConsumerState<TestSeriesDetailScreen>
                                   const Row(
                                     children: [
                                       Icon(Icons.check_circle_outline, size: 14, color: AppColors.primaryBlue),
-                                      SizedBox(width: 4),
+                                      SizedBox(width: AppSpacing.xs),
                                       Text(
                                         'Attempted',
                                         style: TextStyle(
-                                          fontSize: 11,
+                                          fontSize: AppFontSize.caption,
                                           fontWeight: FontWeight.w600,
                                           color: AppColors.primaryBlue,
                                         ),
@@ -621,39 +613,37 @@ class _TestSeriesDetailScreenState extends ConsumerState<TestSeriesDetailScreen>
                                   ),
                               ],
                             ),
-                            const SizedBox(height: 8),
+                            const SizedBox(height: AppSpacing.sm),
                             Text(
                               quiz.title,
-                              style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w700,
+                              style: AppText.sectionTitle.copyWith(
                                 color: textPrimary,
                               ),
                             ),
                             if (quiz.description != null && quiz.description!.isNotEmpty) ...[
-                              const SizedBox(height: 4),
+                              const SizedBox(height: AppSpacing.xs),
                               Text(
                                 quiz.description!,
-                                style: const TextStyle(color: AppColors.textSecondary, fontSize: 12),
+                                style: const TextStyle(color: AppColors.textSecondary, fontSize: AppFontSize.caption),
                               ),
                             ],
-                            const SizedBox(height: 12),
+                            const SizedBox(height: AppSpacing.md),
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
                                 Row(
                                   children: [
                                     const Icon(Icons.help_outline, size: 14, color: AppColors.textSecondary),
-                                    const SizedBox(width: 4),
-                                    Text('${quiz.totalQuestions} Qs', style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
-                                    const SizedBox(width: 12),
+                                    const SizedBox(width: AppSpacing.xs),
+                                    Text('${quiz.totalQuestions} Qs', style: const TextStyle(fontSize: AppFontSize.caption, color: AppColors.textSecondary)),
+                                    const SizedBox(width: AppSpacing.md),
                                     const Icon(Icons.timer_outlined, size: 14, color: AppColors.textSecondary),
-                                    const SizedBox(width: 4),
-                                    Text('${quiz.timeLimitMins} Mins', style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
-                                    const SizedBox(width: 12),
+                                    const SizedBox(width: AppSpacing.xs),
+                                    Text('${quiz.timeLimitMins} Mins', style: const TextStyle(fontSize: AppFontSize.caption, color: AppColors.textSecondary)),
+                                    const SizedBox(width: AppSpacing.md),
                                     const Icon(Icons.stars_outlined, size: 14, color: AppColors.textSecondary),
-                                    const SizedBox(width: 4),
-                                    Text('${quiz.totalMarks.toInt()} Marks', style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                                    const SizedBox(width: AppSpacing.xs),
+                                    Text('${quiz.totalMarks.toInt()} Marks', style: const TextStyle(fontSize: AppFontSize.caption, color: AppColors.textSecondary)),
                                   ],
                                 ),
                                 ElevatedButton(
@@ -668,19 +658,19 @@ class _TestSeriesDetailScreenState extends ConsumerState<TestSeriesDetailScreen>
                                     backgroundColor: const Color(0xFF15803D),
                                     foregroundColor: Colors.white,
                                     elevation: 0,
-                                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+                                    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.sm),
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                                   ),
                                   child: Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
                                       if (!canAttempt) const Icon(Icons.lock_open_rounded, size: 13, color: Colors.white),
-                                      if (!canAttempt) const SizedBox(width: 4),
+                                      if (!canAttempt) const SizedBox(width: AppSpacing.xs),
                                       Text(
                                         canAttempt
                                             ? (quiz.isAttempted ? 'Re-attempt' : 'Start Test')
-                                            : 'Unlock (₹' + ((quiz.individualPrice != null && quiz.individualPrice! > 0) ? quiz.individualPrice!.toInt().toString() : '49') + ')',
-                                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                                            : 'Unlock (₹${(quiz.individualPrice != null && quiz.individualPrice! > 0) ? quiz.individualPrice!.toInt().toString() : '49'})',
+                                        style: const TextStyle(fontSize: AppFontSize.caption, fontWeight: FontWeight.w700),
                                       ),
                                     ],
                                   ),
@@ -703,23 +693,23 @@ class _TestSeriesDetailScreenState extends ConsumerState<TestSeriesDetailScreen>
     final borderCol = AppTheme.borderOf(context);
 
     return Padding(
-      padding: const EdgeInsets.only(right: 8),
+      padding: const EdgeInsets.only(right: AppSpacing.sm),
       child: InkWell(
         onTap: () {
           setState(() {
             _selectedFilterTab = key;
           });
         },
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadius.card),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
           decoration: BoxDecoration(
             color: isSelected
                 ? AppColors.lightBlueBackground
                 : (Theme.of(context).brightness == Brightness.dark
                     ? const Color(0xFF1E293B)
                     : const Color(0xFFF1F5F9)),
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(AppRadius.card),
             border: Border.all(
               color: isSelected ? AppColors.primaryBlue : borderCol,
             ),
@@ -727,7 +717,7 @@ class _TestSeriesDetailScreenState extends ConsumerState<TestSeriesDetailScreen>
           child: Text(
             label,
             style: TextStyle(
-              fontSize: 12,
+              fontSize: AppFontSize.caption,
               fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
               color: isSelected ? AppColors.primaryBlue : AppColors.textSecondary,
             ),
@@ -750,7 +740,7 @@ class _TestSeriesDetailScreenState extends ConsumerState<TestSeriesDetailScreen>
       ),
       builder: (ctx) {
         return Padding(
-          padding: EdgeInsets.fromLTRB(20, 16, 20, MediaQuery.of(ctx).padding.bottom + 20),
+          padding: EdgeInsets.fromLTRB(20, AppSpacing.lg, 20, MediaQuery.of(ctx).padding.bottom + 20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -761,22 +751,22 @@ class _TestSeriesDetailScreenState extends ConsumerState<TestSeriesDetailScreen>
                   height: 4,
                   decoration: BoxDecoration(
                     color: Colors.grey.withValues(alpha: 0.3),
-                    borderRadius: BorderRadius.circular(2),
+                    borderRadius: BorderRadius.circular(4),
                   ),
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: AppSpacing.lg),
               Row(
                 children: [
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
                     decoration: BoxDecoration(
                       color: const Color(0xFFDCFCE7),
-                      borderRadius: BorderRadius.circular(6),
+                      borderRadius: BorderRadius.circular(8),
                     ),
                     child: const Text(
                       'UNLOCK TEST',
-                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Color(0xFF15803D)),
+                      style: TextStyle(fontSize: AppFontSize.caption, fontWeight: FontWeight.bold, color: Color(0xFF15803D)),
                     ),
                   ),
                   const Spacer(),
@@ -788,61 +778,61 @@ class _TestSeriesDetailScreenState extends ConsumerState<TestSeriesDetailScreen>
                   ),
                 ],
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: AppSpacing.md),
               Text(
                 quiz.title,
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: textPrimary),
+                style: AppText.sectionTitle.copyWith(color: textPrimary),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: AppSpacing.lg),
               InkWell(
                 onTap: () {
                   Navigator.pop(ctx);
                   _startPayment(individualQuiz: quiz);
                 },
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(AppRadius.card),
                 child: Container(
-                  padding: const EdgeInsets.all(14),
+                  padding: const EdgeInsets.all(AppSpacing.lg),
                   decoration: BoxDecoration(
                     color: const Color(0xFFDCFCE7).withValues(alpha: 0.4),
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: BorderRadius.circular(AppRadius.card),
                     border: Border.all(color: const Color(0xFF15803D), width: 1.5),
                   ),
                   child: Row(
                     children: [
                       Container(
-                        width: 40,
-                        height: 40,
+                        width: AppSize.iconBox,
+                        height: AppSize.iconBox,
                         decoration: BoxDecoration(
                           color: const Color(0xFF15803D),
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: BorderRadius.circular(AppRadius.md),
                         ),
                         child: const Icon(Icons.flash_on_rounded, color: Colors.white, size: 22),
                       ),
-                      const SizedBox(width: 12),
+                      const SizedBox(width: AppSpacing.md),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
-                              'Buy Single Test Only',
-                              style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF15803D)),
-                            ),
                             Text(
+                              'Buy Single Test Only',
+                              style: AppText.cardTitle.copyWith(color: const Color(0xFF15803D)),
+                            ),
+                            const Text(
                               'Instant access to this specific test paper & solutions',
-                              style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                              style: TextStyle(fontSize: AppFontSize.caption, color: AppColors.textSecondary),
                             ),
                           ],
                         ),
                       ),
                       Text(
-                        '₹' + singlePrice.toString(),
-                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: Color(0xFF15803D)),
+                        '₹$singlePrice',
+                        style: AppText.headerTitle.copyWith(color: const Color(0xFF15803D)),
                       ),
                     ],
                   ),
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: AppSpacing.md),
               if (plans.isNotEmpty)
                 InkWell(
                   onTap: () {
@@ -850,37 +840,37 @@ class _TestSeriesDetailScreenState extends ConsumerState<TestSeriesDetailScreen>
                     final fullPlan = plans.firstWhere((p) => p.planCode == 'FULL', orElse: () => plans.first);
                     _startPayment(planOverride: fullPlan);
                   },
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(AppRadius.card),
                   child: Container(
-                    padding: const EdgeInsets.all(14),
+                    padding: const EdgeInsets.all(AppSpacing.lg),
                     decoration: BoxDecoration(
                       color: cardBg,
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: BorderRadius.circular(AppRadius.card),
                       border: Border.all(color: AppTheme.borderOf(ctx)),
                     ),
                     child: Row(
                       children: [
                         Container(
-                          width: 40,
-                          height: 40,
+                          width: AppSize.iconBox,
+                          height: AppSize.iconBox,
                           decoration: BoxDecoration(
                             color: const Color(0xFF1E3A8A),
-                            borderRadius: BorderRadius.circular(10),
+                            borderRadius: BorderRadius.circular(AppRadius.md),
                           ),
                           child: const Icon(Icons.all_inclusive_rounded, color: Colors.white, size: 22),
                         ),
-                        const SizedBox(width: 12),
+                        const SizedBox(width: AppSpacing.md),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'Unlock All Tests (' + series.totalTests.toString() + ' Tests)',
-                                style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: textPrimary),
+                                'Unlock All Tests (${series.totalTests} Tests)',
+                                style: TextStyle(fontSize: AppFontSize.body, fontWeight: FontWeight.bold, color: textPrimary),
                               ),
                               const Text(
                                 'Full package pass with all future mocks & ranking',
-                                style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                                style: TextStyle(fontSize: AppFontSize.caption, color: AppColors.textSecondary),
                               ),
                             ],
                           ),
@@ -888,8 +878,8 @@ class _TestSeriesDetailScreenState extends ConsumerState<TestSeriesDetailScreen>
                         Text(
                           plans.firstWhere((p) => p.planCode == 'FULL', orElse: () => plans.first).sellingPrice <= 0
                               ? 'FREE'
-                              : '₹' + plans.firstWhere((p) => p.planCode == 'FULL', orElse: () => plans.first).sellingPrice.toInt().toString(),
-                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: textPrimary),
+                              : '₹${plans.firstWhere((p) => p.planCode == 'FULL', orElse: () => plans.first).sellingPrice.toInt()}',
+                          style: AppText.sectionTitle.copyWith(color: textPrimary),
                         ),
                       ],
                     ),
@@ -914,7 +904,7 @@ class _TestSeriesDetailScreenState extends ConsumerState<TestSeriesDetailScreen>
     final highestTier = _getHighestTier(entitlements);
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 120),
+      padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.lg, AppSpacing.lg, 120),
       physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -929,11 +919,11 @@ class _TestSeriesDetailScreenState extends ConsumerState<TestSeriesDetailScreen>
                     imgUrl = imgUrl.startsWith('/') ? 'https://finalattemptias.com$imgUrl' : 'https://finalattemptias.com/$imgUrl';
                   }
                   return Padding(
-                    padding: const EdgeInsets.only(bottom: 16),
+                    padding: const EdgeInsets.only(bottom: AppSpacing.lg),
                     child: ClipRRect(
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: BorderRadius.circular(AppRadius.card),
                       child: AspectRatio(
-                        aspectRatio: 16 / 7,
+                        aspectRatio: 16 / 9,
                         child: Image.network(
                           imgUrl,
                           fit: BoxFit.cover,
@@ -950,10 +940,10 @@ class _TestSeriesDetailScreenState extends ConsumerState<TestSeriesDetailScreen>
           ],
 
           Container(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(AppSpacing.lg),
             decoration: BoxDecoration(
               color: AppColors.primaryBlue,
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(AppRadius.card),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -962,28 +952,28 @@ class _TestSeriesDetailScreenState extends ConsumerState<TestSeriesDetailScreen>
                   series.examCategory.toUpperCase(),
                   style: const TextStyle(
                     color: Color(0xFF93C5FD),
-                    fontSize: 11,
+                    fontSize: AppFontSize.caption,
                     fontWeight: FontWeight.w700,
                     letterSpacing: 1.0,
                   ),
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: AppSpacing.sm),
                 Text(
                   series.title,
                   style: const TextStyle(
                     color: Colors.white,
-                    fontSize: 18,
+                    fontSize: AppFontSize.title,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: AppSpacing.md),
                 Row(
                   children: [
                     const Icon(Icons.assignment, color: Colors.white70, size: 16),
-                    const SizedBox(width: 6),
+                    const SizedBox(width: AppSpacing.sm),
                     Text(
                       '${series.totalTests} Tests (${series.fullLengthCount} Full Length)',
-                      style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w500),
+                      style: const TextStyle(color: Colors.white, fontSize: AppFontSize.body, fontWeight: FontWeight.w500),
                     ),
                   ],
                 ),
@@ -998,33 +988,33 @@ class _TestSeriesDetailScreenState extends ConsumerState<TestSeriesDetailScreen>
             children: [
               Text(
                 'Choose Package Tier',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: textPrimary),
+                style: AppText.sectionTitle.copyWith(color: textPrimary),
               ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
                 decoration: BoxDecoration(
                   color: const Color(0xFFFEF3C7),
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: BorderRadius.circular(8),
                 ),
                 child: const Row(
                   children: [
                     Icon(Icons.flash_on, size: 12, color: Color(0xFFD97706)),
-                    SizedBox(width: 4),
+                    SizedBox(width: AppSpacing.xs),
                     Text(
                       'ALL OPTIONS',
-                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFFD97706)),
+                      style: TextStyle(fontSize: AppFontSize.caption, fontWeight: FontWeight.w800, color: Color(0xFFD97706)),
                     ),
                   ],
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: AppSpacing.xs),
           const Text(
             'Select cumulative package or upgrade with instant credit adjustment:',
-            style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+            style: TextStyle(fontSize: AppFontSize.caption, color: AppColors.textSecondary),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpacing.md),
 
           // Package Cards List (MINI, HALF, FULL)
           ...plans.map((plan) {
@@ -1042,11 +1032,11 @@ class _TestSeriesDetailScreenState extends ConsumerState<TestSeriesDetailScreen>
                       });
                     },
               child: Container(
-                margin: const EdgeInsets.only(bottom: 12),
-                padding: const EdgeInsets.all(16),
+                margin: const EdgeInsets.only(bottom: AppSpacing.md),
+                padding: const EdgeInsets.all(AppSpacing.lg),
                 decoration: BoxDecoration(
                   color: cardBg,
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(AppRadius.card),
                   border: Border.all(
                     color: isPlanSelected
                         ? const Color(0xFFF59E0B)
@@ -1073,25 +1063,25 @@ class _TestSeriesDetailScreenState extends ConsumerState<TestSeriesDetailScreen>
                           child: Row(
                             children: [
                               Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
                                 decoration: BoxDecoration(
                                   color: _getPlanBadgeBg(plan.planCode),
-                                  borderRadius: BorderRadius.circular(6),
+                                  borderRadius: BorderRadius.circular(8),
                                 ),
                                 child: Text(
                                   '${plan.planCode} PACKAGE',
                                   style: TextStyle(
                                     color: _getPlanBadgeColor(plan.planCode),
-                                    fontSize: 10,
+                                    fontSize: AppFontSize.caption,
                                     fontWeight: FontWeight.w800,
                                   ),
                                 ),
                               ),
-                              const SizedBox(width: 8),
+                              const SizedBox(width: AppSpacing.sm),
                               Flexible(
                                 child: Text(
                                   'Tests ${plan.sequenceStartNumber}–${plan.sequenceEndNumber}',
-                                  style: const TextStyle(fontSize: 11, color: AppColors.textSecondary, fontWeight: FontWeight.w600),
+                                  style: const TextStyle(fontSize: AppFontSize.caption, color: AppColors.textSecondary, fontWeight: FontWeight.w600),
                                   overflow: TextOverflow.ellipsis,
                                 ),
                               ),
@@ -1099,7 +1089,7 @@ class _TestSeriesDetailScreenState extends ConsumerState<TestSeriesDetailScreen>
                           ),
                         ),
                         Container(
-                          padding: const EdgeInsets.all(6),
+                          padding: const EdgeInsets.all(AppSpacing.sm),
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
                             color: isPlanSelected
@@ -1114,23 +1104,21 @@ class _TestSeriesDetailScreenState extends ConsumerState<TestSeriesDetailScreen>
                         ),
                       ],
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: AppSpacing.sm),
                     Text(
                       plan.title,
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
+                      style: AppText.sectionTitle.copyWith(
                         color: textPrimary,
                       ),
                     ),
                     if (plan.description != null && plan.description!.isNotEmpty) ...[
-                      const SizedBox(height: 4),
+                      const SizedBox(height: AppSpacing.xs),
                       Text(
                         plan.description!,
-                        style: const TextStyle(fontSize: 12, color: AppColors.textSecondary, height: 1.3),
+                        style: const TextStyle(fontSize: AppFontSize.caption, color: AppColors.textSecondary, height: 1.3),
                       ),
                     ],
-                    const SizedBox(height: 12),
+                    const SizedBox(height: AppSpacing.md),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
@@ -1140,58 +1128,56 @@ class _TestSeriesDetailScreenState extends ConsumerState<TestSeriesDetailScreen>
                           children: [
                             Text(
                               plan.sellingPrice <= 0 ? 'FREE' : '₹${plan.sellingPrice.toInt()}',
-                              style: TextStyle(
-                                fontSize: 20,
-                                fontWeight: FontWeight.w900,
+                              style: AppText.title.copyWith(
                                 color: textPrimary,
                               ),
                             ),
                             if (plan.originalMrp != null) ...[
-                              const SizedBox(width: 6),
+                              const SizedBox(width: AppSpacing.sm),
                               Text(
                                 '₹${plan.originalMrp!.toInt()}',
                                 style: const TextStyle(
-                                  fontSize: 12,
+                                  fontSize: AppFontSize.caption,
                                   color: AppColors.textMuted,
                                   decoration: TextDecoration.lineThrough,
                                 ),
                               ),
                             ],
-                            const SizedBox(width: 6),
+                            const SizedBox(width: AppSpacing.sm),
                             const Text(
                               'cumulative',
-                              style: TextStyle(fontSize: 10, color: AppColors.textSecondary),
+                              style: TextStyle(fontSize: AppFontSize.caption, color: AppColors.textSecondary),
                             ),
                           ],
                         ),
                         if (isOwned)
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.xs),
                             decoration: BoxDecoration(
                               color: const Color(0xFFDCFCE7),
-                              borderRadius: BorderRadius.circular(6),
+                              borderRadius: BorderRadius.circular(8),
                             ),
                             child: const Row(
                               children: [
                                 Icon(Icons.check_circle, size: 12, color: Color(0xFF15803D)),
-                                SizedBox(width: 4),
+                                SizedBox(width: AppSpacing.xs),
                                 Text(
                                   'ACTIVE ACCESS',
-                                  style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFF15803D)),
+                                  style: TextStyle(fontSize: AppFontSize.caption, fontWeight: FontWeight.w800, color: Color(0xFF15803D)),
                                 ),
                               ],
                             ),
                           )
                         else if (isUpgradeCandidate)
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
                             decoration: BoxDecoration(
                               color: const Color(0xFFFEF3C7),
-                              borderRadius: BorderRadius.circular(6),
+                              borderRadius: BorderRadius.circular(8),
                             ),
                             child: Text(
                               'Upgrade from $highestTier',
-                              style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFFD97706)),
+                              style: const TextStyle(fontSize: AppFontSize.caption, fontWeight: FontWeight.w800, color: Color(0xFFD97706)),
                             ),
                           ),
                       ],
@@ -1201,19 +1187,32 @@ class _TestSeriesDetailScreenState extends ConsumerState<TestSeriesDetailScreen>
               ),
             );
           }),
-          const SizedBox(height: 16),
+          const SizedBox(height: AppSpacing.lg),
+
+          // Whole series in monthly installments (only when the series offers it)
+          if (highestTier == 'NONE' && !series.isPurchased) ...[
+            InstallmentOptionCard(
+              itemId: series.id,
+              onEnrolled: () {
+                ref.invalidate(testSeriesDetailProvider(widget.seriesId));
+                ref.invalidate(userEntitlementsProvider(widget.seriesId));
+                ref.invalidate(testSeriesQuizzesProvider(widget.seriesId));
+              },
+            ),
+            const SizedBox(height: AppSpacing.lg),
+          ],
 
           // Highlights Section
           Text(
             'Package Highlights',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: textPrimary),
+            style: AppText.sectionTitle.copyWith(color: textPrimary),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpacing.md),
           Container(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(AppSpacing.lg),
             decoration: BoxDecoration(
               color: cardBg,
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(AppRadius.card),
               border: Border.all(color: borderCol),
             ),
             child: Column(
@@ -1226,16 +1225,16 @@ class _TestSeriesDetailScreenState extends ConsumerState<TestSeriesDetailScreen>
                           'Sectional tests for targeted subject practice',
                         ])
                   .map((h) => Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
+                        padding: const EdgeInsets.only(bottom: AppSpacing.md),
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             const Icon(Icons.check_circle, color: Color(0xFF15803D), size: 18),
-                            const SizedBox(width: 10),
+                            const SizedBox(width: AppSpacing.md),
                             Expanded(
                               child: Text(
                                 h,
-                                style: TextStyle(fontSize: 13, color: textPrimary, height: 1.3),
+                                style: TextStyle(fontSize: AppFontSize.body, color: textPrimary, height: 1.3),
                               ),
                             ),
                           ],
@@ -1249,30 +1248,30 @@ class _TestSeriesDetailScreenState extends ConsumerState<TestSeriesDetailScreen>
           // Description Section
           Text(
             'Description',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: textPrimary),
+            style: AppText.sectionTitle.copyWith(color: textPrimary),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: AppSpacing.sm),
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(AppSpacing.lg),
             decoration: BoxDecoration(
               color: cardBg,
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(AppRadius.card),
               border: Border.all(color: borderCol),
             ),
             child: Text(
               series.description ?? 'Prepare for your competitive exams with comprehensive mock test series designed by expert educators. Features real exam simulation with instant performance diagnostics.',
-              style: const TextStyle(fontSize: 13, color: AppColors.textSecondary, height: 1.5),
+              style: const TextStyle(fontSize: AppFontSize.body, color: AppColors.textSecondary, height: 1.5),
             ),
           ),
           const SizedBox(height: 20),
 
           // Specifications
           Container(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(AppSpacing.lg),
             decoration: BoxDecoration(
               color: cardBg,
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(AppRadius.card),
               border: Border.all(color: borderCol),
             ),
             child: Column(
@@ -1285,7 +1284,7 @@ class _TestSeriesDetailScreenState extends ConsumerState<TestSeriesDetailScreen>
               ],
             ),
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: AppSpacing.xl),
         ],
       ),
     );
@@ -1333,8 +1332,8 @@ class _TestSeriesDetailScreenState extends ConsumerState<TestSeriesDetailScreen>
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(label, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textSecondary)),
-        Text(value, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppTheme.textPrimaryOf(context))),
+        Text(label, style: const TextStyle(fontSize: AppFontSize.body, fontWeight: FontWeight.w600, color: AppColors.textSecondary)),
+        Text(value, style: TextStyle(fontSize: AppFontSize.body, fontWeight: FontWeight.w700, color: AppTheme.textPrimaryOf(context))),
       ],
     );
   }
@@ -1350,20 +1349,27 @@ class _TestSeriesDetailScreenState extends ConsumerState<TestSeriesDetailScreen>
 
     if (series.isPurchased || highestTier == 'COMPLETE' || highestTier == 'FULL') {
       return Container(
-        margin: const EdgeInsets.only(bottom: 84),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        color: const Color(0xFFDCFCE7),
-        child: const Row(
-          children: [
-            Icon(Icons.verified, color: Color(0xFF15803D)),
-            SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                'You have full access to this Test Series Pass.',
-                style: TextStyle(color: Color(0xFF15803D), fontWeight: FontWeight.w700, fontSize: 13),
-              ),
+        decoration: BoxDecoration(
+          color: AppTheme.cardBgOf(context),
+          border: Border(top: BorderSide(color: AppTheme.borderOf(context))),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.md, AppSpacing.lg, AppSpacing.md),
+            child: Row(
+              children: [
+                const Icon(Icons.verified_rounded, color: Color(0xFF16A34A), size: 22),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Text(
+                    'You have full access',
+                    style: AppText.cardTitle.copyWith(color: AppTheme.textPrimaryOf(context)),
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       );
     }
@@ -1385,88 +1391,73 @@ class _TestSeriesDetailScreenState extends ConsumerState<TestSeriesDetailScreen>
     );
     final isFreePlan = activePlan.sellingPrice <= 0;
 
-    final cardBg = AppTheme.cardBgOf(context);
-    final borderCol = AppTheme.borderOf(context);
     final textPrimary = AppTheme.textPrimaryOf(context);
+    final muted = AppTheme.textMutedOf(context);
 
+    // Same layout as the course page's sticky bar: price left, one clear button right.
     return Container(
-      margin: const EdgeInsets.only(bottom: 84),
-      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: cardBg,
-        border: Border(top: BorderSide(color: borderCol)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 10,
-            offset: const Offset(0, -3),
-          ),
-        ],
+        color: AppTheme.cardBgOf(context),
+        border: Border(top: BorderSide(color: AppTheme.borderOf(context))),
       ),
       child: SafeArea(
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Flexible(
-              child: Column(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.md, AppSpacing.lg, AppSpacing.md),
+          child: Row(
+            children: [
+              Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    isFreePlan ? 'FREE TEST SERIES' : '${activePlan.planCode} PLAN SELECTED',
-                    style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFF16A34A), letterSpacing: 0.5),
+                    isFreePlan ? 'Free test series' : (activePlan.title.isNotEmpty ? activePlan.title : activePlan.planCode),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
+                    style: AppText.caption.copyWith(color: muted),
                   ),
                   Row(
                     mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
                     children: [
                       Text(
                         isFreePlan ? 'FREE' : '₹${activePlan.sellingPrice.toInt()}',
-                        style: TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w800,
-                          color: textPrimary,
+                        style: AppText.price.copyWith(
+                          color: isFreePlan ? const Color(0xFF16A34A) : textPrimary,
                         ),
                       ),
-                      if (!isFreePlan && activePlan.originalMrp != null) ...[
-                        const SizedBox(width: 6),
+                      if (!isFreePlan && activePlan.originalMrp != null && activePlan.originalMrp! > activePlan.sellingPrice) ...[
+                        const SizedBox(width: AppSpacing.sm),
                         Text(
                           '₹${activePlan.originalMrp!.toInt()}',
-                          style: const TextStyle(fontSize: 12, color: AppColors.textMuted, decoration: TextDecoration.lineThrough),
+                          style: TextStyle(fontSize: AppFontSize.caption, color: muted, decoration: TextDecoration.lineThrough),
                         ),
                       ],
                     ],
                   ),
                 ],
               ),
-            ),
-            ApplePressable(
-              onTap: _isProcessingPayment ? null : () => _startPayment(planOverride: activePlan),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF16A34A),
-                  borderRadius: BorderRadius.circular(12),
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xFF16A34A).withValues(alpha: 0.3),
-                      blurRadius: 8,
-                      offset: const Offset(0, 3),
-                    ),
-                  ],
+              const SizedBox(width: AppSpacing.lg),
+              Expanded(
+                child: ElevatedButton(
+                  onPressed: _isProcessingPayment ? null : () => _startPayment(planOverride: activePlan),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primaryBlue,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.md)),
+                  ),
+                  child: _isProcessingPayment
+                      ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                      : Text(
+                          isFreePlan ? 'Enroll Free' : 'Buy Now',
+                          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: AppFontSize.body),
+                        ),
                 ),
-                child: _isProcessingPayment
-                    ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                    : Text(
-                        isFreePlan
-                            ? 'Enroll Free'
-                            : 'Buy ${activePlan.planCode} (₹${activePlan.sellingPrice.toInt()})',
-                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Colors.white),
-                      ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -1490,23 +1481,23 @@ class _TestSeriesDetailScreenState extends ConsumerState<TestSeriesDetailScreen>
   Widget _buildErrorState(BuildContext context, String error) {
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.all(AppSpacing.xl),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             const Icon(Icons.error_outline_rounded, size: 48, color: Color(0xFFEF4444)),
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpacing.md),
             Text(
               'Unable to load Test Details',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.textPrimaryOf(context)),
+              style: AppText.sectionTitle.copyWith(color: AppColors.textPrimaryOf(context)),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: AppSpacing.sm),
             const Text(
               'Please check connection and tap retry below.',
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+              style: TextStyle(fontSize: AppFontSize.body, color: AppColors.textSecondary),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: AppSpacing.lg),
             ElevatedButton.icon(
               onPressed: () {
                 ref.invalidate(testSeriesDetailProvider(widget.seriesId));

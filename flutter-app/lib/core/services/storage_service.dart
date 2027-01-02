@@ -25,6 +25,7 @@ class StorageService {
   static const _keyUserRole = 'user_role';
   static const _keyUserMobile = 'user_mobile';
   static const _keyTargetExam = 'user_target_exam';
+  static const _keyAvatarUrl = 'user_avatar_url';
 
   Future<void> saveToken(String token) async {
     await _prefs.setString(_keyToken, token);
@@ -70,6 +71,32 @@ class StorageService {
     if (targetExam != null) await _prefs.setString(_keyTargetExam, targetExam);
   }
 
+  /// Saves whatever the server says about the user (used after /auth/me and profile saves).
+  Future<void> saveServerProfile(Map<String, dynamic> u) async {
+    String? str(dynamic v) => v?.toString();
+    final name = str(u['fullName'] ?? u['name']);
+    if (name != null && name.isNotEmpty) await _prefs.setString(_keyUserName, name);
+    final email = str(u['email']);
+    if (email != null && email.isNotEmpty) await _prefs.setString(_keyUserEmail, email);
+    final role = str(u['role']);
+    if (role != null && role.isNotEmpty) await _prefs.setString(_keyUserRole, role);
+    final id = str(u['id']);
+    if (id != null && id.isNotEmpty) await _prefs.setString(_keyUserId, id);
+    final mobile = str(u['mobile']);
+    if (mobile != null && mobile.isNotEmpty) await _prefs.setString(_keyUserMobile, mobile);
+    final exam = str(u['targetExam']);
+    if (exam != null && exam.isNotEmpty) await _prefs.setString(_keyTargetExam, exam);
+    if (u.containsKey('avatarUrl')) {
+      final avatar = str(u['avatarUrl']);
+      if (avatar != null && avatar.isNotEmpty) {
+        await _prefs.setString(_keyAvatarUrl, avatar);
+      } else {
+        await _prefs.remove(_keyAvatarUrl);
+      }
+    }
+  }
+
+  String? getAvatarUrl() => _prefs.getString(_keyAvatarUrl);
   String? getUserId() => _prefs.getString(_keyUserId);
   String? getUserName() => _prefs.getString(_keyUserName);
   String? getUserEmail() => _prefs.getString(_keyUserEmail);
@@ -96,5 +123,6 @@ class StorageService {
     await _prefs.remove(_keyUserRole);
     await _prefs.remove(_keyUserMobile);
     await _prefs.remove(_keyTargetExam);
+    await _prefs.remove(_keyAvatarUrl);
   }
 }

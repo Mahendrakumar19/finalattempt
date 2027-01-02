@@ -202,16 +202,16 @@ class _UploadMainsModalState extends ConsumerState<UploadMainsModal> {
       child: Column(
         children: [
           // Drag Handle
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpacing.md),
           Container(
             width: 40,
             height: 4,
             decoration: BoxDecoration(
               color: Colors.grey.withValues(alpha: 0.3),
-              borderRadius: BorderRadius.circular(2),
+              borderRadius: BorderRadius.circular(4),
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpacing.md),
 
           // Header
           Padding(
@@ -222,28 +222,26 @@ class _UploadMainsModalState extends ConsumerState<UploadMainsModal> {
                 Row(
                   children: [
                     Container(
-                      padding: const EdgeInsets.all(8),
+                      padding: const EdgeInsets.all(AppSpacing.sm),
                       decoration: BoxDecoration(
                         color: const Color(0xFFF43F5E).withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(AppRadius.md),
                       ),
                       child: const Icon(Icons.upload_file_rounded, color: Color(0xFFF43F5E), size: 20),
                     ),
-                    const SizedBox(width: 12),
+                    const SizedBox(width: AppSpacing.md),
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           'Upload Mains Copy',
-                          style: TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w800,
+                          style: AppText.headerTitle.copyWith(
                             color: textPrimary,
                           ),
                         ),
                         Text(
                           'Get step-by-step mentor evaluation',
-                          style: TextStyle(fontSize: 11, color: textMuted),
+                          style: TextStyle(fontSize: AppFontSize.caption, color: textMuted),
                         ),
                       ],
                     ),
@@ -261,7 +259,7 @@ class _UploadMainsModalState extends ConsumerState<UploadMainsModal> {
           // Form Body
           Expanded(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 30),
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, AppSpacing.xxl),
               physics: const BouncingScrollPhysics(),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -269,39 +267,39 @@ class _UploadMainsModalState extends ConsumerState<UploadMainsModal> {
                   if (_errorMsg != null) ...[
                     Container(
                       width: double.infinity,
-                      padding: const EdgeInsets.all(12),
+                      padding: const EdgeInsets.all(AppSpacing.md),
                       decoration: BoxDecoration(
                         color: AppTheme.error.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(AppRadius.md),
                         border: Border.all(color: AppTheme.error.withValues(alpha: 0.3)),
                       ),
                       child: Row(
                         children: [
                           const Icon(Icons.error_outline_rounded, size: 18, color: AppTheme.error),
-                          const SizedBox(width: 8),
+                          const SizedBox(width: AppSpacing.sm),
                           Expanded(
                             child: Text(
                               _errorMsg!,
-                              style: const TextStyle(fontSize: 12, color: AppTheme.error, fontWeight: FontWeight.w600),
+                              style: const TextStyle(fontSize: AppFontSize.caption, color: AppTheme.error, fontWeight: FontWeight.w600),
                             ),
                           ),
                         ],
                       ),
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: AppSpacing.lg),
                   ],
 
                   // 1. Select Program / Test Series
                   Text(
                     '1. SELECT TEST PROGRAM',
-                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: textMuted, letterSpacing: 0.5),
+                    style: TextStyle(fontSize: AppFontSize.caption, fontWeight: FontWeight.w800, color: textMuted, letterSpacing: 0.5),
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: AppSpacing.sm),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
                     decoration: BoxDecoration(
                       color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC),
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(AppRadius.md),
                       border: Border.all(color: borderCol),
                     ),
                     child: DropdownButtonHideUnderline(
@@ -310,14 +308,14 @@ class _UploadMainsModalState extends ConsumerState<UploadMainsModal> {
                         isExpanded: true,
                         hint: Text(
                           '-- All Open Mains Practice Sets --',
-                          style: TextStyle(fontSize: 13, color: textMuted),
+                          style: TextStyle(fontSize: AppFontSize.body, color: textMuted),
                         ),
                         items: [
                           DropdownMenuItem<String?>(
                             value: null,
                             child: Text(
                               '-- All Open Mains Practice Sets --',
-                              style: TextStyle(fontSize: 13, color: textPrimary),
+                              style: TextStyle(fontSize: AppFontSize.body, color: textPrimary),
                             ),
                           ),
                           ...testSeriesAsync.maybeWhen(
@@ -328,7 +326,7 @@ class _UploadMainsModalState extends ConsumerState<UploadMainsModal> {
                                   s.title,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(fontSize: 13, color: textPrimary),
+                                  style: TextStyle(fontSize: AppFontSize.body, color: textPrimary),
                                 ),
                               ),
                             ),
@@ -344,63 +342,63 @@ class _UploadMainsModalState extends ConsumerState<UploadMainsModal> {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: AppSpacing.lg),
 
                   // 2. Select Mains Test
                   Text(
                     '2. SELECT MAINS TEST *',
-                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: textMuted, letterSpacing: 0.5),
+                    style: TextStyle(fontSize: AppFontSize.caption, fontWeight: FontWeight.w800, color: textMuted, letterSpacing: 0.5),
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: AppSpacing.sm),
                   mainsTestsAsync.when(
                     loading: () => const Center(
                       child: Padding(
-                        padding: EdgeInsets.all(12),
+                        padding: EdgeInsets.all(AppSpacing.md),
                         child: CircularProgressIndicator(strokeWidth: 2, color: AppTheme.primaryBlue),
                       ),
                     ),
                     error: (_, __) => Container(
-                      padding: const EdgeInsets.all(12),
+                      padding: const EdgeInsets.all(AppSpacing.md),
                       decoration: BoxDecoration(
                         color: AppTheme.warning.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(AppRadius.md),
                       ),
-                      child: const Text('Unable to load tests for selected program', style: TextStyle(fontSize: 12, color: AppTheme.warning)),
+                      child: const Text('Unable to load tests for selected program', style: TextStyle(fontSize: AppFontSize.caption, color: AppTheme.warning)),
                     ),
                     data: (tests) {
                       if (tests.isEmpty) {
                         return Container(
-                          padding: const EdgeInsets.all(12),
+                          padding: const EdgeInsets.all(AppSpacing.md),
                           decoration: BoxDecoration(
                             color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
-                            borderRadius: BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(AppRadius.md),
                             border: Border.all(color: borderCol),
                           ),
                           child: const Text(
                             'No active Mains tests published yet.',
-                            style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
+                            style: TextStyle(fontSize: AppFontSize.caption, color: AppTheme.textMuted),
                           ),
                         );
                       }
 
                       return Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
                         decoration: BoxDecoration(
                           color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC),
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(AppRadius.md),
                           border: Border.all(color: borderCol),
                         ),
                         child: DropdownButtonHideUnderline(
                           child: DropdownButton<String>(
                             value: _selectedTestId,
                             isExpanded: true,
-                            hint: Text('Select a test to submit...', style: TextStyle(fontSize: 13, color: textMuted)),
+                            hint: Text('Select a test to submit...', style: TextStyle(fontSize: AppFontSize.body, color: textMuted)),
                             items: tests.map((t) {
                               final id = t['id']?.toString() ?? '';
                               final title = t['title']?.toString() ?? 'Mains Test';
                               return DropdownMenuItem<String>(
                                 value: id,
-                                child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: textPrimary)),
+                                child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: AppFontSize.body, color: textPrimary)),
                               );
                             }).toList(),
                             onChanged: (val) {
@@ -413,25 +411,25 @@ class _UploadMainsModalState extends ConsumerState<UploadMainsModal> {
                       );
                     },
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: AppSpacing.lg),
 
                   // 3. Attach PDF
                   Text(
                     '3. ATTACH ANSWER COPY (PDF, MAX 50MB) *',
-                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: textMuted, letterSpacing: 0.5),
+                    style: TextStyle(fontSize: AppFontSize.caption, fontWeight: FontWeight.w800, color: textMuted, letterSpacing: 0.5),
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: AppSpacing.sm),
                   InkWell(
                     onTap: _isUploading ? null : _pickPdf,
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(AppRadius.card),
                     child: Container(
                       width: double.infinity,
-                      padding: const EdgeInsets.all(20),
+                      padding: const EdgeInsets.all(AppSpacing.lg),
                       decoration: BoxDecoration(
                         color: _uploadedPdfUrl != null
                             ? const Color(0xFF10B981).withValues(alpha: 0.08)
                             : (isDark ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC)),
-                        borderRadius: BorderRadius.circular(14),
+                        borderRadius: BorderRadius.circular(AppRadius.card),
                         border: Border.all(
                           color: _uploadedPdfUrl != null ? const Color(0xFF10B981) : borderCol,
                           style: BorderStyle.solid,
@@ -442,67 +440,67 @@ class _UploadMainsModalState extends ConsumerState<UploadMainsModal> {
                         children: [
                           if (_isUploading) ...[
                             const CircularProgressIndicator(color: AppTheme.primaryBlue),
-                            const SizedBox(height: 10),
-                            const Text('Uploading PDF copy securely...', style: TextStyle(fontSize: 12, color: AppTheme.textMuted)),
+                            const SizedBox(height: AppSpacing.md),
+                            const Text('Uploading PDF copy securely...', style: TextStyle(fontSize: AppFontSize.caption, color: AppTheme.textMuted)),
                           ] else if (_uploadedPdfUrl != null) ...[
                             const Icon(Icons.check_circle_rounded, color: Color(0xFF10B981), size: 36),
-                            const SizedBox(height: 8),
+                            const SizedBox(height: AppSpacing.sm),
                             Text(
                               _pickedFile?.name ?? 'Answer_Copy.pdf',
                               textAlign: TextAlign.center,
-                              style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: textPrimary),
+                              style: TextStyle(fontSize: AppFontSize.body, fontWeight: FontWeight.bold, color: textPrimary),
                             ),
-                            const SizedBox(height: 4),
+                            const SizedBox(height: AppSpacing.xs),
                             const Text(
                               'PDF uploaded & ready. Tap to replace.',
-                              style: TextStyle(fontSize: 11, color: Color(0xFF10B981), fontWeight: FontWeight.w600),
+                              style: TextStyle(fontSize: AppFontSize.caption, color: Color(0xFF10B981), fontWeight: FontWeight.w600),
                             ),
                           ] else ...[
                             Icon(Icons.cloud_upload_outlined, color: AppColors.primaryOf(context), size: 36),
-                            const SizedBox(height: 8),
+                            const SizedBox(height: AppSpacing.sm),
                             Text(
                               'Tap to browse and upload PDF',
-                              style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: textPrimary),
+                              style: TextStyle(fontSize: AppFontSize.body, fontWeight: FontWeight.bold, color: textPrimary),
                             ),
-                            const SizedBox(height: 4),
-                            Text('Scanned answer sheet or handwritten copy PDF', style: TextStyle(fontSize: 11, color: textMuted)),
+                            const SizedBox(height: AppSpacing.xs),
+                            Text('Scanned answer sheet or handwritten copy PDF', style: TextStyle(fontSize: AppFontSize.caption, color: textMuted)),
                           ],
                         ],
                       ),
                     ),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: AppSpacing.lg),
 
                   // 4. Aspirant Note / Questions for Evaluator
                   Text(
                     '4. NOTES FOR EVALUATOR (OPTIONAL)',
-                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: textMuted, letterSpacing: 0.5),
+                    style: TextStyle(fontSize: AppFontSize.caption, fontWeight: FontWeight.w800, color: textMuted, letterSpacing: 0.5),
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: AppSpacing.sm),
                   Container(
                     decoration: BoxDecoration(
                       color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC),
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(AppRadius.md),
                       border: Border.all(color: borderCol),
                     ),
                     child: TextField(
                       controller: _notesController,
                       maxLines: 3,
-                      style: TextStyle(fontSize: 13, color: textPrimary),
+                      style: TextStyle(fontSize: AppFontSize.body, color: textPrimary),
                       decoration: InputDecoration(
                         hintText: 'e.g. Please evaluate question 3 structure & GS Paper 2 diagrams...',
-                        hintStyle: TextStyle(fontSize: 12, color: textMuted),
-                        contentPadding: const EdgeInsets.all(12),
+                        hintStyle: TextStyle(fontSize: AppFontSize.caption, color: textMuted),
+                        contentPadding: const EdgeInsets.all(AppSpacing.md),
                         border: InputBorder.none,
                       ),
                     ),
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: AppSpacing.xl),
 
                   // Submit Button
                   SizedBox(
                     width: double.infinity,
-                    height: 50,
+                    height: 52,
                     child: ApplePressable(
                       scaleDown: 0.98,
                       onTap: _isUploading ? () {} : _submitCopy,
@@ -514,7 +512,7 @@ class _UploadMainsModalState extends ConsumerState<UploadMainsModal> {
                             begin: Alignment.topLeft,
                             end: Alignment.bottomRight,
                           ),
-                          borderRadius: BorderRadius.circular(14),
+                          borderRadius: BorderRadius.circular(AppRadius.card),
                           boxShadow: [
                             BoxShadow(
                               color: const Color(0xFF4F46E5).withValues(alpha: 0.3),
@@ -527,7 +525,7 @@ class _UploadMainsModalState extends ConsumerState<UploadMainsModal> {
                             ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                             : const Text(
                                 'Submit Copy for Evaluation',
-                                style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold),
+                                style: TextStyle(color: Colors.white, fontSize: AppFontSize.body, fontWeight: FontWeight.bold),
                               ),
                       ),
                     ),

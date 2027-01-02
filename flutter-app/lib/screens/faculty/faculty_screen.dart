@@ -20,7 +20,7 @@ class FacultyScreen extends ConsumerWidget {
         data: (faculty) => faculty.isEmpty
             ? const EmptyState(icon: Icons.school_outlined, title: 'Faculty profiles coming soon', message: "We're adding our mentors here. Check back shortly.")
             : GridView.builder(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(AppSpacing.lg),
           gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: 2,
             mainAxisSpacing: 12,
@@ -33,12 +33,12 @@ class FacultyScreen extends ConsumerWidget {
             return Container(
               decoration: BoxDecoration(
                 color: AppTheme.bgCard,
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(AppRadius.card),
                 border: Border.all(color: AppTheme.borderColor),
               ),
               child: Column(
                 children: [
-                  const SizedBox(height: 16),
+                  const SizedBox(height: AppSpacing.lg),
                   CircleAvatar(
                     radius: 40,
                     backgroundColor: AppTheme.bgCardLight,
@@ -47,29 +47,29 @@ class FacultyScreen extends ConsumerWidget {
                         : null,
                     child: f.resolvedAvatar.isEmpty
                         ? Text(f.name[0].toUpperCase(),
-                            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: AppTheme.amber))
+                            style: AppText.title.copyWith(color: AppTheme.amber))
                         : null,
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: AppSpacing.md),
                   Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
                     child: Column(
                       children: [
                         Text(f.name, textAlign: TextAlign.center,
-                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppTheme.textPrimaryCol),
+                          style: const TextStyle(fontSize: AppFontSize.body, fontWeight: FontWeight.w800, color: AppTheme.textPrimaryCol),
                           maxLines: 2, overflow: TextOverflow.ellipsis,
                         ),
                         if (f.role != null) ...[
-                          const SizedBox(height: 4),
+                          const SizedBox(height: AppSpacing.xs),
                           Text(f.role!, textAlign: TextAlign.center,
-                            style: const TextStyle(fontSize: 10, color: AppTheme.amber, fontWeight: FontWeight.w600),
+                            style: const TextStyle(fontSize: AppFontSize.caption, color: AppTheme.amber, fontWeight: FontWeight.w600),
                             maxLines: 2, overflow: TextOverflow.ellipsis,
                           ),
                         ],
                         if (f.experience != null) ...[
-                          const SizedBox(height: 4),
+                          const SizedBox(height: AppSpacing.xs),
                           Text(f.experience!, textAlign: TextAlign.center,
-                            style: const TextStyle(fontSize: 10, color: AppTheme.textMuted),
+                            style: const TextStyle(fontSize: AppFontSize.caption, color: AppTheme.textMuted),
                           ),
                         ],
                       ],
@@ -80,7 +80,7 @@ class FacultyScreen extends ConsumerWidget {
             );
           },
         ),
-        loading: () => const LoadingGrid(),
+        loading: () => const LoadingGrid(childAspectRatio: 0.82),
         error: (e, _) => Center(child: Text('Error: $e', style: const TextStyle(color: AppTheme.error))),
       ),
     );

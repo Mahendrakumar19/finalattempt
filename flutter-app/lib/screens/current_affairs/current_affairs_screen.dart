@@ -72,8 +72,9 @@ class _CurrentAffairsScreenState extends ConsumerState<CurrentAffairsScreen> {
       backgroundColor: bg,
       appBar: AppBar(
         backgroundColor: cardBg,
-        elevation: 0.5,
-        scrolledUnderElevation: 0.5,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        titleSpacing: 0,
         leading: IconButton(
           icon: Icon(Icons.arrow_back_ios_new, size: 18, color: textPrimary),
           onPressed: () {
@@ -85,21 +86,16 @@ class _CurrentAffairsScreenState extends ConsumerState<CurrentAffairsScreen> {
           },
         ),
         title: Text(
-          loc.tr('daily_current_affairs'),
-          style: TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.35,
-            color: textPrimary,
-          ),
+          loc.tr('current_affairs_short'),
+          style: AppText.headerTitle.copyWith(color: textPrimary),
         ),
         actions: [
           // Language Switcher Pill (ENG / हिन्दी)
           Container(
-            margin: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+            margin: const EdgeInsets.symmetric(vertical: AppSpacing.md, horizontal: AppSpacing.xs),
             decoration: BoxDecoration(
               color: isDark ? Colors.white.withValues(alpha: 0.08) : AppColors.lightBlueBackground,
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(AppRadius.sheet),
               border: Border.all(color: borderCol),
             ),
             child: Row(
@@ -111,10 +107,11 @@ class _CurrentAffairsScreenState extends ConsumerState<CurrentAffairsScreen> {
             ),
           ),
           const TopHeaderActions(compact: true),
-          const SizedBox(width: 8),
+          const SizedBox(width: AppSpacing.sm),
         ],
       ),
-      body: editionsAsync.when(
+      body: AmbientBackground(
+        child: editionsAsync.when(
         data: (editions) {
           // Build set of available published dates
           final Map<String, CurrentAffairEditionModel> editionsByDate = {};
@@ -179,22 +176,12 @@ class _CurrentAffairsScreenState extends ConsumerState<CurrentAffairsScreen> {
               // 1. Featured Header / Hero Banner matching website
               SliverToBoxAdapter(
                 child: Container(
-                  margin: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-                  padding: const EdgeInsets.all(18),
+                  margin: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.md, AppSpacing.lg, AppSpacing.lg),
+                  padding: const EdgeInsets.all(AppSpacing.xl),
                   decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [Color(0xFF0F172A), Color(0xFF1E3A8A), Color(0xFF1D4ED8)],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    borderRadius: BorderRadius.circular(22),
-                    boxShadow: [
-                      BoxShadow(
-                        color: const Color(0xFF1E3A8A).withValues(alpha: 0.25),
-                        blurRadius: 16,
-                        offset: const Offset(0, 6),
-                      ),
-                    ],
+                    gradient: AppGlow.hero,
+                    borderRadius: BorderRadius.circular(AppRadius.sheet),
+                    boxShadow: AppGlow.accent(context, AppTheme.secondaryBlue),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -212,14 +199,14 @@ class _CurrentAffairsScreenState extends ConsumerState<CurrentAffairsScreen> {
                                   shape: BoxShape.circle,
                                 ),
                               ),
-                              const SizedBox(width: 6),
+                              const SizedBox(width: AppSpacing.sm),
                               const Text(
                                 'UPDATED DAILY',
                                 style: TextStyle(
                                   color: Color(0xFF34D399),
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w900,
-                                  letterSpacing: 1.1,
+                                  fontSize: AppFontSize.caption,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 0.8,
                                 ),
                               ),
                             ],
@@ -228,22 +215,18 @@ class _CurrentAffairsScreenState extends ConsumerState<CurrentAffairsScreen> {
                           GestureDetector(
                             onTap: () => _showIndexModal(context, filteredArticles),
                             child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.15),
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
-                              ),
+                              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.xs),
+                              decoration: AppGlass.onColor(radius: AppRadius.pill),
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   const Icon(Icons.format_list_bulleted_rounded, size: 14, color: Colors.white),
-                                  const SizedBox(width: 5),
+                                  const SizedBox(width: AppSpacing.xs),
                                   Text(
                                     'Index (${filteredArticles.length})',
                                     style: const TextStyle(
                                       color: Colors.white,
-                                      fontSize: 11,
+                                      fontSize: AppFontSize.caption,
                                       fontWeight: FontWeight.w800,
                                     ),
                                   ),
@@ -253,41 +236,37 @@ class _CurrentAffairsScreenState extends ConsumerState<CurrentAffairsScreen> {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 10),
-                      const Text(
+                      const SizedBox(height: AppSpacing.md),
+                      Text(
                         'Daily News & Editorial Analysis',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: -0.3,
-                        ),
+                        style: AppText.display.copyWith(color: Colors.white),
                       ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: AppSpacing.sm),
                       Text(
                         'Comprehensive coverage for BPSC, UPSC, and State PCS Exams',
                         style: TextStyle(
                           color: Colors.white.withValues(alpha: 0.8),
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
+                          fontSize: AppFontSize.body,
+                          fontWeight: FontWeight.w400,
+                          height: 1.4,
                         ),
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: AppSpacing.xl),
 
                       // Search bar
                       Container(
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
-                        ),
+                        decoration: AppGlass.onColor(radius: AppRadius.md),
                         child: TextField(
                           controller: _searchController,
-                          style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600),
+                          style: const TextStyle(color: Colors.white, fontSize: AppFontSize.body, fontWeight: FontWeight.w600),
                           decoration: InputDecoration(
                             isDense: true,
+                            // The app theme fills inputs white; on this dark hero that hid the text and icon.
+                            filled: false,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
                             hintText: 'Search by topic, keyword, SEBI, Bihar...',
-                            hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.55), fontSize: 12),
+                            hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.6), fontSize: AppFontSize.body),
                             prefixIcon: const Icon(Icons.search, size: 18, color: Colors.white70),
                             suffixIcon: _searchQuery.isNotEmpty
                                 ? IconButton(
@@ -301,7 +280,7 @@ class _CurrentAffairsScreenState extends ConsumerState<CurrentAffairsScreen> {
                                   )
                                 : null,
                             border: InputBorder.none,
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                            contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.md),
                           ),
                           onChanged: (val) {
                             setState(() {
@@ -318,28 +297,17 @@ class _CurrentAffairsScreenState extends ConsumerState<CurrentAffairsScreen> {
               // 2. Calendar Header Card with Month & Year Dropdowns (Collapsible)
               SliverToBoxAdapter(
                 child: Container(
-                  margin: const EdgeInsets.symmetric(horizontal: 16),
-                  decoration: BoxDecoration(
-                    color: cardBg,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: borderCol),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.03),
-                        blurRadius: 10,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
-                  ),
+                  margin: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+                  decoration: AppTheme.iOSCardDecoration(context),
                   child: Column(
                     children: [
                       // Month & Year Dropdowns Bar
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+                        padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.md, AppSpacing.lg, AppSpacing.md),
                         child: Row(
                           children: [
                             Icon(Icons.calendar_month_rounded, size: 20, color: AppColors.primaryOf(context)),
-                            const SizedBox(width: 8),
+                            const SizedBox(width: AppSpacing.sm),
 
                             // Month Dropdown Menu
                             DropdownButtonHideUnderline(
@@ -347,9 +315,9 @@ class _CurrentAffairsScreenState extends ConsumerState<CurrentAffairsScreen> {
                                 value: _focusedMonth.month,
                                 icon: Icon(Icons.keyboard_arrow_down_rounded, size: 18, color: AppColors.primaryOf(context)),
                                 dropdownColor: cardBg,
-                                borderRadius: BorderRadius.circular(14),
+                                borderRadius: BorderRadius.circular(AppRadius.card),
                                 style: TextStyle(
-                                  fontSize: 13,
+                                  fontSize: AppFontSize.body,
                                   fontWeight: FontWeight.w800,
                                   color: textPrimary,
                                 ),
@@ -359,7 +327,7 @@ class _CurrentAffairsScreenState extends ConsumerState<CurrentAffairsScreen> {
                                     child: Text(
                                       _monthsList[mIdx],
                                       style: TextStyle(
-                                        fontSize: 13,
+                                        fontSize: AppFontSize.body,
                                         fontWeight: FontWeight.w700,
                                         color: textPrimary,
                                       ),
@@ -375,7 +343,7 @@ class _CurrentAffairsScreenState extends ConsumerState<CurrentAffairsScreen> {
                                 },
                               ),
                             ),
-                            const SizedBox(width: 4),
+                            const SizedBox(width: AppSpacing.xs),
 
                             // Year Dropdown Menu
                             DropdownButtonHideUnderline(
@@ -383,9 +351,9 @@ class _CurrentAffairsScreenState extends ConsumerState<CurrentAffairsScreen> {
                                 value: _focusedMonth.year,
                                 icon: Icon(Icons.keyboard_arrow_down_rounded, size: 18, color: AppColors.primaryOf(context)),
                                 dropdownColor: cardBg,
-                                borderRadius: BorderRadius.circular(14),
+                                borderRadius: BorderRadius.circular(AppRadius.card),
                                 style: TextStyle(
-                                  fontSize: 13,
+                                  fontSize: AppFontSize.body,
                                   fontWeight: FontWeight.w800,
                                   color: textPrimary,
                                 ),
@@ -395,7 +363,7 @@ class _CurrentAffairsScreenState extends ConsumerState<CurrentAffairsScreen> {
                                     child: Text(
                                       '$yr',
                                       style: TextStyle(
-                                        fontSize: 13,
+                                        fontSize: AppFontSize.body,
                                         fontWeight: FontWeight.w700,
                                         color: textPrimary,
                                       ),
@@ -418,19 +386,19 @@ class _CurrentAffairsScreenState extends ConsumerState<CurrentAffairsScreen> {
                               GestureDetector(
                                 onTap: () => setState(() => _selectedDate = null),
                                 child: Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                  margin: const EdgeInsets.only(right: 6),
+                                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
+                                  margin: const EdgeInsets.only(right: AppSpacing.sm),
                                   decoration: BoxDecoration(
                                     color: AppColors.primaryBlue.withValues(alpha: 0.1),
-                                    borderRadius: BorderRadius.circular(12),
+                                    borderRadius: BorderRadius.circular(AppRadius.md),
                                   ),
                                   child: Row(
                                     children: [
                                       Icon(Icons.close, size: 12, color: AppColors.primaryOf(context)),
-                                      const SizedBox(width: 4),
+                                      const SizedBox(width: AppSpacing.xs),
                                       Text(
                                         'Reset Date',
-                                        style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AppColors.primaryOf(context)),
+                                        style: TextStyle(fontSize: AppFontSize.caption, fontWeight: FontWeight.bold, color: AppColors.primaryOf(context)),
                                       ),
                                     ],
                                   ),
@@ -457,7 +425,7 @@ class _CurrentAffairsScreenState extends ConsumerState<CurrentAffairsScreen> {
                       if (_isCalendarExpanded) ...[
                         const Divider(height: 1),
                         Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
                           child: _buildCalendarGrid(context, editionsByDate),
                         ),
                       ],
@@ -466,21 +434,21 @@ class _CurrentAffairsScreenState extends ConsumerState<CurrentAffairsScreen> {
                 ),
               ),
 
-              const SliverToBoxAdapter(child: SizedBox(height: 12)),
+              const SliverToBoxAdapter(child: SizedBox(height: AppSpacing.md)),
 
               // 3. Category Filter Bar (Top Filters Horizontal Scroll)
               SliverToBoxAdapter(
                 child: SizedBox(
-                  height: 38,
+                  height: 40,
                   child: ListView.builder(
                     scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
                     itemCount: _categories.length,
                     itemBuilder: (context, i) {
                       final cat = _categories[i];
                       final isSel = _selectedCategory == cat['key'];
                       return Padding(
-                        padding: const EdgeInsets.only(right: 8),
+                        padding: const EdgeInsets.only(right: AppSpacing.sm),
                         child: ChoiceChip(
                           label: Text(cat['label']!),
                           selected: isSel,
@@ -495,11 +463,11 @@ class _CurrentAffairsScreenState extends ConsumerState<CurrentAffairsScreen> {
                             color: isSel ? AppColors.primaryBlue : borderCol,
                           ),
                           labelStyle: TextStyle(
-                            fontSize: 11,
+                            fontSize: AppFontSize.caption,
                             fontWeight: FontWeight.bold,
                             color: isSel ? Colors.white : textPrimary,
                           ),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.sheet)),
                         ),
                       );
                     },
@@ -511,35 +479,35 @@ class _CurrentAffairsScreenState extends ConsumerState<CurrentAffairsScreen> {
               if (hasActiveFilters)
                 SliverToBoxAdapter(
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                    padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.md, AppSpacing.lg, AppSpacing.xs),
                     child: Wrap(
                       spacing: 8,
-                      runSpacing: 6,
+                      runSpacing: 8,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         const Text(
                           'Active:',
-                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.textSecondary),
+                          style: TextStyle(fontSize: AppFontSize.caption, fontWeight: FontWeight.bold, color: AppColors.textSecondary),
                         ),
                         if (_selectedDate != null)
                           Chip(
-                            label: Text('Date: ${_formatDateKey(_selectedDate!)}', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold)),
+                            label: Text('Date: ${_formatDateKey(_selectedDate!)}', style: const TextStyle(fontSize: AppFontSize.caption, fontWeight: FontWeight.bold)),
                             deleteIcon: const Icon(Icons.close, size: 12),
                             onDeleted: () => setState(() => _selectedDate = null),
                             visualDensity: VisualDensity.compact,
-                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
                           ),
                         if (_selectedCategory != 'ALL')
                           Chip(
-                            label: Text('Topic: $_selectedCategory', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold)),
+                            label: Text('Topic: $_selectedCategory', style: const TextStyle(fontSize: AppFontSize.caption, fontWeight: FontWeight.bold)),
                             deleteIcon: const Icon(Icons.close, size: 12),
                             onDeleted: () => setState(() => _selectedCategory = 'ALL'),
                             visualDensity: VisualDensity.compact,
-                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
                           ),
                         if (_searchQuery.isNotEmpty)
                           Chip(
-                            label: Text('Search: "$_searchQuery"', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold)),
+                            label: Text('Search: "$_searchQuery"', style: const TextStyle(fontSize: AppFontSize.caption, fontWeight: FontWeight.bold)),
                             deleteIcon: const Icon(Icons.close, size: 12),
                             onDeleted: () {
                               setState(() {
@@ -548,28 +516,28 @@ class _CurrentAffairsScreenState extends ConsumerState<CurrentAffairsScreen> {
                               });
                             },
                             visualDensity: VisualDensity.compact,
-                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
                           ),
                         TextButton(
                           onPressed: _resetAllFilters,
                           style: TextButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
                             minimumSize: Size.zero,
                             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                           ),
-                          child: const Text('Clear All', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFFEF4444))),
+                          child: const Text('Clear All', style: TextStyle(fontSize: AppFontSize.caption, fontWeight: FontWeight.bold, color: Color(0xFFEF4444))),
                         ),
                       ],
                     ),
                   ),
                 ),
 
-              const SliverToBoxAdapter(child: SizedBox(height: 10)),
+              const SliverToBoxAdapter(child: SizedBox(height: AppSpacing.md)),
 
               // 5. Section Header & Quick Table of Contents / Index Button
               SliverToBoxAdapter(
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.xs),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
@@ -579,22 +547,20 @@ class _CurrentAffairsScreenState extends ConsumerState<CurrentAffairsScreen> {
                             _selectedDate != null
                                 ? 'Articles for ${_formatDateKey(_selectedDate!)}'
                                 : 'All Articles',
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w800,
+                            style: AppText.cardTitle.copyWith(
                               color: textPrimary,
                             ),
                           ),
-                          const SizedBox(width: 8),
+                          const SizedBox(width: AppSpacing.sm),
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
                             decoration: BoxDecoration(
                               color: AppColors.primaryOf(context).withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(10),
+                              borderRadius: BorderRadius.circular(AppRadius.md),
                             ),
                             child: Text(
                               '${filteredArticles.length} items',
-                              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.primaryOf(context)),
+                              style: TextStyle(fontSize: AppFontSize.caption, fontWeight: FontWeight.w800, color: AppColors.primaryOf(context)),
                             ),
                           ),
                         ],
@@ -602,17 +568,17 @@ class _CurrentAffairsScreenState extends ConsumerState<CurrentAffairsScreen> {
                       // View Index action button
                       InkWell(
                         onTap: () => _showIndexModal(context, filteredArticles),
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: BorderRadius.circular(AppRadius.sm),
                         child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
                           child: Row(
                             children: [
                               Icon(Icons.list_alt_rounded, size: 15, color: AppColors.primaryOf(context)),
-                              const SizedBox(width: 4),
+                              const SizedBox(width: AppSpacing.xs),
                               Text(
                                 'Topic Index',
                                 style: TextStyle(
-                                  fontSize: 12,
+                                  fontSize: AppFontSize.caption,
                                   fontWeight: FontWeight.bold,
                                   color: AppColors.primaryOf(context),
                                 ),
@@ -632,27 +598,27 @@ class _CurrentAffairsScreenState extends ConsumerState<CurrentAffairsScreen> {
                   hasScrollBody: false,
                   child: Center(
                     child: Padding(
-                      padding: const EdgeInsets.all(24),
+                      padding: const EdgeInsets.all(AppSpacing.xl),
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           const Icon(Icons.article_outlined, size: 48, color: AppColors.textMuted),
-                          const SizedBox(height: 12),
+                          const SizedBox(height: AppSpacing.md),
                           Text(
                             _selectedDate != null
                                 ? 'No current affairs published on ${_formatDateKey(_selectedDate!)}'
                                 : 'No articles match your search or filter',
                             textAlign: TextAlign.center,
-                            style: const TextStyle(color: AppColors.textMuted, fontSize: 13, fontWeight: FontWeight.w600),
+                            style: const TextStyle(color: AppColors.textMuted, fontSize: AppFontSize.body, fontWeight: FontWeight.w600),
                           ),
-                          const SizedBox(height: 12),
+                          const SizedBox(height: AppSpacing.md),
                           ElevatedButton.icon(
                             onPressed: _resetAllFilters,
                             icon: const Icon(Icons.refresh, size: 16),
                             label: const Text('Reset All Filters'),
                             style: ElevatedButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.md),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.md)),
                             ),
                           ),
                         ],
@@ -662,7 +628,7 @@ class _CurrentAffairsScreenState extends ConsumerState<CurrentAffairsScreen> {
                 )
               else
                 SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                  padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.md, AppSpacing.lg, AppSpacing.lg),
                   sliver: SliverList(
                     delegate: SliverChildBuilderDelegate(
                       (context, i) {
@@ -682,9 +648,9 @@ class _CurrentAffairsScreenState extends ConsumerState<CurrentAffairsScreen> {
           );
         },
         loading: () => ListView.separated(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(AppSpacing.lg),
           itemCount: 5,
-          separatorBuilder: (_, __) => const SizedBox(height: 10),
+          separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.md),
           itemBuilder: (_, __) => const LoadingShimmer(height: 80),
         ),
         error: (e, _) => Center(
@@ -692,7 +658,7 @@ class _CurrentAffairsScreenState extends ConsumerState<CurrentAffairsScreen> {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Text('Error: $e', style: const TextStyle(color: AppColors.error)),
-              const SizedBox(height: 10),
+              const SizedBox(height: AppSpacing.md),
               ElevatedButton(
                 onPressed: () => ref.invalidate(caEditionsProvider(_activeLang)),
                 child: const Text('Retry'),
@@ -700,6 +666,7 @@ class _CurrentAffairsScreenState extends ConsumerState<CurrentAffairsScreen> {
             ],
           ),
         ),
+      ),
       ),
     );
   }
@@ -715,15 +682,15 @@ class _CurrentAffairsScreenState extends ConsumerState<CurrentAffairsScreen> {
         }
       },
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
         decoration: BoxDecoration(
           color: isSel ? AppColors.primaryBlue : Colors.transparent,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(AppRadius.card),
         ),
         child: Text(
           label,
           style: TextStyle(
-            fontSize: 11,
+            fontSize: AppFontSize.caption,
             fontWeight: FontWeight.w800,
             color: isSel ? Colors.white : AppColors.primaryOf(context),
           ),
@@ -756,28 +723,26 @@ class _CurrentAffairsScreenState extends ConsumerState<CurrentAffairsScreen> {
               children: [
                 // Handle bar
                 Container(
-                  margin: const EdgeInsets.only(top: 10, bottom: 8),
+                  margin: const EdgeInsets.only(top: AppSpacing.md, bottom: AppSpacing.sm),
                   width: 36,
                   height: 4,
                   decoration: BoxDecoration(
                     color: Colors.grey.withValues(alpha: 0.3),
-                    borderRadius: BorderRadius.circular(2),
+                    borderRadius: BorderRadius.circular(4),
                   ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                  padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.xs, AppSpacing.lg, AppSpacing.md),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Row(
                         children: [
                           Icon(Icons.format_list_numbered_rounded, color: AppColors.primaryOf(context), size: 20),
-                          const SizedBox(width: 8),
+                          const SizedBox(width: AppSpacing.sm),
                           Text(
                             'Topics Index (${articles.length})',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w800,
+                            style: AppText.sectionTitle.copyWith(
                               color: textPrimary,
                             ),
                           ),
@@ -798,9 +763,9 @@ class _CurrentAffairsScreenState extends ConsumerState<CurrentAffairsScreen> {
                         )
                       : ListView.separated(
                           controller: scrollController,
-                          padding: const EdgeInsets.all(16),
+                          padding: const EdgeInsets.all(AppSpacing.lg),
                           itemCount: articles.length,
-                          separatorBuilder: (_, __) => const SizedBox(height: 8),
+                          separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.sm),
                           itemBuilder: (ctx, idx) {
                             final art = articles[idx];
                             return InkWell(
@@ -808,35 +773,35 @@ class _CurrentAffairsScreenState extends ConsumerState<CurrentAffairsScreen> {
                                 Navigator.pop(ctx);
                                 context.push('/current-affairs/article/${art.slug}?lang=$_activeLang');
                               },
-                              borderRadius: BorderRadius.circular(12),
+                              borderRadius: BorderRadius.circular(AppRadius.md),
                               child: Container(
-                                padding: const EdgeInsets.all(12),
+                                padding: const EdgeInsets.all(AppSpacing.md),
                                 decoration: BoxDecoration(
                                   color: Theme.of(context).brightness == Brightness.dark
                                       ? const Color(0xFF1E293B)
                                       : const Color(0xFFF8FAFC),
-                                  borderRadius: BorderRadius.circular(12),
+                                  borderRadius: BorderRadius.circular(AppRadius.md),
                                   border: Border.all(color: borderCol),
                                 ),
                                 child: Row(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                                      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
                                       decoration: BoxDecoration(
                                         color: AppColors.primaryOf(context).withValues(alpha: 0.15),
-                                        borderRadius: BorderRadius.circular(8),
+                                        borderRadius: BorderRadius.circular(AppRadius.sm),
                                       ),
                                       child: Text(
                                         '${idx + 1}',
                                         style: TextStyle(
-                                          fontSize: 11,
+                                          fontSize: AppFontSize.caption,
                                           fontWeight: FontWeight.w900,
                                           color: AppColors.primaryOf(context),
                                         ),
                                       ),
                                     ),
-                                    const SizedBox(width: 10),
+                                    const SizedBox(width: AppSpacing.md),
                                     Expanded(
                                       child: Column(
                                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -844,27 +809,27 @@ class _CurrentAffairsScreenState extends ConsumerState<CurrentAffairsScreen> {
                                           Text(
                                             art.getTitle(_activeLang),
                                             style: TextStyle(
-                                              fontSize: 13,
+                                              fontSize: AppFontSize.body,
                                               fontWeight: FontWeight.w700,
                                               color: textPrimary,
                                               height: 1.3,
                                             ),
                                           ),
-                                          const SizedBox(height: 4),
+                                          const SizedBox(height: AppSpacing.xs),
                                           Row(
                                             children: [
                                               Text(
                                                 art.category,
                                                 style: TextStyle(
-                                                  fontSize: 10,
+                                                  fontSize: AppFontSize.caption,
                                                   fontWeight: FontWeight.bold,
                                                   color: AppColors.primaryOf(context),
                                                 ),
                                               ),
-                                              const SizedBox(width: 8),
+                                              const SizedBox(width: AppSpacing.sm),
                                               Text(
                                                 art.publishedDate.isNotEmpty ? art.publishedDate : 'Today',
-                                                style: TextStyle(fontSize: 10, color: AppTheme.textSecondaryOf(context)),
+                                                style: TextStyle(fontSize: AppFontSize.caption, color: AppTheme.textSecondaryOf(context)),
                                               ),
                                             ],
                                           ),
@@ -904,13 +869,13 @@ class _CurrentAffairsScreenState extends ConsumerState<CurrentAffairsScreen> {
                     child: Center(
                       child: Text(
                         w,
-                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.textSecondary),
+                        style: const TextStyle(fontSize: AppFontSize.caption, fontWeight: FontWeight.bold, color: AppColors.textSecondary),
                       ),
                     ),
                   ))
               .toList(),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: AppSpacing.sm),
         // Days Grid
         GridView.builder(
           shrinkWrap: true,
@@ -951,7 +916,7 @@ class _CurrentAffairsScreenState extends ConsumerState<CurrentAffairsScreen> {
                           : Theme.of(context).brightness == Brightness.dark
                               ? const Color(0xFF1E293B)
                               : const Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(AppRadius.md),
                   border: Border.all(
                     color: isSelected
                         ? AppColors.primaryOf(context)
@@ -966,7 +931,7 @@ class _CurrentAffairsScreenState extends ConsumerState<CurrentAffairsScreen> {
                     Text(
                       '$day',
                       style: TextStyle(
-                        fontSize: 12,
+                        fontSize: AppFontSize.caption,
                         fontWeight: FontWeight.w800,
                         color: isSelected
                             ? Colors.white
@@ -977,7 +942,7 @@ class _CurrentAffairsScreenState extends ConsumerState<CurrentAffairsScreen> {
                     ),
                     if (hasEdition && !isSelected)
                       Container(
-                        margin: const EdgeInsets.only(top: 2),
+                        margin: const EdgeInsets.only(top: AppSpacing.xs),
                         width: 4,
                         height: 4,
                         decoration: BoxDecoration(
@@ -1022,31 +987,26 @@ class _ArticleCard extends StatelessWidget {
                 ? const Color(0xFFF43F5E)
                 : (category == 'ARUNACHAL')
                     ? const Color(0xFF10B981)
-                    : AppColors.primaryBlue;
+                    : AppTheme.primaryOf(context);
 
     final cardBg = AppTheme.cardBgOf(context);
     final borderCol = AppTheme.borderOf(context);
     final textPrimary = AppTheme.textPrimaryOf(context);
 
+    final muted = AppTheme.textMutedOf(context);
     return Container(
-      margin: const EdgeInsets.only(bottom: 12),
+      margin: const EdgeInsets.only(bottom: AppSpacing.lg),
       decoration: BoxDecoration(
         color: cardBg,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadius.card),
         border: Border.all(color: borderCol),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.02),
-            blurRadius: 8,
-            offset: const Offset(0, 3),
-          ),
-        ],
+        boxShadow: AppGlow.soft(context),
       ),
       child: InkWell(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadius.card),
         onTap: () => context.push('/current-affairs/article/${article.slug}?lang=$lang'),
         child: Padding(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(AppSpacing.lg),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1057,43 +1017,43 @@ class _ArticleCard extends StatelessWidget {
                     children: [
                       // Article sequential index badge (e.g. #01)
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                        margin: const EdgeInsets.only(right: 6),
+                        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
+                        margin: const EdgeInsets.only(right: AppSpacing.sm),
                         decoration: BoxDecoration(
                           color: textPrimary.withValues(alpha: 0.06),
-                          borderRadius: BorderRadius.circular(6),
+                          borderRadius: BorderRadius.circular(AppRadius.sm),
                         ),
                         child: Text(
                           '#${indexNumber.toString().padLeft(2, '0')}',
-                          style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: textPrimary),
+                          style: TextStyle(fontSize: AppFontSize.caption, fontWeight: FontWeight.w700, color: muted),
                         ),
                       ),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
                         decoration: BoxDecoration(
-                          color: color.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(6),
+                          color: color.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(AppRadius.sm),
                         ),
                         child: Text(
                           category,
-                          style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: color),
+                          style: TextStyle(fontSize: AppFontSize.caption, fontWeight: FontWeight.bold, color: color),
                         ),
                       ),
                     ],
                   ),
                   Row(
                     children: [
-                      Icon(Icons.schedule, size: 12, color: AppTheme.textSecondaryOf(context)),
-                      const SizedBox(width: 4),
+                      Icon(Icons.schedule, size: 12, color: muted),
+                      const SizedBox(width: AppSpacing.xs),
                       Text(
                         article.readingTime,
-                        style: TextStyle(fontSize: 10, color: AppTheme.textSecondaryOf(context)),
+                        style: TextStyle(fontSize: AppFontSize.caption, color: muted),
                       ),
                       if (article.publishedDate.isNotEmpty) ...[
-                        const SizedBox(width: 8),
+                        const SizedBox(width: AppSpacing.sm),
                         Text(
                           '• ${article.publishedDate}',
-                          style: TextStyle(fontSize: 10, color: AppTheme.textSecondaryOf(context)),
+                          style: TextStyle(fontSize: AppFontSize.caption, color: muted),
                         ),
                       ],
                     ],
@@ -1101,9 +1061,9 @@ class _ArticleCard extends StatelessWidget {
                 ],
               ),
               if (article.coverImageUrl != null && article.coverImageUrl!.isNotEmpty) ...[
-                const SizedBox(height: 10),
+                const SizedBox(height: AppSpacing.md),
                 ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(AppRadius.md),
                   child: AspectRatio(
                     aspectRatio: 16 / 9,
                     child: Image.network(
@@ -1115,26 +1075,24 @@ class _ArticleCard extends StatelessWidget {
                   ),
                 ),
               ],
-              const SizedBox(height: 10),
+              const SizedBox(height: AppSpacing.md),
               Text(
                 article.getTitle(lang),
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.bold,
+                style: AppText.sectionTitle.copyWith(
                   color: textPrimary,
                   height: 1.3,
                 ),
               ),
               if (article.getSummary(lang).isNotEmpty) ...[
-                const SizedBox(height: 6),
+                const SizedBox(height: AppSpacing.sm),
                 Text(
                   article.getSummary(lang),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 12, color: AppTheme.textSecondaryOf(context), height: 1.4),
+                  style: AppText.body.copyWith(color: muted, height: 1.45),
                 ),
               ],
-              const SizedBox(height: 8),
+              const SizedBox(height: AppSpacing.md),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
@@ -1142,7 +1100,7 @@ class _ArticleCard extends StatelessWidget {
                     Expanded(
                       child: Text(
                         article.tags.take(2).map((t) => '#$t').join(' '),
-                        style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: AppColors.primaryOf(context)),
+                        style: TextStyle(fontSize: AppFontSize.caption, fontWeight: FontWeight.w500, color: muted),
                         overflow: TextOverflow.ellipsis,
                       ),
                     )
@@ -1152,9 +1110,9 @@ class _ArticleCard extends StatelessWidget {
                     children: [
                       Text(
                         'Read Analysis',
-                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.primaryOf(context)),
+                        style: TextStyle(fontSize: AppFontSize.caption, fontWeight: FontWeight.bold, color: AppColors.primaryOf(context)),
                       ),
-                      const SizedBox(width: 2),
+                      const SizedBox(width: AppSpacing.xs),
                       Icon(Icons.arrow_forward_ios_rounded, size: 10, color: AppColors.primaryOf(context)),
                     ],
                   ),

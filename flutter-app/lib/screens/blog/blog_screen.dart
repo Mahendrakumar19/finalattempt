@@ -30,7 +30,7 @@ class _BlogScreenState extends ConsumerState<BlogScreen> {
         children: [
           // Filter Tabs (All, English Medium, हिन्दी माध्यम)
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.sm),
             color: cardBg,
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
@@ -41,13 +41,13 @@ class _BlogScreenState extends ConsumerState<BlogScreen> {
                     selected: _targetLang == 'all',
                     onTap: () => setState(() => _targetLang = 'all'),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: AppSpacing.sm),
                   _LangChip(
                     label: 'English Medium',
                     selected: _targetLang == 'english',
                     onTap: () => setState(() => _targetLang = 'english'),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: AppSpacing.sm),
                   _LangChip(
                     label: '🇮🇳 हिन्दी माध्यम (Hindi)',
                     selected: _targetLang == 'hindi',
@@ -73,16 +73,16 @@ class _BlogScreenState extends ConsumerState<BlogScreen> {
                   return const Center(child: Text('No articles found in this section', style: TextStyle(color: AppTheme.textMuted)));
                 }
                 return ListView.separated(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.all(AppSpacing.lg),
                   itemCount: published.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 12),
+                  separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.md),
                   itemBuilder: (_, i) => _BlogCard(blog: published[i]),
                 );
               },
               loading: () => ListView.separated(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(AppSpacing.lg),
                 itemCount: 5,
-                separatorBuilder: (_, __) => const SizedBox(height: 12),
+                separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.md),
                 itemBuilder: (_, __) => const LoadingShimmer(height: 120),
               ),
               error: (e, _) => Center(child: Text('Error: $e', style: const TextStyle(color: AppTheme.error))),
@@ -106,16 +106,16 @@ class _LangChip extends StatelessWidget {
       onTap: onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 150),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.sm),
         decoration: BoxDecoration(
           color: selected ? AppTheme.primaryBlue : AppTheme.cardBgOf(context),
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(AppRadius.sheet),
           border: Border.all(color: selected ? AppTheme.primaryBlue : AppTheme.borderOf(context)),
         ),
         child: Text(
           label,
           style: TextStyle(
-            fontSize: 11,
+            fontSize: AppFontSize.caption,
             fontWeight: FontWeight.bold,
             color: selected ? Colors.white : AppTheme.textPrimaryOf(context),
           ),
@@ -143,10 +143,10 @@ class _BlogCard extends StatelessWidget {
     return GestureDetector(
       onTap: () => context.push('/blog/${blog.id}'),
       child: Container(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(AppSpacing.md),
         decoration: BoxDecoration(
           color: cardBg,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(AppRadius.card),
           border: Border.all(color: borderCol),
           boxShadow: [
             BoxShadow(
@@ -162,22 +162,22 @@ class _BlogCard extends StatelessWidget {
             // Image
             if (blog.displayImage.isNotEmpty)
               ClipRRect(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(AppRadius.md),
                 child: CachedNetworkImage(
                   imageUrl: _resolveUrl(blog.displayImage),
-                  width: 95,
-                  height: 95,
+                  width: 96,
+                  height: 96,
                   fit: BoxFit.cover,
                   errorWidget: (_, __, ___) => Container(
-                    width: 95,
-                    height: 95,
+                    width: 96,
+                    height: 96,
                     color: AppTheme.primaryBlue.withValues(alpha: 0.1),
-                    child: const Icon(Icons.article_rounded, color: AppTheme.primaryBlue, size: 28),
+                    child: Icon(Icons.article_rounded, color: AppTheme.primaryOf(context), size: 28),
                   ),
                 ),
               ),
 
-            const SizedBox(width: 12),
+            const SizedBox(width: AppSpacing.md),
 
             // Content
             Expanded(
@@ -186,37 +186,37 @@ class _BlogCard extends StatelessWidget {
                 children: [
                   if (blog.category != null)
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF59E0B).withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(6),
+                        color: _categoryColor(blog.category!).withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(
                         blog.category!.toUpperCase(),
-                        style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w800, color: Color(0xFFD97706)),
+                        style: TextStyle(fontSize: AppFontSize.caption, fontWeight: FontWeight.w800, color: _categoryColor(blog.category!)),
                       ),
                     ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: AppSpacing.sm),
                   Text(
                     blog.title,
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: textPrimary, height: 1.3),
+                    style: TextStyle(fontSize: AppFontSize.body, fontWeight: FontWeight.w800, color: textPrimary, height: 1.3),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: AppSpacing.sm),
                   Text(
                     blog.preview,
-                    style: TextStyle(fontSize: 11, color: AppTheme.textMutedOf(context), height: 1.4),
+                    style: TextStyle(fontSize: AppFontSize.caption, color: AppTheme.textMutedOf(context), height: 1.4),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: AppSpacing.sm),
                   Row(
                     children: [
                       // Author Photo Avatar
                       if (blog.displayAuthorImage.isNotEmpty)
                         ClipRRect(
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: BorderRadius.circular(AppRadius.md),
                           child: CachedNetworkImage(
                             imageUrl: _resolveUrl(blog.displayAuthorImage),
                             width: 16,
@@ -227,18 +227,18 @@ class _BlogCard extends StatelessWidget {
                         )
                       else
                         const Icon(Icons.person_rounded, size: 14, color: AppTheme.primaryBlue),
-                      const SizedBox(width: 4),
+                      const SizedBox(width: AppSpacing.xs),
                       Expanded(
                         child: Text(
                           blog.displayAuthor,
-                          style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: textPrimary),
+                          style: TextStyle(fontSize: AppFontSize.caption, fontWeight: FontWeight.w700, color: textPrimary),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
                       if (blog.readTime != null) ...[
                         Text(' • ', style: TextStyle(color: AppTheme.textMutedOf(context))),
-                        Text(blog.readTime!, style: TextStyle(fontSize: 10, color: AppTheme.textMutedOf(context))),
+                        Text(blog.readTime!, style: TextStyle(fontSize: AppFontSize.caption, color: AppTheme.textMutedOf(context))),
                       ],
                     ],
                   ),
@@ -250,4 +250,23 @@ class _BlogCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Stable colour per category so readers can tell National, International, etc. apart at a glance.
+Color _categoryColor(String category) {
+  const palette = [
+    Color(0xFFB45309), // amber
+    Color(0xFF1D4ED8), // blue
+    Color(0xFF047857), // green
+    Color(0xFF7C3AED), // violet
+    Color(0xFFBE123C), // rose
+    Color(0xFF0E7490), // teal
+  ];
+  final key = category.trim().toLowerCase();
+  if (key.contains('international')) return palette[1];
+  if (key.contains('national')) return palette[0];
+  if (key.contains('bihar') || key.contains('state')) return palette[2];
+  if (key.contains('econom')) return palette[5];
+  if (key.contains('strategy')) return palette[3];
+  return palette[key.codeUnits.fold<int>(0, (a, b) => a + b) % palette.length];
 }

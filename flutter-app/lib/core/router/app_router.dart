@@ -3,6 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../providers/auth_provider.dart';
 import '../../screens/splash/splash_screen.dart';
+import '../../screens/student/id_card_screen.dart';
+import '../../screens/student/payments_screen.dart';
+import '../../screens/progress/progress_screen.dart';
 import '../../screens/home/home_screen.dart';
 import '../../screens/courses/courses_screen.dart';
 import '../../screens/courses/course_detail_screen.dart';
@@ -98,6 +101,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(path: '/about', builder: (_, __) => const AboutScreen()),
           GoRoute(path: '/student/dashboard', builder: (_, __) => const StudentDashboardScreen()),
           GoRoute(path: '/student/profile', builder: (_, __) => const StudentProfileScreen()),
+          GoRoute(path: '/student/id-card', builder: (_, __) => const IdCardScreen()),
+          GoRoute(path: '/student/payments', builder: (_, __) => const PaymentsScreen()),
+          GoRoute(path: '/progress', builder: (_, __) => const ProgressScreen()),
+          GoRoute(path: '/planner', builder: (_, __) => const PlannerScreen()),
+          GoRoute(
+            path: '/student/receipt/:no',
+            builder: (_, state) => ReceiptScreen(receiptNumber: state.pathParameters['no'] ?? ''),
+          ),
           GoRoute(path: '/chat', builder: (_, __) => const ChatScreen()),
           GoRoute(path: '/explore', builder: (_, __) => const ExploreScreen()),
           GoRoute(path: '/downloads/useful-documents', builder: (_, __) => const UsefulDocumentsScreen()),

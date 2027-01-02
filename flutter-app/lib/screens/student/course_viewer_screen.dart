@@ -143,7 +143,7 @@ class _CourseViewerScreenState extends ConsumerState<CourseViewerScreen>
         elevation: 0,
         title: Text(
           widget.courseTitle,
-          style: TextStyle(color: textPrimary, fontSize: 16, fontWeight: FontWeight.bold),
+          style: TextStyle(color: textPrimary, fontSize: AppFontSize.title, fontWeight: FontWeight.bold),
         ),
         leading: IconButton(
           icon: Icon(Icons.arrow_back, color: textPrimary),
@@ -197,15 +197,15 @@ class _CourseViewerScreenState extends ConsumerState<CourseViewerScreen>
   Widget _buildErrorWidget() {
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(24.0),
+        padding: const EdgeInsets.all(AppSpacing.xl),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             const Icon(Icons.error_outline, size: 50, color: AppTheme.error),
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpacing.md),
             Text(
               _error ?? 'Unknown error',
-              style: const TextStyle(color: AppTheme.textMuted, fontSize: 14),
+              style: const TextStyle(color: AppTheme.textMuted, fontSize: AppFontSize.body),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 20),
@@ -229,7 +229,7 @@ class _CourseViewerScreenState extends ConsumerState<CourseViewerScreen>
           child: const Center(
             child: Text(
               'Select a lesson to begin learning',
-              style: TextStyle(color: Colors.white60, fontSize: 14),
+              style: TextStyle(color: Colors.white60, fontSize: AppFontSize.body),
             ),
           ),
         ),
@@ -287,9 +287,9 @@ class _CourseViewerScreenState extends ConsumerState<CourseViewerScreen>
                                 ? (isLive ? Colors.redAccent : AppTheme.primaryBlue)
                                 : Colors.white38,
                           ),
-                          const SizedBox(height: 8),
+                          const SizedBox(height: AppSpacing.sm),
                           Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
                             child: Text(
                               title,
                               style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
@@ -298,12 +298,12 @@ class _CourseViewerScreenState extends ConsumerState<CourseViewerScreen>
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
-                          const SizedBox(height: 6),
+                          const SizedBox(height: AppSpacing.sm),
                           Text(
                             videoUrl != null
                                 ? (isLive ? 'Tap to join live session' : 'Tap to play video')
                                 : 'No direct video stream linked',
-                            style: const TextStyle(color: Colors.white70, fontSize: 12),
+                            style: const TextStyle(color: Colors.white70, fontSize: AppFontSize.caption),
                           ),
                         ],
                       ),
@@ -314,16 +314,16 @@ class _CourseViewerScreenState extends ConsumerState<CourseViewerScreen>
                     top: 12,
                     left: 12,
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.xs),
                       decoration: BoxDecoration(
                         color: Colors.redAccent,
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(AppRadius.md),
                       ),
                       child: const Row(
                         children: [
                           Icon(Icons.circle, size: 8, color: Colors.white),
-                          SizedBox(width: 6),
-                          Text('LIVE SESSION', style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold)),
+                          SizedBox(width: AppSpacing.sm),
+                          Text('LIVE SESSION', style: TextStyle(color: Colors.white, fontSize: AppFontSize.caption, fontWeight: FontWeight.bold)),
                         ],
                       ),
                     ),
@@ -333,25 +333,25 @@ class _CourseViewerScreenState extends ConsumerState<CourseViewerScreen>
             ),
           ),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
             child: Row(
               children: [
                 Expanded(
                   child: Text(
                     title,
-                    style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold),
+                    style: const TextStyle(color: Colors.white, fontSize: AppFontSize.body, fontWeight: FontWeight.bold),
                   ),
                 ),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
                   decoration: BoxDecoration(
                     color: Colors.white10,
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
                     border: Border.all(color: Colors.white12),
                   ),
                   child: Text(
                     _activeLesson!['duration']?.toString() ?? 'Lecture',
-                    style: const TextStyle(color: Colors.white70, fontSize: 11),
+                    style: const TextStyle(color: Colors.white70, fontSize: AppFontSize.caption),
                   ),
                 ),
               ],
@@ -360,10 +360,10 @@ class _CourseViewerScreenState extends ConsumerState<CourseViewerScreen>
           // Attached Study Notes & DPP Download Action Bar
           if (_activeLesson!['notesPdfUrl'] != null || _activeLesson!['dppPdfUrl'] != null)
             Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+              padding: const EdgeInsets.fromLTRB(AppSpacing.md, 0, AppSpacing.md, AppSpacing.md),
               child: Wrap(
                 spacing: 8,
-                runSpacing: 6,
+                runSpacing: 8,
                 children: [
                   if (_activeLesson!['notesPdfUrl'] != null)
                     InkWell(
@@ -376,18 +376,18 @@ class _CourseViewerScreenState extends ConsumerState<CourseViewerScreen>
                         }
                       },
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
                         decoration: BoxDecoration(
                           color: Colors.amber.withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: BorderRadius.circular(AppRadius.sm),
                           border: Border.all(color: Colors.amber.withValues(alpha: 0.3)),
                         ),
                         child: const Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Icon(Icons.description, size: 14, color: Colors.amber),
-                            SizedBox(width: 5),
-                            Text('Class Notes (PDF)', style: TextStyle(color: Colors.amber, fontSize: 11, fontWeight: FontWeight.bold)),
+                            SizedBox(width: AppSpacing.xs),
+                            Text('Class Notes (PDF)', style: TextStyle(color: Colors.amber, fontSize: AppFontSize.caption, fontWeight: FontWeight.bold)),
                           ],
                         ),
                       ),
@@ -403,18 +403,18 @@ class _CourseViewerScreenState extends ConsumerState<CourseViewerScreen>
                         }
                       },
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
                         decoration: BoxDecoration(
                           color: AppTheme.primaryBlue.withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: BorderRadius.circular(AppRadius.sm),
                           border: Border.all(color: AppTheme.primaryBlue.withValues(alpha: 0.3)),
                         ),
                         child: const Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Icon(Icons.assignment_outlined, size: 14, color: Colors.lightBlueAccent),
-                            SizedBox(width: 5),
-                            Text('Daily Practice (DPP)', style: TextStyle(color: Colors.lightBlueAccent, fontSize: 11, fontWeight: FontWeight.bold)),
+                            SizedBox(width: AppSpacing.xs),
+                            Text('Daily Practice (DPP)', style: TextStyle(color: Colors.lightBlueAccent, fontSize: AppFontSize.caption, fontWeight: FontWeight.bold)),
                           ],
                         ),
                       ),
@@ -438,7 +438,7 @@ class _CourseViewerScreenState extends ConsumerState<CourseViewerScreen>
     }
 
     return ListView.builder(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppSpacing.lg),
       itemCount: _sections.length,
       itemBuilder: (context, sIndex) {
         final sec = _sections[sIndex];
@@ -446,19 +446,19 @@ class _CourseViewerScreenState extends ConsumerState<CourseViewerScreen>
 
         return Card(
           color: cardBg,
-          margin: const EdgeInsets.only(bottom: 12),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          margin: const EdgeInsets.only(bottom: AppSpacing.md),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.md)),
           child: ExpansionTile(
             initiallyExpanded: sIndex == 0,
             iconColor: AppTheme.primaryBlue,
             collapsedIconColor: AppTheme.textMuted,
             title: Text(
               sec['title']?.toString() ?? 'Chapter ${sIndex + 1}',
-              style: TextStyle(color: textPrimary, fontWeight: FontWeight.bold, fontSize: 14),
+              style: TextStyle(color: textPrimary, fontWeight: FontWeight.bold, fontSize: AppFontSize.body),
             ),
             subtitle: Text(
               '${lessons.length} items',
-              style: const TextStyle(color: AppTheme.textMuted, fontSize: 12),
+              style: const TextStyle(color: AppTheme.textMuted, fontSize: AppFontSize.caption),
             ),
             children: lessons.map((les) {
               final isSelected = _activeLesson != null && _activeLesson!['id'] == les['id'];
@@ -484,16 +484,16 @@ class _CourseViewerScreenState extends ConsumerState<CourseViewerScreen>
                   les['title']?.toString() ?? 'Untitled Lesson',
                   style: TextStyle(
                     color: isLocked ? AppTheme.textMuted : textPrimary,
-                    fontSize: 13,
+                    fontSize: AppFontSize.body,
                     fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
                   ),
                 ),
                 subtitle: Text(
                   les['duration']?.toString() ?? (isLive ? 'Live Stream' : 'Video'),
-                  style: const TextStyle(color: AppTheme.textMuted, fontSize: 11),
+                  style: const TextStyle(color: AppTheme.textMuted, fontSize: AppFontSize.caption),
                 ),
                 trailing: isSelected
-                    ? const Icon(Icons.volume_up, color: AppTheme.primaryBlue, size: 18)
+                    ? Icon(Icons.volume_up, color: AppTheme.primaryOf(context), size: 18)
                     : null,
                 onTap: () => _playLesson(les),
               );
@@ -521,17 +521,17 @@ class _CourseViewerScreenState extends ConsumerState<CourseViewerScreen>
     if (liveLessons.isEmpty) {
       return Center(
         child: Padding(
-          padding: const EdgeInsets.all(24.0),
+          padding: const EdgeInsets.all(AppSpacing.xl),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Icon(Icons.sensors_off, size: 48, color: Colors.grey.shade600),
-              const SizedBox(height: 12),
+              const SizedBox(height: AppSpacing.md),
               Text('No Live Classes Scheduled Right Now', style: TextStyle(color: textPrimary, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 6),
+              const SizedBox(height: AppSpacing.sm),
               const Text(
                 'Check back during batch class hours or view recorded lectures in the curriculum tab.',
-                style: TextStyle(color: AppTheme.textMuted, fontSize: 12),
+                style: TextStyle(color: AppTheme.textMuted, fontSize: AppFontSize.caption),
                 textAlign: TextAlign.center,
               ),
             ],
@@ -541,24 +541,24 @@ class _CourseViewerScreenState extends ConsumerState<CourseViewerScreen>
     }
 
     return ListView.builder(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppSpacing.lg),
       itemCount: liveLessons.length,
       itemBuilder: (context, index) {
         final les = liveLessons[index];
         return Card(
           color: cardBg,
-          margin: const EdgeInsets.only(bottom: 12),
+          margin: const EdgeInsets.only(bottom: AppSpacing.md),
           child: ListTile(
             leading: const CircleAvatar(
               backgroundColor: Colors.redAccent,
               child: Icon(Icons.live_tv, color: Colors.white, size: 20),
             ),
             title: Text(les['title']?.toString() ?? 'Live Session', style: TextStyle(color: textPrimary, fontWeight: FontWeight.bold)),
-            subtitle: Text(les['liveScheduledAt']?.toString() ?? 'Scheduled Live', style: const TextStyle(color: AppTheme.textMuted, fontSize: 12)),
+            subtitle: Text(les['liveScheduledAt']?.toString() ?? 'Scheduled Live', style: const TextStyle(color: AppTheme.textMuted, fontSize: AppFontSize.caption)),
             trailing: ElevatedButton(
               onPressed: () => _playLesson(les),
               style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent),
-              child: const Text('Join Now', style: TextStyle(color: Colors.white, fontSize: 12)),
+              child: const Text('Join Now', style: TextStyle(color: Colors.white, fontSize: AppFontSize.caption)),
             ),
           ),
         );
@@ -577,17 +577,17 @@ class _CourseViewerScreenState extends ConsumerState<CourseViewerScreen>
     }
 
     return ListView.builder(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppSpacing.lg),
       itemCount: _quizzes.length,
       itemBuilder: (context, index) {
         final quiz = _quizzes[index];
         return Card(
           color: cardBg,
-          margin: const EdgeInsets.only(bottom: 12),
+          margin: const EdgeInsets.only(bottom: AppSpacing.md),
           child: ListTile(
-            leading: const Icon(Icons.quiz, color: AppTheme.primaryBlue, size: 28),
+            leading: Icon(Icons.quiz, color: AppTheme.primaryOf(context), size: 28),
             title: Text(quiz['title']?.toString() ?? 'Practice Quiz', style: TextStyle(color: textPrimary, fontWeight: FontWeight.bold)),
-            subtitle: Text('${quiz['totalQuestions'] ?? 10} Questions • ${quiz['duration'] ?? '15 mins'}', style: const TextStyle(color: AppTheme.textMuted, fontSize: 12)),
+            subtitle: Text('${quiz['totalQuestions'] ?? 10} Questions • ${quiz['duration'] ?? '15 mins'}', style: const TextStyle(color: AppTheme.textMuted, fontSize: AppFontSize.caption)),
             trailing: ElevatedButton(
               onPressed: () {
                 final qId = quiz['id']?.toString();
@@ -596,7 +596,7 @@ class _CourseViewerScreenState extends ConsumerState<CourseViewerScreen>
                 }
               },
               style: ElevatedButton.styleFrom(backgroundColor: AppTheme.primaryBlue),
-              child: const Text('Start Quiz', style: TextStyle(color: Colors.white, fontSize: 12)),
+              child: const Text('Start Quiz', style: TextStyle(color: Colors.white, fontSize: AppFontSize.caption)),
             ),
           ),
         );
@@ -615,20 +615,20 @@ class _CourseViewerScreenState extends ConsumerState<CourseViewerScreen>
     }
 
     return ListView.builder(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppSpacing.lg),
       itemCount: _assignments.length,
       itemBuilder: (context, index) {
         final assign = _assignments[index];
         return Card(
           color: cardBg,
-          margin: const EdgeInsets.only(bottom: 12),
+          margin: const EdgeInsets.only(bottom: AppSpacing.md),
           child: ListTile(
             leading: const Icon(Icons.assignment, color: Colors.amber, size: 28),
             title: Text(assign['title']?.toString() ?? 'Mains Answer Copy', style: TextStyle(color: textPrimary, fontWeight: FontWeight.bold)),
-            subtitle: Text('Due: ${assign['dueDate'] ?? 'Open Submission'}', style: const TextStyle(color: AppTheme.textMuted, fontSize: 12)),
+            subtitle: Text('Due: ${assign['dueDate'] ?? 'Open Submission'}', style: const TextStyle(color: AppTheme.textMuted, fontSize: AppFontSize.caption)),
             trailing: OutlinedButton.icon(
               icon: const Icon(Icons.upload_file, size: 16, color: AppTheme.primaryBlue),
-              label: const Text('Submit', style: TextStyle(color: AppTheme.primaryBlue, fontSize: 12)),
+              label: const Text('Submit', style: TextStyle(color: AppTheme.primaryBlue, fontSize: AppFontSize.caption)),
               onPressed: () => _showUploadDialog(assign['id']?.toString() ?? ''),
             ),
           ),
@@ -652,9 +652,9 @@ class _CourseViewerScreenState extends ConsumerState<CourseViewerScreen>
           children: [
             const Text(
               'Paste your scanned PDF drive link or file URL below for evaluation:',
-              style: TextStyle(color: AppTheme.textMuted, fontSize: 12),
+              style: TextStyle(color: AppTheme.textMuted, fontSize: AppFontSize.caption),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpacing.md),
             TextField(
               controller: textController,
               style: TextStyle(color: textPrimary),

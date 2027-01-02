@@ -71,6 +71,15 @@ class ApiService {
     }
   }
 
+  Future<dynamic> delete(String path, {dynamic data}) async {
+    try {
+      final res = await _dio.delete(path, data: data);
+      return res.data;
+    } on DioException catch (e) {
+      throw _handleError(e);
+    }
+  }
+
   Future<dynamic> uploadFile(String path, List<int> bytes, String filename) async {
     try {
       final formData = FormData.fromMap({

@@ -14,7 +14,7 @@ class ThemeModeNotifier extends StateNotifier<ThemeMode> {
   final StorageService _storage;
   static const _keyThemeMode = 'theme_mode_preference';
 
-  ThemeModeNotifier(this._storage) : super(ThemeMode.light) {
+  ThemeModeNotifier(this._storage) : super(ThemeMode.system) {
     _loadTheme();
   }
 
@@ -27,7 +27,7 @@ class ThemeModeNotifier extends StateNotifier<ThemeMode> {
     } else if (saved == 'system') {
       state = ThemeMode.system;
     } else {
-      state = ThemeMode.light; // Default to light theme matching visual design reference
+      state = ThemeMode.system; // First launch: follow the phone's light/dark setting
     }
   }
 
@@ -36,8 +36,13 @@ class ThemeModeNotifier extends StateNotifier<ThemeMode> {
     await _storage.prefs.setString(_keyThemeMode, mode.name);
   }
 
+  /// Flips what is on screen now. In "system" mode it reads the phone's
+  /// current brightness so the tap always visibly changes the theme.
   void toggleTheme() {
-    if (state == ThemeMode.dark) {
+    final nowDark = state == ThemeMode.dark ||
+        (state == ThemeMode.system &&
+            WidgetsBinding.instance.platformDispatcher.platformBrightness == Brightness.dark);
+    if (nowDark) {
       setThemeMode(ThemeMode.light);
     } else {
       setThemeMode(ThemeMode.dark);

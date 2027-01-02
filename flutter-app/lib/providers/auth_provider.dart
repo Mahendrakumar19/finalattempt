@@ -17,6 +17,8 @@ class AuthState {
   final String? userEmail;
   final String? userRole;
   final String? userMobile;
+  final String? avatarUrl;
+  final String? targetExam;
   final bool isLoading;
   final String? error;
 
@@ -27,6 +29,8 @@ class AuthState {
     this.userEmail,
     this.userRole,
     this.userMobile,
+    this.avatarUrl,
+    this.targetExam,
     this.isLoading = false,
     this.error,
   });
@@ -38,6 +42,9 @@ class AuthState {
     String? userEmail,
     String? userRole,
     String? userMobile,
+    String? avatarUrl,
+    bool clearAvatar = false,
+    String? targetExam,
     bool? isLoading,
     String? error,
   }) => AuthState(
@@ -47,6 +54,8 @@ class AuthState {
     userEmail: userEmail ?? this.userEmail,
     userRole: userRole ?? this.userRole,
     userMobile: userMobile ?? this.userMobile,
+    avatarUrl: clearAvatar ? null : (avatarUrl ?? this.avatarUrl),
+    targetExam: targetExam ?? this.targetExam,
     isLoading: isLoading ?? this.isLoading,
     error: error,
   );
@@ -62,15 +71,32 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
   void _init() {
     if (_storage.isLoggedIn()) {
-      state = state.copyWith(
-        isLoggedIn: true,
-        userId: _storage.getUserId(),
-        userName: _storage.getUserName(),
-        userEmail: _storage.getUserEmail(),
-        userRole: _storage.getUserRole(),
-        userMobile: _storage.getUserMobile(),
-      );
+      _loadFromStorage(isLoggedIn: true);
+      refreshProfile();
     }
+  }
+
+  void _loadFromStorage({bool? isLoggedIn, bool? isLoading}) {
+    final avatar = _storage.getAvatarUrl();
+    state = state.copyWith(
+      isLoggedIn: isLoggedIn,
+      isLoading: isLoading,
+      userId: _storage.getUserId(),
+      userName: _storage.getUserName(),
+      userEmail: _storage.getUserEmail(),
+      userRole: _storage.getUserRole(),
+      userMobile: _storage.getUserMobile(),
+      targetExam: _storage.getTargetExam(),
+      avatarUrl: avatar,
+      clearAvatar: avatar == null,
+    );
+  }
+
+  /// Pulls the latest name, mobile, exam and photo from the server,
+  /// so changes made on the website show up in the app too.
+  Future<void> refreshProfile() async {
+    final user = await _authService.fetchMe();
+    if (user != null && mounted && state.isLoggedIn) _loadFromStorage();
   }
 
   Future<String?> login(String email, String password) async {
@@ -78,15 +104,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
     try {
       final result = await _authService.login(email, password);
       if (result['success'] == true) {
-        state = state.copyWith(
-          isLoggedIn: true,
-          isLoading: false,
-          userId: _storage.getUserId(),
-          userName: _storage.getUserName(),
-          userEmail: _storage.getUserEmail(),
-          userRole: _storage.getUserRole(),
-          userMobile: _storage.getUserMobile(),
-        );
+        _loadFromStorage(isLoggedIn: true, isLoading: false);
+        refreshProfile();
         return null;
       } else {
         state = state.copyWith(isLoading: false, error: result['error']);
@@ -115,15 +134,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
         targetExam: targetExam,
       );
       if (result['success'] == true) {
-        state = state.copyWith(
-          isLoggedIn: true,
-          isLoading: false,
-          userId: _storage.getUserId(),
-          userName: _storage.getUserName(),
-          userEmail: _storage.getUserEmail(),
-          userRole: _storage.getUserRole(),
-          userMobile: _storage.getUserMobile(),
-        );
+        _loadFromStorage(isLoggedIn: true, isLoading: false);
+        refreshProfile();
         return null;
       } else {
         state = state.copyWith(isLoading: false, error: result['error']);
@@ -135,13 +147,29 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
   }
 
-  Future<void> updateProfile({
+  /// Saves on the server first; the phone copy is only updated when the server accepts it.
+  Future<String?> updateProfile({
     required String name,
     String? mobile,
     String? targetExam,
   }) async {
-    await _storage.saveUserProfile(name: name, mobile: mobile, targetExam: targetExam);
-    state = state.copyWith(userName: name);
+    final error = await _authService.updateProfile(
+      fullName: name,
+      mobile: mobile,
+      targetExam: targetExam,
+    );
+    if (error == null) _loadFromStorage();
+    return error;
+  }
+
+  Future<String?> uploadAvatar(List<int> bytes, String filename) async {
+    final error = await _authService.uploadAvatar(
+      bytes,
+      filename,
+      state.userName ?? _storage.getUserName() ?? 'Student',
+    );
+    if (error == null) _loadFromStorage();
+    return error;
   }
 
   Future<void> logout() async {

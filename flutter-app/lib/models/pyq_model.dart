@@ -21,7 +21,7 @@ class PyqExamModel {
     code: json['code'],
     slug: json['slug'],
     logoUrl: json['logoUrl'] ?? (json['logo'] is Map ? json['logo']['storagePath'] : null),
-    isActive: json['isActive'] ?? true,
+    isActive: _asBool(json['isActive'], true),
   );
 }
 
@@ -86,4 +86,13 @@ class PyqModel {
       sortOrder: instance.sortOrder,
     );
   }
+}
+
+/// The API sends flags as true/false, 1/0 or "1"/"0"; a plain cast fails on 1.
+bool _asBool(dynamic v, bool fallback) {
+  if (v == null) return fallback;
+  if (v is bool) return v;
+  if (v is num) return v != 0;
+  final s = v.toString().toLowerCase();
+  return s == 'true' || s == '1';
 }

@@ -7,10 +7,16 @@ import '../core/theme/app_theme.dart';
 import '../providers/notifications_provider.dart';
 import 'notifications_modal.dart';
 
+/// Opens the English / Hindi picker from anywhere (Explore > Preferences).
+void showLanguageSelector(BuildContext context, WidgetRef ref) =>
+    const TopHeaderActions()._showLanguageSelector(context, ref, ref.read(appLanguageProvider));
+
 class TopHeaderActions extends ConsumerWidget {
   /// Compact = bell + avatar only (for inner screens). Theme and language live on Home.
   final bool compact;
-  const TopHeaderActions({super.key, this.compact = false});
+  /// Hide the avatar on screens that are already the student's own area.
+  final bool showAvatar;
+  const TopHeaderActions({super.key, this.compact = false, this.showAvatar = true});
 
   void _showLanguageSelector(BuildContext context, WidgetRef ref, String currentLang) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -22,7 +28,7 @@ class TopHeaderActions extends ConsumerWidget {
       builder: (context) {
         return SafeArea(
           child: Container(
-            padding: const EdgeInsets.fromLTRB(22, 20, 22, 28),
+            padding: const EdgeInsets.fromLTRB(AppSpacing.xl, 20, AppSpacing.xl, 28),
             decoration: BoxDecoration(
               color: AppTheme.cardBgOf(context),
               borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
@@ -40,36 +46,34 @@ class TopHeaderActions extends ConsumerWidget {
                     height: 4,
                     decoration: BoxDecoration(
                       color: isDark ? Colors.white30 : Colors.grey.shade400,
-                      borderRadius: BorderRadius.circular(2),
+                      borderRadius: BorderRadius.circular(4),
                     ),
                   ),
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: 20),
                 Row(
                   children: [
                     Container(
-                      padding: const EdgeInsets.all(8),
+                      padding: const EdgeInsets.all(AppSpacing.sm),
                       decoration: BoxDecoration(
                         color: AppTheme.primaryBlue.withValues(alpha: 0.12),
                         shape: BoxShape.circle,
                       ),
-                      child: const Icon(Icons.language_rounded, color: AppTheme.primaryBlue, size: 20),
+                      child: Icon(Icons.language_rounded, color: AppTheme.primaryOf(context), size: 20),
                     ),
-                    const SizedBox(width: 12),
+                    const SizedBox(width: AppSpacing.md),
                     Text(
                       'Select Application Language',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
+                      style: AppText.sectionTitle.copyWith(
                         color: AppTheme.textPrimaryOf(context),
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: AppSpacing.sm),
                 Text(
                   'Choose your preferred language for study materials and interface.',
-                  style: TextStyle(fontSize: 12, color: AppTheme.textMutedOf(context)),
+                  style: TextStyle(fontSize: AppFontSize.caption, color: AppTheme.textMutedOf(context)),
                 ),
                 const SizedBox(height: 20),
 
@@ -87,7 +91,7 @@ class TopHeaderActions extends ConsumerWidget {
                     );
                   },
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: AppSpacing.md),
 
                 // Hindi Option
                 _LanguageOptionTile(
@@ -103,7 +107,7 @@ class TopHeaderActions extends ConsumerWidget {
                     );
                   },
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: AppSpacing.lg),
               ],
             ),
           ),
@@ -132,7 +136,7 @@ class TopHeaderActions extends ConsumerWidget {
             duration: const Duration(milliseconds: 220),
             transitionBuilder: (child, anim) => ScaleTransition(scale: anim, child: child),
             child: Container(
-              padding: const EdgeInsets.all(6),
+              padding: const EdgeInsets.all(AppSpacing.sm),
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: isDark
@@ -152,7 +156,7 @@ class TopHeaderActions extends ConsumerWidget {
           },
         ),
 
-        const SizedBox(width: 2),
+        const SizedBox(width: AppSpacing.xs),
 
         // 2. Notifications & Alerts Bell with Unread Badge
         Consumer(
@@ -164,7 +168,7 @@ class TopHeaderActions extends ConsumerWidget {
                 IconButton(
                   tooltip: 'Announcements & Alerts',
                   icon: Container(
-                    padding: const EdgeInsets.all(6),
+                    padding: const EdgeInsets.all(AppSpacing.sm),
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       color: isDark
@@ -186,7 +190,7 @@ class TopHeaderActions extends ConsumerWidget {
                     top: 6,
                     right: 6,
                     child: Container(
-                      padding: const EdgeInsets.all(3.5),
+                      padding: const EdgeInsets.all(AppSpacing.xs),
                       decoration: const BoxDecoration(
                         color: Color(0xFFEF4444),
                         shape: BoxShape.circle,
@@ -197,7 +201,7 @@ class TopHeaderActions extends ConsumerWidget {
                           unreadCount > 9 ? '9+' : '$unreadCount',
                           style: const TextStyle(
                             color: Colors.white,
-                            fontSize: 9,
+                            fontSize: AppFontSize.caption,
                             fontWeight: FontWeight.w900,
                             height: 1,
                           ),
@@ -210,21 +214,21 @@ class TopHeaderActions extends ConsumerWidget {
           },
         ),
 
-        const SizedBox(width: 4),
+        const SizedBox(width: AppSpacing.xs),
 
         // 2. Language Change Button
         if (!compact) InkWell(
           onTap: () => _showLanguageSelector(context, ref, currentLang),
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(AppRadius.sheet),
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 colors: isDark
                     ? [const Color(0xFF1E293B), const Color(0xFF0F172A)]
                     : [const Color(0xFFEFF6FF), const Color(0xFFDBEAFE)],
               ),
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(AppRadius.sheet),
               border: Border.all(
                 color: AppTheme.primaryBlue.withValues(alpha: isDark ? 0.3 : 0.25),
                 width: 1,
@@ -234,11 +238,11 @@ class TopHeaderActions extends ConsumerWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(Icons.language_rounded, color: AppTheme.primaryOf(context), size: 14),
-                const SizedBox(width: 4),
+                const SizedBox(width: AppSpacing.xs),
                 Text(
                   currentLang == 'hi' ? 'हिंदी' : 'EN',
                   style: TextStyle(
-                    fontSize: 11,
+                    fontSize: AppFontSize.caption,
                     fontWeight: FontWeight.w800,
                     color: AppTheme.primaryOf(context),
                     letterSpacing: 0.3,
@@ -249,30 +253,23 @@ class TopHeaderActions extends ConsumerWidget {
           ),
         ),
 
-        const SizedBox(width: 8),
+        const SizedBox(width: AppSpacing.sm),
 
         // 3. User Account Button (Directly opens Student Dashboard)
-        if (authState.isLoggedIn)
+        if (authState.isLoggedIn && showAvatar)
           GestureDetector(
             onTap: () {
               context.push('/student/dashboard');
             },
             child: Container(
-              padding: const EdgeInsets.all(2.2),
-              decoration: BoxDecoration(
+              padding: const EdgeInsets.all(AppSpacing.xs),
+              decoration: const BoxDecoration(
                 shape: BoxShape.circle,
-                gradient: const LinearGradient(
+                gradient: LinearGradient(
                   colors: [AppTheme.primaryBlue, Color(0xFF3B82F6), Color(0xFF06B6D4)],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 ),
-                boxShadow: [
-                  BoxShadow(
-                    color: AppTheme.primaryBlue.withValues(alpha: 0.35),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
               ),
               child: CircleAvatar(
                 radius: 16,
@@ -282,13 +279,13 @@ class TopHeaderActions extends ConsumerWidget {
                   style: TextStyle(
                     color: AppTheme.primaryOf(context),
                     fontWeight: FontWeight.w900,
-                    fontSize: 13,
+                    fontSize: AppFontSize.body,
                   ),
                 ),
               ),
             ),
           )
-        else
+        else if (!authState.isLoggedIn)
           ElevatedButton.icon(
             onPressed: () => context.push('/login'),
             icon: const Icon(Icons.login_rounded, size: 14),
@@ -296,11 +293,11 @@ class TopHeaderActions extends ConsumerWidget {
             style: ElevatedButton.styleFrom(
               backgroundColor: AppTheme.primaryBlue,
               foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.sm),
               minimumSize: Size.zero,
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-              textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.sheet)),
+              textStyle: const TextStyle(fontSize: AppFontSize.caption, fontWeight: FontWeight.bold),
             ),
           ),
       ],
@@ -328,14 +325,14 @@ class _LanguageOptionTile extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(AppRadius.md),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.md),
         decoration: BoxDecoration(
           color: isSelected
               ? AppTheme.primaryBlue.withValues(alpha: isDark ? 0.18 : 0.10)
               : (isDark ? Colors.white.withValues(alpha: 0.04) : Colors.black.withValues(alpha: 0.02)),
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(AppRadius.md),
           border: Border.all(
             color: isSelected
                 ? AppTheme.primaryBlue
@@ -351,20 +348,18 @@ class _LanguageOptionTile extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.bold,
+                  style: AppText.cardTitle.copyWith(
                     color: isSelected ? AppTheme.primaryBlue : AppTheme.textPrimaryOf(context),
                   ),
                 ),
                 Text(
                   subtitle,
-                  style: const TextStyle(fontSize: 11, color: AppTheme.textMuted),
+                  style: const TextStyle(fontSize: AppFontSize.caption, color: AppTheme.textMuted),
                 ),
               ],
             ),
             if (isSelected)
-              const Icon(Icons.check_circle_rounded, color: AppTheme.primaryBlue, size: 20),
+              Icon(Icons.check_circle_rounded, color: AppTheme.primaryOf(context), size: 20),
           ],
         ),
       ),

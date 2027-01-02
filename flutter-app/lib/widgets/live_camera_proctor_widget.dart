@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:camera/camera.dart';
+import '../core/theme/app_theme.dart';
 
 enum ProctorViolationType {
   tabSwitch,
@@ -242,11 +243,11 @@ class _LiveCameraProctorWidgetState extends State<LiveCameraProctorWidget>
                                   color: Colors.white54,
                                   size: 24,
                                 ),
-                                const SizedBox(height: 4),
+                                const SizedBox(height: AppSpacing.xs),
                                 Text(
                                   _isCameraPermissionGranted ? 'Connecting...' : 'Camera Off',
                                   textAlign: TextAlign.center,
-                                  style: const TextStyle(fontSize: 8.5, color: Colors.white70),
+                                  style: const TextStyle(fontSize: AppFontSize.caption, color: Colors.white70),
                                 ),
                               ],
                             ),
@@ -258,7 +259,7 @@ class _LiveCameraProctorWidgetState extends State<LiveCameraProctorWidget>
                         top: 4,
                         left: 4,
                         child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs, vertical: AppSpacing.xs),
                           decoration: BoxDecoration(
                             color: Colors.black.withValues(alpha: 0.7),
                             borderRadius: BorderRadius.circular(4),
@@ -267,19 +268,19 @@ class _LiveCameraProctorWidgetState extends State<LiveCameraProctorWidget>
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Container(
-                                width: 6,
-                                height: 6,
+                                width: 8,
+                                height: 8,
                                 decoration: BoxDecoration(
                                   color: _isCameraInitialized ? const Color(0xFF10B981) : Colors.amber,
                                   shape: BoxShape.circle,
                                 ),
                               ),
-                              const SizedBox(width: 3),
+                              const SizedBox(width: AppSpacing.xs),
                               const Text(
                                 'REC',
                                 style: TextStyle(
                                   color: Colors.white,
-                                  fontSize: 8,
+                                  fontSize: AppFontSize.caption,
                                   fontWeight: FontWeight.bold,
                                   letterSpacing: 0.5,
                                 ),
@@ -294,7 +295,7 @@ class _LiveCameraProctorWidgetState extends State<LiveCameraProctorWidget>
                         top: 4,
                         right: 4,
                         child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs, vertical: 0),
                           decoration: BoxDecoration(
                             color: _violationCount > 0 ? Colors.red.withValues(alpha: 0.8) : Colors.black54,
                             borderRadius: BorderRadius.circular(4),
@@ -303,7 +304,7 @@ class _LiveCameraProctorWidgetState extends State<LiveCameraProctorWidget>
                             '$_violationCount/${widget.maxViolations}',
                             style: const TextStyle(
                               color: Colors.white,
-                              fontSize: 8.5,
+                              fontSize: AppFontSize.caption,
                               fontWeight: FontWeight.bold,
                             ),
                           ),
@@ -316,17 +317,17 @@ class _LiveCameraProctorWidgetState extends State<LiveCameraProctorWidget>
                         left: 2,
                         right: 2,
                         child: Container(
-                          padding: const EdgeInsets.symmetric(vertical: 2),
+                          padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
                           decoration: BoxDecoration(
                             color: Colors.black.withValues(alpha: 0.65),
-                            borderRadius: BorderRadius.circular(3),
+                            borderRadius: BorderRadius.circular(4),
                           ),
                           child: const Text(
                             'AI PROCTOR ACTIVE',
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               color: Color(0xFF6EE7B7),
-                              fontSize: 7,
+                              fontSize: AppFontSize.caption,
                               fontWeight: FontWeight.bold,
                               letterSpacing: 0.4,
                             ),
@@ -347,8 +348,8 @@ class _LiveCameraProctorWidgetState extends State<LiveCameraProctorWidget>
               color: Colors.black.withValues(alpha: 0.85),
               child: Center(
                 child: Container(
-                  margin: const EdgeInsets.symmetric(horizontal: 24),
-                  padding: const EdgeInsets.all(22),
+                  margin: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
+                  padding: const EdgeInsets.all(AppSpacing.xl),
                   decoration: BoxDecoration(
                     color: const Color(0xFF0F172A),
                     borderRadius: BorderRadius.circular(20),
@@ -374,9 +375,9 @@ class _LiveCameraProctorWidgetState extends State<LiveCameraProctorWidget>
                         ),
                         child: const Icon(Icons.warning_amber_rounded, color: Colors.amber, size: 32),
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: AppSpacing.lg),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.xs),
                         decoration: BoxDecoration(
                           color: Colors.amber.withValues(alpha: 0.2),
                           borderRadius: BorderRadius.circular(20),
@@ -385,31 +386,31 @@ class _LiveCameraProctorWidgetState extends State<LiveCameraProctorWidget>
                           'SECURITY WARNING ($_violationCount OF ${widget.maxViolations})',
                           style: const TextStyle(
                             color: Colors.amber,
-                            fontSize: 11,
+                            fontSize: AppFontSize.caption,
                             fontWeight: FontWeight.w900,
                             letterSpacing: 0.6,
                           ),
                         ),
                       ),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: AppSpacing.md),
                       Text(
                         _activeWarning!.title,
                         textAlign: TextAlign.center,
                         style: const TextStyle(
-                          fontSize: 16,
+                          fontSize: AppFontSize.title,
                           fontWeight: FontWeight.bold,
                           color: Colors.white,
                         ),
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: AppSpacing.sm),
                       Text(
                         _activeWarning!.description,
                         textAlign: TextAlign.center,
-                        style: const TextStyle(fontSize: 12.5, color: Color(0xFFCBD5E1), height: 1.4),
+                        style: const TextStyle(fontSize: AppFontSize.caption, color: Color(0xFFCBD5E1), height: 1.4),
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: AppSpacing.lg),
                       Container(
-                        padding: const EdgeInsets.all(12),
+                        padding: const EdgeInsets.all(AppSpacing.md),
                         decoration: BoxDecoration(
                           color: Colors.amber.withValues(alpha: 0.08),
                           borderRadius: BorderRadius.circular(12),
@@ -418,20 +419,20 @@ class _LiveCameraProctorWidgetState extends State<LiveCameraProctorWidget>
                         child: Row(
                           children: [
                             const Icon(Icons.shield_outlined, color: Colors.amber, size: 18),
-                            const SizedBox(width: 8),
+                            const SizedBox(width: AppSpacing.sm),
                             Expanded(
                               child: Text(
                                 'Reaching ${widget.maxViolations} warnings will automatically terminate & submit your test.',
-                                style: const TextStyle(fontSize: 11, color: Color(0xFFFDE68A)),
+                                style: const TextStyle(fontSize: AppFontSize.caption, color: Color(0xFFFDE68A)),
                               ),
                             ),
                           ],
                         ),
                       ),
-                      const SizedBox(height: 18),
+                      const SizedBox(height: 20),
                       SizedBox(
                         width: double.infinity,
-                        height: 46,
+                        height: AppSpacing.xxxl,
                         child: ElevatedButton(
                           onPressed: () {
                             setState(() {
@@ -447,7 +448,7 @@ class _LiveCameraProctorWidgetState extends State<LiveCameraProctorWidget>
                             _countdownToDismiss > 0
                                 ? 'I Understand & Resume ($_countdownToDismiss s)'
                                 : 'I Understand & Resume Test',
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: AppFontSize.body),
                           ),
                         ),
                       ),
@@ -465,8 +466,8 @@ class _LiveCameraProctorWidgetState extends State<LiveCameraProctorWidget>
               color: Colors.black.withValues(alpha: 0.95),
               child: Center(
                 child: Container(
-                  margin: const EdgeInsets.symmetric(horizontal: 24),
-                  padding: const EdgeInsets.all(24),
+                  margin: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
+                  padding: const EdgeInsets.all(AppSpacing.xl),
                   decoration: BoxDecoration(
                     color: const Color(0xFF0F172A),
                     borderRadius: BorderRadius.circular(20),
@@ -485,37 +486,37 @@ class _LiveCameraProctorWidgetState extends State<LiveCameraProctorWidget>
                         ),
                         child: const Icon(Icons.gpp_bad_rounded, color: Colors.redAccent, size: 36),
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: AppSpacing.lg),
                       const Text(
                         'Exam Terminated',
                         style: TextStyle(
-                          fontSize: 20,
+                          fontSize: AppFontSize.display,
                           fontWeight: FontWeight.bold,
                           color: Colors.white,
                         ),
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: AppSpacing.sm),
                       Text(
                         'Maximum security violations reached ($_violationCount/${widget.maxViolations} strikes).\nYour examination is being automatically finalized and submitted.',
                         textAlign: TextAlign.center,
-                        style: const TextStyle(fontSize: 13, color: Color(0xFFCBD5E1), height: 1.4),
+                        style: const TextStyle(fontSize: AppFontSize.body, color: Color(0xFFCBD5E1), height: 1.4),
                       ),
                       const SizedBox(height: 20),
                       const Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           SizedBox(
-                            width: 18,
-                            height: 18,
+                            width: 20,
+                            height: 20,
                             child: CircularProgressIndicator(
                               strokeWidth: 2.5,
                               color: Colors.redAccent,
                             ),
                           ),
-                          SizedBox(width: 12),
+                          SizedBox(width: AppSpacing.md),
                           Text(
                             'Submitting answers to server...',
-                            style: TextStyle(fontSize: 12, color: Colors.white70, fontWeight: FontWeight.w600),
+                            style: TextStyle(fontSize: AppFontSize.caption, color: Colors.white70, fontWeight: FontWeight.w600),
                           ),
                         ],
                       ),

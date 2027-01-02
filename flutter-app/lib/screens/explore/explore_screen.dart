@@ -23,7 +23,6 @@ class ExploreScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final primaryCol = AppTheme.primaryOf(context);
     final textPrimary = AppTheme.textPrimaryOf(context);
     final textMuted = AppTheme.textMutedOf(context);
@@ -37,21 +36,19 @@ class ExploreScreen extends ConsumerWidget {
         scrolledUnderElevation: 0.5,
         title: Text(
           'More & Explore',
-          style: TextStyle(
-            fontSize: 20,
-            fontWeight: FontWeight.w800,
+          style: AppText.title.copyWith(
             color: textPrimary,
           ),
         ),
         actions: const [
           TopHeaderActions(compact: true),
-          SizedBox(width: 12),
+          SizedBox(width: AppSpacing.md),
         ],
       ),
       body: SafeArea(
         child: SingleChildScrollView(
           physics: const BouncingScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(18, 14, 18, 120),
+          padding: const EdgeInsets.fromLTRB(20, AppSpacing.lg, 20, 120),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -65,7 +62,7 @@ class ExploreScreen extends ConsumerWidget {
                   }
                 },
                 child: Container(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.all(AppSpacing.lg),
                   decoration: AppTheme.iOSCardDecoration(context, radius: 20),
                   child: Row(
                     children: [
@@ -76,32 +73,28 @@ class ExploreScreen extends ConsumerWidget {
                           (authState.userName != null && authState.userName!.isNotEmpty)
                               ? authState.userName![0].toUpperCase()
                               : 'U',
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
+                          style: AppText.headerTitle.copyWith(
                             color: primaryCol,
                           ),
                         ),
                       ),
-                      const SizedBox(width: 14),
+                      const SizedBox(width: AppSpacing.lg),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
                               authState.userName ?? 'Welcome Aspirant',
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
+                              style: AppText.sectionTitle.copyWith(
                                 color: textPrimary,
                               ),
                             ),
-                            const SizedBox(height: 2),
+                            const SizedBox(height: AppSpacing.xs),
                             Text(
                               authState.isLoggedIn
                                   ? 'Targeting BPSC, UPSC & State PCS'
                                   : 'Tap to sign in and view your progress',
-                              style: TextStyle(fontSize: 12, color: textMuted),
+                              style: TextStyle(fontSize: AppFontSize.caption, color: textMuted),
                             ),
                           ],
                         ),
@@ -112,11 +105,11 @@ class ExploreScreen extends ConsumerWidget {
                 ),
               ),
 
-              const SizedBox(height: 24),
+              const SizedBox(height: AppSpacing.xl),
 
               // Group 1: Academics & Courses Hub (Matches Website Navbar)
               _buildSectionTitle('ACADEMICS & LEARNING', textMuted),
-              const SizedBox(height: 10),
+              const SizedBox(height: AppSpacing.md),
               Container(
                 decoration: AppTheme.iOSCardDecoration(context, radius: 20),
                 child: Column(
@@ -148,11 +141,11 @@ class ExploreScreen extends ConsumerWidget {
                 ),
               ),
 
-              const SizedBox(height: 24),
+              const SizedBox(height: AppSpacing.xl),
 
               // Group 2: Current Affairs & Editorial Hub
               _buildSectionTitle('CURRENT AFFAIRS & DAILY PRACTICE', textMuted),
-              const SizedBox(height: 10),
+              const SizedBox(height: AppSpacing.md),
               Container(
                 decoration: AppTheme.iOSCardDecoration(context, radius: 20),
                 child: Column(
@@ -176,11 +169,11 @@ class ExploreScreen extends ConsumerWidget {
                 ),
               ),
 
-              const SizedBox(height: 24),
+              const SizedBox(height: AppSpacing.xl),
 
               // Group 3: Downloads, PYQs & Publications Hub (Matches Website Resources Mega Menu)
               _buildSectionTitle('RESOURCES & DOWNLOADS HUB', textMuted),
-              const SizedBox(height: 10),
+              const SizedBox(height: AppSpacing.md),
               Container(
                 decoration: AppTheme.iOSCardDecoration(context, radius: 20),
                 child: Column(
@@ -252,11 +245,11 @@ class ExploreScreen extends ConsumerWidget {
                 ),
               ),
 
-              const SizedBox(height: 24),
+              const SizedBox(height: AppSpacing.xl),
 
               // Group 4: Mentorship & Community Hub (Matches Website Header & Footer)
               _buildSectionTitle('COMMUNITY & MENTORSHIP', textMuted),
-              const SizedBox(height: 10),
+              const SizedBox(height: AppSpacing.md),
               Container(
                 decoration: AppTheme.iOSCardDecoration(context, radius: 20),
                 child: Column(
@@ -266,7 +259,7 @@ class ExploreScreen extends ConsumerWidget {
                       iconColor: const Color(0xFF8B5CF6),
                       title: 'Mentorship Chat',
                       subtitle: '1-on-1 doubt clearing with mentors and faculty',
-                      onTap: () => context.push('/chat'),
+                      onTap: () => context.go('/chat'),
                     ),
                     _buildDivider(context),
                     _ExploreListTile(
@@ -296,11 +289,11 @@ class ExploreScreen extends ConsumerWidget {
                 ),
               ),
 
-              const SizedBox(height: 24),
+              const SizedBox(height: AppSpacing.xl),
 
               // Group 5: Preferences, Support & Legal
               _buildSectionTitle('SUPPORT & APP PREFERENCES', textMuted),
-              const SizedBox(height: 10),
+              const SizedBox(height: AppSpacing.md),
               Container(
                 decoration: AppTheme.iOSCardDecoration(context, radius: 20),
                 child: Column(
@@ -313,14 +306,17 @@ class ExploreScreen extends ConsumerWidget {
                       onTap: () => context.push('/student/profile'),
                     ),
                     _buildDivider(context),
+                    _ThemePicker(
+                      mode: ref.watch(themeModeProvider),
+                      onChanged: (m) => ref.read(themeModeProvider.notifier).setThemeMode(m),
+                    ),
+                    _buildDivider(context),
                     _ExploreListTile(
-                      icon: isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
-                      iconColor: isDark ? const Color(0xFFF59E0B) : primaryCol,
-                      title: isDark ? 'Switch to Light Theme' : 'Switch to Dark Theme',
-                      subtitle: isDark ? 'Current: Dark Mode' : 'Current: Light Mode',
-                      onTap: () {
-                        ref.read(themeModeProvider.notifier).toggleTheme();
-                      },
+                      icon: Icons.translate_rounded,
+                      iconColor: primaryCol,
+                      title: 'App Language',
+                      subtitle: ref.watch(appLanguageProvider) == 'hi' ? 'Current: हिंदी' : 'Current: English',
+                      onTap: () => showLanguageSelector(context, ref),
                     ),
                     _buildDivider(context),
                     _ExploreListTile(
@@ -350,11 +346,11 @@ class ExploreScreen extends ConsumerWidget {
 
   Widget _buildSectionTitle(String title, Color textColor) {
     return Padding(
-      padding: const EdgeInsets.only(left: 4),
+      padding: const EdgeInsets.only(left: AppSpacing.xs),
       child: Text(
         title,
         style: TextStyle(
-          fontSize: 11,
+          fontSize: AppFontSize.caption,
           fontWeight: FontWeight.w800,
           letterSpacing: 0.8,
           color: textColor,
@@ -396,47 +392,45 @@ class _ExploreListTile extends StatelessWidget {
     return ApplePressable(
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.lg),
         child: Row(
           children: [
             Container(
-              width: 36,
-              height: 36,
+              width: AppSize.iconBox,
+              height: AppSize.iconBox,
               decoration: BoxDecoration(
                 color: assetImage != null ? Colors.white : iconColor.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(AppRadius.md),
                 border: assetImage != null
                     ? Border.all(color: const Color(0xFFF59E0B).withValues(alpha: 0.35), width: 1.2)
                     : null,
               ),
               child: assetImage != null
                   ? ClipRRect(
-                      borderRadius: BorderRadius.circular(9),
+                      borderRadius: BorderRadius.circular(AppRadius.md),
                       child: Padding(
-                        padding: const EdgeInsets.all(4),
+                        padding: const EdgeInsets.all(AppSpacing.xs),
                         child: Image.asset(assetImage!, fit: BoxFit.contain),
                       ),
                     )
                   : Icon(icon, color: iconColor, size: 20),
             ),
-            const SizedBox(width: 14),
+            const SizedBox(width: AppSpacing.lg),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     title,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
+                    style: AppText.cardTitle.copyWith(
                       color: AppTheme.textPrimaryOf(context),
                     ),
                   ),
-                  const SizedBox(height: 2),
+                  const SizedBox(height: AppSpacing.xs),
                   Text(
                     subtitle,
                     style: TextStyle(
-                      fontSize: 11,
+                      fontSize: AppFontSize.caption,
                       color: AppTheme.textMutedOf(context),
                     ),
                   ),
@@ -450,6 +444,89 @@ class _ExploreListTile extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+
+/// Appearance row: Light / Dark / Phone, iOS-style segmented control.
+class _ThemePicker extends StatelessWidget {
+  final ThemeMode mode;
+  final ValueChanged<ThemeMode> onChanged;
+  const _ThemePicker({required this.mode, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    final primary = AppTheme.primaryOf(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final muted = AppTheme.textMutedOf(context);
+    const options = [
+      (ThemeMode.light, Icons.light_mode_rounded, 'Light'),
+      (ThemeMode.dark, Icons.dark_mode_rounded, 'Dark'),
+      (ThemeMode.system, Icons.smartphone_rounded, 'Phone'),
+    ];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.lg, AppSpacing.lg, AppSpacing.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Appearance', style: AppText.cardTitle.copyWith(color: AppTheme.textPrimaryOf(context))),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            mode == ThemeMode.system ? 'Follows your phone\'s light or dark setting' : 'Always ${mode == ThemeMode.dark ? 'dark' : 'light'}',
+            style: AppText.caption.copyWith(color: muted),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Container(
+            padding: const EdgeInsets.all(AppSpacing.xs),
+            decoration: BoxDecoration(
+              color: isDark ? Colors.white.withValues(alpha: 0.06) : AppTheme.bgOf(context),
+              borderRadius: BorderRadius.circular(AppRadius.md),
+            ),
+            child: Row(
+              children: [
+                for (final (m, icon, label) in options)
+                  Expanded(
+                    child: Semantics(
+                      selected: mode == m,
+                      button: true,
+                      label: '$label theme',
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => onChanged(m),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 220),
+                          curve: Curves.easeOutCubic,
+                          padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+                          decoration: BoxDecoration(
+                            color: mode == m ? AppTheme.cardBgOf(context) : Colors.transparent,
+                            borderRadius: BorderRadius.circular(AppRadius.sm + 0),
+                            border: mode == m ? Border.all(color: AppTheme.borderOf(context)) : null,
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(icon, size: 16, color: mode == m ? primary : muted),
+                              const SizedBox(width: AppSpacing.sm),
+                              Text(
+                                label,
+                                style: TextStyle(
+                                  fontSize: AppFontSize.body,
+                                  fontWeight: mode == m ? FontWeight.w600 : FontWeight.w500,
+                                  color: mode == m ? AppTheme.textPrimaryOf(context) : muted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

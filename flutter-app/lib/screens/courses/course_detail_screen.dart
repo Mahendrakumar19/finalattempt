@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:razorpay_flutter/razorpay_flutter.dart';
+import '../../widgets/installment_checkout.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../providers/courses_provider.dart';
@@ -211,7 +212,7 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen> {
         ),
         title: Text(
           'Course Details',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: textPrimary),
+          style: AppText.sectionTitle.copyWith(color: textPrimary),
         ),
         actions: [
           IconButton(
@@ -266,14 +267,14 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen> {
                           style: ElevatedButton.styleFrom(
                             backgroundColor: isEnrolled ? const Color(0xFF10B981) : AppColors.primaryBlue,
                             foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                            padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.md)),
                           ),
                           child: _isEnrolling
                               ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                               : Text(
                                   isEnrolled ? 'Go to Course Room →' : (course.numericPrice <= 0 ? 'Enroll Free' : 'Enroll Now'),
-                                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+                                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: AppFontSize.body),
                                 ),
                         ),
                         ),
@@ -295,12 +296,12 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen> {
                 // Header
                 Container(
                   width: double.infinity,
-                  padding: const EdgeInsets.all(20),
+                  padding: const EdgeInsets.all(AppSpacing.lg),
                   decoration: const BoxDecoration(
                     color: AppColors.primaryBlue,
                     borderRadius: BorderRadius.only(
-                      bottomLeft: Radius.circular(20),
-                      bottomRight: Radius.circular(20),
+                      bottomLeft: Radius.circular(AppRadius.sheet),
+                      bottomRight: Radius.circular(AppRadius.sheet),
                     ),
                   ),
                   child: Column(
@@ -311,54 +312,54 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen> {
                         children: [
                           if (course.category != null)
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.xs),
                               decoration: BoxDecoration(
                                 color: Colors.white.withValues(alpha: 0.2),
-                                borderRadius: BorderRadius.circular(20),
+                                borderRadius: BorderRadius.circular(AppRadius.sheet),
                               ),
                               child: Text(
                                 course.category!,
-                                style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Colors.white, letterSpacing: 0.6),
+                                style: const TextStyle(fontSize: AppFontSize.caption, fontWeight: FontWeight.w800, color: Colors.white, letterSpacing: 0.6),
                               ),
                             ),
                           if (isEnrolled)
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.xs),
                               decoration: BoxDecoration(
                                 color: const Color(0xFF10B981),
-                                borderRadius: BorderRadius.circular(20),
+                                borderRadius: BorderRadius.circular(AppRadius.sheet),
                               ),
                               child: const Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Icon(Icons.check_circle_rounded, size: 13, color: Colors.white),
-                                  SizedBox(width: 4),
+                                  SizedBox(width: AppSpacing.xs),
                                   Text(
                                     'ENROLLED',
-                                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: Colors.white, letterSpacing: 0.6),
+                                    style: TextStyle(fontSize: AppFontSize.caption, fontWeight: FontWeight.w900, color: Colors.white, letterSpacing: 0.6),
                                   ),
                                 ],
                               ),
                             ),
                         ],
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: AppSpacing.md),
                       Text(
                         course.title,
-                        style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: Colors.white),
+                        style: AppText.title.copyWith(color: Colors.white),
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: AppSpacing.md),
                       Row(
                         children: [
                           if (course.enrolledCount > 0) ...[
                             _InfoChip(icon: Icons.group_rounded, label: '${course.enrolledCount} enrolled'),
-                            const SizedBox(width: 12),
+                            const SizedBox(width: AppSpacing.md),
                           ],
                           if (course.duration != null)
                             _InfoChip(icon: Icons.schedule_rounded, label: course.duration!),
                         ],
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: AppSpacing.lg),
                       // Dynamic Price & Offer Breakdown
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.baseline,
@@ -366,31 +367,31 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen> {
                         children: [
                           Text(
                             course.displayPrice,
-                            style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w900, color: Colors.white),
+                            style: AppText.display.copyWith(color: Colors.white),
                           ),
                           if (course.originalPrice != null && course.originalPrice! > course.numericPrice) ...[
-                            const SizedBox(width: 8),
+                            const SizedBox(width: AppSpacing.sm),
                             Text(
                               '₹${course.originalPrice!.toInt()}',
                               style: TextStyle(
-                                fontSize: 14,
+                                fontSize: AppFontSize.body,
                                 color: Colors.white.withValues(alpha: 0.7),
                                 decoration: TextDecoration.lineThrough,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
                           ],
-                          const SizedBox(width: 8),
+                          const SizedBox(width: AppSpacing.sm),
                           if (course.discount != null && course.discount!.isNotEmpty)
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
                               decoration: BoxDecoration(
                                 color: const Color(0xFF10B981),
-                                borderRadius: BorderRadius.circular(6),
+                                borderRadius: BorderRadius.circular(8),
                               ),
                               child: Text(
                                 course.discount!,
-                                style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Colors.white),
+                                style: const TextStyle(fontSize: AppFontSize.caption, fontWeight: FontWeight.w800, color: Colors.white),
                               ),
                             ),
                         ],
@@ -399,21 +400,34 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen> {
                   ),
                 ),
 
+                // Pay in monthly installments (only when the course offers it)
+                if (!isEnrolled && course.numericPrice > 0)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+                    child: InstallmentOptionCard(
+                      itemId: widget.courseId,
+                      onEnrolled: () {
+                        ref.invalidate(courseDetailProvider(widget.courseId));
+                        ref.invalidate(enrollmentsProvider);
+                      },
+                    ),
+                  ),
+
                 // Description
                 if (course.description != null && course.description!.isNotEmpty)
                   Padding(
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.all(AppSpacing.lg),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           'About this Course',
-                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: textPrimary),
+                          style: AppText.sectionTitle.copyWith(color: textPrimary),
                         ),
-                        const SizedBox(height: 8),
+                        const SizedBox(height: AppSpacing.sm),
                         Text(
                           course.description!,
-                          style: const TextStyle(fontSize: 13, color: AppColors.textSecondary, height: 1.6),
+                          style: const TextStyle(fontSize: AppFontSize.body, color: AppColors.textSecondary, height: 1.6),
                         ),
                       ],
                     ),
@@ -422,22 +436,22 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen> {
                 // Features
                 if (course.features.isNotEmpty)
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                    padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, AppSpacing.lg),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           'What\'s Included',
-                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: textPrimary),
+                          style: AppText.sectionTitle.copyWith(color: textPrimary),
                         ),
-                        const SizedBox(height: 10),
+                        const SizedBox(height: AppSpacing.md),
                         ...course.features.map((f) => Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
+                          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
                           child: Row(
                             children: [
                               const Icon(Icons.check_circle_rounded, color: AppColors.success, size: 16),
-                              const SizedBox(width: 8),
-                              Expanded(child: Text(f, style: const TextStyle(fontSize: 13, color: AppColors.textSecondary))),
+                              const SizedBox(width: AppSpacing.sm),
+                              Expanded(child: Text(f, style: const TextStyle(fontSize: AppFontSize.body, color: AppColors.textSecondary))),
                             ],
                           ),
                         )),
@@ -448,21 +462,21 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen> {
                 // Syllabus
                 if (course.syllabus.isNotEmpty)
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                    padding: const EdgeInsets.fromLTRB(AppSpacing.lg, 0, AppSpacing.lg, AppSpacing.xl),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           'Syllabus',
-                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: textPrimary),
+                          style: AppText.sectionTitle.copyWith(color: textPrimary),
                         ),
-                        const SizedBox(height: 10),
+                        const SizedBox(height: AppSpacing.md),
                         ...course.syllabus.asMap().entries.map((e) => Container(
-                          margin: const EdgeInsets.only(bottom: 8),
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                          margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+                          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.md),
                           decoration: BoxDecoration(
                             color: cardBg,
-                            borderRadius: BorderRadius.circular(10),
+                            borderRadius: BorderRadius.circular(AppRadius.md),
                             border: Border.all(color: borderCol),
                           ),
                           child: Row(
@@ -471,16 +485,16 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen> {
                                 width: 24, height: 24,
                                 decoration: BoxDecoration(
                                   color: AppColors.primaryBlue.withValues(alpha: 0.15),
-                                  borderRadius: BorderRadius.circular(6),
+                                  borderRadius: BorderRadius.circular(8),
                                 ),
                                 child: Center(
                                   child: Text('${e.key + 1}',
-                                    style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.primaryBlue),
+                                    style: const TextStyle(fontSize: AppFontSize.caption, fontWeight: FontWeight.w800, color: AppColors.primaryBlue),
                                   ),
                                 ),
                               ),
-                              const SizedBox(width: 10),
-                              Expanded(child: Text(e.value, style: const TextStyle(fontSize: 13, color: AppColors.textSecondary))),
+                              const SizedBox(width: AppSpacing.md),
+                              Expanded(child: Text(e.value, style: const TextStyle(fontSize: AppFontSize.body, color: AppColors.textSecondary))),
                             ],
                           ),
                         )),
@@ -509,8 +523,8 @@ class _InfoChip extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Icon(icon, size: 13, color: Colors.white.withValues(alpha: 0.8)),
-        const SizedBox(width: 4),
-        Text(label, style: TextStyle(fontSize: 11, color: Colors.white.withValues(alpha: 0.85), fontWeight: FontWeight.w500)),
+        const SizedBox(width: AppSpacing.xs),
+        Text(label, style: TextStyle(fontSize: AppFontSize.caption, color: Colors.white.withValues(alpha: 0.85), fontWeight: FontWeight.w500)),
       ],
     );
   }

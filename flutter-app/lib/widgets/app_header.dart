@@ -29,6 +29,7 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
     return AppBar(
       automaticallyImplyLeading: false,
       titleSpacing: showBack ? 0 : AppSpacing.lg,
+      leadingWidth: showBack ? 48 : null,
       leading: showBack
           ? IconButton(
               tooltip: 'Back',

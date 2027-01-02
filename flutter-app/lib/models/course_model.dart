@@ -81,7 +81,7 @@ class CourseModel {
       schedule: json['schedule'],
       features: _parseStringList(json['features']),
       syllabus: _parseStringList(json['syllabus']),
-      isActive: json['isActive'] ?? json['isPublished'] ?? true,
+      isActive: _asBool(json['isActive'] ?? json['isPublished'], true),
     );
   }
 
@@ -90,4 +90,13 @@ class CourseModel {
     if (val is List) return val.map((e) => e.toString()).toList();
     return [];
   }
+}
+
+/// The API sends flags as true/false, 1/0 or "1"/"0"; a plain cast fails on 1.
+bool _asBool(dynamic v, bool fallback) {
+  if (v == null) return fallback;
+  if (v is bool) return v;
+  if (v is num) return v != 0;
+  final s = v.toString().toLowerCase();
+  return s == 'true' || s == '1';
 }

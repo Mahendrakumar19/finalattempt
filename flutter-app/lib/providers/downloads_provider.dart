@@ -79,16 +79,18 @@ final ncertBooksProvider = FutureProvider<List<NCERTBookModel>>((ref) async {
 
 // 5. Publications Storefront Provider
 final publicationsProvider = FutureProvider<List<PublicationBookModel>>((ref) async {
+  // Same source as the website's FA Publications page: the custom page's downloadItems.
+  // (There is no /api/publications route; that 404 used to fall back to placeholder books.)
   final api = ref.read(apiServiceProvider);
-  try {
-    final res = await api.get('/publications');
-    if (res is Map && res['data'] is List) {
-      return (res['data'] as List)
-          .map((b) => PublicationBookModel.fromJson(b as Map<String, dynamic>))
-          .toList();
-    } else if (res is List) {
-      return res.map((b) => PublicationBookModel.fromJson(b as Map<String, dynamic>)).toList();
-    }
-  } catch (_) {}
+  for (final slug in ['downloads/fa-publication', 'fa-publication']) {
+    try {
+      final res = await api.get('/custom-pages/$slug');
+      final page = (res is Map && res['data'] is Map) ? res['data'] : res;
+      final items = page is Map ? page['downloadItems'] : null;
+      if (items is List && items.isNotEmpty) {
+        return items.map((b) => PublicationBookModel.fromJson(Map<String, dynamic>.from(b as Map))).toList();
+      }
+    } catch (_) {}
+  }
   return [];
 });

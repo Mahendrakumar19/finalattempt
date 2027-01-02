@@ -111,14 +111,14 @@ class AppleSheet {
                       // Apple Home Indicator grab bar
                       Center(
                         child: Container(
-                          margin: const EdgeInsets.only(top: 10, bottom: 8),
+                          margin: const EdgeInsets.only(top: AppSpacing.md, bottom: AppSpacing.sm),
                           width: 36,
-                          height: 4.5,
+                          height: 4,
                           decoration: BoxDecoration(
                             color: isDark
                                 ? Colors.white.withValues(alpha: 0.28)
                                 : Colors.black.withValues(alpha: 0.2),
-                            borderRadius: BorderRadius.circular(3),
+                            borderRadius: BorderRadius.circular(4),
                           ),
                         ),
                       ),
