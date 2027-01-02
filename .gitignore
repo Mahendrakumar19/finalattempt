@@ -47,3 +47,10 @@ backend/uploads/trash/
 uploads/videos/
 uploads/temp/
 uploads/trash/
+
+# Orbit360 reel/video samples (local only for now)
+orbit360/video-samples/
+
+# Local design & sample assets
+mobile-banners/
+magazine-sample/
