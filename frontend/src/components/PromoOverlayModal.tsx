@@ -65,10 +65,10 @@ export default function PromoOverlayModal({
       return;
     }
 
-    // Snappy delay on page load/refresh
+    // Give the page time to load smoothly before showing the popup
     const timer = setTimeout(() => {
       setIsOpen(true);
-    }, 250);
+    }, 3500);
 
     return () => clearTimeout(timer);
   }, [banner, isPreview]);

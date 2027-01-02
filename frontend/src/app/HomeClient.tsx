@@ -209,7 +209,7 @@ export default function Home({ initialHero }: { initialHero?: InitialHero }) {
     if (shownHeroImages.length <= 1) return;
     const interval = setInterval(() => {
       setActiveImageIndex((prev) => (prev + 1) % shownHeroImages.length);
-    }, 5000);
+    }, 8000);
     return () => clearInterval(interval);
   }, [shownHeroImages.length]);
 
